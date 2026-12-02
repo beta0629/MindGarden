@@ -38,8 +38,7 @@ const FORM_TARGET = Object.freeze({
   [SCT_FORM_TYPE.CHILD]: '초등학생',
   [SCT_FORM_TYPE.ISCT_50]: '초등 고학년~고등학생',
   [SCT_FORM_TYPE.ISCT_S50]: '미혼·일반 성인',
-  [SCT_FORM_TYPE.ISCT_M50]: '성인 기혼자',
-  [SCT_FORM_TYPE.ISCT_Y50]: '유아·초등저학년'
+  [SCT_FORM_TYPE.ISCT_M50]: '성인 기혼자'
 });
 
 /**

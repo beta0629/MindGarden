@@ -426,26 +426,20 @@ public class SctPublicServiceImpl implements SctPublicService {
     }
 
     /**
-     * 아동용 초대 토큰은 공개 API에서 거부(온라인 미제공).
+     * 공개 실시 가능 양식만 허용(fail-closed).
+     *
+     * <p>기존 ADULT/ADOLESCENT 초대는 하위호환으로 공개 실시 허용.
+     * 아동({@code CHILD})·미등록 formType은 거부한다.</p>
      *
      * @param invitation 초대
      */
     private void assertOnlineFormType(SctInvitation invitation) {
         formTemplateRepository.findByIdAndIsDeletedFalse(invitation.getFormTemplateId())
                 .ifPresent(template -> {
-                    try {
-                        SctFormType type = SctFormType.fromCode(template.getFormType());
-                        // 기존 ADULT/ADOLESCENT 초대는 하위호환으로 공개 실시 허용.
-                        // 아동·Y50 등 본래 비온라인만 거부.
-                        if (type.isChildBand()) {
-                            throw new IllegalArgumentException(
-                                    SctConstants.MSG_CHILD_ONLINE_UNSUPPORTED);
-                        }
-                    } catch (IllegalArgumentException ex) {
-                        if (SctConstants.MSG_CHILD_ONLINE_UNSUPPORTED.equals(ex.getMessage())) {
-                            throw ex;
-                        }
-                        // 알 수 없는 formType — 기존 초대 조회 방해하지 않음
+                    SctFormType type = SctFormType.fromCode(template.getFormType());
+                    if (type.isChildBand()) {
+                        throw new IllegalArgumentException(
+                                SctConstants.MSG_CHILD_ONLINE_UNSUPPORTED);
                     }
                 });
     }

@@ -502,19 +502,19 @@ public class SctIdentityOtpServiceImpl implements SctIdentityOtpService {
         assertOnlineFormType(invitation);
     }
 
+    /**
+     * 공개 OTP 경로 — 미등록 formType은 삼키지 않고 거부(fail-closed).
+     * ADULT/ADOLESCENT 초대는 하위호환 허용, CHILD는 온라인 미지원.
+     *
+     * @param invitation 초대
+     */
     private void assertOnlineFormType(SctInvitation invitation) {
         formTemplateRepository.findByIdAndIsDeletedFalse(invitation.getFormTemplateId())
                 .ifPresent(template -> {
-                    try {
-                        SctFormType type = SctFormType.fromCode(template.getFormType());
-                        if (type.isChildBand()) {
-                            throw new IllegalArgumentException(
-                                    SctConstants.MSG_CHILD_ONLINE_UNSUPPORTED);
-                        }
-                    } catch (IllegalArgumentException ex) {
-                        if (SctConstants.MSG_CHILD_ONLINE_UNSUPPORTED.equals(ex.getMessage())) {
-                            throw ex;
-                        }
+                    SctFormType type = SctFormType.fromCode(template.getFormType());
+                    if (type.isChildBand()) {
+                        throw new IllegalArgumentException(
+                                SctConstants.MSG_CHILD_ONLINE_UNSUPPORTED);
                     }
                 });
     }

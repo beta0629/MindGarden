@@ -1,13 +1,13 @@
 package com.coresolution.consultation.sct.constant;
 
-import java.util.Locale;
-
 /**
  * SCT 양식 유형.
  *
  * <p>DB/API 문자열은 {@link #code()} 값을 쓴다. ISCT v4는 하이픈 코드({@code ISCT-50} 등)이며
  * enum 식별자는 언더스코어다. 구버전 {@code ADULT}/{@code ADOLESCENT}/{@code CHILD}는
  * 조회·하위호환용으로 유지하며 신규 온라인 발송은 지원하지 않는다.</p>
+ *
+ * <p>{@link #fromCode(String)} 은 canonical 코드만 허용한다. 대소문자·언더스코어 별칭은 거부한다.</p>
  *
  * @author MindGarden
  * @since 2026-11-23
@@ -18,9 +18,7 @@ public enum SctFormType {
     CHILD("CHILD"),
     ISCT_50("ISCT-50"),
     ISCT_S50("ISCT-S50"),
-    ISCT_M50("ISCT-M50"),
-    /** 유아·초등저학년 — 온라인 미지원(시드 시에도 발송 차단). */
-    ISCT_Y50("ISCT-Y50");
+    ISCT_M50("ISCT-M50");
 
     private final String code;
 
@@ -38,31 +36,23 @@ public enum SctFormType {
     }
 
     /**
-     * 코드 또는 enum 이름으로 해석.
+     * canonical 코드만 해석한다. 별칭·대소문자·언더스코어 정규화는 하지 않는다.
      *
      * @param code 양식 코드({@code ISCT-50}, {@code ADULT} 등)
      * @return enum
-     * @throws IllegalArgumentException 알 수 없는 코드
+     * @throws IllegalArgumentException 알 수 없는·공백 코드 — {@link SctConstants#MSG_UNSUPPORTED_FORM_TYPE}
      */
     public static SctFormType fromCode(String code) {
         if (code == null || code.isBlank()) {
-            throw new IllegalArgumentException("formType required");
+            throw new IllegalArgumentException(SctConstants.MSG_UNSUPPORTED_FORM_TYPE);
         }
         String trimmed = code.trim();
         for (SctFormType type : values()) {
-            if (type.code.equals(trimmed) || type.name().equals(trimmed)) {
+            if (type.code.equals(trimmed)) {
                 return type;
             }
         }
-        String upper = trimmed.toUpperCase(Locale.ENGLISH);
-        for (SctFormType type : values()) {
-            if (type.code.equalsIgnoreCase(trimmed)
-                    || type.name().equals(upper)
-                    || type.code.toUpperCase(Locale.ENGLISH).equals(upper)) {
-                return type;
-            }
-        }
-        throw new IllegalArgumentException("Unknown SCT formType: " + code);
+        throw new IllegalArgumentException(SctConstants.MSG_UNSUPPORTED_FORM_TYPE);
     }
 
     /**
@@ -80,7 +70,7 @@ public enum SctFormType {
      * @return true면 FORM_VERSION_V4
      */
     public boolean isV4() {
-        return this == ISCT_50 || this == ISCT_S50 || this == ISCT_M50 || this == ISCT_Y50;
+        return this == ISCT_50 || this == ISCT_S50 || this == ISCT_M50;
     }
 
     /**
@@ -102,11 +92,11 @@ public enum SctFormType {
     }
 
     /**
-     * 아동(종이/보호자 필수) 계열.
+     * 아동(종이/보호자 필수) 계열 — v3 {@code CHILD}만.
      *
      * @return true면 아동
      */
     public boolean isChildBand() {
-        return this == CHILD || this == ISCT_Y50;
+        return this == CHILD;
     }
 }

@@ -104,7 +104,15 @@ public class SctInvitationServiceImpl implements SctInvitationService {
         sctFeatureGuard.requireEnabled(tenantId);
         List<SctFormTemplate> core = formTemplateRepository
                 .findByTenantIdAndIsActiveTrueAndIsDeletedFalse(SctConstants.CORE_TENANT_ID);
-        return core.stream().map(t -> SctFormSummaryResponse.builder()
+        return core.stream()
+                .filter(t -> {
+                    try {
+                        return SctFormType.fromCode(t.getFormType()).isOnlineSupported();
+                    } catch (IllegalArgumentException ex) {
+                        return false;
+                    }
+                })
+                .map(t -> SctFormSummaryResponse.builder()
                 .formTemplateId(t.getId())
                 .formType(t.getFormType())
                 .formVersion(t.getFormVersion())
@@ -122,7 +130,10 @@ public class SctInvitationServiceImpl implements SctInvitationService {
         requireStaffLike(actor);
         SctFormType formType = SctFormType.fromCode(request.getFormType());
         if (!formType.isOnlineSupported()) {
-            throw new IllegalArgumentException(SctConstants.MSG_CHILD_ONLINE_UNSUPPORTED);
+            throw new IllegalArgumentException(
+                    formType.isChildBand()
+                            ? SctConstants.MSG_CHILD_ONLINE_UNSUPPORTED
+                            : SctConstants.MSG_ONLINE_UNSUPPORTED);
         }
         SctFormTemplate template = resolveActiveTemplate(formType);
 
@@ -229,7 +240,7 @@ public class SctInvitationServiceImpl implements SctInvitationService {
                 .action(AuditAction.SCT_INVITE_SENT)
                 .entityType(SctConstants.ENTITY_TYPE_INVITATION)
                 .entityId(invitation.getId())
-                .metadataJson("{\"formType\":\"" + formType.name()
+                .metadataJson("{\"formType\":\"" + formType.code()
                         + "\",\"smsResult\":\"" + smsResult + "\"}")
                 .build());
 
@@ -780,9 +791,12 @@ public class SctInvitationServiceImpl implements SctInvitationService {
     }
 
     private SctFormTemplate resolveActiveTemplate(SctFormType formType) {
+        String version = formType.isV4()
+                ? SctConstants.FORM_VERSION_V4
+                : SctConstants.FORM_VERSION_V3;
         return formTemplateRepository
                 .findByTenantIdAndFormTypeAndFormVersionAndIsActiveTrueAndIsDeletedFalse(
-                        SctConstants.CORE_TENANT_ID, formType.name(), SctConstants.FORM_VERSION_V3)
+                        SctConstants.CORE_TENANT_ID, formType.code(), version)
                 .orElseThrow(() -> new EntityNotFoundException("SCT 양식을 찾을 수 없습니다."));
     }
 
@@ -1082,7 +1096,7 @@ public class SctInvitationServiceImpl implements SctInvitationService {
      */
     private static boolean resolveRequiresGuardian(
             SctFormType formType, Client client, SctInviteCreateRequest request) {
-        if (formType == SctFormType.CHILD) {
+        if (formType.isChildBand()) {
             return true;
         }
         if (client != null && client.getBirthDate() != null) {

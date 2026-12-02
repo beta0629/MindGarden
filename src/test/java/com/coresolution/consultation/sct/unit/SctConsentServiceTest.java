@@ -28,6 +28,8 @@ import com.coresolution.consultation.sct.entity.SctInvitation;
 import com.coresolution.consultation.sct.repository.SctConsentRepository;
 import com.coresolution.consultation.sct.repository.SctConsentTemplateRepository;
 import com.coresolution.consultation.sct.service.impl.SctConsentServiceImpl;
+import com.coresolution.consultation.security.pii.PiiHmacService;
+import com.coresolution.consultation.security.pii.PiiTestSecrets;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -35,7 +37,10 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.junit.jupiter.MockitoSettings;
+import org.mockito.quality.Strictness;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * SCT 동의 SSOT — 3구간 서명 주체·재사용·철회·미연동 승계·테넌트 격리.
@@ -44,6 +49,7 @@ import org.springframework.security.access.AccessDeniedException;
  * @since 2026-11-23
  */
 @ExtendWith(MockitoExtension.class)
+@MockitoSettings(strictness = Strictness.LENIENT)
 class SctConsentServiceTest {
 
     private static final String TENANT = "tenant-a";
@@ -58,9 +64,11 @@ class SctConsentServiceTest {
 
     private SctInvitation invitation;
     private SctConsentTemplate adultTpl;
+    private final PiiHmacService piiHmacService = PiiTestSecrets.hmacService();
 
     @BeforeEach
     void setUp() {
+        ReflectionTestUtils.setField(consentService, "piiHmacService", piiHmacService);
         invitation = SctInvitation.builder()
                 .formTemplateId(1L)
                 .clientId(10L)
@@ -91,6 +99,18 @@ class SctConsentServiceTest {
                 consentService.resolveSignerBand(SctFormType.ADOLESCENT.name(), true));
         assertEquals(SctConsentKeys.SIGNER_BAND_UNDER_14,
                 consentService.resolveSignerBand(SctFormType.CHILD.name(), false));
+    }
+
+    @Test
+    void signerBand_isctV4Codes() {
+        assertEquals(SctConsentKeys.SIGNER_BAND_TEEN_14_PLUS,
+                consentService.resolveSignerBand(SctFormType.ISCT_50.code(), false));
+        assertEquals(SctConsentKeys.SIGNER_BAND_UNDER_14,
+                consentService.resolveSignerBand(SctFormType.ISCT_50.code(), true));
+        assertEquals(SctConsentKeys.SIGNER_BAND_ADULT,
+                consentService.resolveSignerBand(SctFormType.ISCT_S50.code(), false));
+        assertEquals(SctConsentKeys.SIGNER_BAND_ADULT,
+                consentService.resolveSignerBand(SctFormType.ISCT_M50.code(), false));
     }
 
     @Test

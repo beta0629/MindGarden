@@ -9,6 +9,8 @@ package com.coresolution.consultation.sct.constant;
 public final class SctConstants {
 
     public static final String FORM_VERSION_V3 = "v3";
+    /** ISCT v4(ISCT-50/S50/M50) 활성 템플릿 버전. */
+    public static final String FORM_VERSION_V4 = "v4";
     public static final String CORE_TENANT_ID = "";
 
     public static final int VERIFY_MAX_FAILURES = 5;
@@ -103,6 +105,10 @@ public final class SctConstants {
     /** 아동용 온라인 미제공 안내. */
     public static final String MSG_CHILD_ONLINE_UNSUPPORTED =
             "아동용 질문지는 온라인으로 실시하지 않습니다.";
+
+    /** 온라인 미지원 양식(구버전·비온라인) 발송 차단. */
+    public static final String MSG_ONLINE_UNSUPPORTED =
+            "선택한 질문지는 온라인으로 발송할 수 없습니다.";
 
     /** 파기 대상이 아닐 때. */
     public static final String MSG_DESTROY_NOT_ELIGIBLE =

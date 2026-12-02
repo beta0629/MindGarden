@@ -7,17 +7,27 @@
 
 import React from 'react';
 import PropTypes from 'prop-types';
+import SafeText from '../../../common/SafeText';
 import { toDisplayString } from '../../../../utils/safeDisplay';
 import { SCT_CSS, SCT_UI } from '../../../../constants/sctOnline';
 
 /**
  * @param {{
- *   item: { itemNo: number, formItemId: number, promptText: string, allowsNotApplicable?: boolean },
+ *   item: {
+ *     itemNo: number,
+ *     formItemId: number,
+ *     promptText: string,
+ *     allowsNotApplicable?: boolean,
+ *     domainCode?: string,
+ *     domainLabel?: string
+ *   },
  *   value: { answerText?: string, notApplicable?: boolean },
- *   onChange: (next: { answerText?: string, notApplicable?: boolean }) => void
+ *   onChange: (next: { answerText?: string, notApplicable?: boolean }) => void,
+ *   showPartHeader?: boolean,
+ *   partHeader?: string
  * }} props
  */
-const SctQuestionItem = ({ item, value, onChange }) => {
+const SctQuestionItem = ({ item, value, onChange, showPartHeader = false, partHeader = '' }) => {
   const itemNo = item.itemNo;
   const naOn = value?.notApplicable === true;
   const inputId = `sct-ans-${itemNo}`;
@@ -25,6 +35,11 @@ const SctQuestionItem = ({ item, value, onChange }) => {
 
   return (
     <div className={`${SCT_CSS.QUESTION}${naOn ? ' is-na' : ''}`}>
+      {showPartHeader && partHeader ? (
+        <div className="mg-v2-sct-q__part" role="heading" aria-level={2}>
+          <SafeText>{partHeader}</SafeText>
+        </div>
+      ) : null}
       <span className="mg-v2-sct-q__no">{itemNo}</span>
       <div className="mg-v2-sct-q__paper">
         <label className="mg-v2-sct-q__stem" htmlFor={inputId}>{prompt}</label>
@@ -67,17 +82,23 @@ SctQuestionItem.propTypes = {
     itemNo: PropTypes.number.isRequired,
     formItemId: PropTypes.number,
     promptText: PropTypes.string,
-    allowsNotApplicable: PropTypes.bool
+    allowsNotApplicable: PropTypes.bool,
+    domainCode: PropTypes.string,
+    domainLabel: PropTypes.string
   }).isRequired,
   value: PropTypes.shape({
     answerText: PropTypes.string,
     notApplicable: PropTypes.bool
   }),
-  onChange: PropTypes.func.isRequired
+  onChange: PropTypes.func.isRequired,
+  showPartHeader: PropTypes.bool,
+  partHeader: PropTypes.string
 };
 
 SctQuestionItem.defaultProps = {
-  value: null
+  value: null,
+  showPartHeader: false,
+  partHeader: ''
 };
 
 export default SctQuestionItem;

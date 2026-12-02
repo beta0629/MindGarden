@@ -505,9 +505,16 @@ public class SctIdentityOtpServiceImpl implements SctIdentityOtpService {
     private void assertOnlineFormType(SctInvitation invitation) {
         formTemplateRepository.findByIdAndIsDeletedFalse(invitation.getFormTemplateId())
                 .ifPresent(template -> {
-                    if (SctFormType.CHILD.name().equals(template.getFormType())) {
-                        throw new IllegalArgumentException(
-                                SctConstants.MSG_CHILD_ONLINE_UNSUPPORTED);
+                    try {
+                        SctFormType type = SctFormType.fromCode(template.getFormType());
+                        if (type.isChildBand()) {
+                            throw new IllegalArgumentException(
+                                    SctConstants.MSG_CHILD_ONLINE_UNSUPPORTED);
+                        }
+                    } catch (IllegalArgumentException ex) {
+                        if (SctConstants.MSG_CHILD_ONLINE_UNSUPPORTED.equals(ex.getMessage())) {
+                            throw ex;
+                        }
                     }
                 });
     }

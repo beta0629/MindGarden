@@ -295,11 +295,25 @@
   background: var(--mg-v2-color-warning-main, var(--mg-v2-color-warning));
 }
 
+.mg-v2-sct-demo {
+  margin-bottom: var(--mg-v2-space-4);
+}
+
 .mg-v2-sct-q {
   display: grid;
   grid-template-columns: var(--mg-v2-space-8) 1fr;
   gap: var(--mg-v2-space-2) var(--mg-v2-space-3);
   margin-bottom: clamp(var(--mg-v2-space-5), 6vw, var(--mg-v2-space-8));
+}
+
+.mg-v2-sct-q__part {
+  grid-column: 1 / -1;
+  margin: 0 0 var(--mg-v2-space-2);
+  padding-bottom: var(--mg-v2-space-2);
+  border-bottom: var(--mg-v2-border-width-thin) solid var(--mg-v2-color-border-main, var(--mg-v2-color-border));
+  font-size: var(--mg-v2-font-size-body-md);
+  font-weight: var(--mg-v2-font-weight-semibold);
+  color: var(--mg-v2-color-text-primary);
 }
 
 .mg-v2-sct-q__no {

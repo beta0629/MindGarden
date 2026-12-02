@@ -47,10 +47,11 @@ public class SctConsentServiceImpl implements SctConsentService {
 
     @Override
     public String resolveSignerBand(String formType, boolean requiresGuardian) {
-        if (requiresGuardian || SctFormType.CHILD.name().equals(formType)) {
+        SctFormType type = safeFormType(formType);
+        if (requiresGuardian || (type != null && type.isChildBand())) {
             return SctConsentKeys.SIGNER_BAND_UNDER_14;
         }
-        if (SctFormType.ADULT.name().equals(formType)) {
+        if (type != null && type.isAdultBand()) {
             return SctConsentKeys.SIGNER_BAND_ADULT;
         }
         return SctConsentKeys.SIGNER_BAND_TEEN_14_PLUS;
@@ -59,16 +60,17 @@ public class SctConsentServiceImpl implements SctConsentService {
     @Override
     @Transactional(readOnly = true)
     public SctConsentStatusView resolveStatus(SctInvitation invitation, String formType) {
+        SctFormType type = safeFormType(formType);
         boolean requiresGuardian = Boolean.TRUE.equals(invitation.getRequiresGuardian())
-                || SctFormType.CHILD.name().equals(formType);
+                || (type != null && type.isChildBand());
         String band = resolveSignerBand(formType, requiresGuardian);
         boolean selfSig = !SctConsentKeys.SIGNER_BAND_UNDER_14.equals(band)
-                || SctFormType.ADOLESCENT.name().equals(formType);
-        // 아동(CHILD): 본인 서명 해당 없음. 14세 미만 청소년: 칸은 두되 법정대리인 필수.
-        if (SctFormType.CHILD.name().equals(formType)) {
+                || (type != null && type.isTeenBand());
+        // 아동(CHILD/Y50): 본인 서명 해당 없음. 14세 미만 청소년: 칸은 두되 법정대리인 필수.
+        if (type != null && type.isChildBand()) {
             selfSig = false;
         }
-        boolean childNameOptional = SctFormType.CHILD.name().equals(formType);
+        boolean childNameOptional = type != null && type.isChildBand();
 
         SctConsentTemplate sensitiveTpl = activeSensitive(formType);
         SctConsentTemplate guardianTpl = activeGuardian();
@@ -403,5 +405,22 @@ public class SctConsentServiceImpl implements SctConsentService {
                         .map(SystemConfig::getConfigValue)
                         .filter(StringUtils::hasText))
                 .orElse(SctConsentKeys.GUARDIAN_VERIFY_CHECK_NAME_RELATION);
+    }
+
+    /**
+     * 양식 코드 안전 해석(구버전·ISCT 하이픈 코드).
+     *
+     * @param formType 코드
+     * @return enum 또는 null
+     */
+    private static SctFormType safeFormType(String formType) {
+        if (!StringUtils.hasText(formType)) {
+            return null;
+        }
+        try {
+            return SctFormType.fromCode(formType);
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
     }
 }

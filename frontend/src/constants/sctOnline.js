@@ -44,9 +44,17 @@ export const SCT_PRINT_PATH = (invitationId) =>
   `${SCT_PRINT_ROUTE}?invitationId=${encodeURIComponent(invitationId)}`;
 
 export const SCT_FORM_TYPE = Object.freeze({
+  /** @deprecated 조회·하위호환 전용. 신규 발송 불가 */
   ADULT: 'ADULT',
+  /** @deprecated 조회·하위호환 전용. 신규 발송 불가 */
   ADOLESCENT: 'ADOLESCENT',
-  CHILD: 'CHILD'
+  /** @deprecated 조회·하위호환 전용. 온라인 미지원 */
+  CHILD: 'CHILD',
+  ISCT_50: 'ISCT-50',
+  ISCT_S50: 'ISCT-S50',
+  ISCT_M50: 'ISCT-M50',
+  /** 온라인 미지원(시드 시에도 발송 차단) */
+  ISCT_Y50: 'ISCT-Y50'
 });
 
 /**
@@ -55,23 +63,32 @@ export const SCT_FORM_TYPE = Object.freeze({
  */
 export const SCT_ADULT_AGE = 19;
 
-/** 온라인 발송·실시 대상(아동용 제외) */
+/** 온라인 발송·실시 대상(ISCT v4 3종) */
 export const SCT_ONLINE_FORM_TYPES = Object.freeze([
-  SCT_FORM_TYPE.ADULT,
-  SCT_FORM_TYPE.ADOLESCENT
+  SCT_FORM_TYPE.ISCT_50,
+  SCT_FORM_TYPE.ISCT_S50,
+  SCT_FORM_TYPE.ISCT_M50
 ]);
 
 export const SCT_FORM_TYPE_LABEL = Object.freeze({
   ADULT: '성인용',
   ADOLESCENT: '청소년용',
-  CHILD: '아동용'
+  CHILD: '아동용',
+  'ISCT-50': '아동·청소년용',
+  'ISCT-S50': '성인용(미혼·일반)',
+  'ISCT-M50': '성인 기혼자용',
+  'ISCT-Y50': '유아·초등저학년용'
 });
 
-/** 연령별 한 화면 문항 수 */
+/** 양식별 한 화면 문항 수 */
 export const SCT_ITEMS_PER_PAGE = Object.freeze({
   ADULT: 5,
   ADOLESCENT: 3,
-  CHILD: 2
+  CHILD: 2,
+  'ISCT-50': 3,
+  'ISCT-S50': 5,
+  'ISCT-M50': 5,
+  'ISCT-Y50': 2
 });
 
 export const SCT_STATUS = Object.freeze({

@@ -48,7 +48,7 @@ public final class SctSmsMessageBuilder {
                 case ADULT, ISCT_S50 -> "성인 문장완성";
                 case ISCT_M50 -> "기혼 문장완성";
                 case ADOLESCENT, ISCT_50 -> "청소년 문장완성";
-                case CHILD, ISCT_Y50 -> "아동 문장완성";
+                case CHILD -> "아동 문장완성";
             };
         } catch (IllegalArgumentException ex) {
             return "문장완성";
@@ -183,7 +183,6 @@ public final class SctSmsMessageBuilder {
             case ISCT_50 -> "아동·청소년용";
             case ISCT_S50 -> "성인용(미혼·일반)";
             case ISCT_M50 -> "성인 기혼자용";
-            case ISCT_Y50 -> "유아·초등저학년용";
         };
         String date = formatKoreanMonthDaySpaced(expiresAt);
         StringBuilder sb = new StringBuilder();

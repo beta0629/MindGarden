@@ -5,7 +5,7 @@
  * @since 2026-11-23
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import PropTypes from 'prop-types';
 import UnifiedModal from '../../common/modals/UnifiedModal';
 import MGButton from '../../common/MGButton';
@@ -39,6 +39,26 @@ const canUseSctPublicLinkUi = (user) => (
 );
 
 /**
+ * API 양식 행이 온라인 발송 대상인지.
+ * `onlineEnabled`/`online_enabled` 가 있으면 우선, 없으면 알려진 온라인 3종으로 필터.
+ *
+ * @param {object} form
+ * @returns {boolean}
+ */
+const isOnlineFormOption = (form) => {
+  if (!form || typeof form !== 'object') {
+    return false;
+  }
+  if (typeof form.onlineEnabled === 'boolean') {
+    return form.onlineEnabled;
+  }
+  if (typeof form.online_enabled === 'boolean') {
+    return form.online_enabled;
+  }
+  return SCT_ONLINE_FORM_TYPES.includes(form.formType);
+};
+
+/**
  * @param {{
  *   isOpen: boolean,
  *   onClose: () => void,
@@ -58,6 +78,7 @@ const SctSendSheet = ({ isOpen, onClose, client, hasActiveDraft = false, onSent 
   const { user } = useSession();
   const canPublicLink = canUseSctPublicLinkUi(user);
   const [forms, setForms] = useState([]);
+  const [formsLoading, setFormsLoading] = useState(false);
   const [formType, setFormType] = useState(SCT_FORM_TYPE.ISCT_S50);
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
@@ -73,6 +94,7 @@ const SctSendSheet = ({ isOpen, onClose, client, hasActiveDraft = false, onSent 
   useEffect(() => {
     if (!isOpen) return undefined;
     setSentInvitation(null);
+    setFormsLoading(true);
     let cancelled = false;
     (async() => {
       try {
@@ -81,9 +103,7 @@ const SctSendSheet = ({ isOpen, onClose, client, hasActiveDraft = false, onSent 
           fetchSctSettings().catch(() => null)
         ]);
         if (cancelled) return;
-        const onlineForms = (formList || []).filter(
-          (f) => SCT_ONLINE_FORM_TYPES.includes(f.formType)
-        );
+        const onlineForms = (formList || []).filter(isOnlineFormOption);
         setForms(onlineForms);
         const days = settings?.linkExpiryDays ?? SCT_DEFAULTS.LINK_EXPIRY_DAYS;
         setCenterDefaultDays(days);
@@ -95,16 +115,23 @@ const SctSendSheet = ({ isOpen, onClose, client, hasActiveDraft = false, onSent 
           typeof settings?.mobilePhone === 'string' ? settings.mobilePhone.trim() : ''
         );
         const recommended = resolveSctRecommendedFormType(client);
-        if (recommended && SCT_ONLINE_FORM_TYPES.includes(recommended)) {
+        const onlineTypes = onlineForms.map((f) => f.formType);
+        if (recommended && onlineTypes.includes(recommended)) {
           setFormType(recommended);
         } else if (onlineForms[0]?.formType) {
           setFormType(onlineForms[0].formType);
         } else {
           setFormType(SCT_FORM_TYPE.ISCT_S50);
         }
+        setError('');
       } catch (e) {
         if (!cancelled) {
+          setForms([]);
           setError(resolveUserFacingApiErrorMessage(e, SCT_UI.LOAD_FAIL));
+        }
+      } finally {
+        if (!cancelled) {
+          setFormsLoading(false);
         }
       }
     })();
@@ -115,8 +142,16 @@ const SctSendSheet = ({ isOpen, onClose, client, hasActiveDraft = false, onSent 
     };
   }, [isOpen, client]);
 
+  const kindOptions = useMemo(
+    () => forms.map((f) => ({
+      value: f.formType,
+      label: SCT_FORM_TYPE_LABEL[f.formType] || f.title || f.formType
+    })),
+    [forms]
+  );
+
   const validate = () => {
-    if (!formType || !SCT_ONLINE_FORM_TYPES.includes(formType)) {
+    if (!formType || !kindOptions.some((opt) => opt.value === formType)) {
       return SCT_UI.VALIDATE_REQUIRED;
     }
     if (!phone.trim() && !email.trim()) return SCT_UI.VALIDATE_REQUIRED;
@@ -166,12 +201,6 @@ const SctSendSheet = ({ isOpen, onClose, client, hasActiveDraft = false, onSent 
     }
   };
 
-  const kindOptions = SCT_ONLINE_FORM_TYPES.map((key) => ({
-    value: key,
-    label: SCT_FORM_TYPE_LABEL[key],
-    fromApi: forms.find((f) => f.formType === key)
-  }));
-
   const showingQr = Boolean(canPublicLink && sentInvitation);
 
   return (
@@ -191,6 +220,7 @@ const SctSendSheet = ({ isOpen, onClose, client, hasActiveDraft = false, onSent 
             variant="primary"
             preventDoubleClick={false}
             loading={busy}
+            disabled={formsLoading || kindOptions.length === 0}
             onClick={handleSend}
           >
             {SCT_UI.SEND_SMS}
@@ -231,21 +261,27 @@ const SctSendSheet = ({ isOpen, onClose, client, hasActiveDraft = false, onSent 
 
             <div className="mg-v2-sct-field">
               <label id="sct-form-kind">{SCT_UI.FORM_KIND}</label>
-              <div className="mg-v2-sct-kind-grid" role="group" aria-labelledby="sct-form-kind">
-                {kindOptions.map((opt) => (
-                  <MGButton
-                    key={opt.value}
-                    type="button"
-                    variant="outline"
-                    preventDoubleClick={false}
-                    aria-pressed={formType === opt.value}
-                    onClick={() => setFormType(opt.value)}
-                  >
-                    {opt.label}
-                    {recommendedType === opt.value ? ` · ${SCT_UI.RECOMMENDED}` : ''}
-                  </MGButton>
-                ))}
-              </div>
+              {formsLoading ? (
+                <p className={SCT_CSS.CAPTION} role="status">{SCT_UI.LOADING}</p>
+              ) : kindOptions.length === 0 ? (
+                <p className="mg-v2-sct-warn" role="alert">{SCT_UI.LOAD_FAIL}</p>
+              ) : (
+                <div className="mg-v2-sct-kind-grid" role="group" aria-labelledby="sct-form-kind">
+                  {kindOptions.map((opt) => (
+                    <MGButton
+                      key={opt.value}
+                      type="button"
+                      variant="outline"
+                      preventDoubleClick={false}
+                      aria-pressed={formType === opt.value}
+                      onClick={() => setFormType(opt.value)}
+                    >
+                      {opt.label}
+                      {recommendedType === opt.value ? ` · ${SCT_UI.RECOMMENDED}` : ''}
+                    </MGButton>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="mg-v2-sct-field">

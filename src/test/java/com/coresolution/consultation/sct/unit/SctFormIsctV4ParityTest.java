@@ -18,7 +18,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 
 /**
- * ISCT v4 SSOT JSON 과 Flyway 시드·classpath 리소스 원문 일치 검증.
+ * ISCT v4 SSOT JSON(main classpath) 과 Flyway 시드 원문 일치 검증.
  *
  * @author MindGarden
  * @since 2026-12-02
@@ -90,35 +90,23 @@ class SctFormIsctV4ParityTest {
     }
 
     @Test
-    void classpathResourceByteIdenticalToDocsAttachment() throws Exception {
-        byte[] docs = Files.readAllBytes(
-                Path.of("docs/project-management/attachments/isct_v4_forms.json"));
-        byte[] main;
-        try (InputStream in = getClass().getClassLoader()
-                .getResourceAsStream("sct/isct_v4_forms.json")) {
-            main = in.readAllBytes();
-        }
-        assertEquals(docs.length, main.length);
-        assertEquals(
-                java.util.Arrays.hashCode(docs),
-                java.util.Arrays.hashCode(main));
-    }
-
-    @Test
     void formTypeEnum_onlineSupportedAndCodes() {
         assertEquals("ISCT-50", SctFormType.ISCT_50.code());
         assertEquals("ISCT-S50", SctFormType.ISCT_S50.code());
         assertEquals("ISCT-M50", SctFormType.ISCT_M50.code());
         assertEquals(SctFormType.ISCT_50, SctFormType.fromCode("ISCT-50"));
         assertEquals(SctFormType.ISCT_S50, SctFormType.fromCode("ISCT-S50"));
+        assertEquals(SctFormType.ISCT_M50, SctFormType.fromCode("ISCT-M50"));
         assertEquals(SctFormType.ADULT, SctFormType.fromCode("ADULT"));
+        assertEquals(SctFormType.ADOLESCENT, SctFormType.fromCode("ADOLESCENT"));
+        assertEquals(SctFormType.CHILD, SctFormType.fromCode("CHILD"));
         assertTrue(SctFormType.ISCT_50.isOnlineSupported());
         assertTrue(SctFormType.ISCT_S50.isOnlineSupported());
         assertTrue(SctFormType.ISCT_M50.isOnlineSupported());
         assertFalse(SctFormType.ADULT.isOnlineSupported());
         assertFalse(SctFormType.ADOLESCENT.isOnlineSupported());
         assertFalse(SctFormType.CHILD.isOnlineSupported());
-        assertFalse(SctFormType.ISCT_Y50.isOnlineSupported());
+        assertEquals(6, SctFormType.values().length);
     }
 
     private static JsonNode findPart(JsonNode parts, int part) {

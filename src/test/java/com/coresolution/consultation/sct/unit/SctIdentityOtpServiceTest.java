@@ -238,6 +238,18 @@ class SctIdentityOtpServiceTest {
     }
 
     @Test
+    @DisplayName("assertOnlineFormType fail-closed — 미등록 formType 한국어 거부")
+    void unknownFormType_rejectedFailClosed() {
+        template.setFormType("ISCT-Y50");
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> service.sendOtp(RAW_TOKEN,
+                        SctIdentityOtpSendRequest.builder().phone(PHONE).build(), "127.0.0.1"));
+        assertEquals(SctConstants.MSG_UNSUPPORTED_FORM_TYPE, ex.getMessage());
+        assertFalse(ex.getMessage().contains("Unknown SCT formType"));
+        verify(smsAuthService, never()).sendConfidentialNotificationMessage(anyString(), anyString());
+    }
+
+    @Test
     @DisplayName("send — 일치 시 발송·해시 저장, 평문 미저장")
     void sendMatch_storesCodeHashOnly() {
         when(devCodeStore.getIfAvailable()).thenReturn(devStore);

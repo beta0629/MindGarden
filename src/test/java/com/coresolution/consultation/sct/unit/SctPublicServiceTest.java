@@ -3,6 +3,7 @@ package com.coresolution.consultation.sct.unit;
 import com.coresolution.consultation.security.pii.PiiTestSecrets;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -350,6 +351,20 @@ class SctPublicServiceTest {
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> sctPublicService.getMeta(RAW_TOKEN));
         assertEquals(SctConstants.MSG_CHILD_ONLINE_UNSUPPORTED, ex.getMessage());
+    }
+
+    @Test
+    @DisplayName("assertOnlineFormType fail-closed — 미등록 formType 한국어 거부")
+    void unknownFormType_rejectedFailClosed() {
+        template.setFormType("ISCT_S50");
+        when(invitationRepository.findByTokenHashAndIsDeletedFalse(any()))
+                .thenReturn(Optional.of(invitation));
+        when(formTemplateRepository.findByIdAndIsDeletedFalse(1L)).thenReturn(Optional.of(template));
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> sctPublicService.getMeta(RAW_TOKEN));
+        assertEquals(SctConstants.MSG_UNSUPPORTED_FORM_TYPE, ex.getMessage());
+        assertFalse(ex.getMessage().contains("Unknown SCT formType"));
     }
 
     @Test

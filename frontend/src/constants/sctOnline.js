@@ -52,9 +52,7 @@ export const SCT_FORM_TYPE = Object.freeze({
   CHILD: 'CHILD',
   ISCT_50: 'ISCT-50',
   ISCT_S50: 'ISCT-S50',
-  ISCT_M50: 'ISCT-M50',
-  /** 온라인 미지원(시드 시에도 발송 차단) */
-  ISCT_Y50: 'ISCT-Y50'
+  ISCT_M50: 'ISCT-M50'
 });
 
 /**
@@ -76,8 +74,7 @@ export const SCT_FORM_TYPE_LABEL = Object.freeze({
   CHILD: '아동용',
   'ISCT-50': '아동·청소년용',
   'ISCT-S50': '성인용(미혼·일반)',
-  'ISCT-M50': '성인 기혼자용',
-  'ISCT-Y50': '유아·초등저학년용'
+  'ISCT-M50': '성인 기혼자용'
 });
 
 /** 양식별 한 화면 문항 수 */
@@ -87,8 +84,7 @@ export const SCT_ITEMS_PER_PAGE = Object.freeze({
   CHILD: 2,
   'ISCT-50': 3,
   'ISCT-S50': 5,
-  'ISCT-M50': 5,
-  'ISCT-Y50': 2
+  'ISCT-M50': 5
 });
 
 export const SCT_STATUS = Object.freeze({
@@ -647,6 +643,7 @@ export const SCT_TEST_ID = Object.freeze({
   FONT_SIZE: 'sct-font-size',
   SEARCH: 'sct-session-search',
   DOMAIN_CHIP: 'sct-domain-chip',
+  ADMIN_ANSWER_DOMAIN: 'sct-admin-answer-domain',
   DESTROY_BTN: 'sct-destroy-btn',
   DESTROY_BADGE: 'sct-destroy-badge',
   MANAGEMENT_NO: 'sct-management-no',

@@ -106,6 +106,10 @@ public final class SctConstants {
     public static final String MSG_CHILD_ONLINE_UNSUPPORTED =
             "아동용 질문지는 온라인으로 실시하지 않습니다.";
 
+    /** 지원하지 않는 formType(별칭·대소문자·미등록 코드). */
+    public static final String MSG_UNSUPPORTED_FORM_TYPE =
+            "지원하지 않는 검사 양식입니다.";
+
     /** 온라인 미지원 양식(구버전·비온라인) 발송 차단. */
     public static final String MSG_ONLINE_UNSUPPORTED =
             "선택한 질문지는 온라인으로 발송할 수 없습니다.";

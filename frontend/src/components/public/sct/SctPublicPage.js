@@ -54,6 +54,8 @@ import {
   SCT_TEST_ID,
   SCT_UI
 } from '../../../constants/sctOnline';
+import { resolveSctPartHeader } from '../../../constants/sctDomainGrouping';
+import { parseSctHeaderFields } from '../../../utils/sctHeaderFields';
 import SctThumbBar from './molecules/SctThumbBar';
 import SctProgressTicks from './molecules/SctProgressTicks';
 import SctQuestionItem from './molecules/SctQuestionItem';
@@ -148,9 +150,13 @@ const SctPublicPage = () => {
   const [navBusy, setNavBusy] = useState(false);
 
   const formType = meta?.formType || form?.formType || SCT_FORM_TYPE.ADULT;
-  const isChild = formType === SCT_FORM_TYPE.CHILD;
+  const isChild = formType === SCT_FORM_TYPE.CHILD || formType === SCT_FORM_TYPE.ISCT_Y50;
   const perPage = SCT_ITEMS_PER_PAGE[formType] || SCT_ITEMS_PER_PAGE.ADULT;
   const items = form?.items || [];
+  const demographicFields = useMemo(
+    () => parseSctHeaderFields(form?.headerFieldsJson),
+    [form?.headerFieldsJson]
+  );
 
   const answersByItemNo = useMemo(() => {
     const map = {};
@@ -1165,15 +1171,46 @@ const SctPublicPage = () => {
       body = (
         <>
           {renderTop(kindLabel, true)}
+          {currentPage === 0 && demographicFields.length > 0 ? (
+            <section className="mg-v2-sct-demo" aria-label="작성 정보">
+              {demographicFields.map((field) => (
+                <div className="mg-v2-sct-field" key={field.label}>
+                  <label htmlFor={`sct-demo-${field.label}`}>{field.label}</label>
+                  <input
+                    id={`sct-demo-${field.label}`}
+                    type="text"
+                    placeholder={field.placeholder || undefined}
+                    readOnly
+                    aria-readonly="true"
+                  />
+                </div>
+              ))}
+            </section>
+          ) : null}
+          {form?.instructionText && currentPage === 0 ? (
+            <p className="mg-v2-sct-lead">
+              <SafeText>{form.instructionText}</SafeText>
+            </p>
+          ) : null}
           <div className="mg-v2-sct-items">
-            {pageItems.map((item) => (
-              <SctQuestionItem
-                key={item.formItemId || item.itemNo}
-                item={item}
-                value={answersMap[item.formItemId]}
-                onChange={(next) => updateAnswer(item, next)}
-              />
-            ))}
+            {pageItems.map((item, idx) => {
+              const prev = idx > 0 ? pageItems[idx - 1] : null;
+              const showPart = Boolean(item.domainCode)
+                && (!prev || prev.domainCode !== item.domainCode);
+              const partHeader = showPart
+                ? resolveSctPartHeader(item.domainCode, item.domainLabel)
+                : '';
+              return (
+                <SctQuestionItem
+                  key={item.formItemId || item.itemNo}
+                  item={item}
+                  value={answersMap[item.formItemId]}
+                  onChange={(next) => updateAnswer(item, next)}
+                  showPartHeader={showPart}
+                  partHeader={partHeader}
+                />
+              );
+            })}
             <div className="mg-v2-sct-field">
               <MGButton type="button" variant="outline" preventDoubleClick={false} onClick={saveNow}>
                 {SCT_UI.SAVE_DRAFT}

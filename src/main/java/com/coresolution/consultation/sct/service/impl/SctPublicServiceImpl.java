@@ -433,9 +433,19 @@ public class SctPublicServiceImpl implements SctPublicService {
     private void assertOnlineFormType(SctInvitation invitation) {
         formTemplateRepository.findByIdAndIsDeletedFalse(invitation.getFormTemplateId())
                 .ifPresent(template -> {
-                    if (SctFormType.CHILD.name().equals(template.getFormType())) {
-                        throw new IllegalArgumentException(
-                                SctConstants.MSG_CHILD_ONLINE_UNSUPPORTED);
+                    try {
+                        SctFormType type = SctFormType.fromCode(template.getFormType());
+                        // 기존 ADULT/ADOLESCENT 초대는 하위호환으로 공개 실시 허용.
+                        // 아동·Y50 등 본래 비온라인만 거부.
+                        if (type.isChildBand()) {
+                            throw new IllegalArgumentException(
+                                    SctConstants.MSG_CHILD_ONLINE_UNSUPPORTED);
+                        }
+                    } catch (IllegalArgumentException ex) {
+                        if (SctConstants.MSG_CHILD_ONLINE_UNSUPPORTED.equals(ex.getMessage())) {
+                            throw ex;
+                        }
+                        // 알 수 없는 formType — 기존 초대 조회 방해하지 않음
                     }
                 });
     }

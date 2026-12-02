@@ -12,16 +12,23 @@ import {
 } from '../sctRecommendedFormType';
 
 describe('resolveSctRecommendedFormType', () => {
-  it('age 25 → ADULT', () => {
-    expect(resolveSctRecommendedFormType({ age: 25 })).toBe(SCT_FORM_TYPE.ADULT);
+  it('age 25 → ISCT-S50', () => {
+    expect(resolveSctRecommendedFormType({ age: 25 })).toBe(SCT_FORM_TYPE.ISCT_S50);
   });
 
-  it('age 18 → ADOLESCENT', () => {
-    expect(resolveSctRecommendedFormType({ age: 18 })).toBe(SCT_FORM_TYPE.ADOLESCENT);
+  it('age 25 married → ISCT-M50', () => {
+    expect(resolveSctRecommendedFormType({ age: 25, isMarried: true }))
+      .toBe(SCT_FORM_TYPE.ISCT_M50);
+    expect(resolveSctRecommendedFormType({ age: 30, maritalStatus: 'MARRIED' }))
+      .toBe(SCT_FORM_TYPE.ISCT_M50);
   });
 
-  it('age 19 → ADULT', () => {
-    expect(resolveSctRecommendedFormType({ age: 19 })).toBe(SCT_FORM_TYPE.ADULT);
+  it('age 18 → ISCT-50', () => {
+    expect(resolveSctRecommendedFormType({ age: 18 })).toBe(SCT_FORM_TYPE.ISCT_50);
+  });
+
+  it('age 19 → ISCT-S50', () => {
+    expect(resolveSctRecommendedFormType({ age: 19 })).toBe(SCT_FORM_TYPE.ISCT_S50);
   });
 
   it('age/birthDate 없음 → null', () => {
@@ -35,6 +42,6 @@ describe('resolveSctRecommendedFormType', () => {
     const age = resolveClientAgeYears({ birthDate });
     expect(age).not.toBeNull();
     expect(age).toBeGreaterThanOrEqual(19);
-    expect(resolveSctRecommendedFormType({ birthDate })).toBe(SCT_FORM_TYPE.ADULT);
+    expect(resolveSctRecommendedFormType({ birthDate })).toBe(SCT_FORM_TYPE.ISCT_S50);
   });
 });

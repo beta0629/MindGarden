@@ -138,4 +138,22 @@ class SctSmsMessageBuilderTest {
         assertFalse(body.contains("02-0000-1111"));
         assertTrue(body.contains(SHORT_URL));
     }
+
+    @Test
+    @DisplayName("ISCT v4 코드 — 제목·LMS 라벨")
+    void isctV4TitlesAndLmsLabels() {
+        assertEquals("청소년 문장완성",
+                SctSmsMessageBuilder.shortTitleForFormType("ISCT-50"));
+        assertEquals("성인 문장완성",
+                SctSmsMessageBuilder.shortTitleForFormType("ISCT-S50"));
+        assertEquals("기혼 문장완성",
+                SctSmsMessageBuilder.shortTitleForFormType("ISCT-M50"));
+        LocalDateTime expires = LocalDateTime.of(2026, 12, 9, 23, 59);
+        String lms = SctSmsMessageBuilder.buildLmsFallbackBody(
+                "ISCT-50", expires, null, "https://example.test/public/sct/x");
+        assertTrue(lms.contains("아동·청소년용"));
+        String lmsMarried = SctSmsMessageBuilder.buildLmsFallbackBody(
+                "ISCT-M50", expires, null, "https://example.test/public/sct/x");
+        assertTrue(lmsMarried.contains("성인 기혼자용"));
+    }
 }

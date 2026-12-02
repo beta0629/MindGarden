@@ -117,9 +117,9 @@ class SctInvitationServiceTest {
         template = SctFormTemplate.builder()
                 .id(10L)
                 .tenantId("")
-                .formType("ADULT")
-                .formVersion("v3")
-                .title("성인용")
+                .formType("ISCT-S50")
+                .formVersion("v4")
+                .title("성인용(미혼·일반)")
                 .instructionText("안내")
                 .isActive(true)
                 .isDeleted(false)
@@ -160,7 +160,7 @@ class SctInvitationServiceTest {
         assertThrows(SctFeatureDisabledException.class, () ->
                 invitationService.createInvitation("t1", admin,
                         SctInviteCreateRequest.builder()
-                                .formType("ADULT").phone("01012345678").build()));
+                                .formType("ISCT-S50").phone("01012345678").build()));
     }
 
     @Test
@@ -173,12 +173,32 @@ class SctInvitationServiceTest {
     }
 
     @Test
+    void createLegacyAdultForm_rejectedAsOnlineUnsupported() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () ->
+                invitationService.createInvitation("t1", admin,
+                        SctInviteCreateRequest.builder()
+                                .formType("ADULT").phone("01012345678").build()));
+        assertEquals(SctConstants.MSG_ONLINE_UNSUPPORTED, ex.getMessage());
+        verify(invitationRepository, never()).save(any());
+    }
+
+    @Test
+    void createLegacyAdolescentForm_rejectedAsOnlineUnsupported() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () ->
+                invitationService.createInvitation("t1", admin,
+                        SctInviteCreateRequest.builder()
+                                .formType("ADOLESCENT").phone("01012345678").build()));
+        assertEquals(SctConstants.MSG_ONLINE_UNSUPPORTED, ex.getMessage());
+        verify(invitationRepository, never()).save(any());
+    }
+
+    @Test
     void createUsesSettingsExpiry_andDoesNotMutateExistingExpiresAt() {
         when(sctSettingsService.resolveLinkExpiryDays("t1")).thenReturn(21);
         stubManagementNo("t1");
         when(formTemplateRepository
                 .findByTenantIdAndFormTypeAndFormVersionAndIsActiveTrueAndIsDeletedFalse(
-                        "", "ADULT", "v3")).thenReturn(Optional.of(template));
+                        "", "ISCT-S50", "v4")).thenReturn(Optional.of(template));
         when(smsAuthService.isTestMode()).thenReturn(true);
         when(invitationRepository.save(any())).thenAnswer(inv -> {
             SctInvitation i = inv.getArgument(0);
@@ -192,7 +212,7 @@ class SctInvitationServiceTest {
         LocalDateTime before = LocalDateTime.now();
         var created = invitationService.createInvitation("t1", admin,
                 SctInviteCreateRequest.builder()
-                        .formType("ADULT").phone("01012345678").build());
+                        .formType("ISCT-S50").phone("01012345678").build());
 
         ArgumentCaptor<SctInvitation> captor = ArgumentCaptor.forClass(SctInvitation.class);
         verify(invitationRepository, org.mockito.Mockito.atLeastOnce()).save(captor.capture());
@@ -218,7 +238,7 @@ class SctInvitationServiceTest {
         stubManagementNo("t1");
         when(formTemplateRepository
                 .findByTenantIdAndFormTypeAndFormVersionAndIsActiveTrueAndIsDeletedFalse(
-                        "", "ADULT", "v3")).thenReturn(Optional.of(template));
+                        "", "ISCT-S50", "v4")).thenReturn(Optional.of(template));
         when(smsAuthService.isTestMode()).thenReturn(true);
         when(invitationRepository.save(any())).thenAnswer(inv -> {
             SctInvitation i = inv.getArgument(0);
@@ -231,7 +251,7 @@ class SctInvitationServiceTest {
 
         var created = invitationService.createInvitation("t1", staff,
                 SctInviteCreateRequest.builder()
-                        .formType("ADULT").phone("01012345678").build());
+                        .formType("ISCT-S50").phone("01012345678").build());
 
         assertNull(created.getPublicUrl());
         assertNull(created.getToken());
@@ -378,6 +398,48 @@ class SctInvitationServiceTest {
         assertEquals("SCT-000007", view.getManagementNo());
         verify(sctAccessLogService).logViewBody(
                 eq(existing), eq(1L), eq("ADMIN"), eq("1.1.1.1"), eq("ua"));
+    }
+
+    @Test
+    void legacyAdultInvitation_stillReadableViaTemplateFk() {
+        SctFormTemplate legacyAdult = SctFormTemplate.builder()
+                .id(10L)
+                .tenantId("")
+                .formType("ADULT")
+                .formVersion("v3")
+                .title("성인용")
+                .instructionText("안내")
+                .isActive(true)
+                .isDeleted(false)
+                .build();
+        SctInvitation existing = SctInvitation.builder()
+                .formTemplateId(10L)
+                .managementNo("SCT-000077")
+                .tokenHash("legacy-hash")
+                .tokenExpiresAt(LocalDateTime.of(2026, 12, 1, 0, 0))
+                .status(SctInviteStatus.SUBMITTED.name())
+                .sentByUserId(1L)
+                .verifyFailCount(0)
+                .build();
+        existing.setId(770L);
+        existing.setTenantId("t1");
+
+        when(sctSettingsService.resolveRetentionDays("t1")).thenReturn(365);
+        when(invitationRepository.findByTenantIdAndIdAndIsDeletedFalse("t1", 770L))
+                .thenReturn(Optional.of(existing));
+        when(formTemplateRepository.findByIdAndIsDeletedFalse(10L))
+                .thenReturn(Optional.of(legacyAdult));
+        when(answerRepository.findByTenantIdAndInvitationId("t1", 770L))
+                .thenReturn(Collections.emptyList());
+        when(formItemRepository.findByFormTemplateIdOrderBySortOrderAsc(10L))
+                .thenReturn(Collections.emptyList());
+        when(sctAccessLogService.logViewBody(any(), any(), any(), any(), any()))
+                .thenReturn(new SctAccessLog());
+        when(auditLogService.record(any())).thenAnswer(i -> i.getArgument(0));
+
+        var view = invitationService.getInvitation("t1", admin, 770L, true, "1.1.1.1", "ua");
+        assertEquals("ADULT", view.getFormType());
+        assertEquals("SCT-000077", view.getManagementNo());
     }
 
     @Test
@@ -702,7 +764,7 @@ class SctInvitationServiceTest {
         stubManagementNo("t1");
         when(formTemplateRepository
                 .findByTenantIdAndFormTypeAndFormVersionAndIsActiveTrueAndIsDeletedFalse(
-                        "", "ADULT", "v3")).thenReturn(Optional.of(template));
+                        "", "ISCT-S50", "v4")).thenReturn(Optional.of(template));
         when(smsAuthService.isTestMode()).thenReturn(false);
         when(smsAuthService.sendNotificationMessage(anyString(), anyString())).thenReturn(true);
         when(invitationRepository.save(any())).thenAnswer(inv -> {
@@ -716,7 +778,7 @@ class SctInvitationServiceTest {
 
         var created = invitationService.createInvitation("t1", admin,
                 SctInviteCreateRequest.builder()
-                        .formType("ADULT").phone("01012345678").build());
+                        .formType("ISCT-S50").phone("01012345678").build());
 
         ArgumentCaptor<String> messageCaptor = ArgumentCaptor.forClass(String.class);
         verify(smsAuthService).sendNotificationMessage(eq("01012345678"), messageCaptor.capture());
@@ -739,7 +801,7 @@ class SctInvitationServiceTest {
         stubManagementNo("t1");
         when(formTemplateRepository
                 .findByTenantIdAndFormTypeAndFormVersionAndIsActiveTrueAndIsDeletedFalse(
-                        "", "ADULT", "v3")).thenReturn(Optional.of(template));
+                        "", "ISCT-S50", "v4")).thenReturn(Optional.of(template));
         when(smsAuthService.isTestMode()).thenReturn(true);
         when(invitationRepository.save(any())).thenAnswer(inv -> {
             SctInvitation i = inv.getArgument(0);
@@ -752,7 +814,7 @@ class SctInvitationServiceTest {
 
         var created = invitationService.createInvitation("t1", admin,
                 SctInviteCreateRequest.builder()
-                        .formType("ADULT").phone("01012345678").build());
+                        .formType("ISCT-S50").phone("01012345678").build());
 
         verify(tenantPublicUrlResolver, org.mockito.Mockito.atLeastOnce())
                 .resolveAbsoluteShortUrl(eq("t1"), anyString());
@@ -848,7 +910,7 @@ class SctInvitationServiceTest {
         String body = messageCaptor.getValue();
         assertTrue(body.contains(publicUrl));
         assertFalse(body.contains("문의"));
-        assertTrue(body.contains("성인용 문장완성"));
+        assertTrue(body.contains("성인용(미혼·일반) 문장완성"));
         assertEquals(SctConstants.SMS_RESULT_LMS_FALLBACK, result.getSmsDispatchResult());
         verify(sctSettingsService).resolvePublicOfficePhone("t1");
         verify(tenantPublicUrlResolver, org.mockito.Mockito.atLeastOnce())
@@ -867,7 +929,7 @@ class SctInvitationServiceTest {
         when(managementNoSeqRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         when(formTemplateRepository
                 .findByTenantIdAndFormTypeAndFormVersionAndIsActiveTrueAndIsDeletedFalse(
-                        "", "ADULT", "v3")).thenReturn(Optional.of(template));
+                        "", "ISCT-S50", "v4")).thenReturn(Optional.of(template));
         when(invitationRepository.save(any())).thenAnswer(inv -> {
             SctInvitation i = inv.getArgument(0);
             if (i.getId() == null) {
@@ -882,7 +944,7 @@ class SctInvitationServiceTest {
         assertThrows(IllegalStateException.class, () ->
                 invitationService.createInvitation("t1", admin,
                         SctInviteCreateRequest.builder()
-                                .formType("ADULT").phone("01012345678").build()));
+                                .formType("ISCT-S50").phone("01012345678").build()));
         verify(smsAuthService, never()).sendNotificationMessage(anyString(), anyString());
         verify(smsAuthService, never()).isTestMode();
     }

@@ -1,5 +1,5 @@
 /**
- * SCT 질문지 보내기 시트 — 온라인은 성인·청소년만
+ * SCT 질문지 보내기 시트 — 온라인은 ISCT v4 3종(아동·청소년/성인/기혼)
  *
  * @author MindGarden
  * @since 2026-11-23
@@ -58,7 +58,7 @@ const SctSendSheet = ({ isOpen, onClose, client, hasActiveDraft = false, onSent 
   const { user } = useSession();
   const canPublicLink = canUseSctPublicLinkUi(user);
   const [forms, setForms] = useState([]);
-  const [formType, setFormType] = useState(SCT_FORM_TYPE.ADULT);
+  const [formType, setFormType] = useState(SCT_FORM_TYPE.ISCT_S50);
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [expiresInDays, setExpiresInDays] = useState(SCT_DEFAULTS.LINK_EXPIRY_DAYS);
@@ -100,7 +100,7 @@ const SctSendSheet = ({ isOpen, onClose, client, hasActiveDraft = false, onSent 
         } else if (onlineForms[0]?.formType) {
           setFormType(onlineForms[0].formType);
         } else {
-          setFormType(SCT_FORM_TYPE.ADULT);
+          setFormType(SCT_FORM_TYPE.ISCT_S50);
         }
       } catch (e) {
         if (!cancelled) {

@@ -38,8 +38,22 @@ export const SCT_DOMAIN_TITLE_BY_CODE = Object.freeze({
   EMOTION: '감정',
   PLAY: '놀이·좋아하는 것',
   WISH: '바람·소원',
-  WORRY: '걱정'
+  WORRY: '걱정',
+  PART_1: 'Part 1',
+  PART_2: 'Part 2',
+  PART_3: 'Part 3',
+  PART_4: 'Part 4',
+  PART_5: 'Part 5'
 });
+
+/** ISCT v4 Part 순서 */
+export const SCT_ISCT_V4_PART_ORDER = Object.freeze([
+  'PART_1',
+  'PART_2',
+  'PART_3',
+  'PART_4',
+  'PART_5'
+]);
 
 /**
  * web-handoff 영역별 문항 번호표 순서(시드 domain_code).
@@ -79,8 +93,30 @@ export const SCT_DOMAIN_ORDER_BY_FORM = Object.freeze({
     'PLAY',
     'WISH',
     'WORRY'
-  ]
+  ],
+  [SCT_FORM_TYPE.ISCT_50]: SCT_ISCT_V4_PART_ORDER,
+  [SCT_FORM_TYPE.ISCT_S50]: SCT_ISCT_V4_PART_ORDER,
+  [SCT_FORM_TYPE.ISCT_M50]: SCT_ISCT_V4_PART_ORDER
 });
+
+/**
+ * domainLabel 이 Part 영역 원문일 때 표시용으로 Part N · 라벨 조합.
+ *
+ * @param {string|null|undefined} domainCode
+ * @param {string|null|undefined} domainLabel
+ * @returns {string}
+ */
+export function resolveSctPartHeader(domainCode, domainLabel) {
+  if (domainCode && /^PART_[1-5]$/.test(domainCode)) {
+    const partNo = domainCode.replace('PART_', '');
+    const label = domainLabel || SCT_DOMAIN_TITLE_BY_CODE[domainCode] || `Part ${partNo}`;
+    if (label.startsWith('Part ')) {
+      return label;
+    }
+    return `Part ${partNo} · ${label}`;
+  }
+  return resolveSctDomainTitle(domainCode, domainLabel);
+}
 
 /**
  * 영역 표시명 결정.
@@ -90,6 +126,13 @@ export const SCT_DOMAIN_ORDER_BY_FORM = Object.freeze({
  * @returns {string}
  */
 export function resolveSctDomainTitle(domainCode, domainLabel) {
+  // ISCT v4 Part — domainLabel(manual_label) 원문 우선
+  if (domainCode && /^PART_[1-5]$/.test(domainCode)) {
+    if (domainLabel) {
+      return domainLabel;
+    }
+    return SCT_DOMAIN_TITLE_BY_CODE[domainCode] || domainCode;
+  }
   if (domainCode && SCT_DOMAIN_TITLE_BY_CODE[domainCode]) {
     return SCT_DOMAIN_TITLE_BY_CODE[domainCode];
   }

@@ -28,6 +28,7 @@ public final class ClientMessageSanitizer {
     /** 응답에 나가면 안 되는 기술 메시지 조각 (예외 원문·입력 원문·클래스명·SQL) */
     private static final List<String> TECHNICAL_MARKERS = List.of(
             "For input string", "No enum constant", "Unknown column", "could not execute",
+            "Unknown SCT formType",
             "java.", "javax.", "jakarta.", "org.springframework", "com.coresolution",
             "Exception", "SQL", "Caused by", "\tat ");
 

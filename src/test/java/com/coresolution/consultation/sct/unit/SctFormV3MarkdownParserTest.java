@@ -53,7 +53,7 @@ class SctFormV3MarkdownParserTest {
         Path seed = Path.of("src/main/resources/db/migration/V20261123_002__seed_sct_form_v3_items.sql");
         assertTrue(Files.exists(seed));
         String seedSql = Files.readString(seed);
-        for (SctFormType type : SctFormType.values()) {
+        for (SctFormType type : List.of(SctFormType.ADULT, SctFormType.ADOLESCENT, SctFormType.CHILD)) {
             for (String prompt : prompts.get(type)) {
                 String escaped = prompt.replace("'", "''");
                 assertTrue(seedSql.contains(escaped),

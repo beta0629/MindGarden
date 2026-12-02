@@ -35,6 +35,10 @@ import {
   SCT_TEST_ID,
   SCT_UI
 } from '../../../constants/sctOnline';
+import {
+  groupSctAnswersByDomain,
+  resolveSctPartHeader
+} from '../../../constants/sctDomainGrouping';
 import SctSendSheet from './SctSendSheet';
 import SctInviteQrCard from './SctInviteQrCard';
 import './sctAdmin.css';
@@ -132,6 +136,13 @@ const SctClientQuestionnairePanel = ({ client }) => {
   const hasActiveDraft = list.some(
     (r) => r.status === SCT_STATUS.SENT || r.status === SCT_STATUS.DRAFT
   );
+
+  const answerDomainView = useMemo(() => {
+    if (!detail?.answers?.length) {
+      return { hasDomainSource: false, domains: [] };
+    }
+    return groupSctAnswersByDomain(detail.answers, detail.formType);
+  }, [detail]);
 
   const handleDestroy = async() => {
     if (!destroyTarget?.id) return;
@@ -350,24 +361,68 @@ const SctClientQuestionnairePanel = ({ client }) => {
               <SafeText>{detail.managementNo}</SafeText>
             </p>
           ) : null}
-          <ul>
-            {detail.answers.map((a) => (
-              <li key={a.formItemId || a.itemNo} className="mg-v2-sct-sent">
-                <span>{a.itemNo}</span>
-                <p>
-                  <span className="st"><SafeText>{a.promptText}</SafeText></span>
-                  {' '}
-                  {a.notApplicable ? (
-                    <span className="mg-v2-sct-tag">{SCT_UI.NA_BADGE}</span>
-                  ) : a.isBlank || !a.answerText ? (
-                    <span className="mg-v2-sct-tag">{SCT_UI.BLANK_BADGE}</span>
-                  ) : (
-                    <span className="an"><SafeText>{a.answerText}</SafeText></span>
-                  )}
-                </p>
-              </li>
-            ))}
-          </ul>
+          {answerDomainView.hasDomainSource ? (
+            answerDomainView.domains.map((dom) => {
+              const sample = dom.items[0];
+              const header = resolveSctPartHeader(
+                sample?.domainCode || (dom.code !== 'BY_NUMBER' ? dom.code : null),
+                sample?.domainLabel || dom.label
+              );
+              return (
+                <section
+                  key={dom.code}
+                  className="mg-v2-sct-dom"
+                  data-testid={SCT_TEST_ID.ADMIN_ANSWER_DOMAIN}
+                  aria-label={header}
+                >
+                  <div className="mg-v2-sct-dom__h">
+                    <h3><SafeText>{header}</SafeText></h3>
+                    <span className={SCT_CSS.CAPTION}>
+                      {dom.items.length}
+                      문항
+                    </span>
+                  </div>
+                  <ul>
+                    {dom.items.map((a) => (
+                      <li key={a.formItemId || a.itemNo} className="mg-v2-sct-sent">
+                        <span>{a.itemNo}</span>
+                        <p>
+                          <span className="st"><SafeText>{a.promptText}</SafeText></span>
+                          {' '}
+                          {a.notApplicable ? (
+                            <span className="mg-v2-sct-tag">{SCT_UI.NA_BADGE}</span>
+                          ) : a.isBlank || !a.answerText ? (
+                            <span className="mg-v2-sct-tag">{SCT_UI.BLANK_BADGE}</span>
+                          ) : (
+                            <span className="an"><SafeText>{a.answerText}</SafeText></span>
+                          )}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              );
+            })
+          ) : (
+            <ul>
+              {detail.answers.map((a) => (
+                <li key={a.formItemId || a.itemNo} className="mg-v2-sct-sent">
+                  <span>{a.itemNo}</span>
+                  <p>
+                    <span className="st"><SafeText>{a.promptText}</SafeText></span>
+                    {' '}
+                    {a.notApplicable ? (
+                      <span className="mg-v2-sct-tag">{SCT_UI.NA_BADGE}</span>
+                    ) : a.isBlank || !a.answerText ? (
+                      <span className="mg-v2-sct-tag">{SCT_UI.BLANK_BADGE}</span>
+                    ) : (
+                      <span className="an"><SafeText>{a.answerText}</SafeText></span>
+                    )}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
       ) : null}
 

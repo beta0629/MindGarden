@@ -8,7 +8,7 @@
 import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import SctSendSheet from '../SctSendSheet';
-import { SCT_FORM_TYPE, SCT_UI } from '../../../../constants/sctOnline';
+import { SCT_FORM_TYPE, SCT_FORM_TYPE_LABEL, SCT_UI } from '../../../../constants/sctOnline';
 import { fetchSctForms, fetchSctSettings } from '../../../../utils/sctApi';
 
 jest.mock('../../../../contexts/SessionContext', () => ({
@@ -41,13 +41,14 @@ jest.mock('../../../common/modals/UnifiedModal', () => ({
 describe('SctSendSheet recommend label', () => {
   beforeEach(() => {
     fetchSctForms.mockResolvedValue([
-      { formType: SCT_FORM_TYPE.ADULT },
-      { formType: SCT_FORM_TYPE.ADOLESCENT }
+      { formType: SCT_FORM_TYPE.ISCT_50 },
+      { formType: SCT_FORM_TYPE.ISCT_S50 },
+      { formType: SCT_FORM_TYPE.ISCT_M50 }
     ]);
     fetchSctSettings.mockResolvedValue({ linkExpiryDays: 14 });
   });
 
-  it('age 25 shows · 추천 only on ADULT', async() => {
+  it('age 25 shows · 추천 only on ISCT-S50', async() => {
     render(
       <SctSendSheet
         isOpen
@@ -55,14 +56,17 @@ describe('SctSendSheet recommend label', () => {
         client={{ id: 1, name: '성인', age: 25, phone: '010' }}
       />
     );
+    const s50 = SCT_FORM_TYPE_LABEL['ISCT-S50'];
     await waitFor(() => {
-      expect(screen.getByText(`성인용 · ${SCT_UI.RECOMMENDED}`)).toBeInTheDocument();
+      expect(screen.getByText(`${s50} · ${SCT_UI.RECOMMENDED}`)).toBeInTheDocument();
     });
-    expect(screen.getByText('청소년용')).toBeInTheDocument();
-    expect(screen.queryByText(`청소년용 · ${SCT_UI.RECOMMENDED}`)).not.toBeInTheDocument();
+    expect(screen.getByText(SCT_FORM_TYPE_LABEL['ISCT-50'])).toBeInTheDocument();
+    expect(screen.getByText(SCT_FORM_TYPE_LABEL['ISCT-M50'])).toBeInTheDocument();
+    expect(screen.queryByText(`${SCT_FORM_TYPE_LABEL['ISCT-50']} · ${SCT_UI.RECOMMENDED}`))
+      .not.toBeInTheDocument();
   });
 
-  it('age 18 shows · 추천 only on ADOLESCENT', async() => {
+  it('age 18 shows · 추천 only on ISCT-50', async() => {
     render(
       <SctSendSheet
         isOpen
@@ -70,11 +74,13 @@ describe('SctSendSheet recommend label', () => {
         client={{ id: 2, name: '청소년', age: 18, phone: '010' }}
       />
     );
+    const label = SCT_FORM_TYPE_LABEL['ISCT-50'];
     await waitFor(() => {
-      expect(screen.getByText(`청소년용 · ${SCT_UI.RECOMMENDED}`)).toBeInTheDocument();
+      expect(screen.getByText(`${label} · ${SCT_UI.RECOMMENDED}`)).toBeInTheDocument();
     });
-    expect(screen.getByText('성인용')).toBeInTheDocument();
-    expect(screen.queryByText(`성인용 · ${SCT_UI.RECOMMENDED}`)).not.toBeInTheDocument();
+    expect(screen.getByText(SCT_FORM_TYPE_LABEL['ISCT-S50'])).toBeInTheDocument();
+    expect(screen.queryByText(`${SCT_FORM_TYPE_LABEL['ISCT-S50']} · ${SCT_UI.RECOMMENDED}`))
+      .not.toBeInTheDocument();
   });
 
   it('no age shows neither · 추천', async() => {
@@ -86,9 +92,9 @@ describe('SctSendSheet recommend label', () => {
       />
     );
     await waitFor(() => {
-      expect(screen.getByText('성인용')).toBeInTheDocument();
+      expect(screen.getByText(SCT_FORM_TYPE_LABEL['ISCT-S50'])).toBeInTheDocument();
     });
-    expect(screen.getByText('청소년용')).toBeInTheDocument();
+    expect(screen.getByText(SCT_FORM_TYPE_LABEL['ISCT-50'])).toBeInTheDocument();
     expect(screen.queryByText(new RegExp(`· ${SCT_UI.RECOMMENDED}`))).not.toBeInTheDocument();
   });
 });

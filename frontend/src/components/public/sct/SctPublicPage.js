@@ -54,6 +54,7 @@ import {
   SCT_TEST_ID,
   SCT_UI
 } from '../../../constants/sctOnline';
+import { resolveSctPartHeader } from '../../../constants/sctDomainGrouping';
 import SctThumbBar from './molecules/SctThumbBar';
 import SctProgressTicks from './molecules/SctProgressTicks';
 import SctQuestionItem from './molecules/SctQuestionItem';
@@ -1165,15 +1166,30 @@ const SctPublicPage = () => {
       body = (
         <>
           {renderTop(kindLabel, true)}
+          {form?.instructionText && currentPage === 0 ? (
+            <p className="mg-v2-sct-lead">
+              <SafeText>{form.instructionText}</SafeText>
+            </p>
+          ) : null}
           <div className="mg-v2-sct-items">
-            {pageItems.map((item) => (
-              <SctQuestionItem
-                key={item.formItemId || item.itemNo}
-                item={item}
-                value={answersMap[item.formItemId]}
-                onChange={(next) => updateAnswer(item, next)}
-              />
-            ))}
+            {pageItems.map((item, idx) => {
+              const prev = idx > 0 ? pageItems[idx - 1] : null;
+              const showPart = Boolean(item.domainCode)
+                && (!prev || prev.domainCode !== item.domainCode);
+              const partHeader = showPart
+                ? resolveSctPartHeader(item.domainCode, item.domainLabel)
+                : '';
+              return (
+                <SctQuestionItem
+                  key={item.formItemId || item.itemNo}
+                  item={item}
+                  value={answersMap[item.formItemId]}
+                  onChange={(next) => updateAnswer(item, next)}
+                  showPartHeader={showPart}
+                  partHeader={partHeader}
+                />
+              );
+            })}
             <div className="mg-v2-sct-field">
               <MGButton type="button" variant="outline" preventDoubleClick={false} onClick={saveNow}>
                 {SCT_UI.SAVE_DRAFT}

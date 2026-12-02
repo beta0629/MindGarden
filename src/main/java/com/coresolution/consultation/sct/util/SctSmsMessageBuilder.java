@@ -15,7 +15,7 @@ import org.springframework.util.StringUtils;
  * 본문에 전화번호를 넣지 않는다.</p>
  *
  * <p>PROD/DEV 동일 코드 경로. 절대 URL 길이(EUC-KR 바이트)만으로
- * spaced date → compact date → (청소년) 짧은 제목 순으로 축소한다.
+ * spaced date → compact date → (청소년 계열) 짧은 제목 순으로 축소한다.
  * host·profile 분기 없음.</p>
  *
  * @author MindGarden
@@ -35,7 +35,7 @@ public final class SctSmsMessageBuilder {
     /**
      * 양식 유형 → SMS 짧은 제목.
      *
-     * @param formType ADULT/ADOLESCENT/CHILD
+     * @param formType ADULT/ADOLESCENT/CHILD/ISCT-*
      * @return 짧은 제목
      */
     public static String shortTitleForFormType(String formType) {
@@ -43,10 +43,11 @@ public final class SctSmsMessageBuilder {
             return "문장완성";
         }
         try {
-            SctFormType type = SctFormType.fromCode(formType.trim().toUpperCase(Locale.ROOT));
+            SctFormType type = SctFormType.fromCode(formType.trim());
             return switch (type) {
-                case ADULT -> "성인 문장완성";
-                case ADOLESCENT -> "청소년 문장완성";
+                case ADULT, ISCT_S50 -> "성인 문장완성";
+                case ISCT_M50 -> "기혼 문장완성";
+                case ADOLESCENT, ISCT_50 -> "청소년 문장완성";
                 case CHILD -> "아동 문장완성";
             };
         } catch (IllegalArgumentException ex) {
@@ -126,7 +127,7 @@ public final class SctSmsMessageBuilder {
         if (eucKrByteLength(compactDate) <= SctConstants.SMS_EUC_KR_MAX_BYTES) {
             return compactDate;
         }
-        if (SctFormType.ADOLESCENT.name().equalsIgnoreCase(formType)) {
+        if (allowsAdolescentCompactTitle(formType)) {
             String adolescentCompact = buildBody(
                     shortTitleAdolescentCompact(),
                     formatKoreanMonthDayCompact(expiresAt),
@@ -153,7 +154,7 @@ public final class SctSmsMessageBuilder {
             return 0;
         }
         String compactDate = formatKoreanMonthDayCompact(expiresAt);
-        if (SctFormType.ADOLESCENT.name().equalsIgnoreCase(formType)) {
+        if (allowsAdolescentCompactTitle(formType)) {
             return eucKrByteLength(buildBody(
                     shortTitleAdolescentCompact(), compactDate, absoluteShortUrl));
         }
@@ -179,6 +180,9 @@ public final class SctSmsMessageBuilder {
             case ADULT -> "성인용";
             case ADOLESCENT -> "청소년용";
             case CHILD -> "아동용";
+            case ISCT_50 -> "아동·청소년용";
+            case ISCT_S50 -> "성인용(미혼·일반)";
+            case ISCT_M50 -> "성인 기혼자용";
         };
         String date = formatKoreanMonthDaySpaced(expiresAt);
         StringBuilder sb = new StringBuilder();
@@ -196,12 +200,17 @@ public final class SctSmsMessageBuilder {
         return "[마인드가든] " + shortTitle + " " + koreanMonthDay + "까지\n" + absoluteUrl;
     }
 
+    private static boolean allowsAdolescentCompactTitle(String formType) {
+        SctFormType type = safeFormType(formType);
+        return type.isTeenBand();
+    }
+
     private static SctFormType safeFormType(String formType) {
         if (!StringUtils.hasText(formType)) {
             return SctFormType.ADULT;
         }
         try {
-            return SctFormType.fromCode(formType.trim().toUpperCase(Locale.ROOT));
+            return SctFormType.fromCode(formType.trim());
         } catch (IllegalArgumentException ex) {
             return SctFormType.ADULT;
         }

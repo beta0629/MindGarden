@@ -22,7 +22,7 @@ public final class SctConstants {
     public static final String SMS_RESULT_NO_PHONE = "NO_PHONE";
     /** EUC-KR 단문 90B 초과 — 발송 차단(fail-closed). */
     public static final String SMS_RESULT_BODY_TOO_LONG = "SMS_BODY_TOO_LONG";
-    /** 단축 링크 없음·생성 실패 후 LMS 폴백 발송. */
+    /** SCT 초대 LMS 본문 발송 성공(단축·공개 URL 모두 LMS 경로). */
     public static final String SMS_RESULT_LMS_FALLBACK = "LMS_FALLBACK";
     /** 단축 링크 생성 실패. */
     public static final String SMS_RESULT_SHORT_LINK_FAILED = "SHORT_LINK_FAILED";

@@ -258,6 +258,12 @@ public class SolapiSmsProvider implements SmsProvider {
         return "Solapi " + statusText + ": " + (maskedBody == null ? "" : maskedBody);
     }
 
+    /**
+     * Solapi 발송 요청 본문.
+     *
+     * <p>{@code type}/{@code subject} 를 넣지 않는다. text 가 단문(90B EUC-KR)을 초과하면
+     * Solapi 가 길이 기준으로 LMS 로 자동 전환한다. 본문 truncate 는 하지 않는다.</p>
+     */
     private static Map<String, Object> buildRequestBody(List<String> phoneNumbers, String text, String from) {
         List<Map<String, Object>> messages = phoneNumbers.stream()
             .map(to -> {

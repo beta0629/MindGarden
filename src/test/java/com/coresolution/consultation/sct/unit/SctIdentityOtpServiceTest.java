@@ -52,6 +52,9 @@ import com.coresolution.consultation.sct.service.SctIdentityOtpSettings;
 import com.coresolution.consultation.sct.service.SctVerifySessionStore;
 import com.coresolution.consultation.sct.service.impl.SctIdentityOtpServiceImpl;
 import com.coresolution.consultation.sct.service.impl.SctPublicTokenResolverImpl;
+import com.coresolution.consultation.sct.util.SctSmsMessageBuilder;
+import com.coresolution.core.domain.Tenant;
+import com.coresolution.core.repository.TenantRepository;
 import com.coresolution.core.security.PasswordService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -93,6 +96,7 @@ class SctIdentityOtpServiceTest {
     @Mock private SctIdentityOtpSettings otpSettings;
     @Mock private ObjectProvider<SctIdentityOtpDevCodeStore> devCodeStore;
     @Mock private SctIdentityOtpDevCodeStore devStore;
+    @Mock private TenantRepository tenantRepository;
 
     private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
     private PasswordService passwordService;
@@ -198,6 +202,10 @@ class SctIdentityOtpServiceTest {
         when(smsAuthService.sendConfidentialNotificationMessage(anyString(), anyString()))
                 .thenReturn(true);
         when(devCodeStore.getIfAvailable()).thenReturn(null);
+        Tenant tenant = new Tenant();
+        tenant.setTenantId(TENANT);
+        tenant.setName("샘플심리상담센터");
+        lenient().when(tenantRepository.findByTenantId(TENANT)).thenReturn(Optional.of(tenant));
 
         SctIdentityOtpAttemptRecorder attemptRecorder =
                 new SctIdentityOtpAttemptRecorder(phoneOtpAttemptRepository);
@@ -223,7 +231,42 @@ class SctIdentityOtpServiceTest {
                 rateLimiter,
                 attemptRecorder,
                 devCodeStore,
-                PiiTestSecrets.hmacService());
+                PiiTestSecrets.hmacService(),
+                tenantRepository);
+    }
+
+    @Test
+    @DisplayName("OTP 본문 — 테넌트명 동적 prefix·센터 폴백")
+    void buildOtpMessage_usesDynamicCenterName() {
+        assertEquals(
+                "[샘플심리상담센터] 인증번호는 123456입니다.",
+                SctIdentityOtpServiceImpl.buildOtpMessage("샘플심리상담센터", "123456"));
+        assertEquals(
+                "[" + SctSmsMessageBuilder.DEFAULT_CENTER_NAME + "] 인증번호는 999999입니다.",
+                SctIdentityOtpServiceImpl.buildOtpMessage("  ", "999999"));
+        assertFalse(SctIdentityOtpServiceImpl.buildOtpMessage("샘플심리상담센터", "123456")
+                .contains("마인드가든"));
+    }
+
+    @Test
+    @DisplayName("send — 실발송 시 테넌트명 OTP 본문")
+    void sendMatch_realMode_usesTenantBrandedOtpBody() {
+        when(smsAuthService.isTestMode()).thenReturn(false);
+        when(smsAuthService.sendConfidentialNotificationMessage(anyString(), anyString()))
+                .thenReturn(true);
+
+        SctIdentityOtpSendResponse res = service.sendOtp(RAW_TOKEN,
+                SctIdentityOtpSendRequest.builder().phone(PHONE).build(), "127.0.0.1");
+        assertTrue(res.isAccepted());
+
+        ArgumentCaptor<String> messageCaptor = ArgumentCaptor.forClass(String.class);
+        verify(smsAuthService).sendConfidentialNotificationMessage(eq(PHONE), messageCaptor.capture());
+        String body = messageCaptor.getValue();
+        assertTrue(body.startsWith("[샘플심리상담센터] 인증번호는 "));
+        assertTrue(body.endsWith("입니다."));
+        assertFalse(body.contains("마인드가든"));
+        verify(smsAuthService, never()).sendVerificationCode(anyString());
+        verify(tenantRepository).findByTenantId(TENANT);
     }
 
     @Test

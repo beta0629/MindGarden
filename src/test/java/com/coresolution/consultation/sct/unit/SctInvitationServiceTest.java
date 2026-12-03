@@ -57,6 +57,8 @@ import com.coresolution.consultation.sct.service.SctTenantPublicUrlResolver;
 import com.coresolution.consultation.sct.service.impl.SctInvitationServiceImpl;
 import com.coresolution.consultation.sct.util.SctSmsMessageBuilder;
 import com.coresolution.consultation.security.pii.PiiHmacService;
+import com.coresolution.core.domain.Tenant;
+import com.coresolution.core.repository.TenantRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -95,6 +97,7 @@ class SctInvitationServiceTest {
     @Mock private SctClinicalAccessDeniedAuditWriter clinicalAccessDeniedAuditWriter;
     @Mock private SctTenantPublicUrlResolver tenantPublicUrlResolver;
     @Mock private SctShortLinkService sctShortLinkService;
+    @Mock private TenantRepository tenantRepository;
 
     @Spy
     private PiiHmacService piiHmacService = PiiTestSecrets.hmacService();
@@ -105,6 +108,7 @@ class SctInvitationServiceTest {
     private User admin;
     private User staff;
     private SctFormTemplate template;
+    private Tenant sampleTenant;
 
     @BeforeEach
     void setUp() {
@@ -124,6 +128,11 @@ class SctInvitationServiceTest {
                 .isActive(true)
                 .isDeleted(false)
                 .build();
+        sampleTenant = new Tenant();
+        sampleTenant.setTenantId("t1");
+        sampleTenant.setName("샘플심리상담센터");
+        lenient().when(tenantRepository.findByTenantId("t1")).thenReturn(Optional.of(sampleTenant));
+        lenient().when(sctSettingsService.resolvePublicOfficePhone("t1")).thenReturn(null);
         lenient().when(tenantPublicUrlResolver.resolveAbsolutePublicUrl(anyString(), anyString()))
                 .thenAnswer(inv -> "https://demo.dev.example.test/public/sct/" + inv.getArgument(1));
         lenient().when(tenantPublicUrlResolver.resolveAbsoluteShortUrl(anyString(), anyString()))
@@ -758,7 +767,7 @@ class SctInvitationServiceTest {
     }
 
     @Test
-    @DisplayName("SMS 본문에 단축 절대 URL 포함·QR용 absoluteShortUrl·전화 번호 없음")
+    @DisplayName("SMS LMS 본문에 단축 절대 URL·테넌트명·양식 라벨 포함")
     void createInvitation_smsBodyUsesAbsoluteShortUrl() {
         when(sctSettingsService.resolveLinkExpiryDays("t1")).thenReturn(14);
         stubManagementNo("t1");
@@ -784,14 +793,16 @@ class SctInvitationServiceTest {
         verify(smsAuthService).sendNotificationMessage(eq("01012345678"), messageCaptor.capture());
         String body = messageCaptor.getValue();
         assertTrue(body.contains("https://demo.dev.example.test/s/k9P2mX"));
-        assertFalse(body.contains("032-"));
+        assertTrue(body.contains("샘플심리상담센터"));
+        assertFalse(body.contains("마인드가든"));
         assertFalse(body.contains("010-"));
-        assertTrue(body.contains("성인 문장완성"));
+        assertTrue(body.contains("성인용(미혼·일반) 문장완성"));
+        assertTrue(body.contains("센터로 연락 부탁드립니다."));
         assertTrue(created.getPublicUrl().startsWith("/public/sct/"));
         assertTrue(created.getAbsoluteShortUrl().startsWith("https://demo.dev.example.test/s/"));
         assertEquals("/s/k9P2mX", created.getShortUrl());
         assertEquals(Integer.valueOf(14), created.getLinkExpiryDays());
-        assertEquals(SctConstants.SMS_RESULT_SENT, created.getSmsDispatchResult());
+        assertEquals(SctConstants.SMS_RESULT_LMS_FALLBACK, created.getSmsDispatchResult());
     }
 
     @Test
@@ -825,10 +836,10 @@ class SctInvitationServiceTest {
     }
 
     @Test
-    @DisplayName("운영 단축 URL + 12월 11일 — EUC-KR 88B 단문 SENT")
-    void resendSms_prodShortUrl_dec11_staysShortSms() {
+    @DisplayName("재발송 — 단축 URL 우선 LMS·문의번호 포함")
+    void resendSms_shortUrlPreferred_lmsWithOfficePhone() {
         LocalDateTime expires = LocalDateTime.of(2026, 12, 11, 23, 59);
-        String prodShort = "https://mindgarden.core-solution.co.kr/s/k9P2mX";
+        String prodShort = "https://sample.core-solution.co.kr/s/k9P2mX";
         SctInvitation existing = SctInvitation.builder()
                 .formTemplateId(10L)
                 .managementNo("SCT-000070")
@@ -850,6 +861,7 @@ class SctInvitationServiceTest {
         when(invitationRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         when(tenantPublicUrlResolver.resolveAbsoluteShortUrl(eq("t1"), anyString()))
                 .thenReturn(prodShort);
+        when(sctSettingsService.resolvePublicOfficePhone("t1")).thenReturn("02-1234-5678");
         when(smsAuthService.isTestMode()).thenReturn(false);
         when(smsAuthService.sendNotificationMessage(anyString(), anyString())).thenReturn(true);
 
@@ -858,20 +870,23 @@ class SctInvitationServiceTest {
         ArgumentCaptor<String> messageCaptor = ArgumentCaptor.forClass(String.class);
         verify(smsAuthService).sendNotificationMessage(eq("01012345678"), messageCaptor.capture());
         String body = messageCaptor.getValue();
-        assertEquals(88, SctSmsMessageBuilder.eucKrByteLength(body));
+        assertTrue(SctSmsMessageBuilder.eucKrByteLength(body) > SctConstants.SMS_EUC_KR_MAX_BYTES);
         assertTrue(body.contains(prodShort));
         assertTrue(body.contains("12월 11일"));
-        assertFalse(body.contains("문의"));
-        assertEquals(SctConstants.SMS_RESULT_SENT, result.getSmsDispatchResult());
-        verify(sctSettingsService, never()).resolvePublicOfficePhone(anyString());
+        assertTrue(body.contains("샘플심리상담센터"));
+        assertTrue(body.contains("센터(02-1234-5678)로 연락 부탁드립니다."));
+        assertFalse(body.contains("마인드가든"));
+        assertEquals(SctConstants.SMS_RESULT_LMS_FALLBACK, result.getSmsDispatchResult());
+        verify(sctSettingsService).resolvePublicOfficePhone("t1");
+        verify(tenantPublicUrlResolver, org.mockito.Mockito.atLeastOnce())
+                .resolveAbsoluteShortUrl(eq("t1"), anyString());
     }
 
     @Test
-    @DisplayName(".dev 단축 URL + 12월 11일 — 91B overflow → LMS_FALLBACK")
-    void resendSms_devShortUrl_dec11_fallsBackToLms() {
+    @DisplayName("재발송 — 단축 링크 없으면 공개 URL LMS")
+    void resendSms_noShortLink_usesPublicUrlLms() {
         LocalDateTime expires = LocalDateTime.of(2026, 12, 11, 23, 59);
-        String devShort = "https://mindgarden.dev.core-solution.co.kr/s/k9P2mX";
-        String publicUrl = "https://mindgarden.dev.core-solution.co.kr/public/sct/token-fixture";
+        String publicUrl = "https://sample.dev.core-solution.co.kr/public/sct/token-fixture";
         SctInvitation existing = SctInvitation.builder()
                 .formTemplateId(10L)
                 .managementNo("SCT-000071")
@@ -891,17 +906,12 @@ class SctInvitationServiceTest {
         when(rotatedTokenHashRepository.existsByTokenHash(anyString())).thenReturn(false);
         when(rotatedTokenHashRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         when(invitationRepository.save(any())).thenAnswer(i -> i.getArgument(0));
-        when(tenantPublicUrlResolver.resolveAbsoluteShortUrl(eq("t1"), anyString()))
-                .thenReturn(devShort);
+        when(sctShortLinkService.createOrRotate(any(SctInvitation.class))).thenReturn(null);
         when(tenantPublicUrlResolver.resolveAbsolutePublicUrl(eq("t1"), anyString()))
                 .thenReturn(publicUrl);
         when(sctSettingsService.resolvePublicOfficePhone("t1")).thenReturn(null);
         when(smsAuthService.isTestMode()).thenReturn(false);
         when(smsAuthService.sendNotificationMessage(anyString(), anyString())).thenReturn(true);
-
-        assertNull(SctSmsMessageBuilder.buildShortSmsBody("ADULT", expires, devShort));
-        assertEquals(91, SctSmsMessageBuilder.measureMostCompactShortSmsEucKrBytes(
-                "ADULT", expires, devShort));
 
         var result = invitationService.resendSms("t1", admin, 71L);
 
@@ -909,12 +919,14 @@ class SctInvitationServiceTest {
         verify(smsAuthService).sendNotificationMessage(eq("01012345678"), messageCaptor.capture());
         String body = messageCaptor.getValue();
         assertTrue(body.contains(publicUrl));
-        assertFalse(body.contains("문의"));
+        assertTrue(body.contains("센터로 연락 부탁드립니다."));
         assertTrue(body.contains("성인용(미혼·일반) 문장완성"));
+        assertFalse(body.contains("마인드가든"));
         assertEquals(SctConstants.SMS_RESULT_LMS_FALLBACK, result.getSmsDispatchResult());
         verify(sctSettingsService).resolvePublicOfficePhone("t1");
         verify(tenantPublicUrlResolver, org.mockito.Mockito.atLeastOnce())
                 .resolveAbsolutePublicUrl(eq("t1"), anyString());
+        verify(tenantPublicUrlResolver, never()).resolveAbsoluteShortUrl(anyString(), anyString());
     }
 
     @Test

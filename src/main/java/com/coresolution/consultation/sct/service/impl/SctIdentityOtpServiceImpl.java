@@ -41,10 +41,13 @@ import com.coresolution.consultation.sct.service.SctIdentityOtpService;
 import com.coresolution.consultation.sct.service.SctIdentityOtpSettings;
 import com.coresolution.consultation.sct.service.SctPublicTokenResolver;
 import com.coresolution.consultation.sct.service.SctVerifySessionStore;
+import com.coresolution.consultation.sct.util.SctSmsMessageBuilder;
 import com.coresolution.consultation.security.pii.PiiHmacService;
 import com.coresolution.consultation.util.LoginIdentifierUtils;
 import com.coresolution.consultation.util.PhoneLogMasking;
 import com.coresolution.core.context.TenantContextHolder;
+import com.coresolution.core.domain.Tenant;
+import com.coresolution.core.repository.TenantRepository;
 import com.coresolution.core.security.PasswordService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -84,6 +87,7 @@ public class SctIdentityOtpServiceImpl implements SctIdentityOtpService {
     private final SctIdentityOtpAttemptRecorder attemptRecorder;
     private final ObjectProvider<SctIdentityOtpDevCodeStore> devCodeStore;
     private final PiiHmacService piiHmacService;
+    private final TenantRepository tenantRepository;
 
     /**
      * @param invitationRepository       초대
@@ -101,6 +105,7 @@ public class SctIdentityOtpServiceImpl implements SctIdentityOtpService {
      * @param attemptRecorder            오답·잠금 REQUIRES_NEW 기록
      * @param devCodeStore               .dev 전용(없으면 empty)
      * @param piiHmacService             전화·토큰 HMAC(조회·일치)
+     * @param tenantRepository           테넌트명(OTP 브랜드) 조회
      */
     public SctIdentityOtpServiceImpl(
             SctInvitationRepository invitationRepository,
@@ -117,7 +122,8 @@ public class SctIdentityOtpServiceImpl implements SctIdentityOtpService {
             SctIdentityOtpRateLimiter rateLimiter,
             SctIdentityOtpAttemptRecorder attemptRecorder,
             ObjectProvider<SctIdentityOtpDevCodeStore> devCodeStore,
-            PiiHmacService piiHmacService) {
+            PiiHmacService piiHmacService,
+            TenantRepository tenantRepository) {
         this.invitationRepository = invitationRepository;
         this.formTemplateRepository = formTemplateRepository;
         this.attemptRepository = attemptRepository;
@@ -133,6 +139,7 @@ public class SctIdentityOtpServiceImpl implements SctIdentityOtpService {
         this.attemptRecorder = attemptRecorder;
         this.devCodeStore = devCodeStore;
         this.piiHmacService = piiHmacService;
+        this.tenantRepository = tenantRepository;
     }
 
     @Override
@@ -244,7 +251,7 @@ public class SctIdentityOtpServiceImpl implements SctIdentityOtpService {
             return acceptedResponse(normalizedPhone, ttlSeconds, cooldown);
         }
 
-        String otpCode = dispatchOtpCode(normalizedPhone, otpSettings.codeLength(tenantId));
+        String otpCode = dispatchOtpCode(tenantId, normalizedPhone, otpSettings.codeLength(tenantId));
         if (!StringUtils.hasText(otpCode)) {
             throw new SctOtpRateLimitedException(SctConstants.MSG_OTP_RATE_LIMITED);
         }
@@ -373,14 +380,15 @@ public class SctIdentityOtpServiceImpl implements SctIdentityOtpService {
     }
 
     /**
-     * testMode 에서는 {@link SmsAuthService#sendVerificationCode} 가 평문 코드를 로그하므로 우회.
-     * 실발송 모드에서만 sendVerificationCode 사용.
+     * testMode 에서는 평문 코드를 로그하지 않도록 게이트 메시지만 발송.
+     * 실발송은 테넌트명 브랜드 OTP 본문으로 confidential 발송(특정 센터명 하드코딩 금지).
      *
+     * @param tenantId        테넌트 ID
      * @param normalizedPhone 정규화 번호
      * @param codeLength      자릿수
      * @return OTP 평문(저장용) 또는 null
      */
-    private String dispatchOtpCode(String normalizedPhone, int codeLength) {
+    private String dispatchOtpCode(String tenantId, String normalizedPhone, int codeLength) {
         if (smsAuthService.isTestMode()) {
             String code = generateNumericCode(codeLength);
             boolean ok = smsAuthService.sendConfidentialNotificationMessage(
@@ -394,19 +402,31 @@ public class SctIdentityOtpServiceImpl implements SctIdentityOtpService {
                     PhoneLogMasking.maskForLog(normalizedPhone));
             return code;
         }
-        String code = smsAuthService.sendVerificationCode(normalizedPhone);
-        if (!StringUtils.hasText(code) && codeLength > 0 && codeLength != 6) {
-            // sendVerificationCode 가 고정 6자리일 수 있어 길이 설정과 다르면 로컬 생성 후 confidential 발송
-            code = generateNumericCode(codeLength);
-            boolean sent = smsAuthService.sendConfidentialNotificationMessage(
-                    normalizedPhone, buildOtpMessage(code));
-            return sent ? code : null;
-        }
-        return code;
+        String code = generateNumericCode(codeLength);
+        boolean sent = smsAuthService.sendConfidentialNotificationMessage(
+                normalizedPhone, buildOtpMessage(resolveCenterName(tenantId), code));
+        return sent ? code : null;
     }
 
-    private String buildOtpMessage(String code) {
-        return "인증번호는 " + code + "입니다.";
+    /**
+     * OTP SMS 본문. {@code [{centerName}] 인증번호는 {code}입니다.}
+     *
+     * @param centerName 테넌트 센터명(blank → {@link SctSmsMessageBuilder#DEFAULT_CENTER_NAME})
+     * @param code       인증번호
+     * @return 본문
+     */
+    public static String buildOtpMessage(String centerName, String code) {
+        String center = SctSmsMessageBuilder.resolveCenterName(centerName);
+        return "[" + center + "] 인증번호는 " + code + "입니다.";
+    }
+
+    private String resolveCenterName(String tenantId) {
+        if (!StringUtils.hasText(tenantId)) {
+            return "";
+        }
+        return tenantRepository.findByTenantId(tenantId)
+                .map(Tenant::getName)
+                .orElse("");
     }
 
     private static String generateNumericCode(int length) {

@@ -60,6 +60,8 @@ import com.coresolution.consultation.security.pii.PiiHmacService;
 import com.coresolution.consultation.sct.util.SctOpaqueTokenGenerator;
 import com.coresolution.consultation.util.LoginIdentifierUtils;
 import com.coresolution.consultation.util.PhoneLogMasking;
+import com.coresolution.core.domain.Tenant;
+import com.coresolution.core.repository.TenantRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.AccessDeniedException;
@@ -97,6 +99,7 @@ public class SctInvitationServiceImpl implements SctInvitationService {
     private final SctTenantPublicUrlResolver tenantPublicUrlResolver;
     private final SctShortLinkService sctShortLinkService;
     private final PiiHmacService piiHmacService;
+    private final TenantRepository tenantRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -711,15 +714,16 @@ public class SctInvitationServiceImpl implements SctInvitationService {
     }
 
     /**
-     * SCT 초대 SMS 발송. 단축 URL 단문(≤90B EUC-KR). 초과 시 LMS 폴백(실패 아님).
-     * 본문에 전화번호 없음. 로그에는 초대 ID·바이트·사유만(번호·본문·토큰·URL 금지).
+     * SCT 초대 SMS 발송. 항상 LMS 본문({@link SctSmsMessageBuilder#buildLmsInviteBody}).
+     * 단축 링크가 있으면 절대 단축 URL, 없으면 공개 URL.
+     * 센터명은 테넌트 동적 조회. 로그에는 초대 ID·바이트만(번호·본문·토큰·URL 금지).
      *
      * @param tenantId     테넌트 ID
      * @param phone        수신 번호(없으면 NO_PHONE)
      * @param formType     양식 유형
      * @param expiresAt    만료 시각
-     * @param rawToken     평문 토큰(LMS 폴백용)
-     * @param shortLink    단축 링크(없으면 LMS 폴백)
+     * @param rawToken     평문 토큰(공개 URL용)
+     * @param shortLink    단축 링크(있으면 단축 URL 우선)
      * @param invitationId 초대 ID(로그용)
      * @return SMS 발송 결과 코드
      */
@@ -734,39 +738,23 @@ public class SctInvitationServiceImpl implements SctInvitationService {
         if (!StringUtils.hasText(phone)) {
             return SctConstants.SMS_RESULT_NO_PHONE;
         }
-        String message = null;
-        String resultOnSuccess = SctConstants.SMS_RESULT_SENT;
-        int eucKrBytes = 0;
-        boolean useLms = shortLink == null || !StringUtils.hasText(shortLink.getShortCode());
-        String lmsReason = "NO_SHORT_LINK";
 
-        if (!useLms) {
-            String absoluteShort = tenantPublicUrlResolver.resolveAbsoluteShortUrl(
+        String absoluteUrl;
+        if (shortLink != null && StringUtils.hasText(shortLink.getShortCode())) {
+            absoluteUrl = tenantPublicUrlResolver.resolveAbsoluteShortUrl(
                     tenantId, shortLink.getShortCode());
-            message = SctSmsMessageBuilder.buildShortSmsBody(formType, expiresAt, absoluteShort);
-            if (message == null) {
-                int overflowBytes = SctSmsMessageBuilder.measureMostCompactShortSmsEucKrBytes(
-                        formType, expiresAt, absoluteShort);
-                log.warn(
-                        "SCT SMS short overflow invitationId={} eucKrBytes={} reason=SHORT_EUC_KR_OVERFLOW",
-                        invitationId, overflowBytes);
-                useLms = true;
-                lmsReason = "SHORT_EUC_KR_OVERFLOW";
-            } else {
-                eucKrBytes = SctSmsMessageBuilder.eucKrByteLength(message);
-            }
+        } else {
+            absoluteUrl = tenantPublicUrlResolver.resolveAbsolutePublicUrl(tenantId, rawToken);
         }
 
-        if (useLms) {
-            String office = sctSettingsService.resolvePublicOfficePhone(tenantId);
-            String longUrl = tenantPublicUrlResolver.resolveAbsolutePublicUrl(tenantId, rawToken);
-            message = SctSmsMessageBuilder.buildLmsFallbackBody(
-                    formType, expiresAt, office, longUrl);
-            eucKrBytes = SctSmsMessageBuilder.eucKrByteLength(message);
-            resultOnSuccess = SctConstants.SMS_RESULT_LMS_FALLBACK;
-            log.info("SCT SMS LMS fallback invitationId={} eucKrBytes={} reason={}",
-                    invitationId, eucKrBytes, lmsReason);
-        }
+        String centerName = tenantRepository.findByTenantId(tenantId)
+                .map(Tenant::getName)
+                .orElse("");
+        String office = sctSettingsService.resolvePublicOfficePhone(tenantId);
+        String message = SctSmsMessageBuilder.buildLmsInviteBody(
+                centerName, formType, expiresAt, office, absoluteUrl);
+        int eucKrBytes = SctSmsMessageBuilder.eucKrByteLength(message);
+        log.info("SCT SMS LMS invitationId={} eucKrBytes={}", invitationId, eucKrBytes);
 
         if (smsAuthService.isTestMode()) {
             log.info("SCT SMS TEST_MODE_SKIP invitationId={} eucKrBytes={}",
@@ -774,6 +762,7 @@ public class SctInvitationServiceImpl implements SctInvitationService {
             return SctConstants.SMS_RESULT_TEST_MODE_SKIP;
         }
         boolean ok = smsAuthService.sendNotificationMessage(phone, message);
+        String resultOnSuccess = SctConstants.SMS_RESULT_LMS_FALLBACK;
         log.info("SCT SMS dispatch invitationId={} eucKrBytes={} result={}",
                 invitationId, eucKrBytes,
                 ok ? resultOnSuccess : SctConstants.SMS_RESULT_FAILED);

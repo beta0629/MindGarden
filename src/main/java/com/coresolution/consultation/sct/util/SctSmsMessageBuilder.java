@@ -11,17 +11,23 @@ import org.springframework.util.StringUtils;
 /**
  * SCT 초대 SMS 본문 조립·EUC-KR 바이트 계산.
  *
- * <p>단문 템플릿: {@code [마인드가든] {shortTitle} {koreanMonthDay}까지\n{absoluteShortUrl}}.
- * 본문에 전화번호를 넣지 않는다.</p>
+ * <p>초대 발송 SSOT는 LMS 본문 {@link #buildLmsInviteBody} 이다.
+ * 센터명은 테넌트 동적 주입이며, blank 시 {@value #DEFAULT_CENTER_NAME} 폴백.
+ * 특정 센터명 하드코딩 금지.</p>
  *
- * <p>PROD/DEV 동일 코드 경로. 절대 URL 길이(EUC-KR 바이트)만으로
- * spaced date → compact date → (청소년 계열) 짧은 제목 순으로 축소한다.
- * host·profile 분기 없음.</p>
+ * <p>LMS 본문은 EUC-KR 90B를 초과하므로 Solapi가 text 길이 기준으로 자동 LMS 전환한다
+ * ({@code type}/{@code subject} 미지정).</p>
+ *
+ * <p>단문 {@link #buildShortSmsBody} 는 레거시·바이트 측정용으로 유지하며,
+ * 초대 {@code dispatchSms} 기본 경로에서는 사용하지 않는다.</p>
  *
  * @author MindGarden
  * @since 2026-11-27
  */
 public final class SctSmsMessageBuilder {
+
+    /** 테넌트명 미조회·blank 시 안전한 폴백(특정 센터명 금지). */
+    public static final String DEFAULT_CENTER_NAME = "센터";
 
     private static final Charset EUC_KR = Charset.forName("EUC-KR");
     private static final DateTimeFormatter MONTH_DAY_SPACED =
@@ -33,7 +39,7 @@ public final class SctSmsMessageBuilder {
     }
 
     /**
-     * 양식 유형 → SMS 짧은 제목.
+     * 양식 유형 → SMS 짧은 제목(단문 레거시).
      *
      * @param formType ADULT/ADOLESCENT/CHILD/ISCT-*
      * @return 짧은 제목
@@ -104,31 +110,64 @@ public final class SctSmsMessageBuilder {
     }
 
     /**
-     * 단문 SMS 본문 조립. ≤90B가 되도록 날짜 공백·청소년 제목을 단계적으로 축소한다.
-     * 절대 URL 길이만으로 축소 단계가 결정되며 host/profile 분기는 없다.
+     * 테넌트 센터명 정규화. blank → {@link #DEFAULT_CENTER_NAME}.
      *
+     * @param centerName 테넌트 표시명
+     * @return 비어 있지 않은 센터명
+     */
+    public static String resolveCenterName(String centerName) {
+        if (!StringUtils.hasText(centerName)) {
+            return DEFAULT_CENTER_NAME;
+        }
+        return centerName.trim();
+    }
+
+    /**
+     * 양식 유형 → LMS 질문지 종류 라벨.
+     *
+     * @param formType 양식 코드
+     * @return 라벨
+     */
+    public static String formTypeLabel(String formType) {
+        return switch (safeFormType(formType)) {
+            case ADULT -> "성인용";
+            case ADOLESCENT -> "청소년용";
+            case CHILD -> "아동용";
+            case ISCT_50 -> "아동·청소년용";
+            case ISCT_S50 -> "성인용(미혼·일반)";
+            case ISCT_M50 -> "성인 기혼자용";
+        };
+    }
+
+    /**
+     * 단문 SMS 본문 조립(레거시). ≤90B가 되도록 날짜 공백·청소년 제목을 단계적으로 축소한다.
+     * 초대 발송 기본 경로는 {@link #buildLmsInviteBody} 를 사용한다.
+     *
+     * @param centerName       테넌트 센터명(blank → {@link #DEFAULT_CENTER_NAME})
      * @param formType         양식 유형
      * @param expiresAt        만료
      * @param absoluteShortUrl 절대 단축 URL
      * @return 본문(≤90B) 또는 null(초과 시)
      */
     public static String buildShortSmsBody(
-            String formType, LocalDateTime expiresAt, String absoluteShortUrl) {
+            String centerName, String formType, LocalDateTime expiresAt, String absoluteShortUrl) {
         if (!StringUtils.hasText(absoluteShortUrl) || expiresAt == null) {
             return null;
         }
+        String brand = resolveCenterName(centerName);
         String primaryTitle = shortTitleForFormType(formType);
-        String spaced = buildBody(primaryTitle, formatKoreanMonthDaySpaced(expiresAt), absoluteShortUrl);
+        String spaced = buildBody(brand, primaryTitle, formatKoreanMonthDaySpaced(expiresAt), absoluteShortUrl);
         if (eucKrByteLength(spaced) <= SctConstants.SMS_EUC_KR_MAX_BYTES) {
             return spaced;
         }
         String compactDate = buildBody(
-                primaryTitle, formatKoreanMonthDayCompact(expiresAt), absoluteShortUrl);
+                brand, primaryTitle, formatKoreanMonthDayCompact(expiresAt), absoluteShortUrl);
         if (eucKrByteLength(compactDate) <= SctConstants.SMS_EUC_KR_MAX_BYTES) {
             return compactDate;
         }
         if (allowsAdolescentCompactTitle(formType)) {
             String adolescentCompact = buildBody(
+                    brand,
                     shortTitleAdolescentCompact(),
                     formatKoreanMonthDayCompact(expiresAt),
                     absoluteShortUrl);
@@ -143,61 +182,83 @@ public final class SctSmsMessageBuilder {
      * 단문 축소 단계의 최종(가장 compact) 시도본 EUC-KR 바이트 수.
      * {@link #buildShortSmsBody}가 null일 때 overflow 로그용.
      *
+     * @param centerName       테넌트 센터명
      * @param formType         양식 유형
      * @param expiresAt        만료
      * @param absoluteShortUrl 절대 단축 URL(resolver 값)
      * @return 최종 시도본 바이트 수(입력 불가면 0)
      */
     public static int measureMostCompactShortSmsEucKrBytes(
-            String formType, LocalDateTime expiresAt, String absoluteShortUrl) {
+            String centerName, String formType, LocalDateTime expiresAt, String absoluteShortUrl) {
         if (!StringUtils.hasText(absoluteShortUrl) || expiresAt == null) {
             return 0;
         }
+        String brand = resolveCenterName(centerName);
         String compactDate = formatKoreanMonthDayCompact(expiresAt);
         if (allowsAdolescentCompactTitle(formType)) {
             return eucKrByteLength(buildBody(
-                    shortTitleAdolescentCompact(), compactDate, absoluteShortUrl));
+                    brand, shortTitleAdolescentCompact(), compactDate, absoluteShortUrl));
         }
         return eucKrByteLength(buildBody(
-                shortTitleForFormType(formType), compactDate, absoluteShortUrl));
+                brand, shortTitleForFormType(formType), compactDate, absoluteShortUrl));
     }
 
     /**
-     * LMS 폴백 본문(단축 링크 불가 시). 사무실 문의 + 긴 공개 URL.
+     * SCT 초대 LMS 본문(기본 발송). 단축·공개 URL은 호출측에서 선택해 전달한다.
      *
-     * @param formType           양식
-     * @param expiresAt          만료
-     * @param officePhone        사무실(본문 문의)
-     * @param absolutePublicUrl  긴 공개 URL
+     * <p>문의번호 blank → 괄호·번호 생략 문구.
+     * 센터명 blank → {@link #DEFAULT_CENTER_NAME}.</p>
+     *
+     * @param centerName  테넌트 센터명
+     * @param formType    양식
+     * @param expiresAt   만료
+     * @param officePhone 사무실 문의번호(없으면 생략)
+     * @param absoluteUrl 작성 링크(단축 우선 또는 공개)
      * @return LMS 본문
      */
-    public static String buildLmsFallbackBody(
+    public static String buildLmsInviteBody(
+            String centerName,
             String formType,
             LocalDateTime expiresAt,
             String officePhone,
-            String absolutePublicUrl) {
-        String typeLabel = switch (safeFormType(formType)) {
-            case ADULT -> "성인용";
-            case ADOLESCENT -> "청소년용";
-            case CHILD -> "아동용";
-            case ISCT_50 -> "아동·청소년용";
-            case ISCT_S50 -> "성인용(미혼·일반)";
-            case ISCT_M50 -> "성인 기혼자용";
-        };
-        String date = formatKoreanMonthDaySpaced(expiresAt);
-        StringBuilder sb = new StringBuilder();
-        sb.append("[마인드가든 심리상담센터]\n")
-                .append(typeLabel).append(" 문장완성 질문지입니다.\n")
-                .append(date).append("까지 작성해 주세요.\n");
-        if (StringUtils.hasText(officePhone)) {
-            sb.append("문의 ").append(officePhone.trim()).append('\n');
+            String absoluteUrl) {
+        if (expiresAt == null) {
+            throw new IllegalArgumentException("expiresAt required");
         }
-        sb.append(absolutePublicUrl);
-        return sb.toString();
+        if (!StringUtils.hasText(absoluteUrl)) {
+            throw new IllegalArgumentException("absoluteUrl required");
+        }
+        String center = resolveCenterName(centerName);
+        String typeLabel = formTypeLabel(formType);
+        String date = formatKoreanMonthDaySpaced(expiresAt);
+        String inquiryLine;
+        if (StringUtils.hasText(officePhone)) {
+            inquiryLine = "작성 중 궁금한 점이 있으시면 센터("
+                    + officePhone.trim()
+                    + ")로 연락 부탁드립니다.";
+        } else {
+            inquiryLine = "작성 중 궁금한 점이 있으시면 센터로 연락 부탁드립니다.";
+        }
+        return "[" + center + "] 안녕하세요, " + center + "입니다.\n"
+                + "\n"
+                + "상담 전 사전 이해를 돕기 위한\n"
+                + typeLabel + " 문장완성 질문지를 보내드립니다.\n"
+                + "\n"
+                + "■ 작성 안내\n"
+                + "· 소요시간: 약 20~30분 (중간 임시저장 가능)\n"
+                + "· 본인확인: 휴대폰 인증 후 바로 작성\n"
+                + "· 작성기한: " + date + "까지\n"
+                + "\n"
+                + "편안한 시간에 떠오르는 생각을 자연스럽게 적어 주세요.\n"
+                + inquiryLine + "\n"
+                + "\n"
+                + "▶ 질문지 작성하기\n"
+                + absoluteUrl;
     }
 
-    private static String buildBody(String shortTitle, String koreanMonthDay, String absoluteUrl) {
-        return "[마인드가든] " + shortTitle + " " + koreanMonthDay + "까지\n" + absoluteUrl;
+    private static String buildBody(
+            String centerName, String shortTitle, String koreanMonthDay, String absoluteUrl) {
+        return "[" + centerName + "] " + shortTitle + " " + koreanMonthDay + "까지\n" + absoluteUrl;
     }
 
     private static boolean allowsAdolescentCompactTitle(String formType) {

@@ -1053,6 +1053,105 @@ jobs:
         strip_components: 2
         overwrite: true
 
+    # 전환 전 게이트용: 러너에서 V*.sql 최대 version 산출 (하드코딩 금지). SSH 게이트에 전달.
+    - name: 🔢 Flyway 레포 최대 버전 산출
+      id: flyway-repo-max
+      run: |
+        set -euo pipefail
+        MIG_DIR="src/main/resources/db/migration"
+        max=""
+        if [ -d "$MIG_DIR" ]; then
+          while IFS= read -r base; do
+            [ -z "$base" ] && continue
+            if [[ "$base" =~ ^V([0-9]{8})_([0-9]+)__ ]]; then
+              ver="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}"
+              if [ -z "$max" ] || [[ "$ver" > "$max" ]]; then
+                max="$ver"
+              fi
+            fi
+          done < <(find "$MIG_DIR" -maxdepth 1 -name 'V*.sql' -printf '%f\n' 2>/dev/null | LC_ALL=C sort)
+        fi
+        if [ -z "$max" ] && [ -d "$MIG_DIR" ]; then
+          while IFS= read -r base; do
+            [ -z "$base" ] && continue
+            if [[ "$base" =~ ^V([0-9]+)__ ]]; then
+              ver="${BASH_REMATCH[1]}"
+              if [ -z "$max" ]; then
+                max="$ver"
+              elif [ "$ver" -gt "$max" ] 2>/dev/null; then
+                max="$ver"
+              fi
+            fi
+          done < <(find "$MIG_DIR" -maxdepth 1 -name 'V*.sql' -printf '%f\n' 2>/dev/null | LC_ALL=C sort)
+        fi
+        echo "repo_max=${max}" >> "$GITHUB_OUTPUT"
+        echo "Flyway repo max version: ${max:-(none)}"
+
+    # 전환 전: 기존 DB 상태(success=0·필수 version/column) 검사. 신규 마이그레이션은 비활성 슬롯 기동 시 적용.
+    # exit 1 → fail-closed (블루그린 적용 step 미실행).
+    - name: 🛡️ Flyway 스키마 전환 전 게이트
+      uses: appleboy/ssh-action@c4f70287fc37c43b14b30b407224bbbc8e8c6327 # master 2026-08-16 (v1.2.5+10) 고정
+      env:
+        PRODUCTION_DB_PASSWORD: ${{ secrets.PRODUCTION_DB_PASSWORD }}
+        FLYWAY_HEALTH_REPO_MAX_VERSION: ${{ steps.flyway-repo-max.outputs.repo_max }}
+      with:
+        host: ${{ secrets.PRODUCTION_HOST }}
+        username: ${{ secrets.PRODUCTION_USER }}
+        key: ${{ secrets.PRODUCTION_SSH_KEY }}
+        port: 22
+        timeout: 60s
+        command_timeout: 5m
+        envs: PRODUCTION_DB_PASSWORD,FLYWAY_HEALTH_REPO_MAX_VERSION
+        script: |
+          echo "🛡️ Flyway 스키마 전환 전 게이트 시작..."
+          echo "ℹ️ 기존 DB 상태 검사(success=0·필수 version/column). 신규 마이그레이션은 비활성 슬롯 기동 시 적용."
+
+          MG_ACTIVE_BACKEND_FILE="${MG_ACTIVE_BACKEND_FILE:-/etc/mindgarden/active-backend}"
+          ACTIVE=$(sudo cat "$MG_ACTIVE_BACKEND_FILE" 2>/dev/null | tr -d '\r\n' | awk '{print tolower($0)}')
+          if [ -z "$ACTIVE" ]; then ACTIVE=blue; fi
+          if [ "$ACTIVE" = "green" ]; then
+            ACTIVE_UNIT=mindgarden-core-green.service
+            INACTIVE_UNIT=mindgarden-core-blue.service
+          else
+            ACTIVE_UNIT=mindgarden-core-blue.service
+            INACTIVE_UNIT=mindgarden-core-green.service
+          fi
+          echo "🔍 active-backend=${ACTIVE} units: inactive=${INACTIVE_UNIT} active=${ACTIVE_UNIT}"
+
+          PROD_ENV_FILE_PATH="${PROD_ENV_FILE:-/etc/mindgarden/prod.env}"
+          if [ -f "$PROD_ENV_FILE_PATH" ] && grep -qE '^[[:space:]]*SPRING_FLYWAY_OUT_OF_ORDER=' "$PROD_ENV_FILE_PATH"; then
+            _ooo_val="$(grep -E '^[[:space:]]*SPRING_FLYWAY_OUT_OF_ORDER=' "$PROD_ENV_FILE_PATH" | tail -1 | cut -d= -f2- | tr -d '[:space:]' | tr -d '"' | tr -d "'")"
+            echo "SPRING_FLYWAY_OUT_OF_ORDER=${_ooo_val:-}"
+          else
+            echo "SPRING_FLYWAY_OUT_OF_ORDER=(unset)"
+          fi
+
+          LOAD_DB_ENV=/var/www/mindgarden/load-deploy-db-env.sh
+          FLYWAY_HEALTH_SH=/var/www/mindgarden/check-flyway-schema-health.sh
+          if [ ! -f "$LOAD_DB_ENV" ]; then
+            echo "::error::load-deploy-db-env.sh 없음 ($LOAD_DB_ENV) — 전환 전 Flyway 게이트 중단"
+            exit 1
+          fi
+          if [ ! -f "$FLYWAY_HEALTH_SH" ]; then
+            echo "::error::$FLYWAY_HEALTH_SH 없음 — 전환 전 Flyway 게이트 중단 (스크립트 업로드 step 확인)"
+            exit 1
+          fi
+          export MG_DEPLOY_ENV_FILE="${PROD_ENV_FILE:-/etc/mindgarden/prod.env}"
+          export MG_DEPLOY_ENV_FILE_REQUIRED=1
+          export MG_DEPLOY_SYSTEMD_UNITS="${INACTIVE_UNIT} ${ACTIVE_UNIT}"
+          export MG_DEPLOY_DB_PASSWORD_FALLBACK="${PRODUCTION_DB_PASSWORD:-}"
+          # sticky remote/session DB_* must not override prod.env
+          unset DB_HOST DB_PORT DB_USERNAME DB_PASSWORD DB_NAME
+          # shellcheck disable=SC1090
+          . "$LOAD_DB_ENV"
+          echo "🔍 Flyway 스키마 전환 전 게이트 (load-deploy-db-env → check-flyway-schema-health.sh)..."
+          echo "   FLYWAY_HEALTH_REPO_MAX_VERSION=${FLYWAY_HEALTH_REPO_MAX_VERSION:-(empty)}"
+          bash "$FLYWAY_HEALTH_SH" || {
+            echo "::error::Flyway 스키마 전환 전 게이트 실패 — 블루그린 적용을 중단합니다."
+            exit 1
+          }
+          echo "✅ Flyway 스키마 전환 전 게이트 통과"
+
     - name: 🔄 블루그린 백엔드·Nginx 적용
       uses: appleboy/ssh-action@c4f70287fc37c43b14b30b407224bbbc8e8c6327 # master 2026-08-16 (v1.2.5+10) 고정
       env:
@@ -1636,6 +1735,13 @@ jobs:
             INACTIVE_UNIT_FOR_HEALTH=mindgarden-core-blue.service
           else
             INACTIVE_UNIT_FOR_HEALTH=mindgarden-core-green.service
+          fi
+          PROD_ENV_FILE_PATH="${PROD_ENV_FILE:-/etc/mindgarden/prod.env}"
+          if [ -f "$PROD_ENV_FILE_PATH" ] && grep -qE '^[[:space:]]*SPRING_FLYWAY_OUT_OF_ORDER=' "$PROD_ENV_FILE_PATH"; then
+            _ooo_val="$(grep -E '^[[:space:]]*SPRING_FLYWAY_OUT_OF_ORDER=' "$PROD_ENV_FILE_PATH" | tail -1 | cut -d= -f2- | tr -d '[:space:]' | tr -d '"' | tr -d "'")"
+            echo "SPRING_FLYWAY_OUT_OF_ORDER=${_ooo_val:-}"
+          else
+            echo "SPRING_FLYWAY_OUT_OF_ORDER=(unset)"
           fi
           LOAD_DB_ENV=/var/www/mindgarden/load-deploy-db-env.sh
           FLYWAY_HEALTH_SH=/var/www/mindgarden/check-flyway-schema-health.sh

@@ -32,13 +32,14 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 /**
- * UserController 역할·등급 변경 API {@code USER_MANAGE} fail-closed 검증.
+ * UserController 역할·등급 변경 API ADMIN 전용 fail-closed 검증.
+ * STAFF 가 운영에서 {@code USER_MANAGE} 를 가져도 {@code isAdmin()} 으로 차단한다.
  *
  * @author MindGarden
  * @since 2026-12-07
  */
 @ExtendWith(MockitoExtension.class)
-@DisplayName("UserController — role/grade USER_MANAGE 권한")
+@DisplayName("UserController — role/grade ADMIN 전용")
 class UserControllerRoleGradeAuthzTest {
 
     private static final Long TARGET_USER_ID = 99L;
@@ -72,39 +73,49 @@ class UserControllerRoleGradeAuthzTest {
     }
 
     @Test
-    @DisplayName("CONSULTANT + USER_MANAGE 없음 → changeRole 403")
+    @DisplayName("CONSULTANT → changeRole 403 (ADMIN 전용)")
     void changeRole_consultant_denied() {
         MockHttpSession session = sessionOf(10L, UserRole.CONSULTANT);
-        when(dynamicPermissionService.hasPermission(any(User.class), eq("USER_MANAGE")))
-                .thenReturn(false);
 
         assertThatThrownBy(() -> controller.changeRole(TARGET_USER_ID, "ADMIN", session))
                 .isInstanceOf(AccessDeniedException.class);
         verify(userService, never()).changeUserRole(anyLong(), anyString());
+        verify(dynamicPermissionService, never()).hasPermission(any(User.class), anyString());
     }
 
     @Test
-    @DisplayName("STAFF + USER_MANAGE 없음 → changeGrade 403")
-    void changeGrade_staffWithoutPermission_denied() {
+    @DisplayName("STAFF + USER_MANAGE=true → changeRole 거부 (ADMIN 전용 fail-closed)")
+    void changeRole_staffWithUserManage_denied() {
         MockHttpSession session = sessionOf(11L, UserRole.STAFF);
-        when(dynamicPermissionService.hasPermission(any(User.class), eq("USER_MANAGE")))
-                .thenReturn(false);
+
+        assertThatThrownBy(() -> controller.changeRole(TARGET_USER_ID, "ADMIN", session))
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessageContaining("관리자");
+        verify(userService, never()).changeUserRole(anyLong(), anyString());
+        verify(dynamicPermissionService, never()).hasPermission(any(User.class), anyString());
+    }
+
+    @Test
+    @DisplayName("STAFF + USER_MANAGE=true → changeGrade 거부 (ADMIN 전용 fail-closed)")
+    void changeGrade_staffWithUserManage_denied() {
+        MockHttpSession session = sessionOf(11L, UserRole.STAFF);
 
         assertThatThrownBy(() -> controller.changeGrade(TARGET_USER_ID, "GOLD", session))
-                .isInstanceOf(AccessDeniedException.class);
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessageContaining("관리자");
         verify(userService, never()).changeUserGrade(anyLong(), anyString());
+        verify(dynamicPermissionService, never()).hasPermission(any(User.class), anyString());
     }
 
     @Test
-    @DisplayName("CLIENT → changeRole 403")
+    @DisplayName("CLIENT → changeRole 403 (ADMIN 전용)")
     void changeRole_client_denied() {
         MockHttpSession session = sessionOf(12L, UserRole.CLIENT);
-        when(dynamicPermissionService.hasPermission(any(User.class), eq("USER_MANAGE")))
-                .thenReturn(false);
 
         assertThatThrownBy(() -> controller.changeRole(TARGET_USER_ID, "CONSULTANT", session))
                 .isInstanceOf(AccessDeniedException.class);
         verify(userService, never()).changeUserRole(anyLong(), anyString());
+        verify(dynamicPermissionService, never()).hasPermission(any(User.class), anyString());
     }
 
     @Test

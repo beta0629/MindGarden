@@ -8,7 +8,6 @@ import com.coresolution.consultation.util.AdminRoleUtils;
 import com.coresolution.core.context.TenantContextHolder;
 import org.springframework.security.access.PermissionEvaluator;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.GrantedAuthority;
 import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -19,6 +18,9 @@ import lombok.extern.slf4j.Slf4j;
  * <p>{@code @PreAuthorize("hasPermission(null, 'ERP_ACCESS')")} 형태로 권한 코드 문자열을
  * 전달한다. 운영재무({@link ErpRestrictedPermissions})는 ADMIN 전용이며, 그 외는
  * {@link DynamicPermissionService} 의 테넌트 스코프 조회에 위임한다.</p>
+ *
+ * <p>Fail-closed: 미인증·익명·User 미해결·TenantContext/User 테넌트 불일치(둘 다 non-blank)는
+ * 모두 false. ROLE_ADMIN authority fallback 은 두지 않는다 — 테스트는 User 를 details 에 주입한다.</p>
  *
  * @author MindGarden
  * @since 2026-12-08
@@ -66,14 +68,13 @@ public class CatalogPermissionEvaluator implements PermissionEvaluator {
 
         User user = resolveUser(authentication);
         if (user == null || user.getRole() == null) {
-            // @WithMockUser 등 User 미주입 환경: ROLE_ADMIN 이면 ADMIN-only money 만 허용
-            if (ErpRestrictedPermissions.isErpRestricted(permissionCode)
-                    && hasAdminAuthority(authentication)) {
-                log.debug("운영재무 권한 판정(ROLE_ADMIN fallback): permission={}, allowed=true",
-                        permissionCode);
-                return true;
-            }
             log.debug("권한 판정 거부: User 미해결 permission={}", permissionCode);
+            return false;
+        }
+
+        if (isCrossTenantDenied(user)) {
+            log.debug("권한 판정 fail-closed: cross-tenant permission={}, contextTenant={}, userTenant={}",
+                    permissionCode, TenantContextHolder.getTenantId(), user.getTenantId());
             return false;
         }
 
@@ -125,6 +126,25 @@ public class CatalogPermissionEvaluator implements PermissionEvaluator {
     }
 
     /**
+     * TenantContext 가 설정된 경우 User.tenantId 와 다르면 cross-tenant deny.
+     * 둘 다 non-blank 일 때만 비교한다.
+     *
+     * @param user 해석된 사용자
+     * @return cross-tenant 이면 true
+     */
+    private static boolean isCrossTenantDenied(User user) {
+        String contextTenantId = TenantContextHolder.getTenantId();
+        if (contextTenantId == null || contextTenantId.isBlank()) {
+            return false;
+        }
+        String userTenantId = user.getTenantId();
+        if (userTenantId == null || userTenantId.isBlank()) {
+            return false;
+        }
+        return !contextTenantId.equals(userTenantId);
+    }
+
+    /**
      * TenantContext 또는 User.tenantId 존재 여부.
      *
      * @param user 사용자
@@ -137,27 +157,5 @@ public class CatalogPermissionEvaluator implements PermissionEvaluator {
         }
         String userTenantId = user.getTenantId();
         return userTenantId != null && !userTenantId.isBlank();
-    }
-
-    /**
-     * Authentication authorities 에 ROLE_ADMIN / ADMIN 이 있는지 확인.
-     *
-     * @param authentication 인증
-     * @return 관리자 권한이 있으면 true
-     */
-    static boolean hasAdminAuthority(Authentication authentication) {
-        if (authentication == null || authentication.getAuthorities() == null) {
-            return false;
-        }
-        for (GrantedAuthority authority : authentication.getAuthorities()) {
-            if (authority == null || authority.getAuthority() == null) {
-                continue;
-            }
-            String code = authority.getAuthority();
-            if ("ROLE_ADMIN".equals(code) || "ADMIN".equals(code)) {
-                return true;
-            }
-        }
-        return false;
     }
 }

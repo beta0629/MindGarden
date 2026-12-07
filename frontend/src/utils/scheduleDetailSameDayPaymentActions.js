@@ -16,6 +16,8 @@ import {
   isScheduleSlotInPast
 } from './scheduleRescheduleUtils';
 import { normalizeCalendarSessionStatusCode, STATUS } from '../constants/schedule';
+import { RoleUtils } from '../constants/roles';
+import { toSafeNumber } from './safeDisplay';
 
 /** @type {string} */
 export const TENTATIVE_PENDING_PAYMENT_STATUS = 'TENTATIVE_PENDING_PAYMENT';
@@ -206,9 +208,10 @@ function resolveNonTentativeStatusCode(scheduleLike) {
  *   mappingId?: *,
  *   mappingPaymentTiming?: *,
  *   paymentTiming?: *,
+ *   consultantId?: *,
  *   extendedProps?: object
  * }} scheduleLike
- * @param {{ now?: Date }} [opts]
+ * @param {{ now?: Date, user?: object|null }} [opts]
  * @returns {{
  *   isTentativePendingPayment: boolean,
  *   isSessionEnded: boolean,
@@ -221,6 +224,15 @@ function resolveNonTentativeStatusCode(scheduleLike) {
 export function resolveScheduleDetailPaymentActions(scheduleLike, opts = {}) {
   const isTentativePendingPayment = isScheduleTentativePendingPayment(scheduleLike);
   const isSessionEnded = isScheduleSessionEnded(scheduleLike, opts);
+  const applyConfirmGate = (showConfirm) => {
+    if (!showConfirm) {
+      return false;
+    }
+    if (opts.user == null) {
+      return showConfirm;
+    }
+    return canShowScheduleConfirm({ schedule: scheduleLike, user: opts.user });
+  };
 
   if (isTentativePendingPayment && isSessionEnded) {
     return {
@@ -238,7 +250,7 @@ export function resolveScheduleDetailPaymentActions(scheduleLike, opts = {}) {
       isTentativePendingPayment: true,
       isSessionEnded: false,
       showSameDayPaymentActivation: false,
-      showScheduleConfirm: true,
+      showScheduleConfirm: applyConfirmGate(true),
       showCancel: true,
       showReschedule: true
     };
@@ -253,10 +265,39 @@ export function resolveScheduleDetailPaymentActions(scheduleLike, opts = {}) {
     isTentativePendingPayment: false,
     isSessionEnded,
     showSameDayPaymentActivation: false,
-    showScheduleConfirm: isBooked,
+    showScheduleConfirm: applyConfirmGate(isBooked),
     showCancel: isBooked || isConfirmedOrInProgress,
     showReschedule: (isBooked || isConfirmedOrInProgress) && !isSessionEnded
   };
+}
+
+/**
+ * 예약확정 CTA 역할·담당 상담사 게이트.
+ * ADMIN/STAFF 는 허용. CONSULTANT 는 schedule.consultantId 가 본인일 때만.
+ * CLIENT·기타는 비표시.
+ *
+ * @param {{ schedule?: object|null, user?: object|null }} params
+ * @returns {boolean}
+ */
+export function canShowScheduleConfirm({ schedule, user } = {}) {
+  if (!user || typeof user !== 'object') {
+    return false;
+  }
+  if (RoleUtils.isAdmin(user) || RoleUtils.isStaff(user)) {
+    return true;
+  }
+  if (!RoleUtils.isConsultant(user)) {
+    return false;
+  }
+  const scheduleConsultantId = toSafeNumber(
+    schedule?.consultantId ?? schedule?.extendedProps?.consultantId,
+    NaN
+  );
+  const userId = toSafeNumber(user.id, NaN);
+  if (!Number.isFinite(scheduleConsultantId) || !Number.isFinite(userId)) {
+    return false;
+  }
+  return scheduleConsultantId === userId;
 }
 
 /**

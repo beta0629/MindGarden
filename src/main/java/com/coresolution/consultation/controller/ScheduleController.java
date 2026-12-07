@@ -16,6 +16,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.coresolution.consultation.constant.AuditAction;
 import com.coresolution.consultation.constant.ProfessionalProviderTypeConstants;
 import com.coresolution.consultation.constant.ScheduleStatus;
 import com.coresolution.consultation.constant.UserRole;
@@ -39,6 +40,7 @@ import com.coresolution.consultation.entity.ConsultationRecord;
 import com.coresolution.consultation.entity.Schedule;
 import com.coresolution.consultation.entity.User;
 import com.coresolution.consultation.service.AdminService;
+import com.coresolution.consultation.service.AuditLogService;
 import com.coresolution.consultation.service.CommonCodeService;
 import com.coresolution.consultation.service.RoleCommonCodeAuthorizationService;
 import com.coresolution.consultation.service.ConsultantAvailabilityService;
@@ -177,6 +179,7 @@ public class ScheduleController extends BaseApiController {
     private final ResourceOwnerAccessGuard resourceOwnerAccessGuard;
     private final com.coresolution.consultation.service.ScheduleAutoCompleteService scheduleAutoCompleteService;
     private final ConsultationRecordAccessGuard consultationRecordAccessGuard;
+    private final AuditLogService auditLogService;
 
     /**
      * 테넌트 컨텍스트가 비어 있을 때 세션 사용자의 tenantId로 보완 (상담사 대시보드 등).
@@ -1043,9 +1046,17 @@ public class ScheduleController extends BaseApiController {
     }
 
     /**
-     /**
-     * 예약 확정 (관리자 전용)
-     * 내담자 입금 확인 후 관리자가 예약을 확정합니다.
+     * 예약 확정 (관리자·사무원 또는 담당 상담사).
+     * 내담자 입금 확인 후 예약을 확정합니다. 상담사는 본인 배정 일정만 확정할 수 있습니다.
+     * 역할은 세션 사용자에서만 읽으며, 요청 파라미터 {@code userRole} 은 권한 판정에 쓰지 않습니다.
+     *
+     * @param id              스케줄 ID
+     * @param confirmData     확정 요청 본문 ({@code adminNote} 선택)
+     * @param ignoredUserRole 신뢰하지 않는 요청 파라미터 (호환용, 무시)
+     * @param session         HTTP 세션
+     * @return 확정된 스케줄 ID·상태
+     * @author MindGarden
+     * @since 2024-12-19
      */
     @PutMapping("/{id}/confirm")
     public ResponseEntity<ApiResponse<Map<String, Object>>> confirmSchedule(
@@ -1055,14 +1066,27 @@ public class ScheduleController extends BaseApiController {
             HttpSession session) {
         
         ensureTenantContextFromSession(session);
-        // STAFF == ADMIN 동등(1.0.5): 예약 확정은 STAFF 도 허용. 역할은 세션 사용자에서만 읽는다.
-        User caller = clientPathAccessGuard.requireTenantManager(session);
+        // 테넌트 스코프 조회 후 담당 상담사 id 로 권한 판정 (ADMIN/STAFF 또는 본인 배정 CONSULTANT).
+        Schedule scheduleForAuth = scheduleService.findById(id);
+        User caller = clientPathAccessGuard.requireScheduleConfirmAccess(
+                session, scheduleForAuth.getConsultantId());
         log.info("✅ 예약 확정 요청: ID {}, 요청자 {}", id, caller.getId());
         
         String adminNote = (String) confirmData.getOrDefault("adminNote", "입금 확인 완료");
         
         Schedule confirmedSchedule = DeferredExternalCalls.run(
                 () -> scheduleService.confirmSchedule(id, adminNote));
+
+        String tenantId = clientPathAccessGuard.requireCallerTenantId(caller);
+        String actorRole = caller.getRole() != null ? caller.getRole().name() : null;
+        auditLogService.log(
+                tenantId,
+                caller.getId(),
+                actorRole,
+                null,
+                AuditAction.SCHEDULE_CONFIRMED,
+                "SCHEDULE",
+                confirmedSchedule.getId());
         
         Map<String, Object> data = Map.of(
             "scheduleId", confirmedSchedule.getId(),

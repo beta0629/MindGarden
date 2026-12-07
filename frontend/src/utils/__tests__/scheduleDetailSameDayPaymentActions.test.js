@@ -3,11 +3,13 @@
  */
 import { CONSULTATION_LOG_SESSION_START_TIME_ZONE } from '../../constants/consultationLogAutosaveConstants';
 import {
+  canShowScheduleConfirm,
   isTentativePendingPaymentStatus,
   resolveScheduleDetailPaymentActions,
   resolveScheduleSlotBounds,
   resolveSameDayActivationPrimaryAction
 } from '../scheduleDetailSameDayPaymentActions';
+import { USER_ROLES } from '../../constants/roles';
 import { dateFromWallClockInZone } from '../zonedDateTime';
 
 describe('scheduleDetailSameDayPaymentActions', () => {
@@ -125,6 +127,97 @@ describe('scheduleDetailSameDayPaymentActions', () => {
       );
       expect(completedPast.showSameDayPaymentActivation).toBe(false);
       expect(completedPast.showScheduleConfirm).toBe(false);
+    });
+
+    test('CONSULTANT 본인 배정 BOOKED → showScheduleConfirm true', () => {
+      const result = resolveScheduleDetailPaymentActions(
+        {
+          statusCode: 'BOOKED',
+          consultantId: 10,
+          date: '2026-08-26',
+          apiStartTime: '16:00',
+          apiEndTime: '17:00'
+        },
+        { now, user: { id: 10, role: USER_ROLES.CONSULTANT } }
+      );
+      expect(result.showScheduleConfirm).toBe(true);
+    });
+
+    test('CONSULTANT 타 상담사 배정 BOOKED → showScheduleConfirm false', () => {
+      const result = resolveScheduleDetailPaymentActions(
+        {
+          statusCode: 'BOOKED',
+          consultantId: '99',
+          date: '2026-08-26',
+          apiStartTime: '16:00',
+          apiEndTime: '17:00'
+        },
+        { now, user: { id: '10', role: USER_ROLES.CONSULTANT } }
+      );
+      expect(result.showScheduleConfirm).toBe(false);
+    });
+
+    test('ADMIN/STAFF 는 담당 상담사와 무관하게 showScheduleConfirm true (BOOKED)', () => {
+      const schedule = {
+        statusCode: 'BOOKED',
+        consultantId: 99,
+        date: '2026-08-26',
+        apiStartTime: '16:00',
+        apiEndTime: '17:00'
+      };
+      expect(resolveScheduleDetailPaymentActions(schedule, {
+        now,
+        user: { id: 1, role: USER_ROLES.ADMIN }
+      }).showScheduleConfirm).toBe(true);
+      expect(resolveScheduleDetailPaymentActions(schedule, {
+        now,
+        user: { id: 2, role: USER_ROLES.STAFF }
+      }).showScheduleConfirm).toBe(true);
+    });
+
+    test('CLIENT BOOKED → showScheduleConfirm false', () => {
+      const result = resolveScheduleDetailPaymentActions(
+        {
+          statusCode: 'BOOKED',
+          consultantId: 10,
+          date: '2026-08-26',
+          apiStartTime: '16:00',
+          apiEndTime: '17:00'
+        },
+        { now, user: { id: 10, role: USER_ROLES.CLIENT } }
+      );
+      expect(result.showScheduleConfirm).toBe(false);
+    });
+
+    test('COMPLETED 등 비확정가능 상태 → showScheduleConfirm false (역할 무관)', () => {
+      const result = resolveScheduleDetailPaymentActions(
+        {
+          statusCode: 'COMPLETED',
+          consultantId: 10,
+          date: '2026-08-20',
+          apiStartTime: '09:00',
+          apiEndTime: '10:00'
+        },
+        { now, user: { id: 10, role: USER_ROLES.CONSULTANT } }
+      );
+      expect(result.showScheduleConfirm).toBe(false);
+    });
+  });
+
+  describe('canShowScheduleConfirm', () => {
+    test('담당 상담사만 true, 타 상담사·CLIENT false', () => {
+      expect(canShowScheduleConfirm({
+        schedule: { consultantId: 7 },
+        user: { id: 7, role: USER_ROLES.CONSULTANT }
+      })).toBe(true);
+      expect(canShowScheduleConfirm({
+        schedule: { consultantId: 8 },
+        user: { id: 7, role: USER_ROLES.CONSULTANT }
+      })).toBe(false);
+      expect(canShowScheduleConfirm({
+        schedule: { consultantId: 7 },
+        user: { id: 7, role: USER_ROLES.CLIENT }
+      })).toBe(false);
     });
   });
 

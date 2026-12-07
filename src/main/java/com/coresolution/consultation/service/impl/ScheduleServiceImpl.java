@@ -2046,6 +2046,19 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         return found.get();
     }
 
+    /**
+     * 역할 미지정 확정 오버로드. 프록시 경유 {@code @Transactional} 을 보장하기 위해
+     * 인터페이스 default 가 아니라 구현체에서 3-arg 로 위임한다.
+     *
+     * @param scheduleId 스케줄 ID
+     * @param adminNote 확정 메모
+     * @return 확정된(또는 이미 확정이면 그대로인) 스케줄
+     */
+    @Override
+    public Schedule confirmSchedule(Long scheduleId, String adminNote) {
+        return confirmSchedule(scheduleId, adminNote, null);
+    }
+
     @Override
     public Schedule confirmSchedule(Long scheduleId, String adminNote, UserRole confirmerRole) {
         log.info("✅ 예약 확정: ID {}, 메모: {}, 역할: {}", scheduleId, adminNote,

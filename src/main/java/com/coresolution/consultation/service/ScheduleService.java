@@ -172,13 +172,14 @@ public interface ScheduleService {
     /**
      * 예약 확정 — 역할 미지정 시 관리자 표시명 접두사(호환 오버로드).
      *
+     * <p>인터페이스 default 로 위임하면 Spring 클래스 프록시에서 {@code @Transactional} /
+     * {@code PESSIMISTIC_WRITE} 가 빠질 수 있으므로 구현체에서 오버로드한다.</p>
+     *
      * @param scheduleId 스케줄 ID
      * @param adminNote 확정 메모
      * @return 확정된 스케줄
      */
-    default Schedule confirmSchedule(Long scheduleId, String adminNote) {
-        return confirmSchedule(scheduleId, adminNote, null);
-    }
+    Schedule confirmSchedule(Long scheduleId, String adminNote);
     
     /**
      * 스케줄 완료

@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import javax.sql.DataSource;
 
 import com.coresolution.consultation.constant.ScheduleStatus;
@@ -61,6 +62,10 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @DisplayName("예약 확정 알림 — 커밋 이후 외부 호출, 커넥션 점유 0")
 class ScheduleConfirmNotificationOutsideTxIntegrationTest {
 
+    /** Hikari가 커밋 직후 풀 반환 중 briefly active=1 을 보고할 수 있어 짧게 폴링한다. */
+    private static final long ACTIVE_CONNECTION_POLL_TIMEOUT_MS = 500L;
+    private static final long ACTIVE_CONNECTION_POLL_INTERVAL_MS = 20L;
+
     @Autowired private MockMvc mockMvc;
     @Autowired private ObjectMapper objectMapper;
     @Autowired private UserRepository userRepository;
@@ -83,12 +88,17 @@ class ScheduleConfirmNotificationOutsideTxIntegrationTest {
         client = saveUser(UserRole.CLIENT, "내담자");
         boundaries.clear();
         doAnswer(invocation -> {
+            // TX/EM/동기화는 알림 호출 즉시 스냅샷 (실제 불변식).
+            boolean actualTransaction = TransactionSynchronizationManager.isActualTransactionActive();
+            boolean synchronization = TransactionSynchronizationManager.isSynchronizationActive();
+            boolean entityManagerBound = TransactionSynchronizationManager.hasResource(entityManagerFactory);
+            // activeConnections 만 풀 반환 race 에 대해 짧게 대기 후 기록.
             boundaries.add(new CallBoundary(
                     "sendConsultationConfirmed",
-                    TransactionSynchronizationManager.isActualTransactionActive(),
-                    TransactionSynchronizationManager.isSynchronizationActive(),
-                    TransactionSynchronizationManager.hasResource(entityManagerFactory),
-                    activeConnections()));
+                    actualTransaction,
+                    synchronization,
+                    entityManagerBound,
+                    awaitActiveConnectionsReleased()));
             return true;
         }).when(notificationService).sendConsultationConfirmed(any(), anyString(), anyString(), anyString());
     }
@@ -126,6 +136,26 @@ class ScheduleConfirmNotificationOutsideTxIntegrationTest {
         } catch (SQLException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    /**
+     * 커밋 직후 Hikari 풀 반환이 끝나기 전에 {@code activeConnections==1} 이 관측될 수 있다.
+     * 최대 {@link #ACTIVE_CONNECTION_POLL_TIMEOUT_MS} 동안 0 이 될 때까지 폴링하고, 최종 값을 반환한다.
+     */
+    private int awaitActiveConnectionsReleased() {
+        long deadlineNanos = System.nanoTime()
+                + TimeUnit.MILLISECONDS.toNanos(ACTIVE_CONNECTION_POLL_TIMEOUT_MS);
+        int active = activeConnections();
+        while (active > 0 && System.nanoTime() < deadlineNanos) {
+            try {
+                Thread.sleep(ACTIVE_CONNECTION_POLL_INTERVAL_MS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+            active = activeConnections();
+        }
+        return active;
     }
 
     private ConsultantClientMapping saveActiveMapping() {

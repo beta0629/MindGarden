@@ -44,4 +44,33 @@ public class TemporaryPasswordProperties {
 
     /** {loginUrl} 에 넣을 로그인 주소. */
     private String loginUrl = "";
+
+    /**
+     * YAML/ENV 바인딩 시 값 전체를 감싼 따옴표가 본문에 남는 경우를 제거한다.
+     *
+     * @param smsTemplate 원본 템플릿
+     */
+    public void setSmsTemplate(String smsTemplate) {
+        this.smsTemplate = unwrapStrayWrappingQuotes(smsTemplate);
+    }
+
+    /**
+     * 양끝 또는 선행 따옴표만 제거. 본문 중간의 의도된 따옴표는 유지.
+     *
+     * @param value 바인딩된 값
+     * @return 정리된 값(null → 빈 문자열)
+     */
+    static String unwrapStrayWrappingQuotes(String value) {
+        if (value == null) {
+            return "";
+        }
+        String trimmed = value.trim();
+        if (trimmed.length() >= 2 && trimmed.charAt(0) == '"' && trimmed.charAt(trimmed.length() - 1) == '"') {
+            return trimmed.substring(1, trimmed.length() - 1);
+        }
+        if (!trimmed.isEmpty() && trimmed.charAt(0) == '"') {
+            return trimmed.substring(1);
+        }
+        return value;
+    }
 }

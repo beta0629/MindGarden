@@ -1014,7 +1014,8 @@ security:
     digits: "${TEMP_PASSWORD_DIGITS:0123456789}"
     specials: "${TEMP_PASSWORD_SPECIALS:@$!%*?&}"
     sms-template-key: ${TEMP_PASSWORD_SMS_TEMPLATE_KEY:CLIENT_TEMP_PASSWORD_SMS}
-    sms-template: "${TEMP_PASSWORD_SMS_TEMPLATE:[{centerName}] 로그인 아이디 {loginId} 임시 비밀번호 {tempPassword} 로그인 {loginUrl}}"
+    # 작은따옴표로 YAML 스칼라 경계를 고정 — 이중따옴표가 본문 선행 문자로 바인딩되지 않게 함
+    sms-template: '${TEMP_PASSWORD_SMS_TEMPLATE:[{centerName}] 로그인 아이디 {loginId} 임시 비밀번호 {tempPassword} 로그인 {loginUrl}}'
     login-url: "${TEMP_PASSWORD_LOGIN_URL:}"
 
   # 보안 감사 로그

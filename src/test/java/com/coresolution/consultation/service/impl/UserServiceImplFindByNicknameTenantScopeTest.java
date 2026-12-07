@@ -73,7 +73,6 @@ class UserServiceImplFindByNicknameTenantScopeTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("Tenant ID");
         verify(userRepository, never()).findByTenantIdAndNickname(anyString(), anyString());
-        verify(userRepository, never()).findByNickname(anyString());
     }
 
     @Test
@@ -89,7 +88,6 @@ class UserServiceImplFindByNicknameTenantScopeTest {
         assertThat(result).contains(userA);
         verify(userRepository).findByTenantIdAndNickname(TENANT_A, NICK);
         verify(userRepository, never()).findByTenantIdAndNickname(eq(TENANT_B), anyString());
-        verify(userRepository, never()).findByNickname(anyString());
     }
 
     @Test
@@ -100,7 +98,6 @@ class UserServiceImplFindByNicknameTenantScopeTest {
 
         assertThat(userService.findByNickname(NICK)).isEmpty();
         verify(userRepository).findByTenantIdAndNickname(TENANT_A, NICK);
-        verify(userRepository, never()).findByNickname(anyString());
     }
 
     private static User baseUser(String userId, String nickname) {

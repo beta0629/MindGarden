@@ -3,6 +3,7 @@ package com.coresolution.consultation.service;
 import java.util.function.Consumer;
 import com.coresolution.consultation.config.TemporaryPasswordProperties;
 import com.coresolution.consultation.constant.AuditAction;
+import com.coresolution.consultation.constant.BatchNotificationTemplateCodes;
 import com.coresolution.consultation.dto.CredentialSmsResult;
 import com.coresolution.consultation.entity.AuditLog;
 import com.coresolution.consultation.util.PhoneLogMasking;
@@ -28,6 +29,9 @@ public class ClientCredentialNotificationService {
     public static final String REASON_PHONE_MISSING = "PHONE_MISSING";
     public static final String REASON_TEMPLATE_MISSING = "TEMPLATE_MISSING";
     public static final String REASON_SEND_FAILED = "SMS_SEND_FAILED";
+    /** 테스트 모드 미발송 — {@link BatchNotificationTemplateCodes#ERROR_CODE_SMS_TEST_MODE_NOT_SENT} 와 동일. */
+    public static final String REASON_SMS_TEST_MODE =
+            BatchNotificationTemplateCodes.ERROR_CODE_SMS_TEST_MODE_NOT_SENT;
 
     private static final String TOKEN_CENTER = "{centerName}";
     private static final String TOKEN_LOGIN_ID = "{loginId}";
@@ -84,12 +88,23 @@ public class ClientCredentialNotificationService {
                 result.setSkipReason(REASON_TEMPLATE_MISSING);
                 return result;
             }
+            if (smsAuthService.isTestMode()) {
+                // 실발송과 구분 — smsSent=true 로 성공처럼 보이지 않게 한다.
+                result.setSmsSent(false);
+                result.setSkipReason(REASON_SMS_TEST_MODE);
+                return result;
+            }
             String message = render(template, centerName(tenantId), loginId, tempPassword,
                     temporaryPasswordProperties.getLoginUrl());
             boolean sent = smsAuthService.sendConfidentialNotificationMessage(phone, message);
             result.setSmsSent(sent);
             if (!sent) {
-                result.setSkipReason(REASON_SEND_FAILED);
+                String detail = smsAuthService.consumeLastErrorDetail();
+                if (BatchNotificationTemplateCodes.ERROR_CODE_SMS_TEST_MODE_NOT_SENT.equals(detail)) {
+                    result.setSkipReason(REASON_SMS_TEST_MODE);
+                } else {
+                    result.setSkipReason(REASON_SEND_FAILED);
+                }
             }
             return result;
         } catch (RuntimeException ex) {

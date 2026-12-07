@@ -403,7 +403,8 @@ public class AdminUserController {
     /**
      * 사용자 비밀번호 초기화 (관리자 전용)
      * 기존 비밀번호 없이 관리자가 직접 비밀번호를 초기화할 수 있습니다.
-     * newPassword: body(권장) 또는 쿼리 파라미터. body가 있으면 body 우선 (특수문자 안전).
+     * 요청 body/쿼리의 newPassword는 무시하고, 서버가 임시 비밀번호를 생성해 문자로 안내하며
+     * {@code isPasswordChanged=false}로 변경을 강제합니다({@code UserServiceImpl#resetPasswordByAdmin}).
      */
     @PutMapping("/{userId}/reset-password")
     public ResponseEntity<Map<String, Object>> resetUserPassword(

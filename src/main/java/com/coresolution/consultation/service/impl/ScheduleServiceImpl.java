@@ -1981,13 +1981,17 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         if (schedule == null || intendedStatus == null || previousStatus == intendedStatus) {
             return;
         }
+        // 일반 update 경로로는 CONFIRMED 전이 불가 — confirmSchedule 전용.
+        if (intendedStatus == ScheduleStatus.CONFIRMED) {
+            throw new IllegalStateException(
+                    ScheduleServiceUserFacingMessages.MSG_CONFIRM_VIA_CONFIRM_ENDPOINT_ONLY);
+        }
         if (!ScheduleStatusTransitionPolicy.allowsReoccupy(previousStatus, intendedStatus)) {
             throw new ScheduleStatusTransitionException(schedule.getId(), previousStatus,
                     ScheduleStatusTransitionPolicy.REOCCUPY_NOT_ALLOWED_ERROR_CODE,
                     ScheduleServiceUserFacingMessages.MSG_SCHEDULE_TERMINAL_REOCCUPY_DENIED);
         }
-        boolean confirming = intendedStatus == ScheduleStatus.CONFIRMED
-                || intendedStatus == ScheduleStatus.BOOKED
+        boolean confirming = intendedStatus == ScheduleStatus.BOOKED
                 || intendedStatus == ScheduleStatus.IN_PROGRESS;
         if (!confirming) {
             return;
@@ -2042,9 +2046,23 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         return found.get();
     }
 
+    /**
+     * 역할 미지정 확정 오버로드. 프록시 경유 {@code @Transactional} 을 보장하기 위해
+     * 인터페이스 default 가 아니라 구현체에서 3-arg 로 위임한다.
+     *
+     * @param scheduleId 스케줄 ID
+     * @param adminNote 확정 메모
+     * @return 확정된(또는 이미 확정이면 그대로인) 스케줄
+     */
     @Override
     public Schedule confirmSchedule(Long scheduleId, String adminNote) {
-        log.info("✅ 예약 확정: ID {}, 관리자 메모: {}", scheduleId, adminNote);
+        return confirmSchedule(scheduleId, adminNote, null);
+    }
+
+    @Override
+    public Schedule confirmSchedule(Long scheduleId, String adminNote, UserRole confirmerRole) {
+        log.info("✅ 예약 확정: ID {}, 메모: {}, 역할: {}", scheduleId, adminNote,
+                confirmerRole != null ? confirmerRole.name() : null);
         String tenantId = TenantContextHolder.getRequiredTenantId();
         Schedule schedule = scheduleRepository.findByTenantIdAndIdForUpdate(tenantId, scheduleId)
                 .orElseThrow(() -> {
@@ -2073,7 +2091,7 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         String currentDescription = schedule.getDescription() != null ? schedule.getDescription() : "";
         String newDescription = currentDescription + 
             (currentDescription.isEmpty() ? "" : "\n") + 
-            "[관리자 확정] " + adminNote;
+            ScheduleServiceUserFacingMessages.confirmNotePrefix(confirmerRole) + adminNote;
         schedule.setDescription(newDescription);
         
         Schedule saved = scheduleRepository.save(schedule);
@@ -2714,7 +2732,7 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
      * 시간 슬롯 충돌({@link ScheduleStatus#occupiesTimeForConflictCheck()})과는 별도.</p>
      *
      * @param mapping resolve된 매핑 (null이면 스킵)
-     * @throws RuntimeException 현재 매핑 OPEN 점유 + rem &lt;= 0
+     * @throws IllegalStateException 현재 매핑 OPEN 점유 + rem &lt;= 0 (API 400)
      */
     private void assertProvisionalMappingNotAlreadyOccupied(ConsultantClientMapping mapping) {
         if (mapping == null || mapping.getId() == null) {
@@ -2734,14 +2752,16 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
             long forMapping = scheduleRepository.countOccupyingConsultationSchedulesForMapping(
                     tenantId, mapping.getId(), consultantId, clientId, occupyingStatuses);
             if (forMapping > 0) {
-                throw new RuntimeException(ScheduleServiceUserFacingMessages.MSG_PROVISIONAL_ALREADY_HAS_SCHEDULE);
+                throw new IllegalStateException(
+                        ScheduleServiceUserFacingMessages.MSG_PROVISIONAL_ALREADY_HAS_SCHEDULE);
             }
             return;
         }
         List<Long> occupiedMappingIds = scheduleRepository.findDistinctMappingIdsWithOccupyingSchedules(
                 tenantId, occupyingStatuses);
         if (occupiedMappingIds != null && occupiedMappingIds.contains(mapping.getId())) {
-            throw new RuntimeException(ScheduleServiceUserFacingMessages.MSG_PROVISIONAL_ALREADY_HAS_SCHEDULE);
+            throw new IllegalStateException(
+                    ScheduleServiceUserFacingMessages.MSG_PROVISIONAL_ALREADY_HAS_SCHEDULE);
         }
     }
 

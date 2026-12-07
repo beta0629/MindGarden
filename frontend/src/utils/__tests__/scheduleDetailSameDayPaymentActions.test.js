@@ -72,7 +72,7 @@ describe('scheduleDetailSameDayPaymentActions', () => {
       expect(result.showReschedule).toBe(false);
     });
 
-    test('가예약 + now < sessionStart → 당일결제 없음, 확정·취소·예약변경 유지', () => {
+    test('가예약 + now < sessionStart + user 없음 → 확정 fail-closed false, 취소·예약변경 유지', () => {
       const result = resolveScheduleDetailPaymentActions(
         {
           status: '가예약',
@@ -86,6 +86,23 @@ describe('scheduleDetailSameDayPaymentActions', () => {
       expect(result.isTentativePendingPayment).toBe(true);
       expect(result.isSessionEnded).toBe(false);
       expect(result.showSameDayPaymentActivation).toBe(false);
+      expect(result.showScheduleConfirm).toBe(false);
+      expect(result.showCancel).toBe(true);
+      expect(result.showReschedule).toBe(true);
+    });
+
+    test('가예약 + now < sessionStart + ADMIN user → showScheduleConfirm true', () => {
+      const result = resolveScheduleDetailPaymentActions(
+        {
+          status: '가예약',
+          sessionDate: '2026-08-26',
+          apiStartTime: '16:00',
+          apiEndTime: '17:00',
+          mappingId: 42,
+          consultantId: 99
+        },
+        { now, user: { id: 1, role: USER_ROLES.ADMIN } }
+      );
       expect(result.showScheduleConfirm).toBe(true);
       expect(result.showCancel).toBe(true);
       expect(result.showReschedule).toBe(true);

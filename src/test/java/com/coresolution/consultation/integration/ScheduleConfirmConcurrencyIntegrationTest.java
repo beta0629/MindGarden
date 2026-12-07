@@ -97,6 +97,7 @@ class ScheduleConfirmConcurrencyIntegrationTest {
                     TenantContextHolder.setTenantId(tenantId);
                     try {
                         barrier.await(BARRIER_WAIT_SECONDS, TimeUnit.SECONDS);
+                        // 2-arg 프로덕션 호환 경로 — Impl @Override 가 Spring 프록시 @Transactional 유지
                         scheduleService.confirmSchedule(scheduleId, "scc-confirm");
                         return null;
                     } catch (Throwable t) {
@@ -107,12 +108,18 @@ class ScheduleConfirmConcurrencyIntegrationTest {
                 }));
             }
             int succeeded = 0;
+            List<Throwable> failures = new ArrayList<>();
             for (Future<Throwable> future : futures) {
-                if (future.get(FUTURE_WAIT_SECONDS, TimeUnit.SECONDS) == null) {
+                Throwable error = future.get(FUTURE_WAIT_SECONDS, TimeUnit.SECONDS);
+                if (error == null) {
                     succeeded++;
+                } else {
+                    failures.add(error);
                 }
             }
-            assertThat(succeeded).isGreaterThanOrEqualTo(1);
+            assertThat(succeeded)
+                    .withFailMessage("동시 확정 성공 0회. failures=%s", failures)
+                    .isGreaterThanOrEqualTo(1);
         } finally {
             pool.shutdownNow();
         }

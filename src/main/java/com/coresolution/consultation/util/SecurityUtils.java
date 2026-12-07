@@ -331,41 +331,6 @@ public class SecurityUtils implements ApplicationContextAware {
     }
     
     /**
-     * API 접근 권한 체크
-     * 
-     * @param session HTTP 세션
-     * @param apiPath API 경로
-     * @return 권한 있으면 null, 없으면 FORBIDDEN 응답
-     * @deprecated 이 메서드는 하위 호환성을 위해 유지되지만, 
-     *             새로운 코드에서는 {@link PermissionCheckUtils#checkPermission}을 사용하세요.
-     *             
-     * <p><b>변경 사항:</b> Phase 3.4에서 DynamicPermissionService 기반으로 마이그레이션 완료.
-     * 이제 데이터베이스 기반 동적 권한 시스템을 사용합니다.</p>
-     */
-    @Deprecated
-    public static ResponseEntity<Map<String, Object>> checkApiPermission(HttpSession session, String apiPath) {
-        User user = getAuthenticatedUser(session);
-        if (user == null) {
-            return createUnauthorizedResponse();
-        }
-        
-        try {
-            // DynamicPermissionService를 사용하여 API 권한 체크
-            DynamicPermissionService dynamicPermissionService = getDynamicPermissionService();
-            if (!dynamicPermissionService.hasApiAccess(user, apiPath)) {
-                return createForbiddenResponse("해당 API에 접근할 권한이 없습니다.");
-            }
-        } catch (Exception e) {
-            // 하위 호환성: DynamicPermissionService를 사용할 수 없는 경우 PermissionMatrix로 폴백
-            if (!PermissionMatrix.hasApiAccess(user.getRole(), apiPath)) {
-                return createForbiddenResponse("해당 API에 접근할 권한이 없습니다.");
-            }
-        }
-        
-        return null;
-    }
-    
-    /**
      * 기능 사용 권한 체크
      * 
      * @param session HTTP 세션

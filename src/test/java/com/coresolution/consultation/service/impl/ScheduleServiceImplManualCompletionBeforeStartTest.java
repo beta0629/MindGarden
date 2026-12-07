@@ -205,13 +205,14 @@ class ScheduleServiceImplManualCompletionBeforeStartTest {
     }
 
     @Test
-    @DisplayName("updateSchedule 시작 전 COMPLETED 외 상태 변경(CONFIRMED)은 차단하지 않는다")
+    @DisplayName("updateSchedule 시작 전 COMPLETED·CONFIRMED 외 상태 변경(CANCELLED)은 시작 게이트로 차단하지 않는다")
     void updateSchedule_nonCompletedStatusBeforeStart_allowed() {
         useClockAt(SESSION_DATE.atTime(SESSION_START).minusDays(1));
 
-        Schedule saved = scheduleService.updateSchedule(SCHEDULE_ID, statusOnly(ScheduleStatus.CONFIRMED));
+        // CONFIRMED 는 confirm 전용 — updateSchedule 에서는 거부. 시작 게이트 회귀는 CANCELLED 로 검증.
+        Schedule saved = scheduleService.updateSchedule(SCHEDULE_ID, statusOnly(ScheduleStatus.CANCELLED));
 
-        assertThat(saved.getStatus()).isEqualTo(ScheduleStatus.CONFIRMED);
+        assertThat(saved.getStatus()).isEqualTo(ScheduleStatus.CANCELLED);
         assertThat(mapping.getRemainingSessions()).isEqualTo(1);
     }
 

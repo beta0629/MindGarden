@@ -1,22 +1,29 @@
 package com.coresolution.core.controller.academy;
 
+import java.util.List;
+import com.coresolution.consultation.entity.User;
+import com.coresolution.consultation.security.PermissionExpressionConstants;
+import com.coresolution.consultation.utils.SessionUtils;
+import com.coresolution.core.context.TenantContextHolder;
 import com.coresolution.core.controller.BaseApiController;
-import com.coresolution.core.constant.AcademyPermissionConstants;
 import com.coresolution.core.dto.ApiResponse;
 import com.coresolution.core.dto.academy.*;
 import com.coresolution.core.service.academy.AcademySettlementService;
-import com.coresolution.consultation.entity.User;
-import com.coresolution.consultation.service.DynamicPermissionService;
-import com.coresolution.consultation.util.PermissionCheckUtils;
-import com.coresolution.core.context.TenantContextHolder;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.CrossOrigin;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
-
-import java.util.List;
 
 /**
  * 학원 정산 관리 컨트롤러
@@ -32,10 +39,10 @@ import java.util.List;
 @RequestMapping("/api/v1/academy/settlements")
 @RequiredArgsConstructor
 @CrossOrigin(origins = "*")
+@PreAuthorize(PermissionExpressionConstants.HAS_ERP_ACCESS)
 public class AcademySettlementController extends BaseApiController {
     
     private final AcademySettlementService settlementService;
-    private final DynamicPermissionService dynamicPermissionService;
     
     // ==================== 정산 관리 ====================
     
@@ -52,16 +59,7 @@ public class AcademySettlementController extends BaseApiController {
             HttpSession session) {
         log.debug("정산 목록 조회 요청: branchId={}, period={}, status={}", branchId, settlementPeriod, status);
         
-        // 동적 권한 체크
-        ResponseEntity<?> permissionResponse = PermissionCheckUtils.checkPermission(
-            session, 
-            AcademyPermissionConstants.CLASS_VIEW_DETAIL, 
-            dynamicPermissionService
-        );
-        if (permissionResponse != null) {
-            return (ResponseEntity<ApiResponse<List<SettlementResponse>>>) permissionResponse;
-        }
-        
+                
         String tenantId = TenantContextHolder.getTenantId();
         if (tenantId == null) {
             throw new IllegalArgumentException("테넌트 정보가 없습니다.");
@@ -82,16 +80,7 @@ public class AcademySettlementController extends BaseApiController {
             HttpSession session) {
         log.debug("정산 상세 조회: settlementId={}", settlementId);
         
-        // 동적 권한 체크
-        ResponseEntity<?> permissionResponse = PermissionCheckUtils.checkPermission(
-            session, 
-            AcademyPermissionConstants.CLASS_VIEW_DETAIL, 
-            dynamicPermissionService
-        );
-        if (permissionResponse != null) {
-            return (ResponseEntity<ApiResponse<SettlementResponse>>) permissionResponse;
-        }
-        
+                
         String tenantId = TenantContextHolder.getTenantId();
         if (tenantId == null) {
             throw new IllegalArgumentException("테넌트 정보가 없습니다.");
@@ -112,17 +101,8 @@ public class AcademySettlementController extends BaseApiController {
             HttpSession session) {
         log.info("정산 계산 요청: period={}, branchId={}", request.getSettlementPeriod(), request.getBranchId());
         
-        // 동적 권한 체크
-        ResponseEntity<?> permissionResponse = PermissionCheckUtils.checkPermission(
-            session, 
-            AcademyPermissionConstants.CLASS_UPDATE, 
-            dynamicPermissionService
-        );
-        if (permissionResponse != null) {
-            return (ResponseEntity<ApiResponse<SettlementResponse>>) permissionResponse;
-        }
-        
-        User currentUser = PermissionCheckUtils.checkAuthentication(session);
+                
+        User currentUser = SessionUtils.getCurrentUser(session);
         String tenantId = TenantContextHolder.getTenantId();
         
         if (tenantId == null) {
@@ -148,17 +128,8 @@ public class AcademySettlementController extends BaseApiController {
             HttpSession session) {
         log.info("정산 승인 요청: settlementId={}", settlementId);
         
-        // 동적 권한 체크
-        ResponseEntity<?> permissionResponse = PermissionCheckUtils.checkPermission(
-            session, 
-            AcademyPermissionConstants.CLASS_UPDATE, 
-            dynamicPermissionService
-        );
-        if (permissionResponse != null) {
-            return (ResponseEntity<ApiResponse<SettlementResponse>>) permissionResponse;
-        }
-        
-        User currentUser = PermissionCheckUtils.checkAuthentication(session);
+                
+        User currentUser = SessionUtils.getCurrentUser(session);
         String tenantId = TenantContextHolder.getTenantId();
         
         if (tenantId == null) {
@@ -180,17 +151,8 @@ public class AcademySettlementController extends BaseApiController {
             HttpSession session) {
         log.info("정산 지급 완료 처리 요청: settlementId={}", settlementId);
         
-        // 동적 권한 체크
-        ResponseEntity<?> permissionResponse = PermissionCheckUtils.checkPermission(
-            session, 
-            AcademyPermissionConstants.CLASS_UPDATE, 
-            dynamicPermissionService
-        );
-        if (permissionResponse != null) {
-            return (ResponseEntity<ApiResponse<SettlementResponse>>) permissionResponse;
-        }
-        
-        User currentUser = PermissionCheckUtils.checkAuthentication(session);
+                
+        User currentUser = SessionUtils.getCurrentUser(session);
         String tenantId = TenantContextHolder.getTenantId();
         
         if (tenantId == null) {
@@ -212,17 +174,8 @@ public class AcademySettlementController extends BaseApiController {
             HttpSession session) {
         log.info("정산 취소 요청: settlementId={}", settlementId);
         
-        // 동적 권한 체크
-        ResponseEntity<?> permissionResponse = PermissionCheckUtils.checkPermission(
-            session, 
-            AcademyPermissionConstants.CLASS_UPDATE, 
-            dynamicPermissionService
-        );
-        if (permissionResponse != null) {
-            return (ResponseEntity<ApiResponse<SettlementResponse>>) permissionResponse;
-        }
-        
-        User currentUser = PermissionCheckUtils.checkAuthentication(session);
+                
+        User currentUser = SessionUtils.getCurrentUser(session);
         String tenantId = TenantContextHolder.getTenantId();
         
         if (tenantId == null) {
@@ -246,16 +199,7 @@ public class AcademySettlementController extends BaseApiController {
             HttpSession session) {
         log.debug("정산 항목 목록 조회: settlementId={}", settlementId);
         
-        // 동적 권한 체크
-        ResponseEntity<?> permissionResponse = PermissionCheckUtils.checkPermission(
-            session, 
-            AcademyPermissionConstants.CLASS_VIEW_DETAIL, 
-            dynamicPermissionService
-        );
-        if (permissionResponse != null) {
-            return (ResponseEntity<ApiResponse<List<SettlementItemResponse>>>) permissionResponse;
-        }
-        
+                
         String tenantId = TenantContextHolder.getTenantId();
         if (tenantId == null) {
             throw new IllegalArgumentException("테넌트 정보가 없습니다.");
@@ -276,16 +220,7 @@ public class AcademySettlementController extends BaseApiController {
             HttpSession session) {
         log.debug("정산 항목 상세 조회: settlementItemId={}", settlementItemId);
         
-        // 동적 권한 체크
-        ResponseEntity<?> permissionResponse = PermissionCheckUtils.checkPermission(
-            session, 
-            AcademyPermissionConstants.CLASS_VIEW_DETAIL, 
-            dynamicPermissionService
-        );
-        if (permissionResponse != null) {
-            return (ResponseEntity<ApiResponse<SettlementItemResponse>>) permissionResponse;
-        }
-        
+                
         String tenantId = TenantContextHolder.getTenantId();
         if (tenantId == null) {
             throw new IllegalArgumentException("테넌트 정보가 없습니다.");

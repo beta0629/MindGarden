@@ -17,6 +17,8 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.env.Environment;
 import org.springframework.http.ResponseEntity;
+import com.coresolution.consultation.security.PermissionExpressionConstants;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -41,6 +43,7 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 @Profile("local")
 @ConditionalOnProperty(name = "isDev", havingValue = "true")
+@PreAuthorize(PermissionExpressionConstants.HAS_FINANCIAL_MANAGE)
 public class PaymentTestController extends BaseApiController {
 
     private static final String LOCAL_PROFILE = "local";

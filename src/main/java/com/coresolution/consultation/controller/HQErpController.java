@@ -8,12 +8,12 @@ import java.util.Map;
 import com.coresolution.consultation.constant.ProcedureUserFacingMessages;
 import com.coresolution.consultation.entity.User;
 import com.coresolution.consultation.service.CommonCodeService;
-import com.coresolution.consultation.service.DynamicPermissionService;
 import com.coresolution.consultation.service.erp.financial.FinancialTransactionService;
 import com.coresolution.consultation.service.PlSqlFinancialService;
 import com.coresolution.consultation.util.ProcedureResults;
 import com.coresolution.consultation.util.ServerErrorResponses;
 import org.springframework.http.ResponseEntity;
+import com.coresolution.consultation.security.PermissionExpressionConstants;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -35,18 +35,17 @@ import lombok.extern.slf4j.Slf4j;
 @RestController
 @RequestMapping("/api/v1/hq/erp") // 표준화 2025-12-05: 레거시 경로 제거
 @RequiredArgsConstructor
-@PreAuthorize("isAuthenticated()") // B8 (2026-06-14): 무가드 회귀 방지 fallback. 메서드 본문 inline HQ 권한 체크는 그대로 우선 적용.
 public class HQErpController {
     
     private final FinancialTransactionService financialTransactionService;
     private final CommonCodeService commonCodeService;
     private final PlSqlFinancialService plSqlFinancialService;
-    private final DynamicPermissionService dynamicPermissionService;
     
     /**
      * 지점별 재무 현황 조회
      */
     @GetMapping("/branch-financial")
+    @PreAuthorize(PermissionExpressionConstants.HAS_HQ_FINANCIAL_MANAGE)
     public ResponseEntity<Map<String, Object>> getBranchFinancialData(
             @RequestParam String branchCode,
             @RequestParam(required = false) String startDate,
@@ -61,12 +60,6 @@ public class HQErpController {
             return ResponseEntity.status(401).body(null);
         }
         
-        if (!dynamicPermissionService.hasPermission(currentUser, "HQ_FINANCIAL_MANAGE")) {
-            return ResponseEntity.status(403).body(Map.of(
-                "success", false,
-                "message", "재무 관리 권한이 없습니다."
-            ));
-        }
         
         try {
             log.info("🏦 지점별 재무 현황 조회 요청: branchCode={}", branchCode);
@@ -103,6 +96,7 @@ public class HQErpController {
      * 전사 통합 재무 현황 조회
      */
     @GetMapping("/consolidated")
+    @PreAuthorize(PermissionExpressionConstants.HAS_HQ_FINANCIAL_MANAGE)
     public ResponseEntity<Map<String, Object>> getConsolidatedFinancialData(
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate,
@@ -114,12 +108,6 @@ public class HQErpController {
             return ResponseEntity.status(401).body(null);
         }
         
-        if (!dynamicPermissionService.hasPermission(currentUser, "HQ_FINANCIAL_MANAGE")) {
-            return ResponseEntity.status(403).body(Map.of(
-                "success", false,
-                "message", "재무 관리 권한이 없습니다."
-            ));
-        }
         
         try {
             log.info("🏭 PL/SQL 전사 통합 재무 현황 조회: 시작일={}, 종료일={}", startDate, endDate);
@@ -152,6 +140,7 @@ public class HQErpController {
      * 재무 보고서 데이터 조회
      */
     @GetMapping("/reports")
+    @PreAuthorize(PermissionExpressionConstants.HAS_HQ_DASHBOARD_VIEW)
     public ResponseEntity<Map<String, Object>> getFinancialReports(
             @RequestParam(required = false) String reportType,
             @RequestParam(required = false) String period,
@@ -164,9 +153,6 @@ public class HQErpController {
             return ResponseEntity.status(401).body(null);
         }
         
-        if (!dynamicPermissionService.hasPermission(currentUser, "HQ_DASHBOARD_VIEW")) {
-            return ResponseEntity.status(403).body(null);
-        }
         
         try {
             log.info("📊 PL/SQL 재무 보고서 조회: 유형={}, 기간={}, 지점={}", reportType, period, branchCode);

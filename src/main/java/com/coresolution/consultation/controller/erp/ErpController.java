@@ -22,7 +22,6 @@ import com.coresolution.consultation.entity.RecurringExpense;
 import com.coresolution.consultation.entity.User;
 import com.coresolution.consultation.repository.UserRepository;
 import com.coresolution.consultation.service.CommonCodeService;
-import com.coresolution.consultation.service.DynamicPermissionService;
 import com.coresolution.consultation.service.RecurringExpenseService;
 import com.coresolution.consultation.service.SalaryTaxRateLookupService;
 import com.coresolution.consultation.service.support.ResourceOwnerAccessGuard;
@@ -46,6 +45,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
+import com.coresolution.consultation.security.PermissionExpressionConstants;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -73,73 +73,17 @@ import lombok.extern.slf4j.Slf4j;
 @RestController
 @RequestMapping("/api/v1/erp") // 표준화 2025-12-05: 레거시 경로 제거
 @RequiredArgsConstructor
-@PreAuthorize("isAuthenticated()")
+@PreAuthorize(PermissionExpressionConstants.HAS_ERP_ACCESS)
 public class ErpController extends BaseApiController {
 
-    /**
-     * 표준화 원칙: ERP 접근 권한은 데이터베이스에서 관리 DynamicPermissionService를 통해 권한 체크
-     */
-    private ResponseEntity<?> checkErpAccess(HttpSession session) {
-        User currentUser = SessionUtils.getCurrentUser(session);
-        if (currentUser == null) {
-            return ResponseEntity.status(401).body(
-                    Map.of("success", false, "message", "로그인이 필요합니다.", "redirectToLogin", true));
-        }
-
-        // ADMIN만 단락 허용 (모든 환경)
-        if (currentUser.getRole() != null && currentUser.getRole().isAdmin()) {
-            log.debug("관리자 역할로 ERP 접근 허용, 사용자={}, 역할={}", EmailLogMasking.maskForLog(currentUser.getEmail()),
-                    currentUser.getRole());
-            return null;
-        }
-
-        // STAFF: 운영재무 fail-closed (ERP_ACCESS 시드 우회 금지)
-        if (currentUser.getRole() != null && currentUser.getRole().isStaff()) {
-            log.warn("❌ STAFF ERP 접근 차단: 사용자={}, 역할={}", EmailLogMasking.maskForLog(currentUser.getEmail()),
-                    currentUser.getRole());
-            return ResponseEntity.status(403)
-                    .body(Map.of("success", false, "message",
-                            "ERP 접근 권한이 없습니다. 테넌트 관리자(ADMIN)에게 문의하세요."));
-        }
-
-        if (!dynamicPermissionService.hasPermission(currentUser, "ERP_ACCESS")) {
-            log.warn("❌ ERP 접근 권한 없음: 사용자={}, 역할={}", EmailLogMasking.maskForLog(currentUser.getEmail()),
-                    currentUser.getRole());
-            return ResponseEntity.status(403)
-                    .body(Map.of("success", false, "message",
-                            "ERP 접근 권한이 없습니다. 테넌트 관리자(ADMIN)에게 문의하세요."));
-        }
-
-        return null;
-    }
-
-    /**
-     * Hard-money 승인(구매 승인·반려·대기 목록) — ADMIN only fail-closed.
-     * ERP_ACCESS 만으로는 통과하지 않는다.
-     */
-    private ResponseEntity<?> checkFinanceApprovalAdminAccess(HttpSession session) {
-        ResponseEntity<?> accessCheck = checkErpAccess(session);
-        if (accessCheck != null) {
-            return accessCheck;
-        }
-        User currentUser = SessionUtils.getCurrentUser(session);
-        if (currentUser == null || !AdminRoleUtils.isAdmin(currentUser)) {
-            log.warn("재무 승인 거부: ADMIN만 가능, user={}, role={}",
-                    currentUser != null ? EmailLogMasking.maskForLog(currentUser.getEmail()) : "null",
-                    currentUser != null ? currentUser.getRole() : null);
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("success", false,
-                    "message", "재무 승인은 테넌트 관리자(ADMIN)만 할 수 있습니다."));
-        }
-        return null;
-    }
-
+    
+    
     private final ErpService erpService;
     private final FinancialTransactionService financialTransactionService;
     private final CardMerchantFeeSettingsService cardMerchantFeeSettingsService;
     private final RecurringExpenseService recurringExpenseService;
     private final CommonCodeService commonCodeService;
     private final SalaryTaxRateLookupService salaryTaxRateLookupService;
-    private final DynamicPermissionService dynamicPermissionService;
     private final UserRepository userRepository;
     private final org.springframework.core.env.Environment environment;
     private final ResourceOwnerAccessGuard resourceOwnerAccessGuard;
@@ -152,10 +96,6 @@ public class ErpController extends BaseApiController {
     @GetMapping("/items")
     public ResponseEntity<Map<String, Object>> getAllItems(HttpSession session) {
         // 표준화 원칙: ERP 접근 권한은 데이터베이스에서 관리
-        ResponseEntity<?> accessCheck = checkErpAccess(session);
-        if (accessCheck != null) {
-            return (ResponseEntity<Map<String, Object>>) accessCheck;
-        }
 
         log.info("모든 아이템 조회 요청");
 
@@ -189,10 +129,6 @@ public class ErpController extends BaseApiController {
      */
     @GetMapping("/items/{id}")
     public ResponseEntity<Map<String, Object>> getItemById(@PathVariable Long id, HttpSession session) {
-        ResponseEntity<?> accessCheck = checkErpAccess(session);
-        if (accessCheck != null) {
-            return (ResponseEntity<Map<String, Object>>) accessCheck;
-        }
         resourceOwnerAccessGuard.requireErpItemAccess(session, id);
         log.info("아이템 조회 요청: id={}", id);
 
@@ -305,10 +241,6 @@ public class ErpController extends BaseApiController {
     @PutMapping("/items/{id}")
     public ResponseEntity<Map<String, Object>> updateItem(@PathVariable Long id,
             @Valid @RequestBody ItemUpdateRequest request, HttpSession session) {
-        ResponseEntity<?> accessCheck = checkErpAccess(session);
-        if (accessCheck != null) {
-            return (ResponseEntity<Map<String, Object>>) accessCheck;
-        }
         // 표준화 원칙: AdminRoleUtils 사용
         User currentUser = SessionUtils.getCurrentUser(session);
         if (currentUser == null || !AdminRoleUtils.isAdmin(currentUser)) {
@@ -352,10 +284,6 @@ public class ErpController extends BaseApiController {
     @DeleteMapping("/items/{id}")
     public ResponseEntity<Map<String, Object>> deleteItem(@PathVariable Long id,
             HttpSession session) {
-        ResponseEntity<?> accessCheck = checkErpAccess(session);
-        if (accessCheck != null) {
-            return (ResponseEntity<Map<String, Object>>) accessCheck;
-        }
 
         User currentUser = SessionUtils.getCurrentUser(session);
         if (currentUser == null || !AdminRoleUtils.isAdmin(currentUser)) {
@@ -388,10 +316,6 @@ public class ErpController extends BaseApiController {
     @PutMapping("/items/{id}/stock")
     public ResponseEntity<Map<String, Object>> updateItemStock(@PathVariable Long id,
             @RequestParam Integer quantity, HttpSession session) {
-        ResponseEntity<?> accessCheck = checkErpAccess(session);
-        if (accessCheck != null) {
-            return (ResponseEntity<Map<String, Object>>) accessCheck;
-        }
         // 표준화 원칙: AdminRoleUtils 사용
         User currentUser = SessionUtils.getCurrentUser(session);
         if (currentUser == null || !AdminRoleUtils.isAdmin(currentUser)) {
@@ -471,10 +395,6 @@ public class ErpController extends BaseApiController {
     @GetMapping("/purchase-requests/{id}")
     public ResponseEntity<Map<String, Object>> getPurchaseRequestById(@PathVariable Long id,
             HttpSession session) {
-        ResponseEntity<?> accessCheck = checkErpAccess(session);
-        if (accessCheck != null) {
-            return (ResponseEntity<Map<String, Object>>) accessCheck;
-        }
         resourceOwnerAccessGuard.requirePurchaseRequestAccess(session, id);
         log.info("구매 요청 조회: id={}", id);
 
@@ -518,10 +438,6 @@ public class ErpController extends BaseApiController {
      */
     @GetMapping("/purchase-requests/pending-admin")
     public ResponseEntity<Map<String, Object>> getPendingAdminApproval(HttpSession session) {
-        ResponseEntity<?> accessCheck = checkFinanceApprovalAdminAccess(session);
-        if (accessCheck != null) {
-            return (ResponseEntity<Map<String, Object>>) accessCheck;
-        }
 
         log.info("관리자 승인 대기 목록 조회");
 
@@ -541,10 +457,6 @@ public class ErpController extends BaseApiController {
      */
     @GetMapping("/purchase-requests/pending-super-admin")
     public ResponseEntity<Map<String, Object>> getPendingSuperAdminApproval(HttpSession session) {
-        ResponseEntity<?> accessCheck = checkFinanceApprovalAdminAccess(session);
-        if (accessCheck != null) {
-            return (ResponseEntity<Map<String, Object>>) accessCheck;
-        }
 
         log.info("수퍼 관리자 승인 대기 목록 조회");
 
@@ -567,10 +479,6 @@ public class ErpController extends BaseApiController {
             @RequestParam Long adminId, @RequestParam(required = false) String comment,
             HttpSession session) {
         try {
-            ResponseEntity<?> accessCheck = checkFinanceApprovalAdminAccess(session);
-            if (accessCheck != null) {
-                return (ResponseEntity<Map<String, Object>>) accessCheck;
-            }
             resourceOwnerAccessGuard.requirePurchaseRequestAccess(session, id);
 
             log.info("관리자 승인: id={}, adminId={}", id, adminId);
@@ -596,10 +504,6 @@ public class ErpController extends BaseApiController {
             @RequestParam Long adminId, @RequestParam(required = false) String comment,
             HttpSession session) {
         try {
-            ResponseEntity<?> accessCheck = checkFinanceApprovalAdminAccess(session);
-            if (accessCheck != null) {
-                return (ResponseEntity<Map<String, Object>>) accessCheck;
-            }
             resourceOwnerAccessGuard.requirePurchaseRequestAccess(session, id);
 
             log.info("관리자 거부: id={}, adminId={}", id, adminId);
@@ -625,10 +529,6 @@ public class ErpController extends BaseApiController {
             @RequestParam Long superAdminId, @RequestParam(required = false) String comment,
             HttpSession session) {
         try {
-            ResponseEntity<?> accessCheck = checkFinanceApprovalAdminAccess(session);
-            if (accessCheck != null) {
-                return (ResponseEntity<Map<String, Object>>) accessCheck;
-            }
             resourceOwnerAccessGuard.requirePurchaseRequestAccess(session, id);
 
             log.info("수퍼 관리자 승인: id={}, superAdminId={}", id, superAdminId);
@@ -655,10 +555,6 @@ public class ErpController extends BaseApiController {
             @RequestParam Long superAdminId, @RequestParam(required = false) String comment,
             HttpSession session) {
         try {
-            ResponseEntity<?> accessCheck = checkFinanceApprovalAdminAccess(session);
-            if (accessCheck != null) {
-                return (ResponseEntity<Map<String, Object>>) accessCheck;
-            }
             resourceOwnerAccessGuard.requirePurchaseRequestAccess(session, id);
 
             log.info("수퍼 관리자 거부: id={}, superAdminId={}", id, superAdminId);
@@ -683,10 +579,6 @@ public class ErpController extends BaseApiController {
     @PostMapping("/purchase-requests/{id}/cancel")
     public ResponseEntity<Map<String, Object>> cancelPurchaseRequest(@PathVariable Long id,
             @RequestParam Long requesterId, HttpSession session) {
-        ResponseEntity<?> accessCheck = checkErpAccess(session);
-        if (accessCheck != null) {
-            return (ResponseEntity<Map<String, Object>>) accessCheck;
-        }
         resourceOwnerAccessGuard.requirePurchaseRequestAccess(session, id);
         try {
             log.info("구매 요청 취소: id={}, requesterId={}", id, requesterId);
@@ -734,10 +626,6 @@ public class ErpController extends BaseApiController {
             @RequestParam(required = false) String supplierContact,
             @RequestParam(required = false) String expectedDeliveryDate,
             @RequestParam(required = false) String notes, HttpSession session) {
-        ResponseEntity<?> accessCheck = checkErpAccess(session);
-        if (accessCheck != null) {
-            return (ResponseEntity<Map<String, Object>>) accessCheck;
-        }
         resourceOwnerAccessGuard.requirePurchaseRequestAccess(session, requestId);
         try {
             log.info("구매 주문 생성: requestId={}, purchaserId={}", requestId, purchaserId);
@@ -769,10 +657,6 @@ public class ErpController extends BaseApiController {
     @GetMapping("/purchase-orders/{id}")
     public ResponseEntity<Map<String, Object>> getPurchaseOrderById(@PathVariable Long id,
             HttpSession session) {
-        ResponseEntity<?> accessCheck = checkErpAccess(session);
-        if (accessCheck != null) {
-            return (ResponseEntity<Map<String, Object>>) accessCheck;
-        }
         resourceOwnerAccessGuard.requirePurchaseOrderAccess(session, id);
         log.info("구매 주문 조회: id={}", id);
 
@@ -798,10 +682,6 @@ public class ErpController extends BaseApiController {
     @PutMapping("/purchase-orders/{id}/status")
     public ResponseEntity<Map<String, Object>> updateOrderStatus(@PathVariable Long id,
             @RequestParam String status, HttpSession session) {
-        ResponseEntity<?> accessCheck = checkErpAccess(session);
-        if (accessCheck != null) {
-            return (ResponseEntity<Map<String, Object>>) accessCheck;
-        }
         resourceOwnerAccessGuard.requirePurchaseOrderAccess(session, id);
         try {
             log.info("주문 상태 업데이트: id={}, status={}", id, status);
@@ -826,10 +706,6 @@ public class ErpController extends BaseApiController {
      */
     @PostMapping("/purchase-orders/{id}/deliver")
     public ResponseEntity<Map<String, Object>> markAsDelivered(@PathVariable Long id, HttpSession session) {
-        ResponseEntity<?> accessCheck = checkErpAccess(session);
-        if (accessCheck != null) {
-            return (ResponseEntity<Map<String, Object>>) accessCheck;
-        }
         resourceOwnerAccessGuard.requirePurchaseOrderAccess(session, id);
         try {
             log.info("배송 완료 처리: id={}", id);
@@ -872,10 +748,6 @@ public class ErpController extends BaseApiController {
      */
     @GetMapping("/budgets/{id}")
     public ResponseEntity<Map<String, Object>> getBudgetById(@PathVariable Long id, HttpSession session) {
-        ResponseEntity<?> accessCheck = checkErpAccess(session);
-        if (accessCheck != null) {
-            return (ResponseEntity<Map<String, Object>>) accessCheck;
-        }
         resourceOwnerAccessGuard.requireBudgetAccess(session, id);
         log.info("예산 조회: id={}", id);
 
@@ -1175,10 +1047,10 @@ public class ErpController extends BaseApiController {
      * 통합 재무 대시보드 데이터 조회 (수입/지출 통합) 지점별 데이터 필터링 적용
      */
     @GetMapping("/finance/dashboard")
+    @PreAuthorize(PermissionExpressionConstants.HAS_INTEGRATED_FINANCE_VIEW)
     public ResponseEntity<Map<String, Object>> getFinanceDashboard(
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate, HttpSession session) {
-        // 동적 권한 체크
         // 표준화 원칙: SessionUtils 사용
         User currentUser = SessionUtils.getCurrentUser(session);
         if (currentUser == null) {
@@ -1201,15 +1073,6 @@ public class ErpController extends BaseApiController {
         User fullUser = userRepository.findByTenantIdAndId(tenantId, currentUser.getId())
                 .orElseThrow(() -> new RuntimeException("사용자를 찾을 수 없습니다."));
         currentUser = fullUser;
-
-        // 통합재무관리 접근 권한 확인 (관리자 역할이면 허용)
-        boolean isAdmin = currentUser.getRole() != null && currentUser.getRole().isAdmin();
-
-        if (!isAdmin && !dynamicPermissionService.hasPermission(currentUser,
-                "INTEGRATED_FINANCE_VIEW")) {
-            return ResponseEntity.status(403)
-                    .body(Map.of("success", false, "message", "통합재무관리 접근 권한이 없습니다."));
-        }
 
         if (session.getAttribute(SessionConstants.TENANT_ID) == null) {
             session.setAttribute(SessionConstants.TENANT_ID, tenantId);
@@ -1257,10 +1120,6 @@ public class ErpController extends BaseApiController {
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate, HttpSession session) {
         // 표준화 원칙: ERP 접근 권한은 데이터베이스에서 관리
-        ResponseEntity<?> accessCheck = checkErpAccess(session);
-        if (accessCheck != null) {
-            return (ResponseEntity<Map<String, Object>>) accessCheck;
-        }
 
         User currentUser = SessionUtils.getCurrentUser(session);
 
@@ -1303,10 +1162,6 @@ public class ErpController extends BaseApiController {
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate, HttpSession session) {
         // 표준화 원칙: ERP 접근 권한은 데이터베이스에서 관리
-        ResponseEntity<?> accessCheck = checkErpAccess(session);
-        if (accessCheck != null) {
-            return (ResponseEntity<Map<String, Object>>) accessCheck;
-        }
 
         User currentUser = SessionUtils.getCurrentUser(session);
 
@@ -1347,10 +1202,6 @@ public class ErpController extends BaseApiController {
     public ResponseEntity<Map<String, Object>> getDailyFinanceReport(
             @RequestParam(required = false) String reportDate, HttpSession session) {
         // 표준화 원칙: ERP 접근 권한은 데이터베이스에서 관리
-        ResponseEntity<?> accessCheck = checkErpAccess(session);
-        if (accessCheck != null) {
-            return (ResponseEntity<Map<String, Object>>) accessCheck;
-        }
 
         User currentUser = SessionUtils.getCurrentUser(session);
 
@@ -1396,10 +1247,6 @@ public class ErpController extends BaseApiController {
             @RequestParam(required = false) String year,
             @RequestParam(required = false) String month, HttpSession session) {
         // 표준화 원칙: ERP 접근 권한은 데이터베이스에서 관리
-        ResponseEntity<?> accessCheck = checkErpAccess(session);
-        if (accessCheck != null) {
-            return (ResponseEntity<Map<String, Object>>) accessCheck;
-        }
 
         User currentUser = SessionUtils.getCurrentUser(session);
 
@@ -1440,12 +1287,9 @@ public class ErpController extends BaseApiController {
      * 연도별 월 단위 세금 필드 집계(1~12월, 부가세·원천·지출 tax_amount 합산)
      */
     @GetMapping("/finance/tax-monthly-series")
+    @PreAuthorize(PermissionExpressionConstants.HAS_TAX_MANAGE)
     public ResponseEntity<Map<String, Object>> getTaxMonthlySeries(
             @RequestParam(required = false) String year, HttpSession session) {
-        ResponseEntity<?> accessCheck = checkErpAccess(session);
-        if (accessCheck != null) {
-            return (ResponseEntity<Map<String, Object>>) accessCheck;
-        }
 
         String tenantId = SessionUtils.getTenantId(session);
         if (tenantId == null || tenantId.isEmpty()) {
@@ -1478,10 +1322,6 @@ public class ErpController extends BaseApiController {
     public ResponseEntity<Map<String, Object>> getYearlyFinanceReport(
             @RequestParam(required = false) String year, HttpSession session) {
         // 표준화 원칙: ERP 접근 권한은 데이터베이스에서 관리
-        ResponseEntity<?> accessCheck = checkErpAccess(session);
-        if (accessCheck != null) {
-            return (ResponseEntity<Map<String, Object>>) accessCheck;
-        }
 
         User currentUser = SessionUtils.getCurrentUser(session);
 
@@ -1567,10 +1407,6 @@ public class ErpController extends BaseApiController {
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate, HttpSession session) {
         // 표준화 원칙: ERP 접근 권한은 데이터베이스에서 관리
-        ResponseEntity<?> accessCheck = checkErpAccess(session);
-        if (accessCheck != null) {
-            return (ResponseEntity<Map<String, Object>>) accessCheck;
-        }
 
         User currentUser = SessionUtils.getCurrentUser(session);
 
@@ -1980,10 +1816,6 @@ public class ErpController extends BaseApiController {
                         .body(Map.of("success", false, "message", "로그인이 필요합니다."));
             }
 
-            ResponseEntity<?> accessCheck = checkErpAccess(session);
-            if (accessCheck != null) {
-                return (ResponseEntity<Map<String, Object>>) accessCheck;
-            }
 
             // 재무 거래 삭제: 테넌트 관리자(ADMIN)만. 별도 role_permissions 코드(FINANCIAL_TRANSACTION_DELETE)는 사용하지 않음.
             if (!AdminRoleUtils.isAdmin(currentUser)) {
@@ -2081,10 +1913,6 @@ public class ErpController extends BaseApiController {
     public ResponseEntity<ApiResponse<RecurringExpense>> updateRecurringExpense(
             @PathVariable Long id, @RequestBody RecurringExpense recurringExpense,
             HttpSession session) {
-        ResponseEntity<?> accessCheck = checkErpAccess(session);
-        if (accessCheck != null) {
-            return (ResponseEntity<ApiResponse<RecurringExpense>>) accessCheck;
-        }
         resourceOwnerAccessGuard.requireRecurringExpenseAccess(session, id);
         log.info("반복 지출 수정 요청: id={}", id);
 
@@ -2103,10 +1931,6 @@ public class ErpController extends BaseApiController {
     @DeleteMapping("/recurring-expenses/{id}")
     public ResponseEntity<ApiResponse<Map<String, Object>>> deleteRecurringExpense(
             @PathVariable Long id, HttpSession session) {
-        ResponseEntity<?> accessCheck = checkErpAccess(session);
-        if (accessCheck != null) {
-            return (ResponseEntity<ApiResponse<Map<String, Object>>>) accessCheck;
-        }
         resourceOwnerAccessGuard.requireRecurringExpenseAccess(session, id);
         log.info("반복 지출 soft-delete 요청: id={}", id);
 
@@ -2129,10 +1953,6 @@ public class ErpController extends BaseApiController {
     public ResponseEntity<ApiResponse<Map<String, Object>>> recordRecurringExpenseMonth(
             @PathVariable Long id,
             @RequestBody RecurringExpenseRecordMonthRequest request, HttpSession session) {
-        ResponseEntity<?> accessCheck = checkErpAccess(session);
-        if (accessCheck != null) {
-            return (ResponseEntity<ApiResponse<Map<String, Object>>>) accessCheck;
-        }
         resourceOwnerAccessGuard.requireRecurringExpenseAccess(session, id);
         log.info("변동 반복 지출 월별 기록 요청: id={}, month={}", id,
             request != null ? request.getYearMonth() : null);
@@ -2160,10 +1980,6 @@ public class ErpController extends BaseApiController {
     @PostMapping("/recurring-expenses/{id}/process")
     public ResponseEntity<ApiResponse<Void>> processRecurringExpense(@PathVariable Long id,
             @RequestParam(required = false) BigDecimal customAmount, HttpSession session) {
-        ResponseEntity<?> accessCheck = checkErpAccess(session);
-        if (accessCheck != null) {
-            return (ResponseEntity<ApiResponse<Void>>) accessCheck;
-        }
         resourceOwnerAccessGuard.requireRecurringExpenseAccess(session, id);
         log.info("반복 지출 수동 처리 요청: id={}, 금액={}", id, customAmount);
 

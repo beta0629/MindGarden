@@ -545,19 +545,45 @@ public class UserController extends BaseApiController {
     }
     
     /**
-     * 사용자 역할 변경
+     * 사용자 역할 변경. {@code USER_MANAGE} 권한 필요(fail-closed).
+     *
+     * @param id 대상 사용자 ID (테넌트 스코프)
+     * @param newRole 새 역할
+     * @param session HTTP 세션
+     * @return 성공 응답
      */
     @PutMapping("/{id}/role")
-    public ResponseEntity<ApiResponse<Void>> changeRole(@PathVariable Long id, @RequestParam String newRole) {
+    public ResponseEntity<ApiResponse<Void>> changeRole(
+            @PathVariable Long id, @RequestParam String newRole, HttpSession session) {
+        User currentUser = (User) session.getAttribute("user");
+        if (currentUser == null) {
+            throw new org.springframework.security.access.AccessDeniedException("인증이 필요합니다.");
+        }
+        if (!dynamicPermissionService.hasPermission(currentUser, "USER_MANAGE")) {
+            throw new org.springframework.security.access.AccessDeniedException("권한이 없습니다.");
+        }
         userService.changeUserRole(id, newRole);
         return success("역할이 변경되었습니다.");
     }
     
     /**
-     * 사용자 등급 변경
+     * 사용자 등급 변경. {@code USER_MANAGE} 권한 필요(fail-closed).
+     *
+     * @param id 대상 사용자 ID (테넌트 스코프)
+     * @param newGrade 새 등급
+     * @param session HTTP 세션
+     * @return 성공 응답
      */
     @PutMapping("/{id}/grade")
-    public ResponseEntity<ApiResponse<Void>> changeGrade(@PathVariable Long id, @RequestParam String newGrade) {
+    public ResponseEntity<ApiResponse<Void>> changeGrade(
+            @PathVariable Long id, @RequestParam String newGrade, HttpSession session) {
+        User currentUser = (User) session.getAttribute("user");
+        if (currentUser == null) {
+            throw new org.springframework.security.access.AccessDeniedException("인증이 필요합니다.");
+        }
+        if (!dynamicPermissionService.hasPermission(currentUser, "USER_MANAGE")) {
+            throw new org.springframework.security.access.AccessDeniedException("권한이 없습니다.");
+        }
         userService.changeUserGrade(id, newGrade);
         return success("등급이 변경되었습니다.");
     }

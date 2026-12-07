@@ -2,16 +2,18 @@ package com.coresolution.consultation.controller;
 
 import java.time.LocalDateTime;
 import java.util.List;
-import com.coresolution.consultation.dto.ProfileImageInfo;
 import com.coresolution.consultation.dto.UserResponse;
 import com.coresolution.consultation.entity.User;
+import com.coresolution.consultation.exception.UnauthorizedException;
 import com.coresolution.consultation.service.DynamicPermissionService;
 import com.coresolution.consultation.service.UserService;
 import com.coresolution.consultation.service.support.ClientPathAccessGuard;
 import com.coresolution.consultation.util.PermissionCheckUtils;
 import com.coresolution.consultation.utils.SessionUtils;
+import com.coresolution.core.context.TenantContextHolder;
 import com.coresolution.core.controller.BaseApiController;
 import com.coresolution.core.dto.ApiResponse;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
@@ -61,11 +63,7 @@ public class UserController extends BaseApiController {
     @GetMapping("/email/{email}")
     public ResponseEntity<ApiResponse<UserResponse>> getByEmail(
             @PathVariable String email, HttpSession session) {
-        ResponseEntity<?> permissionCheck =
-                PermissionCheckUtils.checkAdminPermission(session, dynamicPermissionService);
-        if (permissionCheck != null) {
-            throw new org.springframework.security.access.AccessDeniedException("권한이 없습니다.");
-        }
+        requireUserManage(session);
         User user = userService.findByEmail(email)
                 .orElseThrow(() -> new RuntimeException("사용자를 찾을 수 없습니다."));
         return success(UserResponse.from(user));
@@ -81,11 +79,7 @@ public class UserController extends BaseApiController {
     @GetMapping("/nickname/{nickname}")
     public ResponseEntity<ApiResponse<UserResponse>> getByNickname(
             @PathVariable String nickname, HttpSession session) {
-        ResponseEntity<?> permissionCheck =
-                PermissionCheckUtils.checkAdminPermission(session, dynamicPermissionService);
-        if (permissionCheck != null) {
-            throw new org.springframework.security.access.AccessDeniedException("권한이 없습니다.");
-        }
+        requireUserManage(session);
         User user = userService.findByNickname(nickname)
                 .orElseThrow(() -> new RuntimeException("사용자를 찾을 수 없습니다."));
         return success(UserResponse.from(user));
@@ -101,11 +95,7 @@ public class UserController extends BaseApiController {
     @GetMapping("/phone/{phone}")
     public ResponseEntity<ApiResponse<UserResponse>> getByPhone(
             @PathVariable String phone, HttpSession session) {
-        ResponseEntity<?> permissionCheck =
-                PermissionCheckUtils.checkAdminPermission(session, dynamicPermissionService);
-        if (permissionCheck != null) {
-            throw new org.springframework.security.access.AccessDeniedException("권한이 없습니다.");
-        }
+        requireUserManage(session);
         User user = userService.findByPhone(phone)
                 .orElseThrow(() -> new RuntimeException("사용자를 찾을 수 없습니다."));
         return success(UserResponse.from(user));
@@ -624,32 +614,22 @@ public class UserController extends BaseApiController {
     }
 
     /**
-     * 사용자 프로필 이미지 메타 조회. 본인·같은 테넌트 ADMIN/STAFF·배정 매핑 상대만.
-     * FE 목록 아바타는 {@code /api/v1/files/profile-images/...} 를 쓰므로 이 API 가드와 무관하다.
-     *
-     * @param userId  대상 사용자 ID
-     * @param session HTTP 세션
-     * @return 프로필 이미지 정보
-     */
-    @GetMapping("/{userId}/profile-image")
-    public ResponseEntity<ApiResponse<ProfileImageInfo>> getProfileImage(
-            @PathVariable Long userId, HttpSession session) {
-        clientPathAccessGuard.requireUserProfileImageAccess(session, userId);
-        log.info("🖼️ 사용자 프로필 이미지 조회: userId={}", userId);
-        ProfileImageInfo profileImageInfo = userService.getProfileImageInfo(userId);
-        return success(profileImageInfo);
-    }
-
-    /**
-     * USER_MANAGE 권한 가드(관리자·사무원 등 동적 권한). 미인증·권한 없으면 AccessDeniedException.
+     * USER_MANAGE 권한 가드(관리자·사무원 등 동적 권한).
+     * 미인증 → {@link UnauthorizedException}(401), 권한 없음·테넌트 불일치 → {@link AccessDeniedException}(403).
      *
      * @param session HTTP 세션
      */
     private void requireUserManage(HttpSession session) {
+        User currentUser = SessionUtils.getCurrentUser(session);
+        if (currentUser == null) {
+            throw new UnauthorizedException("인증이 필요합니다.");
+        }
+        requireCallerTenantMatchesContext(currentUser);
+        // ADMIN 자동·STAFF ErpRestricted fail-closed·그 외 DB 동적 권한은 PermissionCheckUtils SSOT
         ResponseEntity<?> permissionCheck =
                 PermissionCheckUtils.checkAdminPermission(session, dynamicPermissionService);
         if (permissionCheck != null) {
-            throw new org.springframework.security.access.AccessDeniedException("권한이 없습니다.");
+            throw new AccessDeniedException("권한이 없습니다.");
         }
     }
 
@@ -663,14 +643,30 @@ public class UserController extends BaseApiController {
     private User requireAdminUserManage(HttpSession session) {
         User currentUser = SessionUtils.getCurrentUser(session);
         if (currentUser == null) {
-            throw new org.springframework.security.access.AccessDeniedException("인증이 필요합니다.");
+            throw new UnauthorizedException("인증이 필요합니다.");
         }
+        requireCallerTenantMatchesContext(currentUser);
         if (currentUser.getRole() == null || !currentUser.getRole().isAdmin()) {
-            throw new org.springframework.security.access.AccessDeniedException("관리자 권한이 필요합니다.");
+            throw new AccessDeniedException("관리자 권한이 필요합니다.");
         }
         if (!dynamicPermissionService.hasPermission(currentUser, "USER_MANAGE")) {
-            throw new org.springframework.security.access.AccessDeniedException("권한이 없습니다.");
+            throw new AccessDeniedException("권한이 없습니다.");
         }
         return currentUser;
+    }
+
+    /**
+     * 호출자 tenantId 와 {@link TenantContextHolder} 컨텍스트가 모두 있고 불일치하면 거부.
+     *
+     * @param caller 인증된 호출자
+     */
+    private void requireCallerTenantMatchesContext(User caller) {
+        String contextTenantId = TenantContextHolder.getTenantId();
+        String callerTenantId = caller.getTenantId();
+        if (contextTenantId != null && !contextTenantId.isBlank()
+                && callerTenantId != null && !callerTenantId.isBlank()
+                && !callerTenantId.equals(contextTenantId)) {
+            throw new AccessDeniedException("테넌트 권한이 없습니다.");
+        }
     }
 }

@@ -42,6 +42,7 @@ import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -1397,6 +1398,29 @@ public class GlobalExceptionHandler {
         log.debug("Static resource not found: {}", ApiUriSanitizer.forLogging(resourcePath));
         return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
     }
+
+    /**
+     * NoHandlerFoundException 처리 (매핑된 핸들러 없음).
+     * HTTP 404 — 스택·내부 경로 상세는 응답에 노출하지 않는다.
+     *
+     * @param e 예외
+     * @param request HTTP 요청
+     * @return 404 ErrorResponse
+     */
+    @ExceptionHandler(NoHandlerFoundException.class)
+    public ResponseEntity<ErrorResponse> handleNoHandlerFound(
+            NoHandlerFoundException e, HttpServletRequest request) {
+        log.debug("No handler found: path={}, method={}",
+                ApiUriSanitizer.forLogging(request.getRequestURI()), request.getMethod());
+        ErrorResponse error = ErrorResponse.of(
+                "요청한 리소스를 찾을 수 없습니다.",
+                "NOT_FOUND",
+                HttpStatus.NOT_FOUND.value(),
+                ApiUriSanitizer.forLogging(request.getRequestURI()),
+                request.getMethod()
+        );
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(error);
+    }
     
     /**
      * HttpRequestMethodNotSupportedException 처리
@@ -1425,9 +1449,12 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleGeneric(Exception e, HttpServletRequest request) {
-        // NoResourceFoundException은 이미 처리되므로 여기서는 제외
+        // NoResourceFoundException / NoHandlerFoundException 은 404 로 이미 처리
         if (e instanceof NoResourceFoundException) {
             return handleNoResourceFound((NoResourceFoundException) e, request);
+        }
+        if (e instanceof NoHandlerFoundException) {
+            return handleNoHandlerFound((NoHandlerFoundException) e, request);
         }
         return sanitizedServerError("UNEXPECTED_ERROR", e, request);
     }

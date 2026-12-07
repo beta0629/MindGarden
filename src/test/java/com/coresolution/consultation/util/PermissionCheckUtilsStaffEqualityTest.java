@@ -25,18 +25,16 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 /**
- * {@link PermissionCheckUtils#checkPermission} STAFF 동등 분기 단위 검증 (1.0.5).
+ * {@link PermissionCheckUtils#checkPermission} STAFF 동적 권한 SSOT 단위 검증.
  *
- * <p>STAFF 역할은 ERP 권한을 제외한 일반 권한(MAPPING_*, USER_MANAGE, SCHEDULE_*,
- * STATISTICS_VIEW 등)에 대해 ADMIN 과 동등하게 자동 통과해야 한다. ERP 권한
- * ({@code ERP_ACCESS}, {@code SALARY_MANAGE} 등)은 동적 권한 시스템으로 흘러가
- * 차단되는지를 검증한다.</p>
+ * <p>STAFF 는 비-ERP 권한도 DB/동적 권한 없이 자동 통과하지 않는다.
+ * USER_MANAGE 미부여 시 403, 부여 mock 시 통과. ErpRestricted 는 fail-closed.</p>
  *
  * @author MindGarden
  * @since 2026-06-03
  */
 @ExtendWith(MockitoExtension.class)
-@DisplayName("PermissionCheckUtils — STAFF == ADMIN 동등 (ERP 제외)")
+@DisplayName("PermissionCheckUtils — STAFF 동적 권한 SSOT (ERP fail-closed)")
 class PermissionCheckUtilsStaffEqualityTest {
 
     @Mock
@@ -47,8 +45,6 @@ class PermissionCheckUtilsStaffEqualityTest {
 
     @BeforeEach
     void clearSecurityContext() {
-        // SessionUtils.getCurrentUser 는 세션이 없으면 SecurityContext 를 fallback 으로 본다.
-        // 다른 테스트가 남긴 SecurityContext 잔재를 명시적으로 정리해 401 케이스가 결정적으로 흐른다.
         SecurityContextHolder.clearContext();
     }
 
@@ -63,55 +59,93 @@ class PermissionCheckUtilsStaffEqualityTest {
     }
 
     @Test
-    @DisplayName("STAFF + MAPPING_MANAGE — 자동 통과 (null 반환)")
-    void staff_mappingManage_passes() {
+    @DisplayName("STAFF + USER_MANAGE 미부여 → 403 (동적 권한 호출)")
+    void staff_userManage_deniedWithoutGrant() {
         when(session.getAttribute(SessionConstants.USER_OBJECT))
-                .thenReturn(userWithRole(UserRole.STAFF, "staff01"));
+                .thenReturn(userWithRole(UserRole.STAFF, "staff02"));
+        when(dynamicPermissionService.hasPermission(any(User.class), eq("USER_MANAGE")))
+                .thenReturn(false);
 
         ResponseEntity<?> response = PermissionCheckUtils.checkPermission(
-                session, "MAPPING_MANAGE", dynamicPermissionService);
+                session, "USER_MANAGE", dynamicPermissionService);
 
-        assertThat(response).isNull();
-        verify(dynamicPermissionService, never()).hasPermission(any(User.class), anyString());
+        assertThat(response).isNotNull();
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        verify(dynamicPermissionService).hasPermission(any(User.class), eq("USER_MANAGE"));
     }
 
     @Test
-    @DisplayName("STAFF + USER_MANAGE — 자동 통과")
-    void staff_userManage_passes() {
+    @DisplayName("STAFF + USER_MANAGE 부여 mock → 통과 (null)")
+    void staff_userManage_passesWithGrant() {
         when(session.getAttribute(SessionConstants.USER_OBJECT))
-                .thenReturn(userWithRole(UserRole.STAFF, "staff02"));
+                .thenReturn(userWithRole(UserRole.STAFF, "staff02b"));
+        when(dynamicPermissionService.hasPermission(any(User.class), eq("USER_MANAGE")))
+                .thenReturn(true);
 
         ResponseEntity<?> response = PermissionCheckUtils.checkPermission(
                 session, "USER_MANAGE", dynamicPermissionService);
 
         assertThat(response).isNull();
-        verify(dynamicPermissionService, never()).hasPermission(any(User.class), anyString());
+        verify(dynamicPermissionService).hasPermission(any(User.class), eq("USER_MANAGE"));
     }
 
     @Test
-    @DisplayName("STAFF + SCHEDULE_MANAGE — 자동 통과")
-    void staff_scheduleManage_passes() {
+    @DisplayName("STAFF + MAPPING_MANAGE 미부여 → 403")
+    void staff_mappingManage_deniedWithoutGrant() {
+        when(session.getAttribute(SessionConstants.USER_OBJECT))
+                .thenReturn(userWithRole(UserRole.STAFF, "staff01"));
+        when(dynamicPermissionService.hasPermission(any(User.class), eq("MAPPING_MANAGE")))
+                .thenReturn(false);
+
+        ResponseEntity<?> response = PermissionCheckUtils.checkPermission(
+                session, "MAPPING_MANAGE", dynamicPermissionService);
+
+        assertThat(response).isNotNull();
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    @DisplayName("STAFF + MAPPING_MANAGE 부여 → 통과")
+    void staff_mappingManage_passesWithGrant() {
+        when(session.getAttribute(SessionConstants.USER_OBJECT))
+                .thenReturn(userWithRole(UserRole.STAFF, "staff01b"));
+        when(dynamicPermissionService.hasPermission(any(User.class), eq("MAPPING_MANAGE")))
+                .thenReturn(true);
+
+        ResponseEntity<?> response = PermissionCheckUtils.checkPermission(
+                session, "MAPPING_MANAGE", dynamicPermissionService);
+
+        assertThat(response).isNull();
+    }
+
+    @Test
+    @DisplayName("STAFF + SCHEDULE_MANAGE 미부여 → 403")
+    void staff_scheduleManage_deniedWithoutGrant() {
         when(session.getAttribute(SessionConstants.USER_OBJECT))
                 .thenReturn(userWithRole(UserRole.STAFF, "staff03"));
+        when(dynamicPermissionService.hasPermission(any(User.class), eq("SCHEDULE_MANAGE")))
+                .thenReturn(false);
 
         ResponseEntity<?> response = PermissionCheckUtils.checkPermission(
                 session, "SCHEDULE_MANAGE", dynamicPermissionService);
 
-        assertThat(response).isNull();
-        verify(dynamicPermissionService, never()).hasPermission(any(User.class), anyString());
+        assertThat(response).isNotNull();
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
     }
 
     @Test
-    @DisplayName("STAFF + STATISTICS_VIEW — 자동 통과")
-    void staff_statisticsView_passes() {
+    @DisplayName("STAFF + STATISTICS_VIEW 미부여 → 403")
+    void staff_statisticsView_deniedWithoutGrant() {
         when(session.getAttribute(SessionConstants.USER_OBJECT))
                 .thenReturn(userWithRole(UserRole.STAFF, "staff04"));
+        when(dynamicPermissionService.hasPermission(any(User.class), eq("STATISTICS_VIEW")))
+                .thenReturn(false);
 
         ResponseEntity<?> response = PermissionCheckUtils.checkPermission(
                 session, "STATISTICS_VIEW", dynamicPermissionService);
 
-        assertThat(response).isNull();
-        verify(dynamicPermissionService, never()).hasPermission(any(User.class), anyString());
+        assertThat(response).isNotNull();
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -143,6 +177,20 @@ class PermissionCheckUtilsStaffEqualityTest {
     }
 
     @Test
+    @DisplayName("STAFF + REFUND_MANAGE — fail-closed 403")
+    void staff_refundManage_failsClosed() {
+        when(session.getAttribute(SessionConstants.USER_OBJECT))
+                .thenReturn(userWithRole(UserRole.STAFF, "staff07"));
+
+        ResponseEntity<?> response = PermissionCheckUtils.checkPermission(
+                session, "REFUND_MANAGE", dynamicPermissionService);
+
+        assertThat(response).isNotNull();
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        verify(dynamicPermissionService, never()).hasPermission(any(User.class), anyString());
+    }
+
+    @Test
     @DisplayName("ADMIN + MAPPING_MANAGE — ADMIN 자동 통과(회귀)")
     void admin_mappingManage_passes() {
         when(session.getAttribute(SessionConstants.USER_OBJECT))
@@ -167,7 +215,7 @@ class PermissionCheckUtilsStaffEqualityTest {
     }
 
     @Test
-    @DisplayName("CONSULTANT + MAPPING_MANAGE — 단락 미적용, 동적 권한이 거부하면 403")
+    @DisplayName("CONSULTANT + MAPPING_MANAGE — 동적 권한이 거부하면 403")
     void consultant_mappingManage_fallsThrough() {
         when(session.getAttribute(SessionConstants.USER_OBJECT))
                 .thenReturn(userWithRole(UserRole.CONSULTANT, "consultant01"));
@@ -199,6 +247,8 @@ class PermissionCheckUtilsStaffEqualityTest {
     void staff_authorities_areRoleStaffNotAdmin() {
         when(session.getAttribute(SessionConstants.USER_OBJECT))
                 .thenReturn(userWithRole(UserRole.STAFF, "staff-authz"));
+        when(dynamicPermissionService.hasPermission(any(User.class), eq("MAPPING_MANAGE")))
+                .thenReturn(true);
 
         ResponseEntity<?> response = PermissionCheckUtils.checkPermission(
                 session, "MAPPING_MANAGE", dynamicPermissionService);

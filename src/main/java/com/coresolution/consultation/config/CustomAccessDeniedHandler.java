@@ -17,8 +17,11 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * 접근 거부 시 처리하는 클래스
- * 
+ * 접근 거부 시 처리하는 클래스.
+ *
+ * <p>인증은 됐으나 권한 없음 → HTTP 403. 미인증(401)은
+ * {@link CustomAuthenticationEntryPoint} / GEH {@code UnauthorizedException} 경로.</p>
+ *
  * @author MindGarden
  * @version 1.0.0
  * @since 2024-12-19

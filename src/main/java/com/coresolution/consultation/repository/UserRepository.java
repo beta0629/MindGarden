@@ -292,9 +292,23 @@ public interface UserRepository extends BaseRepository<User, Long> {
     
     /**
      * 닉네임으로 사용자 조회 (활성 상태만)
+     *
+     * @deprecated 멀티테넌트 위반 — {@link #findByTenantIdAndNickname(String, String)} 사용.
      */
+    @Deprecated
     @Query("SELECT u FROM User u WHERE u.nickname = ?1 AND u.isDeleted = false")
     Optional<User> findByNickname(String nickname);
+
+    /**
+     * 테넌트 스코프 닉네임 조회 (활성·미소거만).
+     *
+     * @param tenantId 테넌트 ID
+     * @param nickname 닉네임
+     * @return 사용자 (없으면 empty)
+     */
+    @Query("SELECT u FROM User u WHERE u.tenantId = :tenantId AND u.nickname = :nickname AND u.isDeleted = false")
+    Optional<User> findByTenantIdAndNickname(
+            @Param("tenantId") String tenantId, @Param("nickname") String nickname);
     
     /**
      * 닉네임으로 사용자 존재 여부 확인 (활성 상태만)
@@ -458,17 +472,6 @@ public interface UserRepository extends BaseRepository<User, Long> {
            "LEFT JOIN u.userSocialAccounts usa " +
            "WHERE u.tenantId = :tenantId AND u.id = :userId AND u.isDeleted = false AND (usa IS NULL OR usa.isDeleted = false)")
     List<Object[]> findProfileImageInfoByUserId(@Param("tenantId") String tenantId, @Param("userId") Long userId);
-    
-    /**
-     * @Deprecated - 🚨 위험: tenantId 필터링 없이 사용자 정보 노출!
-     */
-    @Deprecated
-    @Query("SELECT u.id, u.name, u.email, u.role, u.profileImageUrl, " +
-           "usa.provider, usa.providerProfileImage " +
-           "FROM User u " +
-           "LEFT JOIN u.userSocialAccounts usa " +
-           "WHERE u.id = ?1 AND u.isDeleted = false AND (usa IS NULL OR usa.isDeleted = false)")
-    List<Object[]> findProfileImageInfoByUserIdDeprecated(Long userId);
 
     /**
      * 마이페이지 정보 조회 (tenantId 필터링)

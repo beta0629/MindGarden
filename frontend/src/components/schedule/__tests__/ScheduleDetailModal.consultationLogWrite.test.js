@@ -142,7 +142,8 @@ describe('ScheduleDetailModal 「상담일지 작성」 버튼 (완료 일정)',
     expect(screen.getByTestId('schedule-detail-write-consultation-log-completed'))
       .toHaveTextContent('상담일지 작성');
     expect(screen.queryByTestId('schedule-detail-open-consultation-log')).not.toBeInTheDocument();
-    expect(screen.getByText('다시 예약')).toBeInTheDocument();
+    // 상담사 세션: 완료→BOOKED 되돌리기(다시 예약)는 관리자·사무원만
+    expect(screen.queryByTestId('schedule-detail-revert-to-booked')).not.toBeInTheDocument();
   });
 
   test('COMPLETED + 일지 존재 → 「보기/수정」만 노출 (작성 버튼과 상호배타)', async() => {

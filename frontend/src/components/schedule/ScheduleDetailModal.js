@@ -916,6 +916,8 @@ const ScheduleDetailModal = ({
 
     const canRescheduleByRole = RoleUtils.isAdmin(user);
     const canReassignMapping = RoleUtils.isAdmin(user);
+    /** 완료·취소 → BOOKED 되돌리기: 관리자·사무원만 (상담사 숨김) */
+    const canRevertToBookedByRole = RoleUtils.isAdmin(user) || RoleUtils.isStaff(user);
 
     if (!isOpen) return null;
 
@@ -1218,17 +1220,20 @@ const ScheduleDetailModal = ({
                     return (
                         <>
                             {renderConsultationLogEntryButton('schedule-detail-write-consultation-log-completed')}
-                            <ActionBarButton
-                                variant="outline"
-                                onClick={() => handleStatusChange(bookedStatus)}
-                                disabled={loading}
-                            >
-                                {t('schedule:ScheduleDetailModal.t_2b4049c1')}
-                            </ActionBarButton>
+                            {canRevertToBookedByRole && (
+                                <ActionBarButton
+                                    variant="outline"
+                                    onClick={() => handleStatusChange(bookedStatus)}
+                                    disabled={loading}
+                                    data-testid="schedule-detail-revert-to-booked"
+                                >
+                                    {t('schedule:ScheduleDetailModal.t_2b4049c1')}
+                                </ActionBarButton>
+                            )}
                         </>
                     );
                 })()}
-                {isStatus(resolveStatusForActions(displayData), 'CANCELLED') && (() => {
+                {isStatus(resolveStatusForActions(displayData), 'CANCELLED') && canRevertToBookedByRole && (() => {
                     const bookedStatus = scheduleStatusOptions.find(opt =>
                         opt.value === 'BOOKED' || opt.label?.includes(t('schedule:ScheduleDetailModal.t_17f4b478'))
                     )?.value || 'BOOKED';
@@ -1237,6 +1242,7 @@ const ScheduleDetailModal = ({
                             variant="outline"
                             onClick={() => handleStatusChange(bookedStatus)}
                             disabled={loading}
+                            data-testid="schedule-detail-revert-to-booked"
                         >
                             {t('schedule:ScheduleDetailModal.t_2b4049c1')}
                         </ActionBarButton>

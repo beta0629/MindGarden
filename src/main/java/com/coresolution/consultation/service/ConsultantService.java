@@ -74,28 +74,6 @@ public interface ConsultantService extends BaseService<Consultant, Long> {
      */
     Map<String, Object> getClientStatistics(Long consultantId);
     
-    // === 스케줄 관리 ===
-    
-    /**
-     * 상담사별 상담 가능 시간대 조회
-     */
-    List<Map<String, Object>> getAvailableSlots(Long consultantId, LocalDate date);
-    
-    /**
-     * 상담사별 스케줄 등록
-     */
-    void registerSchedule(Long consultantId, LocalDate date, LocalTime startTime, LocalTime endTime);
-    
-    /**
-     * 상담사별 스케줄 수정
-     */
-    void updateSchedule(Long consultantId, Long scheduleId, LocalDate date, LocalTime startTime, LocalTime endTime);
-    
-    /**
-     * 상담사별 스케줄 삭제
-     */
-    void deleteSchedule(Long consultantId, Long scheduleId);
-    
     // === 상담 관리 ===
     
     /**

@@ -140,4 +140,62 @@ class UserControllerLookupAuthzTest {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getBody().getData()).isNotNull();
     }
+
+    @Test
+    @DisplayName("미인증 getByGrade → AccessDeniedException")
+    void getByGrade_unauthenticated_denied() {
+        sessionUtilsStatic.when(() -> SessionUtils.getCurrentUser(session)).thenReturn(null);
+
+        assertThatThrownBy(() -> controller.getByGrade("CONSULTANT_JUNIOR", session))
+                .isInstanceOf(AccessDeniedException.class);
+        verify(userService, never()).findByGrade(any());
+    }
+
+    @Test
+    @DisplayName("CLIENT getByGrade → AccessDeniedException")
+    void getByGrade_client_denied() {
+        User client = userWithRole(UserRole.CLIENT);
+        sessionUtilsStatic.when(() -> SessionUtils.getCurrentUser(session)).thenReturn(client);
+        lenient().when(dynamicPermissionService.hasPermission(any(User.class), eq("USER_MANAGE")))
+                .thenReturn(false);
+
+        assertThatThrownBy(() -> controller.getByGrade("CONSULTANT_JUNIOR", session))
+                .isInstanceOf(AccessDeniedException.class);
+        verify(userService, never()).findByGrade(any());
+    }
+
+    @Test
+    @DisplayName("ADMIN getByGrade → UserResponse 목록 (password 미포함)")
+    void getByGrade_admin_returnsUserResponse() {
+        User admin = userWithRole(UserRole.ADMIN);
+        User found = userWithRole(UserRole.CONSULTANT);
+        found.setId(77L);
+        found.setGrade("CONSULTANT_JUNIOR");
+        found.setPassword("must-not-leak");
+
+        sessionUtilsStatic.when(() -> SessionUtils.getCurrentUser(session)).thenReturn(admin);
+        when(userService.findByGrade("CONSULTANT_JUNIOR")).thenReturn(java.util.List.of(found));
+
+        ResponseEntity<ApiResponse<java.util.List<UserResponse>>> response =
+                controller.getByGrade("CONSULTANT_JUNIOR", session);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().getData()).hasSize(1);
+        assertThat(response.getBody().getData().get(0).getId()).isEqualTo(77L);
+        assertThat(response.getBody().getData().get(0).getGrade()).isEqualTo("CONSULTANT_JUNIOR");
+    }
+
+    @Test
+    @DisplayName("CONSULTANT statistics/by-role → AccessDeniedException")
+    void statisticsByRole_consultant_denied() {
+        User consultant = userWithRole(UserRole.CONSULTANT);
+        sessionUtilsStatic.when(() -> SessionUtils.getCurrentUser(session)).thenReturn(consultant);
+        lenient().when(dynamicPermissionService.hasPermission(any(User.class), eq("USER_MANAGE")))
+                .thenReturn(false);
+
+        assertThatThrownBy(() -> controller.getStatisticsByRole(session))
+                .isInstanceOf(AccessDeniedException.class);
+        verify(userService, never()).getUserStatisticsByRole();
+    }
 }

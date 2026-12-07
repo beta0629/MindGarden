@@ -1,7 +1,6 @@
 package com.coresolution.consultation.controller;
 
 import java.time.LocalDate;
-import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -22,7 +21,6 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.CrossOrigin;
-import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -226,67 +224,7 @@ public class ConsultantController extends BaseApiController {
     }
     
     // === 스케줄 관리 ===
-    // 스케줄 관련 API는 ScheduleController로 이동됨
-    // 기존 API는 하위 호환성을 위해 리다이렉트 처리
-    
-    /**
-     * 상담사 스케줄 등록 (리다이렉트)
-     * POST /api/v1/consultants/{id}/schedule
-     * @deprecated ScheduleController 사용 권장
-     */
-    @Deprecated
-    @PostMapping("/{id}/schedule")
-    public ResponseEntity<Map<String, Object>> registerSchedule(
-            @PathVariable Long id,
-            @RequestParam LocalDate date,
-            @RequestParam LocalTime startTime,
-            @RequestParam LocalTime endTime) {
-        
-        log.warn("⚠️ 사용 중단된 API 호출: /api/v1/consultants/{}/schedule -> /api/schedules/consultant 사용 권장", id);
-        
-        throw new RuntimeException("이 API는 사용 중단되었습니다. /api/schedules/consultant를 사용해주세요.");
-    }
-    
-    /**
-     * 상담사 스케줄 수정 (리다이렉트)
-     * PUT /api/v1/consultants/{id}/schedule/{scheduleId}
-     * @deprecated {@code PUT /api/v1/schedules/{scheduleId}} 사용
-     */
-    @Deprecated
-    @PutMapping("/{id}/schedule/{scheduleId}")
-    public ResponseEntity<Map<String, Object>> updateSchedule(
-            @PathVariable Long id,
-            @PathVariable Long scheduleId,
-            @RequestParam LocalDate date,
-            @RequestParam LocalTime startTime,
-            @RequestParam LocalTime endTime) {
-        
-        log.warn("⚠️ 사용 중단된 API 호출: /api/v1/consultants/{}/schedule/{} -> PUT /api/v1/schedules/{} 사용 권장",
-                id, scheduleId, scheduleId);
-        
-        throw new RuntimeException(
-                "이 API는 사용 중단되었습니다. 일정 수정은 PUT /api/v1/schedules/" + scheduleId + " 를 사용해주세요.");
-    }
-    
-    /**
-     * 상담사 스케줄 삭제 (리다이렉트)
-     * DELETE /api/v1/consultants/{id}/schedule/{scheduleId}
-     * @deprecated 일정 상태 변경은 {@code PUT /api/v1/schedules/{scheduleId}}, 등록은 {@code POST /api/v1/schedules/consultant}
-     */
-    @Deprecated
-    @DeleteMapping("/{id}/schedule/{scheduleId}")
-    public ResponseEntity<Map<String, Object>> deleteSchedule(
-            @PathVariable Long id,
-            @PathVariable Long scheduleId) {
-        
-        log.warn("⚠️ 사용 중단된 API 호출: /api/v1/consultants/{}/schedule/{} -> PUT /api/v1/schedules/{} 사용 권장",
-                id, scheduleId, scheduleId);
-        
-        throw new RuntimeException(
-                "이 API는 사용 중단되었습니다. 일정 수정·상태 변경은 PUT /api/v1/schedules/"
-                        + scheduleId
-                        + " 를, 신규 등록은 POST /api/v1/schedules/consultant 를 사용해주세요.");
-    }
+    // deprecated stub(POST/PUT/DELETE /{id}/schedule...) 제거 — ScheduleController 사용.
     
     // === 상담 관리 ===
     

@@ -16,6 +16,7 @@ import static org.mockito.Mockito.when;
 
 import com.coresolution.consultation.constant.AuditAction;
 import com.coresolution.consultation.constant.ScheduleStatus;
+import com.coresolution.consultation.dto.ScheduleConfirmResult;
 import com.coresolution.consultation.constant.SessionConstants;
 import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.entity.Schedule;
@@ -230,7 +231,7 @@ class ScheduleControllerStaffPermissionTest {
         confirmed.setId(id);
         confirmed.setStatus(ScheduleStatus.CONFIRMED);
         lenient().when(scheduleService.confirmSchedule(eq(id), anyString(), any(UserRole.class)))
-                .thenReturn(confirmed);
+                .thenReturn(new ScheduleConfirmResult(confirmed, true));
     }
 
     private MockHttpSession sessionOf(Long userId, UserRole role) {

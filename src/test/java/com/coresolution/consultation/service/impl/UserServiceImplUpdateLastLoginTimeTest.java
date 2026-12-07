@@ -3,7 +3,6 @@ package com.coresolution.consultation.service.impl;
 import com.coresolution.consultation.repository.UserRepository;
 import com.coresolution.consultation.service.BranchService;
 import com.coresolution.consultation.service.EmailService;
-import com.coresolution.consultation.service.UserLifecycleService;
 import com.coresolution.consultation.util.PersonalDataEncryptionUtil;
 import com.coresolution.core.context.TenantContextHolder;
 import com.coresolution.core.security.PasswordService;
@@ -46,8 +45,6 @@ class UserServiceImplUpdateLastLoginTimeTest {
     private EmailService emailService;
     @Mock
     private BranchService branchService;
-    @Mock
-    private UserLifecycleService userLifecycleService;
 
     @InjectMocks
     private UserServiceImpl userService;

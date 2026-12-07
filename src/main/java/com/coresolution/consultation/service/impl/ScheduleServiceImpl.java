@@ -41,6 +41,7 @@ import com.coresolution.consultation.dto.MonthlyMissingConsultationLogsResponse.
 import com.coresolution.consultation.dto.ScheduleReassignMappingCandidateResponse;
 import com.coresolution.consultation.dto.ScheduleReassignMappingHistoryResponse;
 import com.coresolution.consultation.dto.ScheduleReassignMappingPreviewResponse;
+import com.coresolution.consultation.dto.ScheduleConfirmResult;
 import com.coresolution.consultation.dto.ScheduleReassignMappingResponse;
 import com.coresolution.consultation.entity.ConsultantClientMappingHistory;
 import com.coresolution.consultation.dto.ScheduleResponse;
@@ -649,37 +650,6 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
     @Override
     protected void copyNonNullFields(Schedule source, Schedule target) {
         copyScheduleFields(source, target);
-    }
-
-    @Override
-    public void deleteSchedule(Long id) {
-        log.info("🗑️ 스케줄 삭제: ID {}", id);
-        Schedule schedule = findById(id);
-        ScheduleStatus previousStatus = schedule.getStatus();
-
-        // #913 occupying SSOT: 점유 중이면 소프트 삭제 전에 CANCELLED 전이 후 매칭 동기.
-        // 이미 CANCELLED 이면 sync 만 (멱등).
-        if (previousStatus != null && previousStatus.occupiesTimeForConflictCheck()) {
-            schedule.setStatus(ScheduleStatus.CANCELLED);
-            scheduleRepository.save(schedule);
-            if (previousStatus == ScheduleStatus.BOOKED || previousStatus == ScheduleStatus.CONFIRMED
-                    || previousStatus == ScheduleStatus.IN_PROGRESS) {
-                restoreSessionForMappingIfDeducted(schedule);
-            }
-            syncCancelLinkedMappingOnScheduleCancelled(schedule);
-        } else if (previousStatus == ScheduleStatus.CANCELLED) {
-            syncCancelLinkedMappingOnScheduleCancelled(schedule);
-        }
-
-        String tenantId = TenantContextHolder.getTenantId();
-        if (tenantId != null) {
-            delete(tenantId, id);
-        } else {
-            if (schedule.getTenantId() != null) {
-                accessControlService.validateTenantAccess(schedule.getTenantId());
-            }
-            scheduleRepository.deleteById(id);
-        }
     }
 
     @Override
@@ -1972,6 +1942,11 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
      * {@link MappingPaymentScheduleGate#allowsScheduleConfirm} 이 거절하는 일정의 확정·점유 전환을 막는다.
      * 취소·가예약 유지·이미 같은 상태 재저장은 막지 않는다.
      *
+     * <p>의도: 일반 PUT/{@code updateSchedule} 경로의 {@code status=CONFIRMED} 는
+     * {@code IllegalStateException}(HTTP 400 / ILLEGAL_STATE) 으로 거부한다.
+     * 확정은 {@link #confirmSchedule} 전용. 역할·타인 데이터 거부는 {@code AccessDeniedException}(403)
+     * 경로를 유지하며 여기와 섞지 않는다.</p>
+     *
      * @param schedule 저장 전 일정
      * @param previousStatus 변경 전 상태
      * @param intendedStatus 요청 상태. null 이면 변경 없음
@@ -1981,7 +1956,7 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         if (schedule == null || intendedStatus == null || previousStatus == intendedStatus) {
             return;
         }
-        // 일반 update 경로로는 CONFIRMED 전이 불가 — confirmSchedule 전용.
+        // 일반 update 경로로는 CONFIRMED 전이 불가 — confirmSchedule 전용 (400 ILLEGAL_STATE).
         if (intendedStatus == ScheduleStatus.CONFIRMED) {
             throw new IllegalStateException(
                     ScheduleServiceUserFacingMessages.MSG_CONFIRM_VIA_CONFIRM_ENDPOINT_ONLY);
@@ -2047,20 +2022,16 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
     }
 
     /**
-     * 역할 미지정 확정 오버로드. 프록시 경유 {@code @Transactional} 을 보장하기 위해
-     * 인터페이스 default 가 아니라 구현체에서 3-arg 로 위임한다.
+     * 예약 확정. FOR UPDATE 잠금·회기 1회 차감·이미 CONFIRMED 멱등(no-op, transitioned=false) 유지.
      *
      * @param scheduleId 스케줄 ID
      * @param adminNote 확정 메모
-     * @return 확정된(또는 이미 확정이면 그대로인) 스케줄
+     * @param confirmerRole 호출자 역할. null 이면 관리자 표시명 접두사
+     * @return 확정 결과(스케줄 + 이번 호출 전이 여부)
      */
     @Override
-    public Schedule confirmSchedule(Long scheduleId, String adminNote) {
-        return confirmSchedule(scheduleId, adminNote, null);
-    }
-
-    @Override
-    public Schedule confirmSchedule(Long scheduleId, String adminNote, UserRole confirmerRole) {
+    public ScheduleConfirmResult confirmSchedule(
+            Long scheduleId, String adminNote, UserRole confirmerRole) {
         log.info("✅ 예약 확정: ID {}, 메모: {}, 역할: {}", scheduleId, adminNote,
                 confirmerRole != null ? confirmerRole.name() : null);
         String tenantId = TenantContextHolder.getRequiredTenantId();
@@ -2073,7 +2044,7 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         ScheduleStatus currentStatus = schedule.getStatus();
         if (ScheduleStatusTransitionPolicy.isAlreadyConfirmed(currentStatus)) {
             log.info("이미 확정된 일정 재확정 요청 — 변경 없음: scheduleId={}", scheduleId);
-            return schedule;
+            return new ScheduleConfirmResult(schedule, false);
         }
         if (!ScheduleStatusTransitionPolicy.allowsConfirm(currentStatus)) {
             throw new ScheduleStatusTransitionException(scheduleId, currentStatus,
@@ -2103,7 +2074,7 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         if (!DeferredExternalCalls.deferIfActive(confirmedExternalCalls)) {
             confirmedExternalCalls.run();
         }
-        return saved;
+        return new ScheduleConfirmResult(saved, true);
     }
 
     /**

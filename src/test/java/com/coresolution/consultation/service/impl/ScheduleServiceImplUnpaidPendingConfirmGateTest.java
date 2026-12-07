@@ -93,7 +93,7 @@ class ScheduleServiceImplUnpaidPendingConfirmGateTest {
         pending.setTotalSessions(10);
         stubScheduleAndMapping(schedule, pending);
 
-        Schedule saved = scheduleService.confirmSchedule(SCHEDULE_ID, "확정");
+        Schedule saved = scheduleService.confirmSchedule(SCHEDULE_ID, "확정", null).schedule();
 
         assertThat(saved.getStatus()).isEqualTo(ScheduleStatus.CONFIRMED);
         assertThat(saved.getSessionSequence()).isEqualTo(1);
@@ -113,7 +113,7 @@ class ScheduleServiceImplUnpaidPendingConfirmGateTest {
                 PaymentTimingConstants.SAME_DAY_CARD, 0, 1);
         stubScheduleAndMapping(schedule, pending);
 
-        Schedule saved = scheduleService.confirmSchedule(SCHEDULE_ID, "확정");
+        Schedule saved = scheduleService.confirmSchedule(SCHEDULE_ID, "확정", null).schedule();
 
         assertThat(saved.getStatus()).isEqualTo(ScheduleStatus.CONFIRMED);
         assertThat(saved.getSessionSequence()).isEqualTo(1);
@@ -131,8 +131,8 @@ class ScheduleServiceImplUnpaidPendingConfirmGateTest {
         pending.setTotalSessions(10);
         stubScheduleAndMapping(schedule, pending);
 
-        scheduleService.confirmSchedule(SCHEDULE_ID, "확정");
-        Schedule again = scheduleService.confirmSchedule(SCHEDULE_ID, "확정");
+        scheduleService.confirmSchedule(SCHEDULE_ID, "확정", null);
+        Schedule again = scheduleService.confirmSchedule(SCHEDULE_ID, "확정", null).schedule();
 
         assertThat(again.getStatus()).isEqualTo(ScheduleStatus.CONFIRMED);
         assertThat(again.getSessionSequence()).isEqualTo(1);
@@ -167,7 +167,7 @@ class ScheduleServiceImplUnpaidPendingConfirmGateTest {
                 PaymentTimingConstants.ADVANCE, 0, 5);
         stubScheduleAndMapping(schedule, pending);
 
-        Schedule saved = scheduleService.confirmSchedule(SCHEDULE_ID, "확정", UserRole.ADMIN);
+        Schedule saved = scheduleService.confirmSchedule(SCHEDULE_ID, "확정", UserRole.ADMIN).schedule();
 
         assertThat(saved.getStatus()).isEqualTo(ScheduleStatus.CONFIRMED);
         assertThat(pending.getRemainingSessions()).isEqualTo(5);
@@ -185,7 +185,7 @@ class ScheduleServiceImplUnpaidPendingConfirmGateTest {
         when(mappingRepository.findByTenantIdAndId(eq(TENANT_ID), eq(PENDING_MAPPING_ID)))
                 .thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> scheduleService.confirmSchedule(SCHEDULE_ID, "확정"))
+        assertThatThrownBy(() -> scheduleService.confirmSchedule(SCHEDULE_ID, "확정", null))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage(ScheduleServiceUserFacingMessages.MSG_TENTATIVE_WITHOUT_MAPPING_CONFIRM_DENIED);
 

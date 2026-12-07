@@ -10,18 +10,16 @@ import java.util.Objects;
 import java.util.Optional;
 import com.coresolution.consultation.constant.ClientRegistrationConstants;
 import com.coresolution.consultation.constant.EmailConstants;
-import com.coresolution.consultation.constant.LifecycleState;
 import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.dto.EmailResponse;
 import com.coresolution.consultation.dto.ProfileImageInfo;
-import com.coresolution.consultation.dto.lifecycle.Actor;
 import com.coresolution.consultation.entity.Branch;
 import com.coresolution.consultation.entity.User;
+import com.coresolution.consultation.exception.EntityNotFoundException;
 import com.coresolution.consultation.repository.BaseRepository;
 import com.coresolution.consultation.repository.UserRepository;
 import com.coresolution.consultation.service.BranchService;
 import com.coresolution.consultation.service.EmailService;
-import com.coresolution.consultation.service.UserLifecycleService;
 import com.coresolution.consultation.dto.CredentialSmsResult;
 import com.coresolution.consultation.service.ClientCredentialNotificationService;
 import com.coresolution.consultation.service.UserService;
@@ -71,9 +69,6 @@ public class UserServiceImpl implements UserService {
     
     @Autowired
     private BranchService branchService;
-
-    @Autowired
-    private UserLifecycleService userLifecycleService;
 
     @Autowired
     private TemporaryPasswordGenerator temporaryPasswordGenerator;
@@ -301,7 +296,8 @@ public class UserServiceImpl implements UserService {
     public User findActiveByIdOrThrow(Long id) {
         String tenantId = TenantContextHolder.getRequiredTenantId();
         User user = userRepository.findByTenantIdAndId(tenantId, id)
-                .orElseThrow(() -> new RuntimeException("활성 사용자를 찾을 수 없습니다: " + id));
+                .orElseThrow(() -> new EntityNotFoundException(
+                        "활성 사용자를 찾을 수 없습니다: " + id));
         return decryptUserPersonalData(user);
     }
     
@@ -1103,6 +1099,17 @@ public class UserServiceImpl implements UserService {
         userRepository.save(user);
     }
     
+    /**
+     * 사용자 등급 저장. {@code users.grade} 컬럼에 persist 한다.
+     *
+     * <p>RCA: with-stats 의 {@code consultant.grade}/{@code client.grade} 는 동일
+     * {@code users.grade} 를 읽는다. 관측 "200 후 with-stats 미반영"은 (a) 세션 intermittent 403
+     * 으로 실제 미호출, (c) 코드값 체계 차이(예: SILVER vs CONSULTANT_*) 가능성이 크다.
+     * 본 메서드는 저장 누락이 아니며 setGrade+save 경로를 유지한다.</p>
+     *
+     * @param id 사용자 ID (테넌트 스코프)
+     * @param newGrade 새 등급 코드값
+     */
     @Override
     public void changeUserGrade(Long id, String newGrade) {
         User user = findActiveByIdOrThrow(id);
@@ -1128,79 +1135,6 @@ public class UserServiceImpl implements UserService {
         }
         
         return userRepository.findByTenantId(tenantId);
-    }
-    
-    @Override
-    public void addExperiencePoints(Long id, Long points) {
-        User user = findActiveByIdOrThrow(id);
-        user.setExperiencePoints(user.getExperiencePoints() + points);
-        user.setUpdatedAt(LocalDateTime.now());
-        user.setVersion(user.getVersion() + 1);
-        
-        userRepository.save(user);
-    }
-    
-    @Override
-    public void incrementConsultations(Long id) {
-        User user = findActiveByIdOrThrow(id);
-        user.setTotalConsultations(user.getTotalConsultations() + 1);
-        user.setUpdatedAt(LocalDateTime.now());
-        user.setVersion(user.getVersion() + 1);
-        
-        userRepository.save(user);
-    }
-    
-    @Override
-    public void updateLastLogin(Long id) {
-        updateLastLoginTime(id);
-    }
-    
-    @Override
-    public void verifyEmail(Long id) {
-        User user = findActiveByIdOrThrow(id);
-        user.setIsEmailVerified(true);
-        user.setUpdatedAt(LocalDateTime.now());
-        user.setVersion(user.getVersion() + 1);
-        
-        userRepository.save(user);
-    }
-    
-    /**
-     * 사용자 계정 삭제 — USER_LIFECYCLE_TERMINATION_POLICY §3.6 SSOT redirect.
-     *
-     * <p>Phase 1 + 2-α 전이 그래프 정착 후 본 호출은 {@link UserLifecycleService} 단일 진입점으로
-     * redirect 된다. 자발 탈퇴 본인 흐름은 {@link com.coresolution.consultation.controller.UserWithdrawalController}
-     * 의 {@code POST /api/v1/mypage/withdrawal/request} 사용을 권장. 본 메서드는 기존 호출자
-     * (DELETE /api/v1/users/{id}/account 등) 의 backward-compat 보존을 위해 SYSTEM actor 로
-     * WITHDRAWAL_PENDING 진입을 수행하여 30일 유예 후 자동 ANONYMIZE 되도록 한다.</p>
-     *
-     * @deprecated 자발 탈퇴는 {@code UserWithdrawalController}, 어드민 강제는 Phase 2-β 의
-     *             {@code AdminServiceImpl} 신규 redirect 사용을 권장.
-     */
-    @Override
-    @Deprecated
-    public void deleteUserAccount(Long id) {
-        userLifecycleService.transitionTo(
-                id,
-                LifecycleState.WITHDRAWAL_PENDING,
-                Actor.system(),
-                "LEGACY_DELETE_USER_ACCOUNT_API");
-    }
-
-    /**
-     * 사용자 계정 복구 — Phase 1 + 2-α 정합. WITHDRAWAL_PENDING → ACTIVE 또는
-     * DELETED_BY_ADMIN → ACTIVE 복귀. ANONYMIZED 후는 복원 불가 (TERMINAL).
-     *
-     * @deprecated lifecycle SSOT 정합 — {@link UserLifecycleService#transitionTo} 직접 호출 권장.
-     */
-    @Override
-    @Deprecated
-    public void restoreUserAccount(Long id) {
-        userLifecycleService.transitionTo(
-                id,
-                LifecycleState.ACTIVE,
-                Actor.system(),
-                "LEGACY_RESTORE_USER_ACCOUNT_API");
     }
     
     @Override

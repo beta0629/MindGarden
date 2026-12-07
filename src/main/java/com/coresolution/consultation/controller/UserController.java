@@ -115,52 +115,43 @@ public class UserController extends BaseApiController {
      * 역할별 사용자 조회
      */
     @GetMapping("/role/{role}")
-    public ResponseEntity<ApiResponse<List<User>>> getByRole(@PathVariable String role, HttpSession session) {
-        // 표준화 원칙: SessionUtils 사용
+    public ResponseEntity<ApiResponse<List<UserResponse>>> getByRole(@PathVariable String role, HttpSession session) {
+        requireUserManage(session);
         User currentUser = SessionUtils.getCurrentUser(session);
-        if (currentUser == null) {
-            throw new org.springframework.security.access.AccessDeniedException("인증이 필요합니다.");
-        }
-        
-        // 동적 권한 체크
-        if (!dynamicPermissionService.hasPermission(currentUser, "USER_MANAGE")) {
-            throw new org.springframework.security.access.AccessDeniedException("권한이 없습니다.");
-        }
-        
-        // 현재 로그인한 사용자의 지점코드 확인
-        String currentBranchCode = currentUser.getBranchCode();
+        String currentBranchCode = currentUser != null ? currentUser.getBranchCode() : null;
         log.info("🔍 현재 사용자 지점코드: {}", currentBranchCode);
         
         List<User> allUsers = userService.findByRole(role);
-        
-        // 지점코드로 필터링
         List<User> users = allUsers.stream()
             .filter(user -> {
                 if (currentBranchCode == null || currentBranchCode.trim().isEmpty()) {
-                    return true; // 지점코드가 없으면 모든 사용자 조회
+                    return true;
                 }
                 return currentBranchCode.equals(user.getBranchCode());
             })
             .collect(java.util.stream.Collectors.toList());
         
         log.info("🔍 역할별 사용자 조회 완료 - 전체: {}, 필터링 후: {}", allUsers.size(), users.size());
-        return success(users);
+        return success(UserResponse.fromList(users));
     }
     
     /**
      * 역할별 사용자 페이징 조회
      */
     @GetMapping("/role/{role}/page")
-    public ResponseEntity<ApiResponse<Page<User>>> getByRolePaged(@PathVariable String role, Pageable pageable) {
+    public ResponseEntity<ApiResponse<Page<UserResponse>>> getByRolePaged(
+            @PathVariable String role, Pageable pageable, HttpSession session) {
+        requireUserManage(session);
         Page<User> users = userService.findByRole(role, pageable);
-        return success(users);
+        return success(users.map(UserResponse::from));
     }
     
     /**
      * 역할별 사용자 개수 조회
      */
     @GetMapping("/role/{role}/count")
-    public ResponseEntity<ApiResponse<Long>> getCountByRole(@PathVariable String role) {
+    public ResponseEntity<ApiResponse<Long>> getCountByRole(@PathVariable String role, HttpSession session) {
+        requireUserManage(session);
         long count = userService.countByRole(role);
         return success(count);
     }
@@ -169,90 +160,97 @@ public class UserController extends BaseApiController {
      * 등급별 사용자 조회
      */
     @GetMapping("/grade/{grade}")
-    public ResponseEntity<ApiResponse<List<User>>> getByGrade(@PathVariable String grade) {
-        List<User> users = userService.findByGrade(grade);
-        return success(users);
+    public ResponseEntity<ApiResponse<List<UserResponse>>> getByGrade(@PathVariable String grade, HttpSession session) {
+        requireUserManage(session);
+        return success(UserResponse.fromList(userService.findByGrade(grade)));
     }
     
     /**
      * 등급별 사용자 페이징 조회
      */
     @GetMapping("/grade/{grade}/page")
-    public ResponseEntity<ApiResponse<Page<User>>> getByGradePaged(@PathVariable String grade, Pageable pageable) {
-        Page<User> users = userService.findByGrade(grade, pageable);
-        return success(users);
+    public ResponseEntity<ApiResponse<Page<UserResponse>>> getByGradePaged(
+            @PathVariable String grade, Pageable pageable, HttpSession session) {
+        requireUserManage(session);
+        return success(userService.findByGrade(grade, pageable).map(UserResponse::from));
     }
     
     /**
      * 등급별 사용자 개수 조회
      */
     @GetMapping("/grade/{grade}/count")
-    public ResponseEntity<ApiResponse<Long>> getCountByGrade(@PathVariable String grade) {
-        long count = userService.countByGrade(grade);
-        return success(count);
+    public ResponseEntity<ApiResponse<Long>> getCountByGrade(@PathVariable String grade, HttpSession session) {
+        requireUserManage(session);
+        return success(userService.countByGrade(grade));
     }
     
     /**
      * 상태별 사용자 조회
      */
     @GetMapping("/status/{isActive}")
-    public ResponseEntity<ApiResponse<List<User>>> getByStatus(@PathVariable Boolean isActive) {
-        List<User> users = userService.findByIsActive(isActive);
-        return success(users);
+    public ResponseEntity<ApiResponse<List<UserResponse>>> getByStatus(
+            @PathVariable Boolean isActive, HttpSession session) {
+        requireUserManage(session);
+        return success(UserResponse.fromList(userService.findByIsActive(isActive)));
     }
     
     /**
      * 상태별 사용자 페이징 조회
      */
     @GetMapping("/status/{isActive}/page")
-    public ResponseEntity<ApiResponse<Page<User>>> getByStatusPaged(@PathVariable Boolean isActive, Pageable pageable) {
-        Page<User> users = userService.findByIsActive(isActive, pageable);
-        return success(users);
+    public ResponseEntity<ApiResponse<Page<UserResponse>>> getByStatusPaged(
+            @PathVariable Boolean isActive, Pageable pageable, HttpSession session) {
+        requireUserManage(session);
+        return success(userService.findByIsActive(isActive, pageable).map(UserResponse::from));
     }
     
     /**
      * 상태별 사용자 개수 조회
      */
     @GetMapping("/status/{isActive}/count")
-    public ResponseEntity<ApiResponse<Long>> getCountByStatus(@PathVariable Boolean isActive) {
-        long count = userService.countByIsActive(isActive);
-        return success(count);
+    public ResponseEntity<ApiResponse<Long>> getCountByStatus(
+            @PathVariable Boolean isActive, HttpSession session) {
+        requireUserManage(session);
+        return success(userService.countByIsActive(isActive));
     }
     
     /**
      * 성별 사용자 조회
      */
     @GetMapping("/gender/{gender}")
-    public ResponseEntity<ApiResponse<List<User>>> getByGender(@PathVariable String gender) {
-        List<User> users = userService.findByGender(gender);
-        return success(users);
+    public ResponseEntity<ApiResponse<List<UserResponse>>> getByGender(
+            @PathVariable String gender, HttpSession session) {
+        requireUserManage(session);
+        return success(UserResponse.fromList(userService.findByGender(gender)));
     }
     
     /**
      * 성별 사용자 개수 조회
      */
     @GetMapping("/gender/{gender}/count")
-    public ResponseEntity<ApiResponse<Long>> getCountByGender(@PathVariable String gender) {
-        long count = userService.countByGender(gender);
-        return success(count);
+    public ResponseEntity<ApiResponse<Long>> getCountByGender(@PathVariable String gender, HttpSession session) {
+        requireUserManage(session);
+        return success(userService.countByGender(gender));
     }
     
     /**
      * 연령대별 사용자 조회
      */
     @GetMapping("/age-group/{ageGroup}")
-    public ResponseEntity<ApiResponse<List<User>>> getByAgeGroup(@PathVariable String ageGroup) {
-        List<User> users = userService.findByAgeGroup(ageGroup);
-        return success(users);
+    public ResponseEntity<ApiResponse<List<UserResponse>>> getByAgeGroup(
+            @PathVariable String ageGroup, HttpSession session) {
+        requireUserManage(session);
+        return success(UserResponse.fromList(userService.findByAgeGroup(ageGroup)));
     }
     
     /**
      * 연령대별 사용자 개수 조회
      */
     @GetMapping("/age-group/{ageGroup}/count")
-    public ResponseEntity<ApiResponse<Long>> getCountByAgeGroup(@PathVariable String ageGroup) {
-        long count = userService.countByAgeGroup(ageGroup);
-        return success(count);
+    public ResponseEntity<ApiResponse<Long>> getCountByAgeGroup(
+            @PathVariable String ageGroup, HttpSession session) {
+        requireUserManage(session);
+        return success(userService.countByAgeGroup(ageGroup));
     }
     
     // ==================== 기간별 조회 메서드 ====================
@@ -261,34 +259,37 @@ public class UserController extends BaseApiController {
      * 특정 기간에 가입한 사용자 조회
      */
     @GetMapping("/created-between")
-    public ResponseEntity<ApiResponse<List<User>>> getByCreatedAtBetween(
+    public ResponseEntity<ApiResponse<List<UserResponse>>> getByCreatedAtBetween(
             @RequestParam LocalDateTime startDate,
-            @RequestParam LocalDateTime endDate) {
-        List<User> users = userService.findByCreatedAtBetween(startDate, endDate);
-        return success(users);
+            @RequestParam LocalDateTime endDate,
+            HttpSession session) {
+        requireUserManage(session);
+        return success(UserResponse.fromList(userService.findByCreatedAtBetween(startDate, endDate)));
     }
     
     /**
      * 특정 기간에 가입한 사용자 페이징 조회
      */
     @GetMapping("/created-between/page")
-    public ResponseEntity<ApiResponse<Page<User>>> getByCreatedAtBetweenPaged(
+    public ResponseEntity<ApiResponse<Page<UserResponse>>> getByCreatedAtBetweenPaged(
             @RequestParam LocalDateTime startDate,
             @RequestParam LocalDateTime endDate,
-            Pageable pageable) {
-        Page<User> users = userService.findByCreatedAtBetween(startDate, endDate, pageable);
-        return success(users);
+            Pageable pageable,
+            HttpSession session) {
+        requireUserManage(session);
+        return success(userService.findByCreatedAtBetween(startDate, endDate, pageable).map(UserResponse::from));
     }
     
     /**
      * 특정 기간에 로그인한 사용자 조회
      */
     @GetMapping("/last-login-between")
-    public ResponseEntity<ApiResponse<List<User>>> getByLastLoginAtBetween(
+    public ResponseEntity<ApiResponse<List<UserResponse>>> getByLastLoginAtBetween(
             @RequestParam LocalDateTime startDate,
-            @RequestParam LocalDateTime endDate) {
-        List<User> users = userService.findByLastLoginAtBetween(startDate, endDate);
-        return success(users);
+            @RequestParam LocalDateTime endDate,
+            HttpSession session) {
+        requireUserManage(session);
+        return success(UserResponse.fromList(userService.findByLastLoginAtBetween(startDate, endDate)));
     }
     
     // ==================== 검색 메서드 ====================
@@ -297,79 +298,87 @@ public class UserController extends BaseApiController {
      * 이름으로 사용자 검색
      */
     @GetMapping("/search/name")
-    public ResponseEntity<ApiResponse<List<User>>> searchByName(@RequestParam String name) {
-        List<User> users = userService.findByNameContaining(name);
-        return success(users);
+    public ResponseEntity<ApiResponse<List<UserResponse>>> searchByName(
+            @RequestParam String name, HttpSession session) {
+        requireUserManage(session);
+        return success(UserResponse.fromList(userService.findByNameContaining(name)));
     }
     
     /**
      * 이름으로 사용자 검색 페이징
      */
     @GetMapping("/search/name/page")
-    public ResponseEntity<ApiResponse<Page<User>>> searchByNamePaged(@RequestParam String name, Pageable pageable) {
-        Page<User> users = userService.findByNameContaining(name, pageable);
-        return success(users);
+    public ResponseEntity<ApiResponse<Page<UserResponse>>> searchByNamePaged(
+            @RequestParam String name, Pageable pageable, HttpSession session) {
+        requireUserManage(session);
+        return success(userService.findByNameContaining(name, pageable).map(UserResponse::from));
     }
     
     /**
      * 닉네임으로 사용자 검색
      */
     @GetMapping("/search/nickname")
-    public ResponseEntity<ApiResponse<List<User>>> searchByNickname(@RequestParam String nickname) {
-        List<User> users = userService.findByNicknameContaining(nickname);
-        return success(users);
+    public ResponseEntity<ApiResponse<List<UserResponse>>> searchByNickname(
+            @RequestParam String nickname, HttpSession session) {
+        requireUserManage(session);
+        return success(UserResponse.fromList(userService.findByNicknameContaining(nickname)));
     }
     
     /**
      * 닉네임으로 사용자 검색 페이징
      */
     @GetMapping("/search/nickname/page")
-    public ResponseEntity<ApiResponse<Page<User>>> searchByNicknamePaged(@RequestParam String nickname, Pageable pageable) {
-        Page<User> users = userService.findByNicknameContaining(nickname, pageable);
-        return success(users);
+    public ResponseEntity<ApiResponse<Page<UserResponse>>> searchByNicknamePaged(
+            @RequestParam String nickname, Pageable pageable, HttpSession session) {
+        requireUserManage(session);
+        return success(userService.findByNicknameContaining(nickname, pageable).map(UserResponse::from));
     }
     
     /**
      * 이메일로 사용자 검색
      */
     @GetMapping("/search/email")
-    public ResponseEntity<ApiResponse<List<User>>> searchByEmail(@RequestParam String email) {
-        List<User> users = userService.findByEmailContaining(email);
-        return success(users);
+    public ResponseEntity<ApiResponse<List<UserResponse>>> searchByEmail(
+            @RequestParam String email, HttpSession session) {
+        requireUserManage(session);
+        return success(UserResponse.fromList(userService.findByEmailContaining(email)));
     }
     
     /**
      * 이메일로 사용자 검색 페이징
      */
     @GetMapping("/search/email/page")
-    public ResponseEntity<ApiResponse<Page<User>>> searchByEmailPaged(@RequestParam String email, Pageable pageable) {
-        Page<User> users = userService.findByEmailContaining(email, pageable);
-        return success(users);
+    public ResponseEntity<ApiResponse<Page<UserResponse>>> searchByEmailPaged(
+            @RequestParam String email, Pageable pageable, HttpSession session) {
+        requireUserManage(session);
+        return success(userService.findByEmailContaining(email, pageable).map(UserResponse::from));
     }
     
     /**
      * 전화번호로 사용자 검색
      */
     @GetMapping("/search/phone")
-    public ResponseEntity<ApiResponse<List<User>>> searchByPhone(@RequestParam String phone) {
-        List<User> users = userService.findByPhoneContaining(phone);
-        return success(users);
+    public ResponseEntity<ApiResponse<List<UserResponse>>> searchByPhone(
+            @RequestParam String phone, HttpSession session) {
+        requireUserManage(session);
+        return success(UserResponse.fromList(userService.findByPhoneContaining(phone)));
     }
     
     /**
      * 전화번호로 사용자 검색 페이징
      */
     @GetMapping("/search/phone/page")
-    public ResponseEntity<ApiResponse<Page<User>>> searchByPhonePaged(@RequestParam String phone, Pageable pageable) {
-        Page<User> users = userService.findByPhoneContaining(phone, pageable);
-        return success(users);
+    public ResponseEntity<ApiResponse<Page<UserResponse>>> searchByPhonePaged(
+            @RequestParam String phone, Pageable pageable, HttpSession session) {
+        requireUserManage(session);
+        return success(userService.findByPhoneContaining(phone, pageable).map(UserResponse::from));
     }
     
     /**
      * 복합 조건으로 사용자 검색
      */
     @GetMapping("/search/complex")
-    public ResponseEntity<ApiResponse<Page<User>>> searchByComplexCriteria(
+    public ResponseEntity<ApiResponse<Page<UserResponse>>> searchByComplexCriteria(
             @RequestParam(required = false) String name,
             @RequestParam(required = false) String email,
             @RequestParam(required = false) String role,
@@ -379,31 +388,26 @@ public class UserController extends BaseApiController {
             @RequestParam(required = false) String ageGroup,
             Pageable pageable,
             HttpSession session) {
-        
-        // 현재 로그인한 사용자의 지점코드 확인
-        User currentUser = (User) session.getAttribute("user");
+        requireUserManage(session);
+        User currentUser = SessionUtils.getCurrentUser(session);
         String currentBranchCode = currentUser != null ? currentUser.getBranchCode() : null;
         log.info("🔍 현재 사용자 지점코드: {}", currentBranchCode);
         
-        Page<User> allUsers = userService.findByComplexCriteria(name, email, role, grade, isActive, gender, ageGroup, pageable);
-        
-        // 지점코드로 필터링
+        Page<User> allUsers = userService.findByComplexCriteria(
+                name, email, role, grade, isActive, gender, ageGroup, pageable);
         List<User> filteredUsers = allUsers.getContent().stream()
             .filter(user -> {
                 if (currentBranchCode == null || currentBranchCode.trim().isEmpty()) {
-                    return true; // 지점코드가 없으면 모든 사용자 조회
+                    return true;
                 }
                 return currentBranchCode.equals(user.getBranchCode());
             })
             .collect(java.util.stream.Collectors.toList());
-        
-        // 필터링된 결과로 새로운 Page 객체 생성
-        Page<User> users = new org.springframework.data.domain.PageImpl<>(
-            filteredUsers, 
-            pageable, 
+        Page<UserResponse> users = new org.springframework.data.domain.PageImpl<>(
+            UserResponse.fromList(filteredUsers),
+            pageable,
             filteredUsers.size()
         );
-        
         log.info("🔍 복합 조건 사용자 검색 완료 - 전체: {}, 필터링 후: {}", allUsers.getTotalElements(), filteredUsers.size());
         return success(users);
     }
@@ -415,11 +419,10 @@ public class UserController extends BaseApiController {
      */
     @GetMapping("/statistics/overall")
     public ResponseEntity<ApiResponse<Object[]>> getOverallStatistics(HttpSession session) {
-        // 현재 로그인한 사용자의 지점코드 확인
-        User currentUser = (User) session.getAttribute("user");
+        requireUserManage(session);
+        User currentUser = SessionUtils.getCurrentUser(session);
         String currentBranchCode = currentUser != null ? currentUser.getBranchCode() : null;
         log.info("🔍 현재 사용자 지점코드: {}", currentBranchCode);
-        
         Object[] statistics = userService.getUserStatisticsByBranchCode(currentBranchCode);
         return success(statistics);
     }
@@ -428,36 +431,36 @@ public class UserController extends BaseApiController {
      * 역할별 사용자 통계 조회
      */
     @GetMapping("/statistics/by-role")
-    public ResponseEntity<ApiResponse<List<Object[]>>> getStatisticsByRole() {
-        List<Object[]> statistics = userService.getUserStatisticsByRole();
-        return success(statistics);
+    public ResponseEntity<ApiResponse<List<Object[]>>> getStatisticsByRole(HttpSession session) {
+        requireUserManage(session);
+        return success(userService.getUserStatisticsByRole());
     }
     
     /**
      * 등급별 사용자 통계 조회
      */
     @GetMapping("/statistics/by-grade")
-    public ResponseEntity<ApiResponse<List<Object[]>>> getStatisticsByGrade() {
-        List<Object[]> statistics = userService.getUserStatisticsByGrade();
-        return success(statistics);
+    public ResponseEntity<ApiResponse<List<Object[]>>> getStatisticsByGrade(HttpSession session) {
+        requireUserManage(session);
+        return success(userService.getUserStatisticsByGrade());
     }
     
     /**
      * 성별 사용자 통계 조회
      */
     @GetMapping("/statistics/by-gender")
-    public ResponseEntity<ApiResponse<List<Object[]>>> getStatisticsByGender() {
-        List<Object[]> statistics = userService.getUserStatisticsByGender();
-        return success(statistics);
+    public ResponseEntity<ApiResponse<List<Object[]>>> getStatisticsByGender(HttpSession session) {
+        requireUserManage(session);
+        return success(userService.getUserStatisticsByGender());
     }
     
     /**
      * 연령대별 사용자 통계 조회
      */
     @GetMapping("/statistics/by-age-group")
-    public ResponseEntity<ApiResponse<List<Object[]>>> getStatisticsByAgeGroup() {
-        List<Object[]> statistics = userService.getUserStatisticsByAgeGroup();
-        return success(statistics);
+    public ResponseEntity<ApiResponse<List<Object[]>>> getStatisticsByAgeGroup(HttpSession session) {
+        requireUserManage(session);
+        return success(userService.getUserStatisticsByAgeGroup());
     }
     
     // ==================== 비즈니스 메서드 ====================
@@ -530,16 +533,7 @@ public class UserController extends BaseApiController {
      */
     @PutMapping("/{id}/active")
     public ResponseEntity<ApiResponse<Void>> setActive(@PathVariable Long id, @RequestParam boolean isActive, HttpSession session) {
-        // 동적 권한 체크
-        User currentUser = (User) session.getAttribute("user");
-        if (currentUser == null) {
-            throw new org.springframework.security.access.AccessDeniedException("인증이 필요합니다.");
-        }
-        
-        if (!dynamicPermissionService.hasPermission(currentUser, "USER_MANAGE")) {
-            throw new org.springframework.security.access.AccessDeniedException("권한이 없습니다.");
-        }
-        
+        User currentUser = requireAdminUserManage(session);
         userService.setUserActive(id, isActive);
         return success(isActive ? "계정이 활성화되었습니다." : "계정이 비활성화되었습니다.");
     }
@@ -558,17 +552,7 @@ public class UserController extends BaseApiController {
     @PutMapping("/{id}/role")
     public ResponseEntity<ApiResponse<Void>> changeRole(
             @PathVariable Long id, @RequestParam String newRole, HttpSession session) {
-        User currentUser = (User) session.getAttribute("user");
-        if (currentUser == null) {
-            throw new org.springframework.security.access.AccessDeniedException("인증이 필요합니다.");
-        }
-        // STAFF 는 운영에서 USER_MANAGE 를 가질 수 있으므로 isAdmin() 으로 fail-closed
-        if (currentUser.getRole() == null || !currentUser.getRole().isAdmin()) {
-            throw new org.springframework.security.access.AccessDeniedException("관리자 권한이 필요합니다.");
-        }
-        if (!dynamicPermissionService.hasPermission(currentUser, "USER_MANAGE")) {
-            throw new org.springframework.security.access.AccessDeniedException("권한이 없습니다.");
-        }
+        requireAdminUserManage(session);
         userService.changeUserRole(id, newRole);
         return success("역할이 변경되었습니다.");
     }
@@ -587,75 +571,13 @@ public class UserController extends BaseApiController {
     @PutMapping("/{id}/grade")
     public ResponseEntity<ApiResponse<Void>> changeGrade(
             @PathVariable Long id, @RequestParam String newGrade, HttpSession session) {
-        User currentUser = (User) session.getAttribute("user");
-        if (currentUser == null) {
-            throw new org.springframework.security.access.AccessDeniedException("인증이 필요합니다.");
-        }
-        // STAFF 는 운영에서 USER_MANAGE 를 가질 수 있으므로 isAdmin() 으로 fail-closed
-        if (currentUser.getRole() == null || !currentUser.getRole().isAdmin()) {
-            throw new org.springframework.security.access.AccessDeniedException("관리자 권한이 필요합니다.");
-        }
-        if (!dynamicPermissionService.hasPermission(currentUser, "USER_MANAGE")) {
-            throw new org.springframework.security.access.AccessDeniedException("권한이 없습니다.");
-        }
+        requireAdminUserManage(session);
         userService.changeUserGrade(id, newGrade);
         return success("등급이 변경되었습니다.");
     }
     
-    /**
-     * 사용자 경험치 추가
-     */
-    @PutMapping("/{id}/experience")
-    public ResponseEntity<ApiResponse<Void>> addExperience(@PathVariable Long id, @RequestParam Long points) {
-        userService.addExperiencePoints(id, points);
-        return success("경험치가 추가되었습니다.");
-    }
-    
-    /**
-     * 사용자 상담 횟수 증가
-     */
-    @PutMapping("/{id}/consultations/increment")
-    public ResponseEntity<ApiResponse<Void>> incrementConsultations(@PathVariable Long id) {
-        userService.incrementConsultations(id);
-        return success("상담 횟수가 증가되었습니다.");
-    }
-    
-    /**
-     * 사용자 마지막 로그인 시간 업데이트
-     */
-    @PutMapping("/{id}/last-login")
-    public ResponseEntity<ApiResponse<Void>> updateLastLogin(@PathVariable Long id) {
-        userService.updateLastLogin(id);
-        return success("마지막 로그인 시간이 업데이트되었습니다.");
-    }
-    
-    /**
-     * 사용자 이메일 인증
-     */
-    @PutMapping("/{id}/verify-email")
-    public ResponseEntity<ApiResponse<Void>> verifyEmail(@PathVariable Long id) {
-        userService.verifyEmail(id);
-        return success("이메일이 인증되었습니다.");
-    }
-    
-    /**
-     * 사용자 계정 삭제
-     */
-    @DeleteMapping("/{id}/account")
-    public ResponseEntity<ApiResponse<Void>> deleteAccount(@PathVariable Long id) {
-        userService.deleteUserAccount(id);
-        return deleted("계정이 삭제되었습니다.");
-    }
-    
-    /**
-     * 사용자 계정 복구
-     */
-    @PostMapping("/{id}/restore-account")
-    public ResponseEntity<ApiResponse<Void>> restoreAccount(@PathVariable Long id) {
-        userService.restoreUserAccount(id);
-        return success("계정이 복구되었습니다.");
-    }
-    
+    // FE 호출처 0 — experience/consultations/last-login/verify-email/account/restore-account HTTP 삭제
+
     // ==================== 중복 검사 메서드 ====================
     
     /**
@@ -697,54 +619,60 @@ public class UserController extends BaseApiController {
      * 최근 로그인한 사용자 조회
      */
     @GetMapping("/recent-login")
-    public ResponseEntity<ApiResponse<List<User>>> getRecentLoginUsers(@RequestParam(defaultValue = "10") int limit) {
-        List<User> users = userService.findRecentLoginUsers(limit);
-        return success(users);
+    public ResponseEntity<ApiResponse<List<UserResponse>>> getRecentLoginUsers(
+            @RequestParam(defaultValue = "10") int limit, HttpSession session) {
+        requireUserManage(session);
+        return success(UserResponse.fromList(userService.findRecentLoginUsers(limit)));
     }
     
     /**
      * 오랫동안 로그인하지 않은 사용자 조회
      */
     @GetMapping("/inactive")
-    public ResponseEntity<ApiResponse<List<User>>> getInactiveUsers(@RequestParam LocalDateTime cutoffDate) {
-        List<User> users = userService.findInactiveUsers(cutoffDate);
-        return success(users);
+    public ResponseEntity<ApiResponse<List<UserResponse>>> getInactiveUsers(
+            @RequestParam LocalDateTime cutoffDate, HttpSession session) {
+        requireUserManage(session);
+        return success(UserResponse.fromList(userService.findInactiveUsers(cutoffDate)));
     }
     
     /**
      * 경험치 기준 사용자 조회
      */
     @GetMapping("/experience/{minPoints}")
-    public ResponseEntity<ApiResponse<List<User>>> getByExperiencePoints(@PathVariable Long minPoints) {
-        List<User> users = userService.findByExperiencePointsGreaterThanEqual(minPoints);
-        return success(users);
+    public ResponseEntity<ApiResponse<List<UserResponse>>> getByExperiencePoints(
+            @PathVariable Long minPoints, HttpSession session) {
+        requireUserManage(session);
+        return success(UserResponse.fromList(userService.findByExperiencePointsGreaterThanEqual(minPoints)));
     }
     
     /**
      * 경험치 기준 사용자 페이징 조회
      */
     @GetMapping("/experience/{minPoints}/page")
-    public ResponseEntity<ApiResponse<Page<User>>> getByExperiencePointsPaged(@PathVariable Long minPoints, Pageable pageable) {
-        Page<User> users = userService.findByExperiencePointsGreaterThanEqual(minPoints, pageable);
-        return success(users);
+    public ResponseEntity<ApiResponse<Page<UserResponse>>> getByExperiencePointsPaged(
+            @PathVariable Long minPoints, Pageable pageable, HttpSession session) {
+        requireUserManage(session);
+        return success(userService.findByExperiencePointsGreaterThanEqual(minPoints, pageable).map(UserResponse::from));
     }
     
     /**
      * 상담 횟수 기준 사용자 조회
      */
     @GetMapping("/consultations/{minCount}")
-    public ResponseEntity<ApiResponse<List<User>>> getByConsultationCount(@PathVariable Integer minCount) {
-        List<User> users = userService.findByTotalConsultationsGreaterThanEqual(minCount);
-        return success(users);
+    public ResponseEntity<ApiResponse<List<UserResponse>>> getByConsultationCount(
+            @PathVariable Integer minCount, HttpSession session) {
+        requireUserManage(session);
+        return success(UserResponse.fromList(userService.findByTotalConsultationsGreaterThanEqual(minCount)));
     }
     
     /**
      * 상담 횟수 기준 사용자 페이징 조회
      */
     @GetMapping("/consultations/{minCount}/page")
-    public ResponseEntity<ApiResponse<Page<User>>> getByConsultationCountPaged(@PathVariable Integer minCount, Pageable pageable) {
-        Page<User> users = userService.findByTotalConsultationsGreaterThanEqual(minCount, pageable);
-        return success(users);
+    public ResponseEntity<ApiResponse<Page<UserResponse>>> getByConsultationCountPaged(
+            @PathVariable Integer minCount, Pageable pageable, HttpSession session) {
+        requireUserManage(session);
+        return success(userService.findByTotalConsultationsGreaterThanEqual(minCount, pageable).map(UserResponse::from));
     }
 
     @GetMapping("/{userId}/profile-image")
@@ -752,5 +680,39 @@ public class UserController extends BaseApiController {
         log.info("🖼️ 사용자 프로필 이미지 조회: {}", userId);
         ProfileImageInfo profileImageInfo = userService.getProfileImageInfo(userId);
         return success(profileImageInfo);
+    }
+
+    /**
+     * USER_MANAGE 권한 가드(관리자·사무원 등 동적 권한). 미인증·권한 없으면 AccessDeniedException.
+     *
+     * @param session HTTP 세션
+     */
+    private void requireUserManage(HttpSession session) {
+        ResponseEntity<?> permissionCheck =
+                PermissionCheckUtils.checkAdminPermission(session, dynamicPermissionService);
+        if (permissionCheck != null) {
+            throw new org.springframework.security.access.AccessDeniedException("권한이 없습니다.");
+        }
+    }
+
+    /**
+     * ADMIN fail-closed + USER_MANAGE. role/grade/active 쓰기 전용.
+     * {@link SessionUtils#getCurrentUser} 로 SecurityContext 폴백.
+     *
+     * @param session HTTP 세션
+     * @return 호출자
+     */
+    private User requireAdminUserManage(HttpSession session) {
+        User currentUser = SessionUtils.getCurrentUser(session);
+        if (currentUser == null) {
+            throw new org.springframework.security.access.AccessDeniedException("인증이 필요합니다.");
+        }
+        if (currentUser.getRole() == null || !currentUser.getRole().isAdmin()) {
+            throw new org.springframework.security.access.AccessDeniedException("관리자 권한이 필요합니다.");
+        }
+        if (!dynamicPermissionService.hasPermission(currentUser, "USER_MANAGE")) {
+            throw new org.springframework.security.access.AccessDeniedException("권한이 없습니다.");
+        }
+        return currentUser;
     }
 }

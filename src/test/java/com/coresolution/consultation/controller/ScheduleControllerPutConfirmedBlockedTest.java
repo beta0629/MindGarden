@@ -17,6 +17,7 @@ import static org.mockito.Mockito.when;
 import com.coresolution.consultation.constant.AuditAction;
 import com.coresolution.consultation.constant.ScheduleServiceUserFacingMessages;
 import com.coresolution.consultation.constant.ScheduleStatus;
+import com.coresolution.consultation.dto.ScheduleConfirmResult;
 import com.coresolution.consultation.constant.SessionConstants;
 import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.entity.Schedule;
@@ -223,7 +224,26 @@ class ScheduleControllerPutConfirmedBlockedTest {
         already.setStatus(ScheduleStatus.CONFIRMED);
         when(scheduleService.findById(SCHEDULE_ID)).thenReturn(already);
         when(scheduleService.confirmSchedule(eq(SCHEDULE_ID), anyString(), any(UserRole.class)))
-                .thenReturn(already);
+                .thenReturn(new ScheduleConfirmResult(already, false));
+
+        ResponseEntity<ApiResponse<Map<String, Object>>> response =
+                controller.confirmSchedule(SCHEDULE_ID, new HashMap<>(), sessionOf(1L, UserRole.ADMIN));
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        verify(auditLogService, never()).log(
+                anyString(), any(), anyString(), any(), any(), anyString(), any());
+    }
+
+
+    @Test
+    @DisplayName("confirm 서비스 transitioned=false → auditLog never (TOCTOU 제거 회귀)")
+    void confirm_transitionedFalse_noAudit() {
+        stubBookedSchedule();
+        Schedule confirmed = new Schedule();
+        confirmed.setId(SCHEDULE_ID);
+        confirmed.setStatus(ScheduleStatus.CONFIRMED);
+        when(scheduleService.confirmSchedule(eq(SCHEDULE_ID), anyString(), any(UserRole.class)))
+                .thenReturn(new ScheduleConfirmResult(confirmed, false));
 
         ResponseEntity<ApiResponse<Map<String, Object>>> response =
                 controller.confirmSchedule(SCHEDULE_ID, new HashMap<>(), sessionOf(1L, UserRole.ADMIN));
@@ -248,7 +268,7 @@ class ScheduleControllerPutConfirmedBlockedTest {
         confirmed.setStatus(status);
         confirmed.setConsultantId(CONSULTANT_ID);
         lenient().when(scheduleService.confirmSchedule(eq(SCHEDULE_ID), anyString(), any(UserRole.class)))
-                .thenReturn(confirmed);
+                .thenReturn(new ScheduleConfirmResult(confirmed, true));
     }
 
     private MockHttpSession sessionOf(Long userId, UserRole role) {

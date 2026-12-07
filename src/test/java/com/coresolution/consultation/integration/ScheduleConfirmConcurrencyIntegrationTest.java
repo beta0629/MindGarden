@@ -97,8 +97,8 @@ class ScheduleConfirmConcurrencyIntegrationTest {
                     TenantContextHolder.setTenantId(tenantId);
                     try {
                         barrier.await(BARRIER_WAIT_SECONDS, TimeUnit.SECONDS);
-                        // 2-arg 프로덕션 호환 경로 — Impl @Override 가 Spring 프록시 @Transactional 유지
-                        scheduleService.confirmSchedule(scheduleId, "scc-confirm");
+                        // 3-arg 프록시 경로 — @Transactional / FOR UPDATE 유지 (2-arg 오버로드 삭제)
+                        scheduleService.confirmSchedule(scheduleId, "scc-confirm", UserRole.ADMIN);
                         return null;
                     } catch (Throwable t) {
                         return t;

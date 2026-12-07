@@ -15,6 +15,7 @@ import com.coresolution.consultation.dto.MonthlyMissingConsultationLogsResponse;
 import com.coresolution.consultation.dto.ScheduleReassignMappingCandidateResponse;
 import com.coresolution.consultation.dto.ScheduleReassignMappingHistoryResponse;
 import com.coresolution.consultation.dto.ScheduleReassignMappingPreviewResponse;
+import com.coresolution.consultation.dto.ScheduleConfirmResult;
 import com.coresolution.consultation.dto.ScheduleReassignMappingResponse;
 import com.coresolution.consultation.dto.ScheduleResponse;
 import com.coresolution.consultation.entity.ConsultantClientMapping;
@@ -42,11 +43,6 @@ public interface ScheduleService {
      * 스케줄 수정
      */
     Schedule updateSchedule(Long id, Schedule updateData);
-    
-    /**
-     * 스케줄 삭제
-     */
-    void deleteSchedule(Long id);
     
     /**
      * 현재 테넌트 컨텍스트({@link com.coresolution.core.context.TenantContextHolder#getRequiredTenantId()}) 기준으로 스케줄을 조회한다.
@@ -161,25 +157,17 @@ public interface ScheduleService {
     
     /**
      * 예약 확정 (관리자·사무원 또는 담당 상담사). 호출자 역할은 확정 메모 접두사에 반영된다.
+     * 이미 CONFIRMED 이면 멱등 no-op 이며 {@code transitioned=false}.
+     *
+     * <p>2-arg 오버로드·인터페이스 default 위임은 두지 않는다 — Spring 클래스 프록시에서
+     * {@code @Transactional}/{@code PESSIMISTIC_WRITE} 누락을 막기 위함.</p>
      *
      * @param scheduleId 스케줄 ID
      * @param adminNote 확정 메모
-     * @param confirmerRole 호출자 역할 ({@link UserRole#getDisplayName()} 사용)
-     * @return 확정된(또는 이미 확정이면 그대로인) 스케줄
+     * @param confirmerRole 호출자 역할 ({@link UserRole#getDisplayName()} 사용). null 이면 관리자 표시명 접두사
+     * @return 확정 결과(스케줄 + 이번 호출 전이 여부)
      */
-    Schedule confirmSchedule(Long scheduleId, String adminNote, UserRole confirmerRole);
-
-    /**
-     * 예약 확정 — 역할 미지정 시 관리자 표시명 접두사(호환 오버로드).
-     *
-     * <p>인터페이스 default 로 위임하면 Spring 클래스 프록시에서 {@code @Transactional} /
-     * {@code PESSIMISTIC_WRITE} 가 빠질 수 있으므로 구현체에서 오버로드한다.</p>
-     *
-     * @param scheduleId 스케줄 ID
-     * @param adminNote 확정 메모
-     * @return 확정된 스케줄
-     */
-    Schedule confirmSchedule(Long scheduleId, String adminNote);
+    ScheduleConfirmResult confirmSchedule(Long scheduleId, String adminNote, UserRole confirmerRole);
     
     /**
      * 스케줄 완료

@@ -117,7 +117,6 @@ class ScheduleControllerConsultantMutateAuthzTest {
         assertUnmappedOrClientError(result);
         verify(scheduleService, never()).updateSchedule(anyLong(), any());
         verify(scheduleService, never()).findById(anyLong());
-        verify(scheduleService, never()).deleteSchedule(anyLong());
         verify(consultantClientMappingRepository, never()).save(any());
         verify(consultantClientMappingRepository, never()).findById(anyLong());
     }
@@ -130,7 +129,6 @@ class ScheduleControllerConsultantMutateAuthzTest {
                 .andReturn();
 
         assertUnmappedOrClientError(result);
-        verify(scheduleService, never()).deleteSchedule(anyLong());
         verify(scheduleService, never()).updateSchedule(anyLong(), any());
         verify(scheduleService, never()).findById(anyLong());
         verify(consultantClientMappingRepository, never()).save(any());
@@ -148,7 +146,6 @@ class ScheduleControllerConsultantMutateAuthzTest {
 
         assertUnmappedOrClientError(result);
         verify(scheduleService, never()).updateSchedule(anyLong(), any());
-        verify(scheduleService, never()).deleteSchedule(anyLong());
     }
 
     /**

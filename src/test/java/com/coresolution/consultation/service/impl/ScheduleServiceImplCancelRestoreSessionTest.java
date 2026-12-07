@@ -521,7 +521,7 @@ class ScheduleServiceImplCancelRestoreSessionTest {
         when(scheduleRepository.findByTenantIdAndIdForUpdate(eq(TENANT_ID), eq(missingId)))
                 .thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> scheduleService.confirmSchedule(missingId, "확정"))
+        assertThatThrownBy(() -> scheduleService.confirmSchedule(missingId, "확정", null))
                 .isInstanceOf(EntityNotFoundException.class)
                 .hasMessage(ScheduleServiceUserFacingMessages.MSG_SCHEDULE_NOT_FOUND);
     }

@@ -147,7 +147,7 @@ class ScheduleServiceImplConfirmScheduleSessionDeductionTest {
                 eq(ScheduleStatus.occupyingStatusesForConsultationScheduleHistory())))
                 .thenReturn(java.util.List.of(alreadyOccupiedSeq1));
 
-        scheduleService.confirmSchedule(SCHEDULE_ID, "관리자 확정");
+        scheduleService.confirmSchedule(SCHEDULE_ID, "관리자 확정", null);
 
         ArgumentCaptor<ConsultantClientMapping> mappingCaptor = ArgumentCaptor.forClass(ConsultantClientMapping.class);
         verify(mappingRepository).save(mappingCaptor.capture());
@@ -171,7 +171,7 @@ class ScheduleServiceImplConfirmScheduleSessionDeductionTest {
                 .thenReturn(Optional.of(schedule));
         when(scheduleRepository.save(any(Schedule.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        scheduleService.confirmSchedule(SCHEDULE_ID, "확정");
+        scheduleService.confirmSchedule(SCHEDULE_ID, "확정", null);
 
         verify(mappingRepository, never()).save(any(ConsultantClientMapping.class));
     }

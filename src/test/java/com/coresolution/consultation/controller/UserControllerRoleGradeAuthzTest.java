@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 import com.coresolution.consultation.constant.SessionConstants;
 import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.entity.User;
+import com.coresolution.consultation.exception.EntityNotFoundException;
 import com.coresolution.consultation.service.DynamicPermissionService;
 import com.coresolution.consultation.service.UserService;
 import com.coresolution.consultation.service.support.ClientPathAccessGuard;
@@ -32,17 +33,18 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 /**
- * UserController 역할·등급 변경 API ADMIN 전용 fail-closed 검증.
+ * UserController 역할·등급·활성 변경 API ADMIN 전용 fail-closed 검증.
  * STAFF 가 운영에서 {@code USER_MANAGE} 를 가져도 {@code isAdmin()} 으로 차단한다.
  *
  * @author MindGarden
  * @since 2026-12-07
  */
 @ExtendWith(MockitoExtension.class)
-@DisplayName("UserController — role/grade ADMIN 전용")
+@DisplayName("UserController — role/grade/active ADMIN 전용")
 class UserControllerRoleGradeAuthzTest {
 
     private static final Long TARGET_USER_ID = 99L;
+    private static final Long MISSING_USER_ID = 999999999L;
 
     @Mock
     private UserService userService;
@@ -108,6 +110,17 @@ class UserControllerRoleGradeAuthzTest {
     }
 
     @Test
+    @DisplayName("STAFF → setActive 거부 (ADMIN 전용 fail-closed)")
+    void setActive_staff_denied() {
+        MockHttpSession session = sessionOf(11L, UserRole.STAFF);
+
+        assertThatThrownBy(() -> controller.setActive(TARGET_USER_ID, false, session))
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessageContaining("관리자");
+        verify(userService, never()).setUserActive(anyLong(), any(Boolean.class));
+    }
+
+    @Test
     @DisplayName("CLIENT → changeRole 403 (ADMIN 전용)")
     void changeRole_client_denied() {
         MockHttpSession session = sessionOf(12L, UserRole.CLIENT);
@@ -133,30 +146,72 @@ class UserControllerRoleGradeAuthzTest {
     }
 
     @Test
-    @DisplayName("ADMIN + USER_MANAGE → changeGrade 성공")
+    @DisplayName("ADMIN + USER_MANAGE → changeGrade 성공 (서비스 호출·저장 경로)")
     void changeGrade_admin_success() {
         MockHttpSession session = sessionOf(1L, UserRole.ADMIN);
         when(dynamicPermissionService.hasPermission(any(User.class), eq("USER_MANAGE")))
                 .thenReturn(true);
 
         ResponseEntity<ApiResponse<Void>> response =
-                controller.changeGrade(TARGET_USER_ID, "SILVER", session);
+                controller.changeGrade(TARGET_USER_ID, "CONSULTANT_SENIOR", session);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        verify(userService).changeUserGrade(TARGET_USER_ID, "SILVER");
+        verify(userService).changeUserGrade(TARGET_USER_ID, "CONSULTANT_SENIOR");
     }
 
     @Test
-    @DisplayName("타 테넌트 대상 — 서비스 예외 전파(크로스 테넌트 fail-closed)")
-    void changeRole_crossTenant_propagatesServiceFailure() {
+    @DisplayName("ADMIN + USER_MANAGE → setActive 성공")
+    void setActive_admin_success() {
         MockHttpSession session = sessionOf(1L, UserRole.ADMIN);
         when(dynamicPermissionService.hasPermission(any(User.class), eq("USER_MANAGE")))
                 .thenReturn(true);
-        doThrow(new RuntimeException("활성 사용자를 찾을 수 없습니다: " + TARGET_USER_ID))
+
+        ResponseEntity<ApiResponse<Void>> response =
+                controller.setActive(TARGET_USER_ID, true, session);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        verify(userService).setUserActive(TARGET_USER_ID, true);
+    }
+
+    @Test
+    @DisplayName("없는 user id role → EntityNotFoundException (404)")
+    void changeRole_missingUser_entityNotFound() {
+        MockHttpSession session = sessionOf(1L, UserRole.ADMIN);
+        when(dynamicPermissionService.hasPermission(any(User.class), eq("USER_MANAGE")))
+                .thenReturn(true);
+        doThrow(new EntityNotFoundException("활성 사용자를 찾을 수 없습니다: " + MISSING_USER_ID))
+                .when(userService).changeUserRole(eq(MISSING_USER_ID), anyString());
+
+        assertThatThrownBy(() -> controller.changeRole(MISSING_USER_ID, "STAFF", session))
+                .isInstanceOf(EntityNotFoundException.class)
+                .hasMessageContaining("찾을 수 없습니다");
+    }
+
+    @Test
+    @DisplayName("없는 user id grade → EntityNotFoundException (404)")
+    void changeGrade_missingUser_entityNotFound() {
+        MockHttpSession session = sessionOf(1L, UserRole.ADMIN);
+        when(dynamicPermissionService.hasPermission(any(User.class), eq("USER_MANAGE")))
+                .thenReturn(true);
+        doThrow(new EntityNotFoundException("활성 사용자를 찾을 수 없습니다: " + MISSING_USER_ID))
+                .when(userService).changeUserGrade(eq(MISSING_USER_ID), anyString());
+
+        assertThatThrownBy(() -> controller.changeGrade(MISSING_USER_ID, "CONSULTANT_JUNIOR", session))
+                .isInstanceOf(EntityNotFoundException.class)
+                .hasMessageContaining("찾을 수 없습니다");
+    }
+
+    @Test
+    @DisplayName("타 테넌트 대상 — EntityNotFoundException 전파(크로스 테넌트 fail-closed)")
+    void changeRole_crossTenant_propagatesEntityNotFound() {
+        MockHttpSession session = sessionOf(1L, UserRole.ADMIN);
+        when(dynamicPermissionService.hasPermission(any(User.class), eq("USER_MANAGE")))
+                .thenReturn(true);
+        doThrow(new EntityNotFoundException("활성 사용자를 찾을 수 없습니다: " + TARGET_USER_ID))
                 .when(userService).changeUserRole(eq(TARGET_USER_ID), anyString());
 
         assertThatThrownBy(() -> controller.changeRole(TARGET_USER_ID, "STAFF", session))
-                .isInstanceOf(RuntimeException.class)
+                .isInstanceOf(EntityNotFoundException.class)
                 .hasMessageContaining("찾을 수 없습니다");
     }
 

@@ -29,6 +29,7 @@ import com.coresolution.consultation.dto.CumulativeConsultantCountsResponse;
 import com.coresolution.consultation.dto.CumulativeMissingConsultationLogsResponse;
 import com.coresolution.consultation.dto.MonthlyConsultantCountsResponse;
 import com.coresolution.consultation.dto.MonthlyMissingConsultationLogsResponse;
+import com.coresolution.consultation.dto.ScheduleConfirmResult;
 import com.coresolution.consultation.dto.ScheduleCreateRequest;
 import com.coresolution.consultation.dto.ScheduleResponse;
 import com.coresolution.consultation.exception.SchedulePastTimeException;
@@ -1077,16 +1078,15 @@ public class ScheduleController extends BaseApiController {
                 session, scheduleForAuth.getConsultantId());
         log.info("✅ 예약 확정 요청: ID {}, 요청자 {}", id, caller.getId());
 
-        boolean alreadyConfirmed =
-                ScheduleStatusTransitionPolicy.isAlreadyConfirmed(scheduleForAuth.getStatus());
-        
         String adminNote = (String) confirmData.getOrDefault("adminNote", "입금 확인 완료");
         UserRole confirmerRole = caller.getRole();
-        
-        Schedule confirmedSchedule = DeferredExternalCalls.run(
-                () -> scheduleService.confirmSchedule(id, adminNote, confirmerRole));
 
-        if (!alreadyConfirmed) {
+        // 사전 alreadyConfirmed TOCTOU 제거 — 서비스가 FOR UPDATE 후 transitioned 를 반환.
+        ScheduleConfirmResult confirmResult = DeferredExternalCalls.run(
+                () -> scheduleService.confirmSchedule(id, adminNote, confirmerRole));
+        Schedule confirmedSchedule = confirmResult.schedule();
+
+        if (confirmResult.transitioned()) {
             String tenantId = clientPathAccessGuard.requireCallerTenantId(caller);
             String actorRole = confirmerRole != null ? confirmerRole.name() : null;
             auditLogService.log(
@@ -1928,6 +1928,9 @@ public class ScheduleController extends BaseApiController {
 
     /**
      * 일반 PUT 으로 {@code status=CONFIRMED} 를 요청하면 거부한다. 확정은 confirm API 전용.
+     *
+     * <p>의도: HTTP 400({@code IllegalStateException} / ILLEGAL_STATE). 역할·타인 일정 거부는
+     * {@code AccessDeniedException}→403 경로를 유지하며 이 게이트와 섞지 않는다.</p>
      *
      * @param scheduleId 스케줄 ID (로그)
      * @param userId 요청자 ID (로그)

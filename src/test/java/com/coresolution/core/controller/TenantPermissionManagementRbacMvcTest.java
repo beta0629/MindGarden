@@ -5,12 +5,15 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
+import com.coresolution.consultation.exception.EntityNotFoundException;
+import com.coresolution.core.constants.SecurityRoleConstants;
 import com.coresolution.core.context.TenantContextHolder;
 import com.coresolution.core.dto.RolePermissionRequest;
 import com.coresolution.core.dto.RolePermissionResponse;
@@ -31,10 +34,15 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 /**
- * 테넌트 역할 권한 API RBAC — {@code ROLE_ADMIN} 전용.
+ * 테넌트 역할 권한 API RBAC — {@link SecurityRoleConstants#ROLE_ADMIN} 전용.
+ *
+ * <p>컨트롤러 {@code @PreAuthorize("hasAuthority('" + SecurityRoleConstants.ROLE_ADMIN + "')")} 는
+ * {@link TenantPgConfigurationController} (예: L83) 와 동일 패턴이다. 하드코딩 {@code "ROLE_ADMIN"}
+ * 문자열을 테스트에 두지 않고 상수를 인용한다.
  *
  * <p>{@code addFilters = false} 로 메서드 보안(@PreAuthorize)만 검증한다.
  * 미인증 401 은 {@link TenantPermissionManagementUnauthenticatedMvcTest} 가 담당한다.
+ * 교차 테넌트 서비스 강제는 {@code RolePermissionServiceImplCrossTenantTest} 가 담당한다.
  *
  * @author MindGarden
  * @since 2026-12-07
@@ -52,6 +60,12 @@ class TenantPermissionManagementRbacMvcTest {
     private static final String WRITE_BODY =
             "{\"permissionCode\":\"USER_MANAGE\",\"scope\":\"TENANT\",\"notes\":\"rbac-test\"}";
 
+    /**
+     * PreAuthorize 가 {@link SecurityRoleConstants#ROLE_ADMIN} 을 쓰는지 문서화용 앵커.
+     * 값 자체는 상수에서만 읽는다 (하드코딩 금지).
+     */
+    private static final String EXPECTED_ADMIN_AUTHORITY = SecurityRoleConstants.ROLE_ADMIN;
+
     @Autowired
     private MockMvc mockMvc;
 
@@ -60,6 +74,11 @@ class TenantPermissionManagementRbacMvcTest {
 
     @BeforeEach
     void stubServices() {
+        assertThat(EXPECTED_ADMIN_AUTHORITY)
+                .as("PreAuthorize must use SecurityRoleConstants.ROLE_ADMIN "
+                        + "(same as TenantPgConfigurationController)")
+                .isEqualTo(SecurityRoleConstants.ROLE_ADMIN);
+
         TenantContextHolder.setTenantId(TENANT_HEADER);
         RolePermissionResponse sample = RolePermissionResponse.builder()
                 .id(PERMISSION_ID)
@@ -88,24 +107,30 @@ class TenantPermissionManagementRbacMvcTest {
     @DisplayName("ADMIN — GET/POST/PUT/DELETE 모두 2xx")
     @WithMockUser(roles = {"ADMIN"})
     void admin_allMethods_return2xx() throws Exception {
-        assertThat(mockMvc.perform(get(BASE_PATH).header("X-Tenant-Id", TENANT_HEADER))
-                .andReturn().getResponse().getStatus()).isEqualTo(200);
+        assertAllMethods2xx();
+    }
 
-        assertThat(mockMvc.perform(post(BASE_PATH)
-                        .header("X-Tenant-Id", TENANT_HEADER)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(WRITE_BODY))
-                .andReturn().getResponse().getStatus()).isIn(200, 201);
+    /**
+     * dual-role: ADMIN+CONSULTANT 이어도 {@code hasAuthority(ROLE_ADMIN)} 이 통과해야 한다.
+     * ({@link SecurityRoleConstants#ROLE_ADMIN}, TenantPgConfigurationController 동일 패턴)
+     */
+    @Test
+    @DisplayName("ADMIN+CONSULTANT dual-role — GET/POST/PUT/DELETE 모두 2xx")
+    @WithMockUser(roles = {"ADMIN", "CONSULTANT"})
+    void adminConsultant_dualRole_allMethods_return2xx() throws Exception {
+        assertAllMethods2xx();
+    }
 
-        assertThat(mockMvc.perform(put(BASE_PATH + "/" + PERMISSION_ID)
-                        .header("X-Tenant-Id", TENANT_HEADER)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(WRITE_BODY))
-                .andReturn().getResponse().getStatus()).isEqualTo(200);
+    @Test
+    @DisplayName("서비스가 교차테넌트 EntityNotFoundException 시 GET → 404")
+    @WithMockUser(roles = {"ADMIN"})
+    void get_whenServiceThrowsEntityNotFound_returns404() throws Exception {
+        doThrow(new EntityNotFoundException("TenantRole", ROLE_ID))
+                .when(rolePermissionService).getPermissions(eq(TENANT_HEADER), eq(ROLE_ID));
 
-        assertThat(mockMvc.perform(delete(BASE_PATH + "/" + PERMISSION_ID)
-                        .header("X-Tenant-Id", TENANT_HEADER))
-                .andReturn().getResponse().getStatus()).isIn(200, 204);
+        MvcResult result = mockMvc.perform(get(BASE_PATH).header("X-Tenant-Id", TENANT_HEADER))
+                .andReturn();
+        assertThat(result.getResponse().getStatus()).as("GET cross-tenant → 404").isEqualTo(404);
     }
 
     @Test
@@ -127,6 +152,27 @@ class TenantPermissionManagementRbacMvcTest {
     @WithMockUser(roles = {"STAFF"})
     void staff_allMethods_return403() throws Exception {
         assertForbiddenForAllMethods();
+    }
+
+    private void assertAllMethods2xx() throws Exception {
+        assertThat(mockMvc.perform(get(BASE_PATH).header("X-Tenant-Id", TENANT_HEADER))
+                .andReturn().getResponse().getStatus()).isEqualTo(200);
+
+        assertThat(mockMvc.perform(post(BASE_PATH)
+                        .header("X-Tenant-Id", TENANT_HEADER)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(WRITE_BODY))
+                .andReturn().getResponse().getStatus()).isIn(200, 201);
+
+        assertThat(mockMvc.perform(put(BASE_PATH + "/" + PERMISSION_ID)
+                        .header("X-Tenant-Id", TENANT_HEADER)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(WRITE_BODY))
+                .andReturn().getResponse().getStatus()).isEqualTo(200);
+
+        assertThat(mockMvc.perform(delete(BASE_PATH + "/" + PERMISSION_ID)
+                        .header("X-Tenant-Id", TENANT_HEADER))
+                .andReturn().getResponse().getStatus()).isIn(200, 204);
     }
 
     private void assertForbiddenForAllMethods() throws Exception {

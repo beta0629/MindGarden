@@ -44,6 +44,7 @@ public class ClientPathAccessGuard {
     public static final String DENIAL_OTHER_TENANT = "같은 기관의 사용자 정보만 조회할 수 있습니다.";
     public static final String DENIAL_MANAGER_ONLY = "관리자만 변경할 수 있습니다.";
     public static final String DENIAL_STAFF_OR_CONSULTANT_ONLY = "상담사 또는 관리자만 이용할 수 있습니다.";
+    public static final String DENIAL_ASSIGNED_CONSULTANT_ONLY = "담당 상담사만 예약을 확정할 수 있습니다.";
     public static final String DENIAL_UNKNOWN_CALLER = "접근 권한이 없습니다.";
 
     private final ConsultantClientMappingRepository consultantClientMappingRepository;
@@ -163,6 +164,72 @@ public class ClientPathAccessGuard {
             deny(DENIAL_STAFF_OR_CONSULTANT_ONLY, caller, "userId", caller.getId());
         }
         return caller;
+    }
+
+    /**
+     * 사용자 프로필 이미지 메타 조회 권한을 검증한다.
+     *
+     * <p>허용: 본인, 같은 테넌트 ADMIN·STAFF, 상담사↔내담자 배정(매핑) 상대.
+     * 그 외·다른 테넌트·미인증은 거부.</p>
+     *
+     * @param session HTTP 세션
+     * @param userId  대상 사용자 ID
+     * @return 세션 사용자
+     * @throws UnauthorizedException 로그인 사용자가 없을 때
+     * @throws AccessDeniedException 본인·관리자·매핑 조건 불충족 또는 테넌트 불일치
+     * @author CoreSolution
+     * @since 2026-12-07
+     */
+    public User requireUserProfileImageAccess(HttpSession session, Long userId) {
+        User caller = requireCaller(session);
+        UserRole role = requireRole(caller);
+        String tenantId = resolveTenantId(caller);
+        if (userId == null) {
+            deny(DENIAL_UNKNOWN_CALLER, caller, "userId", null);
+        }
+        if (Objects.equals(caller.getId(), userId)) {
+            return caller;
+        }
+        if (isTenantManager(caller)) {
+            assertUserInTenant(caller, tenantId, "userId", userId);
+            return caller;
+        }
+        if (role.isConsultant() && hasAnyMapping(tenantId, caller.getId(), userId)) {
+            return caller;
+        }
+        if (role.isClient() && hasAnyMapping(tenantId, userId, caller.getId())) {
+            return caller;
+        }
+        throw denied(DENIAL_UNKNOWN_CALLER, caller, "userId", userId);
+    }
+
+    /**
+     * 일정 예약 확정 권한을 검증한다.
+     *
+     * <p>ADMIN·STAFF 는 허용. CONSULTANT 는 배정된 담당 상담사일 때만 허용.
+     * CLIENT 및 그 외 역할은 fail-closed 거부.</p>
+     *
+     * @param session              HTTP 세션
+     * @param assignedConsultantId 일정의 담당 상담사 ID ({@code schedule.consultantId})
+     * @return 세션 사용자
+     * @throws UnauthorizedException 로그인 사용자가 없을 때
+     * @throws AccessDeniedException 관리자가 아니고 담당 상담사도 아닐 때, 또는 테넌트 불일치
+     * @author CoreSolution
+     * @since 2026-12-07
+     */
+    public User requireScheduleConfirmAccess(HttpSession session, Long assignedConsultantId) {
+        User caller = requireCaller(session);
+        UserRole role = requireRole(caller);
+        resolveTenantId(caller);
+        if (isTenantManager(caller)) {
+            return caller;
+        }
+        if (role.isConsultant()
+                && assignedConsultantId != null
+                && Objects.equals(assignedConsultantId, caller.getId())) {
+            return caller;
+        }
+        throw denied(DENIAL_ASSIGNED_CONSULTANT_ONLY, caller, "consultantId", assignedConsultantId);
     }
 
     /**

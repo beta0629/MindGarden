@@ -158,7 +158,13 @@ public enum AuditAction {
     /**
      * SCT 응답 수동 파기(ADMIN). metadata 에 managementNo 만 허용(본문·PII 금지).
      */
-    SCT_RESPONSE_DESTROYED("SCT_RESPONSE_DESTROYED", "enums.AuditAction.SCT_RESPONSE_DESTROYED");
+    SCT_RESPONSE_DESTROYED("SCT_RESPONSE_DESTROYED", "enums.AuditAction.SCT_RESPONSE_DESTROYED"),
+
+    /**
+     * 일정 예약 확정 — 관리자·사무원 또는 담당 상담사가 {@code PUT /schedules/{id}/confirm} 로 확정한 시점.
+     * metadata/로그에 이름·전화·이메일 등 PII 금지. entityId = schedule id.
+     */
+    SCHEDULE_CONFIRMED("SCHEDULE_CONFIRMED", "enums.AuditAction.SCHEDULE_CONFIRMED");
 
     private final String code;
     private final String messageKey;

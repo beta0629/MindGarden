@@ -396,7 +396,7 @@ class ScheduleServiceImplCreateConsultantScheduleSameDayCardTest {
         stubOccupyingMappingIds(List.of(mappingId));
 
         assertThatThrownBy(() -> callCreate(true))
-                .isInstanceOf(RuntimeException.class)
+                .isInstanceOf(IllegalStateException.class)
                 .hasMessage(ScheduleServiceUserFacingMessages.MSG_PROVISIONAL_ALREADY_HAS_SCHEDULE);
 
         verify(scheduleRepository, never()).save(any(Schedule.class));
@@ -412,7 +412,7 @@ class ScheduleServiceImplCreateConsultantScheduleSameDayCardTest {
         stubOccupyingMappingIds(List.of(mappingId));
 
         assertThatThrownBy(() -> callCreateSevenArgs(true))
-                .isInstanceOf(RuntimeException.class)
+                .isInstanceOf(IllegalStateException.class)
                 .hasMessage(ScheduleServiceUserFacingMessages.MSG_PROVISIONAL_ALREADY_HAS_SCHEDULE);
 
         verify(scheduleRepository, never()).save(any(Schedule.class));
@@ -494,7 +494,7 @@ class ScheduleServiceImplCreateConsultantScheduleSameDayCardTest {
         stubOccupyingMappingIds(List.of(mappingId));
 
         assertThatThrownBy(() -> callCreate(true))
-                .isInstanceOf(RuntimeException.class)
+                .isInstanceOf(IllegalStateException.class)
                 .hasMessage(ScheduleServiceUserFacingMessages.MSG_PROVISIONAL_ALREADY_HAS_SCHEDULE);
 
         verify(scheduleRepository, never()).save(any(Schedule.class));

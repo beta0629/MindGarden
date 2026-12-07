@@ -97,7 +97,8 @@ class ScheduleConfirmConcurrencyIntegrationTest {
                     TenantContextHolder.setTenantId(tenantId);
                     try {
                         barrier.await(BARRIER_WAIT_SECONDS, TimeUnit.SECONDS);
-                        scheduleService.confirmSchedule(scheduleId, "scc-confirm");
+                        // 3-arg 프록시 경로 — @Transactional / FOR UPDATE 유지 (2-arg 오버로드 삭제)
+                        scheduleService.confirmSchedule(scheduleId, "scc-confirm", UserRole.ADMIN);
                         return null;
                     } catch (Throwable t) {
                         return t;
@@ -107,12 +108,18 @@ class ScheduleConfirmConcurrencyIntegrationTest {
                 }));
             }
             int succeeded = 0;
+            List<Throwable> failures = new ArrayList<>();
             for (Future<Throwable> future : futures) {
-                if (future.get(FUTURE_WAIT_SECONDS, TimeUnit.SECONDS) == null) {
+                Throwable error = future.get(FUTURE_WAIT_SECONDS, TimeUnit.SECONDS);
+                if (error == null) {
                     succeeded++;
+                } else {
+                    failures.add(error);
                 }
             }
-            assertThat(succeeded).isGreaterThanOrEqualTo(1);
+            assertThat(succeeded)
+                    .withFailMessage("동시 확정 성공 0회. failures=%s", failures)
+                    .isGreaterThanOrEqualTo(1);
         } finally {
             pool.shutdownNow();
         }

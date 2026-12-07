@@ -16,7 +16,9 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.coresolution.consultation.constant.AuditAction;
 import com.coresolution.consultation.constant.ProfessionalProviderTypeConstants;
+import com.coresolution.consultation.constant.ScheduleServiceUserFacingMessages;
 import com.coresolution.consultation.constant.ScheduleStatus;
 import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.dto.ConsultationRecordDraftResponse;
@@ -27,6 +29,7 @@ import com.coresolution.consultation.dto.CumulativeConsultantCountsResponse;
 import com.coresolution.consultation.dto.CumulativeMissingConsultationLogsResponse;
 import com.coresolution.consultation.dto.MonthlyConsultantCountsResponse;
 import com.coresolution.consultation.dto.MonthlyMissingConsultationLogsResponse;
+import com.coresolution.consultation.dto.ScheduleConfirmResult;
 import com.coresolution.consultation.dto.ScheduleCreateRequest;
 import com.coresolution.consultation.dto.ScheduleResponse;
 import com.coresolution.consultation.exception.SchedulePastTimeException;
@@ -39,6 +42,7 @@ import com.coresolution.consultation.entity.ConsultationRecord;
 import com.coresolution.consultation.entity.Schedule;
 import com.coresolution.consultation.entity.User;
 import com.coresolution.consultation.service.AdminService;
+import com.coresolution.consultation.service.AuditLogService;
 import com.coresolution.consultation.service.CommonCodeService;
 import com.coresolution.consultation.service.RoleCommonCodeAuthorizationService;
 import com.coresolution.consultation.service.ConsultantAvailabilityService;
@@ -64,6 +68,7 @@ import com.coresolution.consultation.service.ScheduleService;
 import com.coresolution.consultation.util.PermissionCheckUtils;
 import com.coresolution.consultation.util.ScheduleSlotGuard;
 import com.coresolution.consultation.util.ScheduleSlotTimes;
+import com.coresolution.consultation.util.ScheduleStatusTransitionPolicy;
 import com.coresolution.consultation.util.UserRoleCapabilityUtils;
 import com.coresolution.consultation.utils.SessionUtils;
 import com.coresolution.core.context.TenantContextHolder;
@@ -177,6 +182,7 @@ public class ScheduleController extends BaseApiController {
     private final ResourceOwnerAccessGuard resourceOwnerAccessGuard;
     private final com.coresolution.consultation.service.ScheduleAutoCompleteService scheduleAutoCompleteService;
     private final ConsultationRecordAccessGuard consultationRecordAccessGuard;
+    private final AuditLogService auditLogService;
 
     /**
      * 테넌트 컨텍스트가 비어 있을 때 세션 사용자의 tenantId로 보완 (상담사 대시보드 등).
@@ -789,6 +795,11 @@ public class ScheduleController extends BaseApiController {
             throw new org.springframework.security.access.AccessDeniedException("본인의 스케줄만 수정할 수 있습니다.");
         }
 
+        // CONFIRMED 전이는 권한 우회·SCHEDULE_MODIFY 전에 거부 — confirm API 전용.
+        rejectConfirmedStatusViaGeneralUpdate(id, currentUser.getId(), updateData);
+        // 상담사 status-only 는 진행·완료만 허용. 그 외는 403 (ADMIN/STAFF 는 SCHEDULE_MODIFY 경로).
+        rejectConsultantNonWhitelistedStatusOnlyUpdate(currentUser, existingSchedule, updateData);
+
         boolean skipScheduleModifyPermission =
             isOwnProfessionalScheduleStatusOnlyUpdate(currentUser, existingSchedule, updateData);
         if (!skipScheduleModifyPermission) {
@@ -813,7 +824,7 @@ public class ScheduleController extends BaseApiController {
                 ScheduleStatus statusEnum = ScheduleStatus.valueOf(newStatus);
                 existingSchedule.setStatus(statusEnum);
                 existingSchedule.setUpdatedAt(java.time.LocalDateTime.now());
-                log.info("📝 스케줄 상태 변경: {} -> {}", existingSchedule.getStatus(), statusEnum);
+                log.info("📝 스케줄 상태 변경: {} -> {}", statusBeforeSlotUpdate, statusEnum);
             } catch (IllegalArgumentException e) {
                 log.warn("⚠️ 유효하지 않은 스케줄 상태: {}", newStatus);
                 throw new IllegalArgumentException("유효하지 않은 스케줄 상태입니다: " + newStatus);
@@ -1043,26 +1054,52 @@ public class ScheduleController extends BaseApiController {
     }
 
     /**
-     /**
-     * 예약 확정 (관리자 전용)
-     * 내담자 입금 확인 후 관리자가 예약을 확정합니다.
+     * 예약 확정 (관리자·사무원 또는 담당 상담사).
+     * 내담자 입금 확인 후 예약을 확정합니다. 상담사는 본인 배정 일정만 확정할 수 있습니다.
+     * 역할은 세션 사용자에서만 읽습니다.
+     *
+     * @param id          스케줄 ID
+     * @param confirmData 확정 요청 본문 ({@code adminNote} 선택)
+     * @param session     HTTP 세션
+     * @return 확정된 스케줄 ID·상태
+     * @author MindGarden
+     * @since 2024-12-19
      */
     @PutMapping("/{id}/confirm")
     public ResponseEntity<ApiResponse<Map<String, Object>>> confirmSchedule(
             @PathVariable Long id,
             @RequestBody Map<String, Object> confirmData,
-            @RequestParam(name = "userRole", required = false) String ignoredUserRole,
             HttpSession session) {
         
         ensureTenantContextFromSession(session);
-        // STAFF == ADMIN 동등(1.0.5): 예약 확정은 STAFF 도 허용. 역할은 세션 사용자에서만 읽는다.
-        User caller = clientPathAccessGuard.requireTenantManager(session);
+        // 테넌트 스코프 조회 후 담당 상담사 id 로 권한 판정 (ADMIN/STAFF 또는 본인 배정 CONSULTANT).
+        Schedule scheduleForAuth = scheduleService.findById(id);
+        User caller = clientPathAccessGuard.requireScheduleConfirmAccess(
+                session, scheduleForAuth.getConsultantId());
         log.info("✅ 예약 확정 요청: ID {}, 요청자 {}", id, caller.getId());
-        
+
         String adminNote = (String) confirmData.getOrDefault("adminNote", "입금 확인 완료");
-        
-        Schedule confirmedSchedule = DeferredExternalCalls.run(
-                () -> scheduleService.confirmSchedule(id, adminNote));
+        UserRole confirmerRole = caller.getRole();
+
+        // 사전 alreadyConfirmed TOCTOU 제거 — 서비스가 FOR UPDATE 후 transitioned 를 반환.
+        ScheduleConfirmResult confirmResult = DeferredExternalCalls.run(
+                () -> scheduleService.confirmSchedule(id, adminNote, confirmerRole));
+        Schedule confirmedSchedule = confirmResult.schedule();
+
+        if (confirmResult.transitioned()) {
+            String tenantId = clientPathAccessGuard.requireCallerTenantId(caller);
+            String actorRole = confirmerRole != null ? confirmerRole.name() : null;
+            auditLogService.log(
+                    tenantId,
+                    caller.getId(),
+                    actorRole,
+                    null,
+                    AuditAction.SCHEDULE_CONFIRMED,
+                    "SCHEDULE",
+                    confirmedSchedule.getId());
+        } else {
+            log.info("이미 확정된 일정 재확정 — 감사로그 생략: scheduleId={}", id);
+        }
         
         Map<String, Object> data = Map.of(
             "scheduleId", confirmedSchedule.getId(),
@@ -1566,94 +1603,6 @@ public class ScheduleController extends BaseApiController {
     }
     
     /**
-     /**
-     * 상담사 스케줄 수정
-     * PUT /api/schedules/consultant/{consultantId}/{scheduleId}
-     */
-    @PutMapping("/consultant/{consultantId}/{scheduleId}")
-    public ResponseEntity<ApiResponse<Schedule>> updateConsultantSchedule(
-            @PathVariable Long consultantId,
-            @PathVariable Long scheduleId,
-            @RequestBody Map<String, Object> updateData,
-            HttpSession session) {
-        
-        log.info("📝 상담사 스케줄 수정: consultantId={}, scheduleId={}", consultantId, scheduleId);
-        
-        User currentUser = SessionUtils.getCurrentUser(session);
-        if (currentUser == null) {
-            throw new org.springframework.security.access.AccessDeniedException("로그인이 필요합니다.");
-        }
-        
-        if (!canRegisterOrModifyOthersSchedule(currentUser.getRole()) && !currentUser.getId().equals(consultantId)) {
-            throw new org.springframework.security.access.AccessDeniedException("다른 상담사의 스케줄을 수정할 권한이 없습니다.");
-        }
-        
-        Schedule updatedSchedule = scheduleService.updateSchedule(scheduleId, 
-            convertMapToSchedule(updateData));
-        
-        return updated("스케줄이 성공적으로 수정되었습니다.", updatedSchedule);
-    }
-    
-     /**
-     * 상담사 스케줄 삭제
-     * DELETE /api/schedules/consultant/{consultantId}/{scheduleId}
-     */
-    @DeleteMapping("/consultant/{consultantId}/{scheduleId}")
-    public ResponseEntity<ApiResponse<Void>> deleteConsultantSchedule(
-            @PathVariable Long consultantId,
-            @PathVariable Long scheduleId,
-            HttpSession session) {
-        
-        log.info("🗑️ 상담사 스케줄 삭제: consultantId={}, scheduleId={}", consultantId, scheduleId);
-        
-        User currentUser = SessionUtils.getCurrentUser(session);
-        if (currentUser == null) {
-            throw new org.springframework.security.access.AccessDeniedException("로그인이 필요합니다.");
-        }
-        
-        if (!canRegisterOrModifyOthersSchedule(currentUser.getRole()) && !currentUser.getId().equals(consultantId)) {
-            throw new org.springframework.security.access.AccessDeniedException("다른 상담사의 스케줄을 삭제할 권한이 없습니다.");
-        }
-        
-        scheduleService.deleteSchedule(scheduleId);
-        
-        return deleted("스케줄이 성공적으로 삭제되었습니다.");
-    }
-    
-    /**
-     * Map을 Schedule 엔티티로 변환하는 헬퍼 메서드
-     */
-    private Schedule convertMapToSchedule(Map<String, Object> data) {
-        Schedule schedule = new Schedule();
-        
-        if (data.get("date") != null) {
-            schedule.setDate(LocalDate.parse(data.get("date").toString()));
-        }
-        if (data.get("startTime") != null) {
-            schedule.setStartTime(LocalTime.parse(data.get("startTime").toString()));
-        }
-        if (data.get("endTime") != null) {
-            schedule.setEndTime(LocalTime.parse(data.get("endTime").toString()));
-        }
-        if (data.get("title") != null) {
-            schedule.setTitle(data.get("title").toString());
-        }
-        if (data.get("description") != null) {
-            schedule.setDescription(data.get("description").toString());
-        }
-        if (data.get("status") != null) {
-            try {
-                schedule.setStatus(ScheduleStatus.valueOf(data.get("status").toString()));
-            } catch (IllegalArgumentException e) {
-                log.warn("⚠️ 유효하지 않은 스케줄 상태: {}", data.get("status"));
-                schedule.setStatus(ScheduleStatus.AVAILABLE); // 기본값으로 설정
-            }
-        }
-        
-        return schedule;
-    }
-
-    /**
      * 요청 본문의 슬롯 값(date/startTime/endTime) 파싱. 키가 없거나 형식 오류면 null
      * (형식 오류는 이후 필드 반영 단계에서 IllegalArgumentException 으로 응답).
      */
@@ -1978,17 +1927,92 @@ public class ScheduleController extends BaseApiController {
     }
 
     /**
+     * 일반 PUT 으로 {@code status=CONFIRMED} 를 요청하면 거부한다. 확정은 confirm API 전용.
+     *
+     * <p>의도: HTTP 400({@code IllegalStateException} / ILLEGAL_STATE). 역할·타인 일정 거부는
+     * {@code AccessDeniedException}→403 경로를 유지하며 이 게이트와 섞지 않는다.</p>
+     *
+     * @param scheduleId 스케줄 ID (로그)
+     * @param userId 요청자 ID (로그)
+     * @param updateData 요청 본문
+     */
+    private void rejectConfirmedStatusViaGeneralUpdate(Long scheduleId, Long userId, Map<String, Object> updateData) {
+        if (updateData == null || !updateData.containsKey("status")) {
+            return;
+        }
+        Object statusValue = updateData.get("status");
+        if (statusValue == null) {
+            return;
+        }
+        if (ScheduleStatus.CONFIRMED.name().equalsIgnoreCase(String.valueOf(statusValue))) {
+            log.warn("❌ PUT 경로로 CONFIRMED 전이 거부: scheduleId={}, userId={}", scheduleId, userId);
+            throw new IllegalStateException(
+                    ScheduleServiceUserFacingMessages.MSG_CONFIRM_VIA_CONFIRM_ENDPOINT_ONLY);
+        }
+    }
+
+    /**
      * 상담사(전문가)가 <b>본인</b> 일정에 대해 {@code status} 필드만 변경하는 경우(상담 시작·완료 등).
      * 모바일/JWT 환경에서 {@code SCHEDULE_MODIFY} 동적 권한이 없어도 세션 상담사 본인 확인으로 허용한다.
+     * 화이트리스트({@link ScheduleStatus#isConsultantSelfStatusOnlyAllowed()})에 속할 때만 true.
+     * {@code CONFIRMED} 전이는 이 우회에 포함하지 않는다(확정 API 전용).
      */
     private boolean isOwnProfessionalScheduleStatusOnlyUpdate(User user, Schedule schedule, Map<String, Object> updateData) {
+        if (!isProfessionalOwnStatusOnlyPayload(user, schedule, updateData)) {
+            return false;
+        }
+        ScheduleStatus requested = parseScheduleStatusLenient(updateData.get("status"));
+        return requested != null && requested.isConsultantSelfStatusOnlyAllowed();
+    }
+
+    /**
+     * 상담사가 본인 일정 status-only 로 화이트리스트 외 상태를 요청하면 거부한다.
+     * ADMIN/STAFF 는 {@link #canRegisterOrModifyOthersSchedule} 경로로 SCHEDULE_MODIFY 검사를 탄다.
+     *
+     * @param user 요청자
+     * @param schedule 대상 일정
+     * @param updateData 요청 본문
+     */
+    private void rejectConsultantNonWhitelistedStatusOnlyUpdate(
+            User user, Schedule schedule, Map<String, Object> updateData) {
+        if (!isProfessionalOwnStatusOnlyPayload(user, schedule, updateData)) {
+            return;
+        }
+        if (canRegisterOrModifyOthersSchedule(user.getRole())) {
+            return;
+        }
+        ScheduleStatus requested = parseScheduleStatusLenient(updateData.get("status"));
+        if (requested == null) {
+            return;
+        }
+        if (requested == ScheduleStatus.CONFIRMED) {
+            return;
+        }
+        if (!requested.isConsultantSelfStatusOnlyAllowed()) {
+            log.warn("❌ 상담사 status-only 화이트리스트 외 거부: scheduleId={}, userId={}, status={}",
+                    schedule.getId(), user.getId(), requested.name());
+            throw new org.springframework.security.access.AccessDeniedException(
+                    ScheduleServiceUserFacingMessages.MSG_CONSULTANT_STATUS_ONLY_IN_PROGRESS_OR_COMPLETED);
+        }
+    }
+
+    /**
+     * 전문 제공자·본인 일정·status 키만 있는 페이로드인지.
+     *
+     * @param user 요청자
+     * @param schedule 대상 일정
+     * @param updateData 요청 본문
+     * @return 본인 status-only 이면 true
+     */
+    private boolean isProfessionalOwnStatusOnlyPayload(User user, Schedule schedule, Map<String, Object> updateData) {
         if (user == null || !user.resolvesAsProfessionalProvider()) {
             return false;
         }
-        if (schedule.getConsultantId() == null || !schedule.getConsultantId().equals(user.getId())) {
+        if (schedule == null || schedule.getConsultantId() == null
+                || !schedule.getConsultantId().equals(user.getId())) {
             return false;
         }
-        if (updateData == null || updateData.isEmpty()) {
+        if (updateData == null || updateData.isEmpty() || !updateData.containsKey("status")) {
             return false;
         }
         for (String key : updateData.keySet()) {
@@ -1996,7 +2020,29 @@ public class ScheduleController extends BaseApiController {
                 return false;
             }
         }
-        return updateData.containsKey("status");
+        return true;
+    }
+
+    /**
+     * 요청 status 값을 {@link ScheduleStatus} 로 해석한다. 대소문자 무시. 미매칭이면 null.
+     *
+     * @param statusValue 요청 본문 status
+     * @return 매칭 enum 또는 null
+     */
+    private static ScheduleStatus parseScheduleStatusLenient(Object statusValue) {
+        if (statusValue == null) {
+            return null;
+        }
+        String raw = String.valueOf(statusValue).trim();
+        if (raw.isEmpty()) {
+            return null;
+        }
+        for (ScheduleStatus status : ScheduleStatus.values()) {
+            if (status.name().equalsIgnoreCase(raw)) {
+                return status;
+            }
+        }
+        return null;
     }
 
     /**

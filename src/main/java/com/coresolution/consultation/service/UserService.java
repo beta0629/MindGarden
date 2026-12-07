@@ -271,12 +271,7 @@ public interface UserService extends BaseService<User, Long> {
      * 사용자 비밀번호 변경
      */
     void changePassword(Long userId, String oldPassword, String newPassword);
-    
-    /**
-     * 사용자 비밀번호 재설정
-     */
-    void resetPassword(String email);
-    
+
     /**
      * 사용자 계정 활성화/비활성화
      */
@@ -305,36 +300,6 @@ public interface UserService extends BaseService<User, Long> {
      */
     @Deprecated
     List<User> findByBranchCode(String branchCode);
-    
-    /**
-     * 사용자 경험치 추가
-     */
-    void addExperiencePoints(Long id, Long points);
-    
-    /**
-     * 사용자 상담 횟수 증가
-     */
-    void incrementConsultations(Long id);
-    
-    /**
-     * 사용자 마지막 로그인 시간 업데이트
-     */
-    void updateLastLogin(Long id);
-    
-    /**
-     * 사용자 이메일 인증
-     */
-    void verifyEmail(Long id);
-    
-    /**
-     * 사용자 계정 삭제
-     */
-    void deleteUserAccount(Long id);
-    
-    /**
-     * 사용자 계정 복구
-     */
-    void restoreUserAccount(Long id);
     
     // ==================== 중복 검사 메서드 ====================
     

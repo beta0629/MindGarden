@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import com.coresolution.consultation.constant.ConsultationType;
+import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.dto.CumulativeConsultantCountsResponse;
 import com.coresolution.consultation.dto.CumulativeMissingConsultationLogsResponse;
 import com.coresolution.consultation.dto.MonthlyConsultantCountsResponse;
@@ -14,6 +15,7 @@ import com.coresolution.consultation.dto.MonthlyMissingConsultationLogsResponse;
 import com.coresolution.consultation.dto.ScheduleReassignMappingCandidateResponse;
 import com.coresolution.consultation.dto.ScheduleReassignMappingHistoryResponse;
 import com.coresolution.consultation.dto.ScheduleReassignMappingPreviewResponse;
+import com.coresolution.consultation.dto.ScheduleConfirmResult;
 import com.coresolution.consultation.dto.ScheduleReassignMappingResponse;
 import com.coresolution.consultation.dto.ScheduleResponse;
 import com.coresolution.consultation.entity.ConsultantClientMapping;
@@ -41,11 +43,6 @@ public interface ScheduleService {
      * 스케줄 수정
      */
     Schedule updateSchedule(Long id, Schedule updateData);
-    
-    /**
-     * 스케줄 삭제
-     */
-    void deleteSchedule(Long id);
     
     /**
      * 현재 테넌트 컨텍스트({@link com.coresolution.core.context.TenantContextHolder#getRequiredTenantId()}) 기준으로 스케줄을 조회한다.
@@ -159,9 +156,18 @@ public interface ScheduleService {
     Schedule cancelSchedule(Long scheduleId, String reason);
     
     /**
-     * 예약 확정 (관리자가 입금 확인 후)
+     * 예약 확정 (관리자·사무원 또는 담당 상담사). 호출자 역할은 확정 메모 접두사에 반영된다.
+     * 이미 CONFIRMED 이면 멱등 no-op 이며 {@code transitioned=false}.
+     *
+     * <p>2-arg 오버로드·인터페이스 default 위임은 두지 않는다 — Spring 클래스 프록시에서
+     * {@code @Transactional}/{@code PESSIMISTIC_WRITE} 누락을 막기 위함.</p>
+     *
+     * @param scheduleId 스케줄 ID
+     * @param adminNote 확정 메모
+     * @param confirmerRole 호출자 역할 ({@link UserRole#getDisplayName()} 사용). null 이면 관리자 표시명 접두사
+     * @return 확정 결과(스케줄 + 이번 호출 전이 여부)
      */
-    Schedule confirmSchedule(Long scheduleId, String adminNote);
+    ScheduleConfirmResult confirmSchedule(Long scheduleId, String adminNote, UserRole confirmerRole);
     
     /**
      * 스케줄 완료
@@ -581,6 +587,20 @@ public interface ScheduleService {
      * @since 2026-06-05
      */
     void deductSessionAtCompletionIfNeeded(Schedule schedule);
+
+    /**
+     * 일정이 COMPLETED 로 저장된 직후 회기 라이프사이클 알림(SESSION_ENDING_SOON / SESSION_RENEW_PROMPT)
+     * 평가를 예약한다.
+     *
+     * <p>활성 트랜잭션이 있으면 {@code afterCommit} 이후 실행하고, 없으면 즉시 실행한다.
+     * 발송 직전 실측(총 회기 − COMPLETED 수)과 공통코드 임계값으로 판정하며 멱등이다.
+     * 예약·차감 경로에서는 호출하지 않는다. {@code mappingId} 가 없으면 no-op.</p>
+     *
+     * @param schedule COMPLETED 로 저장된 일정
+     * @author MindGarden
+     * @since 2026-12-07
+     */
+    void dispatchSessionLifecycleAfterCompletion(Schedule schedule);
     
     /**
      * 특정 스케줄이 시간이 지났는지 확인

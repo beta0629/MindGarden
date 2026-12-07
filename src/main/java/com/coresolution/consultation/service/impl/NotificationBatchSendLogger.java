@@ -1,6 +1,7 @@
 package com.coresolution.consultation.service.impl;
 
 import java.time.LocalDateTime;
+import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -86,6 +87,52 @@ public class NotificationBatchSendLogger {
             log.info("멱등성 로그 UNIQUE 충돌 — skip: tenantId={}, templateCode={}, targetType={}, targetId={}, recipientUserId={}, targetSlotKey={}",
                 tenantId, templateCode, targetType, targetId, recipientUserId, targetSlotKey);
             return null;
+        }
+    }
+
+    /**
+     * 이벤트성 발송(NotificationService·OTP) 결과를 1행으로 기록한다.
+     *
+     * <p>멱등 키가 아니므로 {@code target_slot_key} 에 호출마다 고유한 토큰을 넣어 UNIQUE 충돌이 없게 한다.
+     * 본문·OTP 코드·평문 전화번호는 받지 않으며, 기록 실패는 발송 흐름을 막지 않도록 삼킨다.
+     *
+     * @param tenantId             테넌트 ID (없으면 {@link BatchNotificationTemplateCodes#TENANT_ID_UNKNOWN})
+     * @param templateCode         템플릿/알림 유형 코드
+     * @param targetType           대상 타입
+     * @param targetId             대상 PK (없으면 {@link BatchNotificationTemplateCodes#ANONYMOUS_RECIPIENT_USER_ID})
+     * @param recipientUserId      수신자 users.id (비로그인이면 null)
+     * @param recipientPhoneMasked 마스킹된 전화번호 (없으면 빈 문자열)
+     * @param channelUsed          최종 시도 채널
+     * @param fallbackToSms        알림톡 실패 후 SMS 폴백 여부
+     * @param success              성공 여부
+     * @param errorCode            실패 사유 코드 (본문·PII 금지)
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void recordEvent(String tenantId, String templateCode, String targetType, Long targetId,
+            Long recipientUserId, String recipientPhoneMasked, String channelUsed,
+            boolean fallbackToSms, boolean success, String errorCode) {
+        try {
+            NotificationBatchSendLog entity = NotificationBatchSendLog.builder()
+                .templateCode(templateCode)
+                .targetType(targetType)
+                .targetId(targetId != null
+                    ? targetId : BatchNotificationTemplateCodes.ANONYMOUS_RECIPIENT_USER_ID)
+                .recipientUserId(recipientUserId != null
+                    ? recipientUserId : BatchNotificationTemplateCodes.ANONYMOUS_RECIPIENT_USER_ID)
+                .targetSlotKey(UUID.randomUUID().toString().replace("-", ""))
+                .recipientPhoneMasked(recipientPhoneMasked != null ? recipientPhoneMasked : "")
+                .channelUsed(channelUsed)
+                .fallbackToSms(fallbackToSms)
+                .success(success)
+                .errorCode(truncate(errorCode, 50))
+                .sentAt(LocalDateTime.now())
+                .build();
+            entity.setTenantId(tenantId != null && !tenantId.isBlank()
+                ? tenantId : BatchNotificationTemplateCodes.TENANT_ID_UNKNOWN);
+            repository.saveAndFlush(entity);
+        } catch (RuntimeException e) {
+            log.warn("이벤트 발송 로그 기록 실패(무시): templateCode={}, targetType={}, error={}",
+                templateCode, targetType, e.getClass().getSimpleName());
         }
     }
 

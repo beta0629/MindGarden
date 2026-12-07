@@ -21,7 +21,6 @@ import com.coresolution.consultation.entity.ConsultantClientMapping.MappingStatu
 import com.coresolution.consultation.entity.ConsultantClientMapping.PaymentStatus;
 import com.coresolution.consultation.entity.Schedule;
 import com.coresolution.consultation.entity.User;
-import com.coresolution.consultation.exception.ScheduleStatusTransitionException;
 import com.coresolution.consultation.repository.ConsultantClientMappingRepository;
 import com.coresolution.consultation.repository.ScheduleRepository;
 import com.coresolution.consultation.repository.UserRepository;
@@ -170,7 +169,7 @@ class ScheduleConfirmStatusTransitionIntegrationTest {
 
     @ParameterizedTest(name = "{0} 일정 → 수정 API 로 확정 시도 거절")
     @EnumSource(value = ScheduleStatus.class, names = {"CANCELLED", "COMPLETED"})
-    @DisplayName("취소·완료 일정을 수정 API 로 확정 전환 — 거절, 회기 변화 0")
+    @DisplayName("취소·완료 일정을 수정 API 로 확정 전환 — confirm 전용 거절, 회기 변화 0")
     void update_terminalToConfirmed_isRejected(ScheduleStatus terminal) {
         ConsultantClientMapping mapping = saveActiveMapping(TOTAL_SESSIONS, 0);
         Schedule schedule = saveSchedule(tenantId, mapping, terminal);
@@ -178,10 +177,10 @@ class ScheduleConfirmStatusTransitionIntegrationTest {
         Schedule update = new Schedule();
         update.setStatus(ScheduleStatus.CONFIRMED);
 
+        // updateSchedule→CONFIRMED 는 confirm 전용 게이트가 먼저 거부한다 (terminal reoccupy 전에).
         assertThatThrownBy(() -> scheduleService.updateSchedule(schedule.getId(), update))
-                .isInstanceOf(ScheduleStatusTransitionException.class)
-                .extracting(e -> ((ScheduleStatusTransitionException) e).getErrorCode())
-                .isEqualTo(ScheduleStatusTransitionPolicy.REOCCUPY_NOT_ALLOWED_ERROR_CODE);
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage(ScheduleServiceUserFacingMessages.MSG_CONFIRM_VIA_CONFIRM_ENDPOINT_ONLY);
 
         assertThat(sessionCounts(mapping)).isEqualTo(before);
         assertThat(reload(schedule).getStatus()).isEqualTo(terminal);

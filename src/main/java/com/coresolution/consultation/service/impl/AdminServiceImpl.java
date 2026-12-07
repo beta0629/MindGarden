@@ -11642,6 +11642,7 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
                     schedule.setUpdatedAt(LocalDateTime.now());
                     scheduleRepository.save(schedule);
                     salaryLateSessionAutoSyncService.syncAfterScheduleCompleted(schedule);
+                    scheduleService.dispatchSessionLifecycleAfterCompletion(schedule);
                     completedCount++;
 
                     boolean hasConsultationRecord = checkConsultationRecord(schedule);

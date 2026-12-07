@@ -3,7 +3,7 @@ import StandardizedApi from '../../utils/standardizedApi';
 import { getCommonCodes } from '../../utils/commonCodeApi';
 import notificationManager from '../../utils/notification';
 import { useSession } from '../../contexts/SessionContext';
-import { RoleUtils, USER_ROLES } from '../../constants/roles';
+import { RoleUtils } from '../../constants/roles';
 import { canAccessConsultationLogBody } from '../../utils/consultationLogBodyAccess';
 import UnifiedModal from '../common/modals/UnifiedModal';
 import '../admin/AdminDashboard/AdminDashboardB0KlA.css';
@@ -37,7 +37,10 @@ import './ScheduleReassignMapping.css';
 import VehiclePlateQuickRegisterModal from '../admin/mapping-management/integrated-schedule/molecules/VehiclePlateQuickRegisterModal';
 import { REASSIGN_UI } from '../../constants/scheduleReassignMapping';
 import { ProfileCard } from '../ui/Card/index';
-import { resolveScheduleDetailPaymentActions } from '../../utils/scheduleDetailSameDayPaymentActions';
+import {
+    canShowScheduleConfirm,
+    resolveScheduleDetailPaymentActions
+} from '../../utils/scheduleDetailSameDayPaymentActions';
 import { applyPartyPiiPolicy } from '../../utils/partyPiiDisplay';
 import { getProfessionalProviderTypeLabel } from '../../constants/professionalProviderRoles';
 import { useTranslation } from 'react-i18next';
@@ -595,9 +598,8 @@ const ScheduleDetailModal = ({
         setLoading(true);
         try {
             console.log('✅ 예약 확정 요청:', scheduleData.id);
-            const confirmRole = encodeURIComponent(user?.role || USER_ROLES.ADMIN);
             const response = await StandardizedApi.put(
-                `/api/v1/schedules/${scheduleData.id}/confirm?userRole=${confirmRole}`,
+                `/api/v1/schedules/${scheduleData.id}/confirm`,
                 { adminNote: adminNote || t('schedule:ScheduleDetailModal.t_2709bbf3') }
             );
             if (response != null) {
@@ -914,13 +916,16 @@ const ScheduleDetailModal = ({
 
     const canRescheduleByRole = RoleUtils.isAdmin(user);
     const canReassignMapping = RoleUtils.isAdmin(user);
+    /** 완료·취소 → BOOKED 되돌리기: 관리자·사무원만 (상담사 숨김) */
+    const canRevertToBookedByRole = RoleUtils.isAdmin(user) || RoleUtils.isStaff(user);
 
     if (!isOpen) return null;
 
     const displayData = localScheduleOverride ?? scheduleData;
     const statusForDisplay = resolveStatusForActions(displayData) ?? displayData.status;
     const statusCodeForActions = getStatusCodeValue(resolveStatusForActions(displayData));
-    const paymentActions = resolveScheduleDetailPaymentActions(displayData);
+    const paymentActions = resolveScheduleDetailPaymentActions(displayData, { user });
+    const showConfirmFallback = canShowScheduleConfirm({ schedule: displayData, user });
     const showRescheduleAction = shouldShowRescheduleAction(
         statusCodeForActions,
         canRescheduleByRole,
@@ -1135,7 +1140,7 @@ const ScheduleDetailModal = ({
                             >
                                 {t('admin:mapping.card.actions.checkoutSameDayPayment')}
                             </ActionBarButton>
-                        ) : (
+                        ) : showConfirmFallback ? (
                             <ActionBarButton
                                 variant="primary"
                                 onClick={() => setShowConfirmModal(true)}
@@ -1144,7 +1149,7 @@ const ScheduleDetailModal = ({
                             >
                                 {t('schedule:ScheduleDetailModal.t_a64e8746')}
                             </ActionBarButton>
-                        )}
+                        ) : null}
                         {paymentActions.showCancel && (
                             <ActionBarButton
                                 variant="danger"
@@ -1215,17 +1220,20 @@ const ScheduleDetailModal = ({
                     return (
                         <>
                             {renderConsultationLogEntryButton('schedule-detail-write-consultation-log-completed')}
-                            <ActionBarButton
-                                variant="outline"
-                                onClick={() => handleStatusChange(bookedStatus)}
-                                disabled={loading}
-                            >
-                                {t('schedule:ScheduleDetailModal.t_2b4049c1')}
-                            </ActionBarButton>
+                            {canRevertToBookedByRole && (
+                                <ActionBarButton
+                                    variant="outline"
+                                    onClick={() => handleStatusChange(bookedStatus)}
+                                    disabled={loading}
+                                    data-testid="schedule-detail-revert-to-booked"
+                                >
+                                    {t('schedule:ScheduleDetailModal.t_2b4049c1')}
+                                </ActionBarButton>
+                            )}
                         </>
                     );
                 })()}
-                {isStatus(resolveStatusForActions(displayData), 'CANCELLED') && (() => {
+                {isStatus(resolveStatusForActions(displayData), 'CANCELLED') && canRevertToBookedByRole && (() => {
                     const bookedStatus = scheduleStatusOptions.find(opt =>
                         opt.value === 'BOOKED' || opt.label?.includes(t('schedule:ScheduleDetailModal.t_17f4b478'))
                     )?.value || 'BOOKED';
@@ -1234,6 +1242,7 @@ const ScheduleDetailModal = ({
                             variant="outline"
                             onClick={() => handleStatusChange(bookedStatus)}
                             disabled={loading}
+                            data-testid="schedule-detail-revert-to-booked"
                         >
                             {t('schedule:ScheduleDetailModal.t_2b4049c1')}
                         </ActionBarButton>

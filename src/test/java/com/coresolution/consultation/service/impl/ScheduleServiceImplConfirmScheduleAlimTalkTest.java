@@ -160,7 +160,7 @@ class ScheduleServiceImplConfirmScheduleAlimTalkTest {
         consultantDecrypted.put("name", "이상담");
         when(userPersonalDataCacheService.getDecryptedUserData(eq(consultantUser))).thenReturn(consultantDecrypted);
 
-        scheduleService.confirmSchedule(SCHEDULE_ID, "관리자 확인");
+        scheduleService.confirmSchedule(SCHEDULE_ID, "관리자 확인", null);
 
         verify(notificationService).sendConsultationConfirmed(
             eq(clientUser),
@@ -185,7 +185,7 @@ class ScheduleServiceImplConfirmScheduleAlimTalkTest {
             .thenReturn(Optional.of(schedule));
         when(scheduleRepository.save(any(Schedule.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        scheduleService.confirmSchedule(SCHEDULE_ID, "메모");
+        scheduleService.confirmSchedule(SCHEDULE_ID, "메모", null);
 
         verify(notificationService, never()).sendConsultationConfirmed(any(), any(), any(), any());
     }
@@ -219,7 +219,7 @@ class ScheduleServiceImplConfirmScheduleAlimTalkTest {
         }).when(notificationService).sendConsultationConfirmed(any(), any(), any(), any());
 
         DeferredExternalCalls.run(() -> {
-            scheduleService.confirmSchedule(SCHEDULE_ID, "관리자 확인");
+            scheduleService.confirmSchedule(SCHEDULE_ID, "관리자 확인", null);
             events.add("after-confirm");
         });
 

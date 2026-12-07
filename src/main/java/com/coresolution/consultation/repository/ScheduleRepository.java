@@ -1652,6 +1652,26 @@ public interface ScheduleRepository extends BaseRepository<Schedule, Long> {
             @Param("statuses") Collection<ScheduleStatus> statuses);
 
     /**
+     * 매핑 ID + 상태별 활성(미삭제) 일정 수.
+     *
+     * <p>회기 라이프사이클 알림(SESSION_ENDING_SOON / SESSION_RENEW_PROMPT)의 실측 잔여
+     * ({@code totalSessions - COMPLETED 수}) 계산용. {@code mapping.remainingSessions} 를 대체한다.</p>
+     *
+     * @param tenantId  테넌트 ID (필수)
+     * @param mappingId 매핑 ID
+     * @param status    일정 상태
+     * @return 조건에 맞는 일정 수
+     * @author MindGarden
+     * @since 2026-12-07
+     */
+    @Query("SELECT COUNT(s) FROM Schedule s WHERE s.tenantId = :tenantId AND s.isDeleted = false "
+            + "AND s.mappingId = :mappingId AND s.status = :status")
+    long countByTenantIdAndMappingIdAndStatus(
+            @Param("tenantId") String tenantId,
+            @Param("mappingId") Long mappingId,
+            @Param("status") ScheduleStatus status);
+
+    /**
      * mappingId 집합의 점유 상담 일정 (과거·미래, 날짜·시각 오름차순).
      * 통합 스케줄 카드 청구용 {@code consultationSchedules} enrich.
      * 호출부 status 인자 SSOT:

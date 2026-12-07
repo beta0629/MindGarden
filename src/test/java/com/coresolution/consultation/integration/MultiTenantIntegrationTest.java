@@ -307,10 +307,9 @@ class MultiTenantIntegrationTest {
         assertThat(schedules2.stream()
                 .anyMatch(s -> s.getId().equals(schedule1Id))).isFalse();
         
-        // Then: 테넌트 1의 스케줄을 삭제하려고 하면 접근 제어 오류 발생
-        assertThatThrownBy(() -> {
-            scheduleService.deleteSchedule(schedule1Id);
-        }).isInstanceOf(Exception.class);
+        // Then: 테넌트 2 컨텍스트에서는 테넌트 1 스케줄 PK 조회가 실패해야 함 (테넌트 격리)
+        assertThatThrownBy(() -> scheduleService.findById(schedule1Id))
+                .isInstanceOf(Exception.class);
     }
     
     // ============================================

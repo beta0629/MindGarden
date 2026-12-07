@@ -120,18 +120,6 @@ public class UserResponse {
     }
     
     /**
-     * User 엔티티에서 UserResponse로 변환 (하위 호환성)
-     * 
-     * @deprecated Use {@link #from(com.coresolution.consultation.entity.User)} instead
-     * @param user User 엔티티
-     * @return UserResponse
-     */
-    @Deprecated
-    public static UserResponse fromEntity(com.coresolution.consultation.entity.User user) {
-        return from(user);
-    }
-    
-    /**
      * User 엔티티 List에서 UserResponse List로 변환
      * 
      * DTO_NAMING_STANDARD.md 표준 준수

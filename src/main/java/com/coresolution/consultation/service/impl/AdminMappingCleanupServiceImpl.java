@@ -3,10 +3,12 @@ package com.coresolution.consultation.service.impl;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
+import com.coresolution.consultation.constant.BatchNotificationTemplateCodes;
 import com.coresolution.consultation.constant.ScheduleStatus;
 import com.coresolution.consultation.dto.PendingPaymentCleanupResult;
 import com.coresolution.consultation.dto.PendingPaymentDirtyMappingItem;
@@ -18,6 +20,7 @@ import com.coresolution.consultation.repository.ConsultantClientMappingRepositor
 import com.coresolution.consultation.repository.ScheduleRepository;
 import com.coresolution.consultation.service.AdminMappingCleanupService;
 import com.coresolution.consultation.service.NotificationService;
+import com.coresolution.consultation.util.PersonalDataEncryptionUtil;
 import com.coresolution.core.context.TenantContextHolder;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -74,6 +77,7 @@ public class AdminMappingCleanupServiceImpl implements AdminMappingCleanupServic
     private final ScheduleRepository scheduleRepository;
     private final NotificationService notificationService;
     private final PlatformTransactionManager transactionManager;
+    private final PersonalDataEncryptionUtil encryptionUtil;
 
     @Override
     public PendingPaymentDirtyMappingPage getDirtyPendingPaymentMappings(long ageHours, int page, int size) {
@@ -218,11 +222,12 @@ public class AdminMappingCleanupServiceImpl implements AdminMappingCleanupServic
 
         mappingRepository.save(mapping);
 
-        int cancelled = cancelAssociatedSchedules(tenantId, mapping, reason);
+        List<Schedule> cancelledSchedules = cancelAssociatedSchedules(tenantId, mapping, reason);
+        int cancelled = cancelledSchedules.size();
 
         boolean notified = false;
         if (notifyClient) {
-            notified = sendClientNotification(mapping);
+            notified = sendClientNotification(mapping, cancelledSchedules);
         }
 
         log.info("✅ [R4] 단건 정리 완료: mappingId={}, cancelledSchedules={}, notified={}",
@@ -231,10 +236,11 @@ public class AdminMappingCleanupServiceImpl implements AdminMappingCleanupServic
         return new CleanupSingleResult(cancelled, notified);
     }
 
-    private int cancelAssociatedSchedules(String tenantId, ConsultantClientMapping mapping, String reason) {
+    private List<Schedule> cancelAssociatedSchedules(
+            String tenantId, ConsultantClientMapping mapping, String reason) {
         Long mappingId = mapping.getId();
         if (mappingId == null) {
-            return 0;
+            return new ArrayList<>();
         }
         List<Schedule> schedules;
         try {
@@ -242,43 +248,79 @@ public class AdminMappingCleanupServiceImpl implements AdminMappingCleanupServic
                     tenantId, mappingId, CANCELLABLE_SCHEDULE_STATUSES);
         } catch (RuntimeException ex) {
             log.warn("⚠️ [R4] 연관 스케줄 조회 실패: mappingId={}, error={}", mappingId, ex.getMessage());
-            return 0;
+            return new ArrayList<>();
         }
 
+        List<Schedule> cancelled = new ArrayList<>();
         if (schedules.isEmpty()) {
-            return 0;
+            return cancelled;
         }
 
         LocalDateTime now = LocalDateTime.now();
-        int count = 0;
         for (Schedule schedule : schedules) {
             schedule.setStatus(ScheduleStatus.CANCELLED);
             String prev = schedule.getNotes() != null ? schedule.getNotes() : "";
             String line = String.format("[%s] R4 정리 자동 취소: %s", now.toString(), reason);
             schedule.setNotes(prev.isEmpty() ? line : prev + "\n" + line);
             scheduleRepository.save(schedule);
-            count++;
+            cancelled.add(schedule);
         }
-        return count;
+        return cancelled;
     }
 
-    private boolean sendClientNotification(ConsultantClientMapping mapping) {
+    /**
+     * 취소 안내 문자. 상담사명은 복호화한 표시명, 일시는 취소된 일정(가장 이른 일정)의 일자·시각이다.
+     * 취소된 일정이 없으면 안내할 일시가 없으므로 발송하지 않는다.
+     *
+     * @param mapping            정리 대상 매핑
+     * @param cancelledSchedules 이번 정리로 취소된 일정
+     * @return 발송 성공 여부
+     */
+    private boolean sendClientNotification(
+            ConsultantClientMapping mapping, List<Schedule> cancelledSchedules) {
         try {
             User client = mapping.getClient();
             if (client == null) {
                 return false;
             }
-            String consultantName = mapping.getConsultant() != null
-                    ? mapping.getConsultant().getName()
-                    : "상담사";
-            String createdAtStr = mapping.getCreatedAt() != null
-                    ? mapping.getCreatedAt().toString()
-                    : "";
-            return notificationService.sendConsultationCancelled(client, consultantName, createdAtStr);
+            Optional<Schedule> firstCancelled = cancelledSchedules.stream()
+                    .filter(schedule -> schedule.getDate() != null)
+                    .min(Comparator.comparing(Schedule::getDate)
+                            .thenComparing(Schedule::getStartTime,
+                                    Comparator.nullsLast(Comparator.naturalOrder())));
+            if (firstCancelled.isEmpty()) {
+                log.info("[R4] 내담자 통지 skip: mappingId={}, reason=NO_CANCELLED_SCHEDULE", mapping.getId());
+                return false;
+            }
+            String consultantName = resolveConsultantDisplayName(mapping.getConsultant());
+            String slot = formatSlot(firstCancelled.get());
+            return notificationService.sendConsultationCancelled(client, consultantName, slot);
         } catch (RuntimeException ex) {
             log.warn("⚠️ [R4] 내담자 통지 실패: mappingId={}, error={}", mapping.getId(), ex.getMessage());
             return false;
         }
+    }
+
+    private String resolveConsultantDisplayName(User consultant) {
+        if (consultant == null || consultant.getName() == null || consultant.getName().isBlank()) {
+            return BatchNotificationTemplateCodes.FALLBACK_CONSULTANT_NAME;
+        }
+        try {
+            String decrypted = encryptionUtil.decrypt(consultant.getName());
+            if (decrypted != null && !decrypted.isBlank()) {
+                return decrypted;
+            }
+        } catch (RuntimeException ex) {
+            log.warn("⚠️ [R4] 상담사명 복호화 실패: consultantId={}", consultant.getId());
+        }
+        return BatchNotificationTemplateCodes.FALLBACK_CONSULTANT_NAME;
+    }
+
+    private String formatSlot(Schedule schedule) {
+        if (schedule.getStartTime() == null) {
+            return schedule.getDate().toString();
+        }
+        return schedule.getDate() + " " + schedule.getStartTime();
     }
 
     private void validateReason(String reason) {

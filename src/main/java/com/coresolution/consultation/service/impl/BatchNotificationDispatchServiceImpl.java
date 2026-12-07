@@ -13,8 +13,10 @@ import java.util.Map;
 import java.util.Optional;
 import com.coresolution.consultation.config.BatchNotificationProperties;
 import com.coresolution.consultation.constant.BatchNotificationTemplateCodes;
+import com.coresolution.consultation.constant.NotificationBatchThresholdCodes;
 import com.coresolution.consultation.constant.ScheduleStatus;
 import com.coresolution.consultation.constant.SmsDispatchFlagKeys;
+import com.coresolution.consultation.entity.CommonCode;
 import com.coresolution.consultation.entity.ConsultantClientMapping;
 import com.coresolution.consultation.entity.ConsultantClientMapping.MappingStatus;
 import com.coresolution.consultation.entity.NotificationBatchSendLog;
@@ -28,14 +30,18 @@ import com.coresolution.consultation.repository.ScheduleRepository;
 import com.coresolution.consultation.repository.UserPrivacyConsentRepository;
 import com.coresolution.consultation.repository.UserRepository;
 import com.coresolution.consultation.service.BatchNotificationDispatchService;
+import com.coresolution.consultation.service.CommonCodeService;
 import com.coresolution.consultation.service.ScheduleMappingContextResolver;
 import com.coresolution.consultation.service.SmsTemplateService;
 import com.coresolution.consultation.util.PersonalDataEncryptionUtil;
 import com.coresolution.consultation.util.PhoneLogMasking;
 import com.coresolution.consultation.util.ReservationSmsBusinessHours;
+import com.coresolution.consultation.util.SmsTemplateRenderer;
 import com.coresolution.core.context.TenantContextHolder;
 import com.coresolution.core.domain.Tenant;
 import com.coresolution.core.repository.TenantRepository;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -75,6 +81,8 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
     private static final DateTimeFormatter LAST_SESSION_DATE_FORMATTER =
         DateTimeFormatter.ofPattern("yyyy년 M월 d일", Locale.KOREA);
 
+    private static final ObjectMapper THRESHOLD_JSON = new ObjectMapper();
+
     private final ScheduleRepository scheduleRepository;
     private final ConsultantClientMappingRepository mappingRepository;
     private final UserRepository userRepository;
@@ -87,6 +95,7 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
     private final BatchNotificationProperties properties;
     private final TenantRepository tenantRepository;
     private final SmsTemplateService smsTemplateService;
+    private final CommonCodeService commonCodeService;
     private final Clock reservationSmsClock;
     private final ScheduleChangeNotificationPendingRepository scheduleChangeHistoryRepository;
 
@@ -105,6 +114,7 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
      * @param properties                      배치 설정
      * @param tenantRepository                테넌트 (merchant legal businessLandline SSOT)
      * @param smsTemplateService              SMS 템플릿
+     * @param commonCodeService               공통코드 (회기 라이프사이클 임계값)
      * @param scheduleChangeHistoryRepository 일정 변경 이력 (슬롯 미기록 발송 로그의 발송 당시 슬롯 추정)
      */
     @Autowired
@@ -121,6 +131,7 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
             BatchNotificationProperties properties,
             TenantRepository tenantRepository,
             SmsTemplateService smsTemplateService,
+            CommonCodeService commonCodeService,
             ScheduleChangeNotificationPendingRepository scheduleChangeHistoryRepository) {
         this(
                 scheduleRepository,
@@ -135,6 +146,7 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
                 properties,
                 tenantRepository,
                 smsTemplateService,
+                commonCodeService,
                 Clock.system(ReservationSmsBusinessHours.ZONE_SEOUL),
                 scheduleChangeHistoryRepository);
     }
@@ -154,6 +166,7 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
      * @param properties                   배치 설정
      * @param tenantRepository             테넌트 (merchant legal businessLandline SSOT)
      * @param smsTemplateService           SMS 템플릿
+     * @param commonCodeService            공통코드 (회기 라이프사이클 임계값)
      */
     public BatchNotificationDispatchServiceImpl(
             ScheduleRepository scheduleRepository,
@@ -167,7 +180,8 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
             PersonalDataEncryptionUtil encryptionUtil,
             BatchNotificationProperties properties,
             TenantRepository tenantRepository,
-            SmsTemplateService smsTemplateService) {
+            SmsTemplateService smsTemplateService,
+            CommonCodeService commonCodeService) {
         this(
                 scheduleRepository,
                 mappingRepository,
@@ -181,6 +195,7 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
                 properties,
                 tenantRepository,
                 smsTemplateService,
+                commonCodeService,
                 Clock.system(ReservationSmsBusinessHours.ZONE_SEOUL));
     }
 
@@ -202,6 +217,7 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
             BatchNotificationProperties properties,
             TenantRepository tenantRepository,
             SmsTemplateService smsTemplateService,
+            CommonCodeService commonCodeService,
             Clock reservationSmsClock) {
         this(
                 scheduleRepository,
@@ -216,6 +232,7 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
                 properties,
                 tenantRepository,
                 smsTemplateService,
+                commonCodeService,
                 reservationSmsClock,
                 /* scheduleChangeHistoryRepository */ null);
     }
@@ -239,6 +256,7 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
             BatchNotificationProperties properties,
             TenantRepository tenantRepository,
             SmsTemplateService smsTemplateService,
+            CommonCodeService commonCodeService,
             Clock reservationSmsClock,
             ScheduleChangeNotificationPendingRepository scheduleChangeHistoryRepository) {
         this.scheduleRepository = scheduleRepository;
@@ -253,6 +271,7 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
         this.properties = properties;
         this.tenantRepository = tenantRepository;
         this.smsTemplateService = smsTemplateService;
+        this.commonCodeService = commonCodeService;
         this.reservationSmsClock = reservationSmsClock;
         this.scheduleChangeHistoryRepository = scheduleChangeHistoryRepository;
     }
@@ -278,19 +297,51 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
             BatchNotificationTemplateCodes.RESERVATION_IMMEDIATE_LATE, false);
     }
 
+    /**
+     * 회기 종료 예고 발송 (COMPLETED afterCommit 에서 호출).
+     *
+     * <p>발송 직전 DB 에서 완료 일정 수를 재조회해 실측 잔여
+     * ({@code totalSessions - COMPLETED}) 가 공통코드 임계값과 일치할 때만 발송한다.
+     * {@code mapping.remainingSessions} 는 예약 시점 차감값이므로 판단·문구에 사용하지 않는다.
+     *
+     * @param mappingId 매핑 ID
+     * @return 발송 결과 (조건 불일치 시 SKIPPED_VALIDATION)
+     */
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public DispatchOutcome dispatchSessionEndingSoon(Long mappingId) {
+        final String templateCode = BatchNotificationTemplateCodes.SESSION_ENDING_SOON;
         String tenantId = resolveTenantId();
         if (tenantId == null) {
-            return validationFailure("TENANT_CONTEXT_MISSING", "tenant context missing");
+            return skipSessionLifecycle(templateCode, null, mappingId, null, null,
+                BatchNotificationTemplateCodes.ERROR_CODE_TENANT_CONTEXT_MISSING);
         }
 
         ConsultantClientMapping mapping = mappingRepository
             .findByTenantIdAndId(tenantId, mappingId).orElse(null);
         if (mapping == null || mapping.getConsultant() == null || mapping.getClient() == null) {
-            return validationFailure(BatchNotificationTemplateCodes.ERROR_CODE_TARGET_NOT_FOUND,
-                "mapping not found: id=" + mappingId);
+            return skipSessionLifecycle(templateCode, tenantId, mappingId, null, null,
+                BatchNotificationTemplateCodes.ERROR_CODE_TARGET_NOT_FOUND);
+        }
+
+        Integer total = mapping.getTotalSessions();
+        long completed = countCompletedSchedules(tenantId, mappingId);
+        Optional<Integer> endingSoonRemaining = readThreshold(
+            NotificationBatchThresholdCodes.ENDING_SOON_REMAINING);
+        Optional<Integer> endingSoonMinTotal = readThreshold(
+            NotificationBatchThresholdCodes.ENDING_SOON_MIN_TOTAL);
+        if (endingSoonRemaining.isEmpty() || endingSoonMinTotal.isEmpty()) {
+            return skipSessionLifecycle(templateCode, tenantId, mappingId, total, completed,
+                BatchNotificationTemplateCodes.ERROR_CODE_THRESHOLD_CODE_MISSING);
+        }
+        if (total == null || total < endingSoonMinTotal.get()) {
+            return skipSessionLifecycle(templateCode, tenantId, mappingId, total, completed,
+                BatchNotificationTemplateCodes.ERROR_CODE_TOTAL_BELOW_MIN);
+        }
+        int actualRemaining = resolveActualRemaining(total, completed);
+        if (actualRemaining != endingSoonRemaining.get()) {
+            return skipSessionLifecycle(templateCode, tenantId, mappingId, total, completed,
+                BatchNotificationTemplateCodes.ERROR_CODE_THRESHOLD_NOT_MET);
         }
 
         User client = mapping.getClient();
@@ -303,28 +354,57 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
 
         Map<String, String> params = baseClientConsultantParams(client, consultant);
         params.put(BatchNotificationTemplateCodes.VAR_REMAINING_SESSIONS,
-            String.valueOf(Math.max(1, mapping.getRemainingSessions())));
+            String.valueOf(actualRemaining));
 
         return dispatchInternal(tenantId,
-            BatchNotificationTemplateCodes.SESSION_ENDING_SOON,
+            templateCode,
             BatchNotificationTemplateCodes.TARGET_TYPE_MAPPING,
             mappingId, client.getId(), decryptedPhone, params,
             buildSmsBodySessionEndingSoon(params));
     }
 
+    /**
+     * 회기 갱신 유도 발송 (COMPLETED afterCommit 에서 호출).
+     *
+     * <p>ENDING_SOON 과 동일하게 발송 직전 실측 잔여로 임계값을 판정한 뒤,
+     * 기존 cutoff·마케팅 동의 가드를 적용한다.
+     *
+     * @param mappingId 매핑 ID
+     * @return 발송 결과 (조건 불일치 시 SKIPPED_VALIDATION)
+     */
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public DispatchOutcome dispatchSessionRenewPrompt(Long mappingId) {
+        final String templateCode = BatchNotificationTemplateCodes.SESSION_RENEW_PROMPT;
         String tenantId = resolveTenantId();
         if (tenantId == null) {
-            return validationFailure("TENANT_CONTEXT_MISSING", "tenant context missing");
+            return skipSessionLifecycle(templateCode, null, mappingId, null, null,
+                BatchNotificationTemplateCodes.ERROR_CODE_TENANT_CONTEXT_MISSING);
         }
 
         ConsultantClientMapping mapping = mappingRepository
             .findByTenantIdAndId(tenantId, mappingId).orElse(null);
         if (mapping == null || mapping.getConsultant() == null || mapping.getClient() == null) {
-            return validationFailure(BatchNotificationTemplateCodes.ERROR_CODE_TARGET_NOT_FOUND,
-                "mapping not found: id=" + mappingId);
+            return skipSessionLifecycle(templateCode, tenantId, mappingId, null, null,
+                BatchNotificationTemplateCodes.ERROR_CODE_TARGET_NOT_FOUND);
+        }
+
+        Integer total = mapping.getTotalSessions();
+        long completed = countCompletedSchedules(tenantId, mappingId);
+        Optional<Integer> renewRemaining = readThreshold(
+            NotificationBatchThresholdCodes.RENEW_PROMPT_REMAINING);
+        if (renewRemaining.isEmpty()) {
+            return skipSessionLifecycle(templateCode, tenantId, mappingId, total, completed,
+                BatchNotificationTemplateCodes.ERROR_CODE_THRESHOLD_CODE_MISSING);
+        }
+        if (total == null || total <= BatchNotificationTemplateCodes.SINGLE_SESSION_PACKAGE_TOTAL) {
+            return skipSessionLifecycle(templateCode, tenantId, mappingId, total, completed,
+                BatchNotificationTemplateCodes.ERROR_CODE_TOTAL_BELOW_MIN);
+        }
+        int actualRemaining = resolveActualRemaining(total, completed);
+        if (actualRemaining != renewRemaining.get()) {
+            return skipSessionLifecycle(templateCode, tenantId, mappingId, total, completed,
+                BatchNotificationTemplateCodes.ERROR_CODE_THRESHOLD_NOT_MET);
         }
 
         // 첫 실행 cutoff 가드 — 마지막 회기 종료(endDate) 이전이면 skip.
@@ -358,7 +438,7 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
             LAST_SESSION_DATE_FORMATTER.format(mapping.getEndDate().toLocalDate()));
 
         return dispatchInternal(tenantId,
-            BatchNotificationTemplateCodes.SESSION_RENEW_PROMPT,
+            templateCode,
             BatchNotificationTemplateCodes.TARGET_TYPE_MAPPING,
             mappingId, client.getId(), decryptedPhone, params,
             buildSmsBodySessionRenew(params));
@@ -381,6 +461,15 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
 
         User client = mapping.getClient();
         User consultant = mapping.getConsultant();
+
+        // 환영 안내는 해당 내담자의 테넌트 내 첫 매핑에서만 발송한다(추가·재등록 매핑 제외).
+        Long firstMappingId = mappingRepository
+            .findFirstMappingIdByTenantIdAndClientId(tenantId, client.getId());
+        if (firstMappingId == null || !firstMappingId.equals(mappingId)) {
+            return skipWithReason(BatchNotificationTemplateCodes.CLIENT_WELCOME_FIRST, tenantId, mappingId,
+                BatchNotificationTemplateCodes.ERROR_CODE_NOT_FIRST_MAPPING);
+        }
+
         String decryptedPhone = decryptSafely(client.getPhone());
         if (decryptedPhone == null || decryptedPhone.isBlank()) {
             return validationFailure(BatchNotificationTemplateCodes.ERROR_CODE_RECIPIENT_PHONE_MISSING,
@@ -410,6 +499,13 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
                 }
             });
 
+        // 본문이 일정 일자·시각 자리표시자를 쓰는데 값이 비어 있으면 어색한 문구 대신 발송하지 않는다.
+        if (templateRequiresMissingSchedule(
+                BatchNotificationTemplateCodes.CLIENT_WELCOME_FIRST, tenantId, params)) {
+            return skipWithReason(BatchNotificationTemplateCodes.CLIENT_WELCOME_FIRST, tenantId, mappingId,
+                BatchNotificationTemplateCodes.ERROR_CODE_SCHEDULE_DATETIME_MISSING);
+        }
+
         return dispatchInternal(tenantId,
             BatchNotificationTemplateCodes.CLIENT_WELCOME_FIRST,
             /* idempotencyTemplateCodes */ null,
@@ -431,6 +527,17 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
         if (schedule == null || schedule.getClientId() == null || schedule.getConsultantId() == null) {
             return validationFailure(BatchNotificationTemplateCodes.ERROR_CODE_TARGET_NOT_FOUND,
                 "schedule not found or missing client/consultant: id=" + scheduleId);
+        }
+
+        if (schedule.getDate() == null || schedule.getStartTime() == null) {
+            return skipWithReason(BatchNotificationTemplateCodes.INITIAL_GUIDE_OFFLINE, tenantId, scheduleId,
+                BatchNotificationTemplateCodes.ERROR_CODE_SCHEDULE_DATETIME_MISSING);
+        }
+        // 입금 확정 등으로 뒤늦게 BOOKED 가 된 과거 일정에는 첫 상담 안내를 보내지 않는다.
+        if (isScheduleSlotStarted(schedule)) {
+            return validationFailure(BatchNotificationTemplateCodes.ERROR_CODE_SCHEDULE_SLOT_PAST,
+                "schedule slot already started: id=" + scheduleId
+                    + ", date=" + schedule.getDate() + ", startTime=" + schedule.getStartTime());
         }
 
         // 첫 상담 여부 — 해당 client 의 누적 스케줄 카운트(현재 본인 포함) 가 정확히 1 인 경우만 발송.
@@ -1047,14 +1154,22 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
     }
 
     /**
-     * Schedule 의 잔여 회기 계산 — D-2 발송에서만 사용.
-     * ACTIVE/SESSIONS_EXHAUSTED/PENDING_PAYMENT(SAME_DAY SMS) 매핑 우선.
+     * Schedule 의 잔여 회기 계산 — D-2 발송에서만 사용(예약 잔여 안내).
+     * {@code schedule.mappingId} 가 있으면 해당 매핑(tenant 범위), 없을 때만
+     * ACTIVE/SESSIONS_EXHAUSTED/PENDING_PAYMENT(SAME_DAY SMS) 최신 매핑 폴백.
      *
      * @param tenantId 테넌트 ID
      * @param schedule 일정
      * @return 잔여 회기 (찾지 못하면 0)
      */
     private int resolveRemainingSessionsForSchedule(String tenantId, Schedule schedule) {
+        if (schedule.getMappingId() != null) {
+            Integer remaining = mappingRepository
+                .findByTenantIdAndId(tenantId, schedule.getMappingId())
+                .map(ConsultantClientMapping::getRemainingSessions)
+                .orElse(null);
+            return remaining == null ? 0 : remaining;
+        }
         List<ConsultantClientMapping> candidates = mappingRepository
             .findActiveExhaustedOrPendingPaymentListByTenantIdAndConsultantIdAndClientId(
                 tenantId, schedule.getConsultantId(), schedule.getClientId());
@@ -1270,11 +1385,16 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
                 scheduleDate, scheduleTime, consultant);
         }
         if (BatchNotificationTemplateCodes.SESSION_ENDING_SOON.equals(templateCode)) {
-            return String.format("패키지 마지막 1회기가 남았습니다. (%s 상담사) 좋은 마무리 되시길 바랍니다.",
-                consultant);
+            String remaining = safe.getOrDefault(BatchNotificationTemplateCodes.VAR_REMAINING_SESSIONS, "");
+            return String.format("패키지 마지막 %s회기가 남았습니다. (%s 상담사) 좋은 마무리 되시길 바랍니다.",
+                remaining, consultant);
         }
         if (BatchNotificationTemplateCodes.SESSION_RENEW_PROMPT.equals(templateCode)) {
-            return "그동안 상담 함께해 주셔서 감사합니다. 추가 상담이 필요하시면 언제든 연락 주세요. (수신거부:080-XXX-XXXX)";
+            // 마케팅 문자는 실제 수신거부 번호가 필요하다. 코드에 임의 번호를 두지 않으므로
+            // 시드 본문이 없으면 발송하지 않는다.
+            log.warn("SESSION_RENEW_PROMPT static fallback 없음 — 수신거부 번호는 SMS_TEMPLATE 시드로만 제공: code={}",
+                templateCode);
+            return null;
         }
         if (BatchNotificationTemplateCodes.CLIENT_WELCOME_FIRST.equals(templateCode)) {
             String client = safe.getOrDefault(BatchNotificationTemplateCodes.VAR_CLIENT_NAME,
@@ -1383,6 +1503,146 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
      */
     public boolean hasMarketingConsentExternal(String tenantId, Long userId) {
         return hasMarketingConsent(tenantId, userId);
+    }
+
+    /**
+     * 매핑에 연결된 COMPLETED 일정 수를 DB 에서 재조회한다 (tenant + mappingId, 삭제·취소 제외).
+     *
+     * @param tenantId  테넌트 ID
+     * @param mappingId 매핑 ID
+     * @return COMPLETED 일정 수
+     */
+    private long countCompletedSchedules(String tenantId, Long mappingId) {
+        return scheduleRepository.countByTenantIdAndMappingIdAndStatus(
+            tenantId, mappingId, ScheduleStatus.COMPLETED);
+    }
+
+    /**
+     * 실측 잔여 회기 = 총 회기 − COMPLETED 수 (음수 방지).
+     *
+     * @param total     총 회기
+     * @param completed COMPLETED 일정 수
+     * @return 실측 잔여 회기
+     */
+    private static int resolveActualRemaining(int total, long completed) {
+        return (int) Math.max(0L, total - completed);
+    }
+
+    /**
+     * {@code NOTIFICATION_BATCH_THRESHOLD} 공통코드 임계값 조회 (테넌트 → 코어).
+     * {@code extra_data.value} 우선, 없으면 {@code code_label} 정수 파싱. 기본값 없음.
+     *
+     * @param codeValue 공통코드 값 ({@link NotificationBatchThresholdCodes})
+     * @return 0 이상 정수 임계값, 코드 없음/비활성/파싱 실패 시 empty
+     */
+    private Optional<Integer> readThreshold(String codeValue) {
+        try {
+            CommonCode code = commonCodeService.getCommonCodeByGroupAndValue(
+                NotificationBatchThresholdCodes.CODE_GROUP, codeValue);
+            if (code == null || Boolean.FALSE.equals(code.getIsActive())) {
+                return Optional.empty();
+            }
+            Optional<Integer> fromExtra = parseThresholdFromExtraData(code.getExtraData());
+            if (fromExtra.isPresent()) {
+                return fromExtra;
+            }
+            return parseNonNegativeInt(code.getCodeLabel());
+        } catch (RuntimeException e) {
+            log.warn("알림 임계값 공통코드 조회 실패: group={}, code={}, error={}",
+                NotificationBatchThresholdCodes.CODE_GROUP, codeValue, e.getClass().getSimpleName());
+            return Optional.empty();
+        }
+    }
+
+    private Optional<Integer> parseThresholdFromExtraData(String extraData) {
+        if (extraData == null || extraData.isBlank()) {
+            return Optional.empty();
+        }
+        try {
+            JsonNode node = THRESHOLD_JSON.readTree(extraData)
+                .get(NotificationBatchThresholdCodes.EXTRA_DATA_VALUE_KEY);
+            if (node == null || !node.canConvertToInt()) {
+                return Optional.empty();
+            }
+            int value = node.intValue();
+            return value >= 0 ? Optional.of(value) : Optional.empty();
+        } catch (Exception e) {
+            return Optional.empty();
+        }
+    }
+
+    private static Optional<Integer> parseNonNegativeInt(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return Optional.empty();
+        }
+        try {
+            int value = Integer.parseInt(raw.trim());
+            return value >= 0 ? Optional.of(value) : Optional.empty();
+        } catch (NumberFormatException e) {
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * 회기 라이프사이클 실측 가드 skip — 멱등 로그 없이 응답. 로그에는 PII 를 남기지 않는다.
+     *
+     * @param templateCode 템플릿 코드
+     * @param tenantId     테넌트 ID
+     * @param mappingId    매핑 ID
+     * @param total        총 회기
+     * @param completed    COMPLETED 일정 수
+     * @param reason       사유 코드
+     * @return SKIPPED_VALIDATION 결과
+     */
+    private DispatchOutcome skipSessionLifecycle(String templateCode, String tenantId, Long mappingId,
+            Integer total, Long completed, String reason) {
+        log.info("{} skip: tenantId={}, mappingId={}, total={}, completed={}, reason={}",
+            templateCode, tenantId, mappingId, total, completed, reason);
+        return new DispatchOutcome(DispatchOutcome.Status.SKIPPED_VALIDATION,
+            null, false, reason, reason, null);
+    }
+
+    /**
+     * 일정 일자·시각 변수 없이는 어색해지는 템플릿인지 판정한다.
+     *
+     * <p>SMS_TEMPLATE 본문(테넌트 override → 글로벌)이 {@code scheduleDate}/{@code scheduleTime}
+     * 자리표시자를 쓰는데 {@code params} 값이 비어 있으면 {@code true}.
+     *
+     * @param templateCode 템플릿 코드
+     * @param tenantId     테넌트 ID
+     * @param params       변수 map
+     * @return 필요한 일정 변수가 비어 있으면 {@code true}
+     */
+    private boolean templateRequiresMissingSchedule(String templateCode, String tenantId,
+            Map<String, String> params) {
+        Optional<String> content;
+        try {
+            content = smsTemplateService.findTemplateContent(templateCode, tenantId);
+        } catch (RuntimeException e) {
+            return false;
+        }
+        if (content == null || content.isEmpty()) {
+            return false;
+        }
+        List<String> missing = SmsTemplateRenderer.findMissingVariables(content.get(), params);
+        return missing.contains(BatchNotificationTemplateCodes.VAR_SCHEDULE_DATE)
+            || missing.contains(BatchNotificationTemplateCodes.VAR_SCHEDULE_TIME);
+    }
+
+    /**
+     * 사전 가드 skip — 멱등 로그 없이 응답. 로그에는 tenantId·대상 ID·사유 코드만 남긴다(PII 없음).
+     *
+     * @param templateCode 템플릿 코드
+     * @param tenantId     테넌트 ID
+     * @param targetId     대상(매핑/일정) ID
+     * @param reason       사유 코드
+     * @return SKIPPED_VALIDATION 결과
+     */
+    private DispatchOutcome skipWithReason(String templateCode, String tenantId, Long targetId,
+            String reason) {
+        log.info("{} skip: tenantId={}, targetId={}, reason={}", templateCode, tenantId, targetId, reason);
+        return new DispatchOutcome(DispatchOutcome.Status.SKIPPED_VALIDATION,
+            null, false, reason, reason, null);
     }
 
     /**

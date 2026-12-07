@@ -31,7 +31,6 @@ import com.coresolution.consultation.exception.ForbiddenException;
 import com.coresolution.consultation.exception.UnauthorizedException;
 import com.coresolution.consultation.exception.ValidationException;
 import com.coresolution.consultation.service.CommonCodeService;
-import com.coresolution.consultation.service.DynamicPermissionService;
 import com.coresolution.consultation.service.PayrollPeriodConfirmService;
 import com.coresolution.consultation.service.RoleCommonCodeAuthorizationService;
 import com.coresolution.consultation.service.PlSqlSalaryManagementService;
@@ -40,14 +39,15 @@ import com.coresolution.consultation.service.SalaryManagementService;
 import com.coresolution.consultation.service.SalaryScheduleService;
 import com.coresolution.consultation.service.support.ResourceOwnerAccessGuard;
 import com.coresolution.consultation.util.CommonCodeFieldNormalizer;
-import com.coresolution.consultation.util.PermissionCheckUtils;
 import com.coresolution.consultation.util.ProcedureResults;
 import com.coresolution.consultation.util.SalaryCalculationResponseMapper;
 import com.coresolution.consultation.utils.SessionUtils;
 import com.coresolution.core.context.TenantContextHolder;
 import com.coresolution.core.controller.BaseApiController;
 import org.springframework.format.annotation.DateTimeFormat;
+import com.coresolution.consultation.security.PermissionExpressionConstants;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -72,13 +72,13 @@ import lombok.extern.slf4j.Slf4j;
 @RestController
 @RequestMapping("/api/v1/admin/salary") // 표준화 2025-12-05: 레거시 경로 제거
 @RequiredArgsConstructor
+@PreAuthorize(PermissionExpressionConstants.HAS_SALARY_MANAGE)
 public class SalaryManagementController extends BaseApiController {
     
     private final SalaryManagementService salaryManagementService;
     private final PlSqlSalaryManagementService plSqlSalaryManagementService;
     private final SalaryScheduleService salaryScheduleService;
     private final CommonCodeService commonCodeService;
-    private final DynamicPermissionService dynamicPermissionService;
     private final RoleCommonCodeAuthorizationService roleCommonCodeAuthorizationService;
 
     private final SalaryExportService salaryExportService;
@@ -88,19 +88,7 @@ public class SalaryManagementController extends BaseApiController {
     private final PayrollPeriodConfirmService payrollPeriodConfirmService;
     private final ResourceOwnerAccessGuard resourceOwnerAccessGuard;
 
-    /**
-     * 급여 관리(SALARY_MANAGE) 권한이 없으면 예외를 던진다. 관리자(ADMIN)는 동적 권한 체크에서 자동 통과한다.
-     *
-     * @param session HTTP 세션
-     */
-    private void requireSalaryManagePermission(HttpSession session) {
-        ResponseEntity<?> permissionResponse =
-                PermissionCheckUtils.checkPermission(session, "SALARY_MANAGE", dynamicPermissionService);
-        if (permissionResponse != null) {
-            throw new ForbiddenException("급여 관리 권한이 없습니다.");
-        }
-    }
-    
+        
     /**
      * 급여 계산 PDF 출력 (data URL 다운로드 링크).
      */
@@ -109,11 +97,6 @@ public class SalaryManagementController extends BaseApiController {
             @RequestBody @Valid SalaryExportRequest request,
             HttpSession session) {
         requireUserAndTenantForSalaryExport(session);
-        ResponseEntity<?> permissionResponse =
-                PermissionCheckUtils.checkPermission(session, "SALARY_MANAGE", dynamicPermissionService);
-        if (permissionResponse != null) {
-            throw new ForbiddenException("급여 관리 권한이 없습니다.");
-        }
         Map<String, Object> payload = salaryExportService.exportPdf(request);
         return success("급여 PDF를 생성했습니다.", payload);
     }
@@ -126,11 +109,6 @@ public class SalaryManagementController extends BaseApiController {
             @RequestBody @Valid SalaryExportRequest request,
             HttpSession session) {
         requireUserAndTenantForSalaryExport(session);
-        ResponseEntity<?> permissionResponse =
-                PermissionCheckUtils.checkPermission(session, "SALARY_MANAGE", dynamicPermissionService);
-        if (permissionResponse != null) {
-            throw new ForbiddenException("급여 관리 권한이 없습니다.");
-        }
         Map<String, Object> payload = salaryExportService.exportExcel(request);
         return success("급여 Excel 파일을 생성했습니다.", payload);
     }
@@ -143,11 +121,6 @@ public class SalaryManagementController extends BaseApiController {
             @RequestBody @Valid SalaryExportRequest request,
             HttpSession session) {
         requireUserAndTenantForSalaryExport(session);
-        ResponseEntity<?> permissionResponse =
-                PermissionCheckUtils.checkPermission(session, "SALARY_MANAGE", dynamicPermissionService);
-        if (permissionResponse != null) {
-            throw new ForbiddenException("급여 관리 권한이 없습니다.");
-        }
         Map<String, Object> payload = salaryExportService.exportCsv(request);
         return success("급여 CSV 파일을 생성했습니다.", payload);
     }
@@ -167,10 +140,6 @@ public class SalaryManagementController extends BaseApiController {
      */
     @GetMapping("/profiles/{consultantId}")
     public ResponseEntity<?> getSalaryProfile(@PathVariable Long consultantId, HttpSession session) {
-        ResponseEntity<?> permissionResponse = PermissionCheckUtils.checkPermission(session, "SALARY_MANAGE", dynamicPermissionService);
-        if (permissionResponse != null) {
-            throw new ForbiddenException("급여 관리 권한이 없습니다.");
-        }
         User currentUser = SessionUtils.getCurrentUser(session);
         if (currentUser != null && currentUser.getTenantId() != null) {
             TenantContextHolder.setTenantId(currentUser.getTenantId());
@@ -190,10 +159,6 @@ public class SalaryManagementController extends BaseApiController {
     public ResponseEntity<?> createSalaryProfile(
             @RequestBody @Valid ConsultantSalaryProfileRequest request,
             HttpSession session) {
-        ResponseEntity<?> permissionResponse = PermissionCheckUtils.checkPermission(session, "SALARY_MANAGE", dynamicPermissionService);
-        if (permissionResponse != null) {
-            throw new ForbiddenException("급여 관리 권한이 없습니다.");
-        }
         User currentUser = SessionUtils.getCurrentUser(session);
         if (currentUser == null) {
             throw new UnauthorizedException("로그인이 필요합니다. 세션을 확인해 주세요.");
@@ -219,7 +184,6 @@ public class SalaryManagementController extends BaseApiController {
         if (currentUser == null) {
             throw new UnauthorizedException("로그인이 필요합니다. 세션을 확인해 주세요.");
         }
-        requireSalaryManagePermission(session);
         if (currentUser.getTenantId() != null) {
             TenantContextHolder.setTenantId(currentUser.getTenantId());
         }
@@ -266,7 +230,6 @@ public class SalaryManagementController extends BaseApiController {
         if (currentUser.getTenantId() != null) {
             TenantContextHolder.setTenantId(currentUser.getTenantId());
         }
-        requireSalaryManagePermission(session);
         log.info("급여 프로필 조회: 사용자 {}, 지점 {}", currentUser.getName(), currentUser.getBranchCode());
         List<ConsultantSalaryProfile> profiles = salaryManagementService.getAllSalaryProfiles();
         return success("급여 프로필 목록을 조회했습니다.", profiles);
@@ -284,7 +247,6 @@ public class SalaryManagementController extends BaseApiController {
         if (currentUser.getTenantId() != null) {
             TenantContextHolder.setTenantId(currentUser.getTenantId());
         }
-        requireSalaryManagePermission(session);
         resourceOwnerAccessGuard.requireConsultantResourceAccess(session, consultantId);
         log.info("급여 계산 조회: 사용자 {}, 상담사 ID {}", currentUser.getName(), consultantId);
         List<SalaryCalculation> calculations = salaryManagementService.getSalaryCalculations(consultantId);
@@ -306,10 +268,6 @@ public class SalaryManagementController extends BaseApiController {
             @RequestParam int year,
             @RequestParam int month,
             HttpSession session) {
-        ResponseEntity<?> permissionResponse = PermissionCheckUtils.checkPermission(session, "SALARY_MANAGE", dynamicPermissionService);
-        if (permissionResponse != null) {
-            throw new ForbiddenException("급여 관리 권한이 없습니다.");
-        }
         if (month < 1 || month > 12) {
             throw new ValidationException("월은 1~12 사이여야 합니다.");
         }
@@ -335,7 +293,6 @@ public class SalaryManagementController extends BaseApiController {
         if (currentUser.getTenantId() != null) {
             TenantContextHolder.setTenantId(currentUser.getTenantId());
         }
-        requireSalaryManagePermission(session);
         resourceOwnerAccessGuard.requireSalaryCalculationAccess(session, calculationId);
         log.info("세금 상세 조회: 사용자 {}, 계산 ID {}", currentUser.getName(), calculationId);
         Map<String, Object> taxDetails = salaryManagementService.getTaxDetails(calculationId);
@@ -356,7 +313,6 @@ public class SalaryManagementController extends BaseApiController {
         if (currentUser.getTenantId() != null) {
             TenantContextHolder.setTenantId(currentUser.getTenantId());
         }
-        requireSalaryManagePermission(session);
         SalaryTaxCalculation created = salaryManagementService.calculateAdditionalTax(request);
         Map<String, Object> data = Map.of(
             "id", created.getId(),
@@ -383,7 +339,6 @@ public class SalaryManagementController extends BaseApiController {
         if (currentUser.getTenantId() != null) {
             TenantContextHolder.setTenantId(currentUser.getTenantId());
         }
-        requireSalaryManagePermission(session);
         log.info("세금 통계 조회: 사용자 {}, 기간 {}, consultantId={}", currentUser.getName(), period, consultantId);
         Map<String, Object> statistics = salaryManagementService.getTaxStatistics(period, consultantId);
         return success("세금 통계를 조회했습니다.", statistics);
@@ -405,7 +360,6 @@ public class SalaryManagementController extends BaseApiController {
         if (currentUser.getTenantId() != null) {
             TenantContextHolder.setTenantId(currentUser.getTenantId());
         }
-        requireSalaryManagePermission(session);
         Map<String, Object> result = plSqlSalaryManagementService.calculateSalaryPreview(
             consultantId, periodStart, periodEnd
         );
@@ -432,10 +386,6 @@ public class SalaryManagementController extends BaseApiController {
         if (currentUser.getTenantId() != null) {
             TenantContextHolder.setTenantId(currentUser.getTenantId());
         }
-        ResponseEntity<?> permissionResponse = PermissionCheckUtils.checkPermission(session, "SALARY_MANAGE", dynamicPermissionService);
-        if (permissionResponse != null) {
-            throw new ForbiddenException("급여 관리 권한이 없습니다.");
-        }
         Map<String, Object> result = payrollPeriodConfirmService.confirm(
             consultantId, periodStart, periodEnd, currentUser.getName()
         );
@@ -461,7 +411,6 @@ public class SalaryManagementController extends BaseApiController {
         if (currentUser.getTenantId() != null) {
             TenantContextHolder.setTenantId(currentUser.getTenantId());
         }
-        requireSalaryManagePermission(session);
         resourceOwnerAccessGuard.requireSalaryCalculationAccess(session, calculationId);
         String tenantId = currentUser.getTenantId();
         if (tenantId == null || tenantId.isBlank()) {
@@ -492,7 +441,6 @@ public class SalaryManagementController extends BaseApiController {
         if (currentUser.getTenantId() != null) {
             TenantContextHolder.setTenantId(currentUser.getTenantId());
         }
-        requireSalaryManagePermission(session);
         resourceOwnerAccessGuard.requireSalaryCalculationAccess(session, calculationId);
         String tenantId = currentUser.getTenantId();
         if (tenantId == null || tenantId.isBlank()) {
@@ -527,7 +475,6 @@ public class SalaryManagementController extends BaseApiController {
         if (currentUser.getTenantId() != null) {
             TenantContextHolder.setTenantId(currentUser.getTenantId());
         }
-        requireSalaryManagePermission(session);
         resourceOwnerAccessGuard.requireSalaryCalculationAccess(session, calculationId);
         String tenantId = currentUser.getTenantId();
         if (tenantId == null || tenantId.isBlank()) {
@@ -560,7 +507,6 @@ public class SalaryManagementController extends BaseApiController {
         if (currentUser.getTenantId() != null) {
             TenantContextHolder.setTenantId(currentUser.getTenantId());
         }
-        requireSalaryManagePermission(session);
         resourceOwnerAccessGuard.requireSalaryCalculationAccess(session, calculationId);
         String tenantId = currentUser.getTenantId();
         if (tenantId == null || tenantId.isBlank()) {
@@ -597,7 +543,6 @@ public class SalaryManagementController extends BaseApiController {
         if (currentUser.getTenantId() != null) {
             TenantContextHolder.setTenantId(currentUser.getTenantId());
         }
-        requireSalaryManagePermission(session);
         Map<String, Object> result = plSqlSalaryManagementService.getSalaryPreConfirmWarning(
                 consultantId, periodStart, periodEnd);
         if (!Boolean.TRUE.equals(result.get("success"))) {
@@ -622,7 +567,6 @@ public class SalaryManagementController extends BaseApiController {
         if (currentUser.getTenantId() != null) {
             TenantContextHolder.setTenantId(currentUser.getTenantId());
         }
-        requireSalaryManagePermission(session);
         String branchCode = currentUser.getBranchCode();
         Map<String, Object> statistics = ProcedureResults.callRequiringSuccess(
                 ProcedureUserFacingMessages.PROC_GET_INTEGRATED_SALARY_STATISTICS,
@@ -646,7 +590,6 @@ public class SalaryManagementController extends BaseApiController {
         if (currentUser.getTenantId() != null) {
             TenantContextHolder.setTenantId(currentUser.getTenantId());
         }
-        requireSalaryManagePermission(session);
         List<SalaryCalculation> calculations = salaryManagementService.getSalaryCalculations(startDate, endDate);
         return success("급여 계산 목록을 조회했습니다.", calculations);
     }
@@ -673,7 +616,6 @@ public class SalaryManagementController extends BaseApiController {
         if (currentUser.getTenantId() != null) {
             TenantContextHolder.setTenantId(currentUser.getTenantId());
         }
-        requireSalaryManagePermission(session);
         if (endDate.isBefore(startDate)) {
             throw new ValidationException("종료일은 시작일과 같거나 이후여야 합니다.");
         }
@@ -852,7 +794,6 @@ public class SalaryManagementController extends BaseApiController {
         if (currentUser == null) {
             throw new UnauthorizedException("로그인이 필요합니다.");
         }
-        requireSalaryManagePermission(session);
         if (currentUser.getTenantId() != null) {
             TenantContextHolder.setTenantId(currentUser.getTenantId());
         }

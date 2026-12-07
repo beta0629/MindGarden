@@ -112,6 +112,7 @@ import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.util.StringUtils;
+import com.coresolution.consultation.security.PermissionExpressionConstants;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -2827,6 +2828,7 @@ public class AdminController extends BaseApiController {
      * 매칭 부분 환불 처리 (지정된 회기수만 환불)
      */
     @PostMapping("/mappings/{id}/partial-refund")
+    @PreAuthorize(PermissionExpressionConstants.HAS_REFUND_MANAGE)
     public ResponseEntity<ApiResponse<Void>> partialRefundMapping(@PathVariable Long id,
             @RequestBody Map<String, Object> requestBody, HttpSession session) {
         resourceOwnerAccessGuard.requireMappingAdminAccess(session, id);
@@ -2855,6 +2857,7 @@ public class AdminController extends BaseApiController {
      * 환불 통계 조회
      */
     @GetMapping("/refund-statistics")
+    @PreAuthorize(PermissionExpressionConstants.HAS_REFUND_MANAGE)
     public ResponseEntity<ApiResponse<Map<String, Object>>> getRefundStatistics(
             @RequestParam(defaultValue = "month") String period, HttpSession session) {
         User currentUser = resourceOwnerAccessGuard.requireTenantAdminAccess(session);
@@ -2873,6 +2876,7 @@ public class AdminController extends BaseApiController {
      * 환불 이력 조회
      */
     @GetMapping("/refund-history")
+    @PreAuthorize(PermissionExpressionConstants.HAS_REFUND_MANAGE)
     public ResponseEntity<ApiResponse<Map<String, Object>>> getRefundHistory(
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size,
             @RequestParam(required = false) String period,
@@ -3938,6 +3942,7 @@ public class AdminController extends BaseApiController {
      * 재무 거래 목록 조회 (테넌트별 필터링 적용)
      */
     @GetMapping("/financial-transactions")
+    @PreAuthorize(PermissionExpressionConstants.HAS_FINANCIAL_VIEW)
     public ResponseEntity<Map<String, Object>> getFinancialTransactions(
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size,
             @RequestParam(required = false) String transactionType,

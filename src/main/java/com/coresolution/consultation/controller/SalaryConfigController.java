@@ -10,15 +10,15 @@ import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.entity.CommonCode;
 import com.coresolution.consultation.entity.User;
 import com.coresolution.consultation.service.CommonCodeService;
-import com.coresolution.consultation.service.DynamicPermissionService;
 import com.coresolution.consultation.service.RoleCommonCodeAuthorizationService;
 import com.coresolution.consultation.service.SalaryBatchService;
 import com.coresolution.consultation.service.SalaryScheduleService;
 import com.coresolution.consultation.service.support.ResourceOwnerAccessGuard;
-import com.coresolution.consultation.util.PermissionCheckUtils;
 import com.coresolution.consultation.util.ServerErrorResponses;
 import com.coresolution.consultation.utils.SessionUtils;
+import com.coresolution.consultation.security.PermissionExpressionConstants;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -39,12 +39,12 @@ import lombok.extern.slf4j.Slf4j;
 @RestController
 @RequestMapping("/api/v1/admin/salary-config") // 표준화 2025-12-05: 레거시 경로 제거
 @RequiredArgsConstructor
+@PreAuthorize(PermissionExpressionConstants.HAS_SALARY_MANAGE)
 public class SalaryConfigController {
     
     private final CommonCodeService commonCodeService;
     private final SalaryScheduleService salaryScheduleService;
     private final SalaryBatchService salaryBatchService;
-    private final DynamicPermissionService dynamicPermissionService;
     private final RoleCommonCodeAuthorizationService roleCommonCodeAuthorizationService;
     private final ResourceOwnerAccessGuard resourceOwnerAccessGuard;
     
@@ -54,11 +54,6 @@ public class SalaryConfigController {
     @GetMapping("/settings")
     public ResponseEntity<Map<String, Object>> getSalarySettings(HttpSession session) {
         try {
-            // 동적 권한 체크
-            ResponseEntity<?> permissionResponse = PermissionCheckUtils.checkPermission(session, "SALARY_MANAGE", dynamicPermissionService);
-            if (permissionResponse != null) {
-                return (ResponseEntity<Map<String, Object>>) permissionResponse;
-            }
             
             User currentUser = SessionUtils.getCurrentUser(session);
             

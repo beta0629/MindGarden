@@ -189,14 +189,21 @@ class UserControllerHttpStatusMatrixMvcTest {
     }
 
     @Test
-    @DisplayName("다른 테넌트 ADMIN+USER_MANAGE — 쓰기 TenantContext 불일치 → 403")
+    @DisplayName("다른 테넌트 ADMIN+USER_MANAGE — role/grade/active TenantContext 불일치 → 403 + 서비스 never")
     void writes_otherTenantAdmin_forbidden() throws Exception {
         User adminB = user(900L, UserRole.ADMIN, TENANT_B);
         when(dynamicPermissionService.hasPermission(any(User.class), eq("USER_MANAGE"))).thenReturn(true);
 
         mockMvc.perform(withCaller(put(BASE + "/" + TARGET_ID + "/role").param("newRole", "STAFF"), adminB, TENANT_A))
                 .andExpect(status().isForbidden());
+        mockMvc.perform(withCaller(put(BASE + "/" + TARGET_ID + "/grade").param("newGrade", "GOLD"), adminB, TENANT_A))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(withCaller(put(BASE + "/" + TARGET_ID + "/active").param("isActive", "true"), adminB, TENANT_A))
+                .andExpect(status().isForbidden());
+
         verify(userService, never()).changeUserRole(anyLong(), anyString());
+        verify(userService, never()).changeUserGrade(anyLong(), anyString());
+        verify(userService, never()).setUserActive(anyLong(), org.mockito.ArgumentMatchers.anyBoolean());
     }
 
     // --------------------------------------------------------------- list GETs

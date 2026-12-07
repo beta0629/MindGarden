@@ -28,8 +28,11 @@ import com.coresolution.consultation.service.UserPersonalDataCacheService;
 import com.coresolution.core.context.TenantContextHolder;
 import com.coresolution.core.security.TenantAccessControlService;
 import com.coresolution.core.service.DashboardIntegrationService;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.ZoneId;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
@@ -119,6 +122,9 @@ class ScheduleServiceImplFinalizeTentativeAfterDepositTest {
     @BeforeEach
     void setUp() {
         TenantContextHolder.setTenantId(TENANT_ID);
+        // May 2026 일정이 과거로 취급되지 않도록 시계를 고정(입금 확정 푸시 past-start 가드).
+        scheduleService.useSessionStartClock(
+                Clock.fixed(Instant.parse("2026-05-01T00:00:00Z"), ZoneId.of("Asia/Seoul")));
     }
 
     @AfterEach

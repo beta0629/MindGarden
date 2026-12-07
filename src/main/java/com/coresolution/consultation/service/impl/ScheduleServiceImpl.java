@@ -1095,19 +1095,20 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         if (schedule == null || schedule.getClientId() == null) {
             return;
         }
-        try {
-            // 가예약 자동 확정 흐름은 입금 확인 이벤트 처리(actor=어드민/시스템)에서 트리거되므로
-            // 내담자 본인이 actor인 경우는 없다. actorUserId는 현재 SecurityContext 기준으로 전달.
-            mobilePushDispatchService.dispatchBookingConfirmed(
-                    tenantId, schedule, SessionUtils.getCurrentUserId());
-        } catch (Exception ex) {
-            log.warn("가예약 확정 푸시 실패: scheduleId={}", schedule.getId(), ex);
-        }
-        // 입금 확정이 일정 시작 이후에 일어나면 확정·첫 상담 안내 문자는 보내지 않는다(서버 시계 기준).
+        // 입금 확정이 일정 시작 이후면 확정 SMS·첫 상담 안내·예약 확정 푸시 모두 생략(서버 시계 기준).
         boolean startAlreadyPassed = hasScheduleStartPassed(schedule);
         if (startAlreadyPassed) {
             log.info("가예약 입금 확정 안내 skip(일정 시작 경과): tenantId={}, scheduleId={}",
                     tenantId, schedule.getId());
+        } else {
+            try {
+                // 가예약 자동 확정 흐름은 입금 확인 이벤트 처리(actor=어드민/시스템)에서 트리거되므로
+                // 내담자 본인이 actor인 경우는 없다. actorUserId는 현재 SecurityContext 기준으로 전달.
+                mobilePushDispatchService.dispatchBookingConfirmed(
+                        tenantId, schedule, SessionUtils.getCurrentUserId());
+            } catch (Exception ex) {
+                log.warn("가예약 확정 푸시 실패: scheduleId={}", schedule.getId(), ex);
+            }
         }
         String previousTenant = TenantContextHolder.getTenantId();
         try {
@@ -2197,14 +2198,26 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         String notificationDate = dateStr;
         String notificationTime = timeStr;
         Long actorUserId = SessionUtils.getCurrentUserId();
+        // 확정 시점 기준 — Runnable 캡처 시점에 판정해 SMS만 생략하고 푸시는 유지한다.
+        boolean startAlreadyPassed = hasScheduleStartPassed(schedule);
         return () -> {
             if (notificationClient != null) {
-                try {
-                    notificationService.sendConsultationConfirmed(
-                            notificationClient, notificationConsultantName, notificationDate, notificationTime);
-                } catch (Exception e) {
-                    log.warn("예약 확정 알림 발송 실패(본 처리 롤백 없음): scheduleId={}, {}",
-                            schedule.getId(), e.getMessage());
+                if (startAlreadyPassed) {
+                    log.info(
+                            "관리자 예약 확정 외부 알림 skip(일정 시작 경과): tenantId={}, scheduleId={}",
+                            schedule.getTenantId(),
+                            schedule.getId());
+                } else {
+                    try {
+                        notificationService.sendConsultationConfirmed(
+                                notificationClient,
+                                notificationConsultantName,
+                                notificationDate,
+                                notificationTime);
+                    } catch (Exception e) {
+                        log.warn("예약 확정 알림 발송 실패(본 처리 롤백 없음): scheduleId={}, {}",
+                                schedule.getId(), e.getMessage());
+                    }
                 }
             }
             try {

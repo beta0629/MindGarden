@@ -131,6 +131,43 @@ class CatalogPermissionEvaluatorTest {
                 .isTrue();
     }
 
+    @Test
+    @DisplayName("User 미해결 + ROLE_ADMIN + ErpRestricted → true (admin authority fallback)")
+    void missingUser_roleAdmin_erpRestricted_true() {
+        Authentication auth = new UsernamePasswordAuthenticationToken(
+                "admin@example.com",
+                null,
+                List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
+        assertThat(evaluator.hasPermission(auth, null, ErpRestrictedPermissions.REFUND_MANAGE))
+                .isTrue();
+        assertThat(evaluator.hasPermission(auth, null, ErpRestrictedPermissions.SALARY_MANAGE))
+                .isTrue();
+        verify(dynamicPermissionService, never()).hasPermission(any(User.class), any());
+    }
+
+    @Test
+    @DisplayName("User 미해결 + ROLE_CLIENT + ErpRestricted → false (fail-closed)")
+    void missingUser_nonAdmin_erpRestricted_false() {
+        Authentication auth = new UsernamePasswordAuthenticationToken(
+                "client@example.com",
+                null,
+                List.of(new SimpleGrantedAuthority("ROLE_CLIENT")));
+        assertThat(evaluator.hasPermission(auth, null, ErpRestrictedPermissions.REFUND_MANAGE))
+                .isFalse();
+        verify(dynamicPermissionService, never()).hasPermission(any(User.class), any());
+    }
+
+    @Test
+    @DisplayName("User 미해결 + ROLE_ADMIN + 비-money → false (fallback 은 ErpRestricted 만)")
+    void missingUser_roleAdmin_nonMoney_false() {
+        Authentication auth = new UsernamePasswordAuthenticationToken(
+                "admin@example.com",
+                null,
+                List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
+        assertThat(evaluator.hasPermission(auth, null, "USER_MANAGE")).isFalse();
+        verify(dynamicPermissionService, never()).hasPermission(any(User.class), any());
+    }
+
     private static User user(UserRole role) {
         User user = new User();
         user.setUserId("catalog-eval-" + role.name().toLowerCase());

@@ -60,7 +60,8 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  *   <li>결제 대기(선납·사후 카드) 가예약 확정은 200, 회기·잔여 불변, 재요청도 불변.</li>
  *   <li>이후 입금 확인(선납) 또는 당일 카드 결제(사후 카드)에서 회기 1회 차감, INCOME 1건. 반복 요청은 반영 안 됨.</li>
  *   <li>결제 완료 매칭의 확정은 기존처럼 1회 차감, 재요청은 추가 차감 없음.</li>
- *   <li>내담자 세션·다른 테넌트 관리자 세션의 확정은 거절되고 일정·회기는 그대로.</li>
+ *   <li>내담자 세션·다른 테넌트 관리자 세션의 확정은 거절되고 일정·회기는 그대로.
+ *       배정된 상담사 세션의 확정은 200·CONFIRMED, 결제 대기 매칭 회기는 불변.</li>
  *   <li>확정된 결제 대기 일정은 상담일지를 작성할 수 있고 잔여는 그대로.</li>
  *   <li>결제 확인(입금 전)도 같다: 확정·취소 때 같은 쌍 ACTIVE 매칭으로 차감·복원하지 않고, 입금 확인에서 1회 차감.</li>
  * </ul>
@@ -232,17 +233,17 @@ class TentativeConfirmBeforePaymentIntegrationTest {
     }
 
     @Test
-    @DisplayName("상담사 세션의 확정 요청은 거절, 일정 그대로")
-    void consultantSession_confirmRejected() throws Exception {
+    @DisplayName("배정된 상담사 세션의 확정 요청은 200·CONFIRMED, 회기 불변")
+    void assignedConsultantSession_confirmSucceeds() throws Exception {
         ConsultantClientMapping mapping = saveMapping(MappingStatus.PENDING_PAYMENT, PaymentStatus.PENDING,
                 PaymentTimingConstants.ADVANCE, 0);
         Schedule schedule = saveSchedule(mapping, ScheduleStatus.TENTATIVE_PENDING_PAYMENT);
 
-        int status = confirm(schedule, session(consultant.getId(), UserRole.CONSULTANT, tenantId))
-                .andReturn().getResponse().getStatus();
+        confirm(schedule, session(consultant.getId(), UserRole.CONSULTANT, tenantId))
+                .andExpect(status().isOk());
 
-        assertThat(status).isBetween(400, 499);
-        assertThat(reloadSchedule(schedule).getStatus()).isEqualTo(ScheduleStatus.TENTATIVE_PENDING_PAYMENT);
+        assertThat(reloadSchedule(schedule).getStatus()).isEqualTo(ScheduleStatus.CONFIRMED);
+        assertSessions(mapping, 0, 0);
     }
 
     @Test

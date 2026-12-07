@@ -21,8 +21,9 @@ import org.springframework.security.test.context.support.WithSecurityContext;
  * <p><strong>사용</strong>: 영향받는 통합 테스트 클래스에 본 어노테이션을 부착하면
  * {@link WithMockAdminSecurityContextFactory} 가 매 테스트 직전에
  * {@code UsernamePasswordAuthenticationToken}(ROLE_ADMIN + details=User) 을
- * SecurityContext 에 설정한다. {@code CatalogPermissionEvaluator} 가 User 를
- * resolve 할 수 있어 {@code hasPermission(..., REFUND_MANAGE)} 등 ADMIN-only money
+ * SecurityContext 에 설정하고 TenantContextHolder 에도 동일 tenantId 를 넣는다.
+ * {@code CatalogPermissionEvaluator} 가 User 를 resolve 하고 테넌트 스코프까지
+ * 맞출 수 있어 {@code hasPermission(..., REFUND_MANAGE)} 등 ADMIN-only money
  * 권한도 통과한다.</p>
  *
  * @author MindGarden

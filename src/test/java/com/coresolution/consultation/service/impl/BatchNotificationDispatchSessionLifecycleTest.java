@@ -270,12 +270,17 @@ class BatchNotificationDispatchSessionLifecycleTest {
     }
 
     @Test
-    @DisplayName("임계값 공통코드 없음 → 기본값 없이 skip (THRESHOLD_CODE_MISSING)")
+    @DisplayName("임계값 공통코드 없음 → 기본값 없이 skip (THRESHOLD_CODE_MISSING), throw 미전파")
     void endingSoon_thresholdCodeMissing_skips() {
-        when(commonCodeService.getCommonCodeByGroupAndValue(
-            NotificationBatchThresholdCodes.CODE_GROUP,
-            NotificationBatchThresholdCodes.ENDING_SOON_REMAINING))
-            .thenThrow(new RuntimeException("CommonCode not found"));
+        when(commonCodeService.getTenantCodeByGroupAndValue(
+            eq(TENANT_ID),
+            eq(NotificationBatchThresholdCodes.CODE_GROUP),
+            eq(NotificationBatchThresholdCodes.ENDING_SOON_REMAINING)))
+            .thenReturn(Optional.empty());
+        when(commonCodeService.getCoreCodeByGroupAndValue(
+            eq(NotificationBatchThresholdCodes.CODE_GROUP),
+            eq(NotificationBatchThresholdCodes.ENDING_SOON_REMAINING)))
+            .thenReturn(Optional.empty());
         givenMapping(MAPPING_ID, 4, 1);
         givenCompletedCount(MAPPING_ID, 3L);
 
@@ -284,6 +289,12 @@ class BatchNotificationDispatchSessionLifecycleTest {
         assertThat(outcome.errorCode())
             .isEqualTo(BatchNotificationTemplateCodes.ERROR_CODE_THRESHOLD_CODE_MISSING);
         assertNoSendAttempted();
+        verify(commonCodeService, never()).getCommonCodeByGroupAndValue(anyString(), anyString());
+        assertThat(logAppender.list.stream()
+            .filter(e -> e.getLevel() == ch.qos.logback.classic.Level.WARN)
+            .map(ILoggingEvent::getFormattedMessage)
+            .anyMatch(m -> m.contains("알림 임계값 공통코드 없음")
+                && m.contains(NotificationBatchThresholdCodes.ENDING_SOON_REMAINING))).isTrue();
     }
 
     @Test
@@ -293,9 +304,11 @@ class BatchNotificationDispatchSessionLifecycleTest {
             .codeGroup(NotificationBatchThresholdCodes.CODE_GROUP)
             .codeValue(NotificationBatchThresholdCodes.ENDING_SOON_REMAINING)
             .codeLabel("2").koreanName("x").build();
-        when(commonCodeService.getCommonCodeByGroupAndValue(
-            NotificationBatchThresholdCodes.CODE_GROUP,
-            NotificationBatchThresholdCodes.ENDING_SOON_REMAINING)).thenReturn(labelOnly);
+        when(commonCodeService.getTenantCodeByGroupAndValue(
+            eq(TENANT_ID),
+            eq(NotificationBatchThresholdCodes.CODE_GROUP),
+            eq(NotificationBatchThresholdCodes.ENDING_SOON_REMAINING)))
+            .thenReturn(Optional.of(labelOnly));
         givenMapping(MAPPING_ID, 5, 0);
         givenCompletedCount(MAPPING_ID, 3L);
 
@@ -529,12 +542,17 @@ class BatchNotificationDispatchSessionLifecycleTest {
     }
 
     @Test
-    @DisplayName("RENEW_PROMPT: 임계값 공통코드 없음 → THRESHOLD_CODE_MISSING skip")
+    @DisplayName("RENEW_PROMPT: 임계값 공통코드 없음 → THRESHOLD_CODE_MISSING skip, throw 미전파")
     void renewPrompt_thresholdCodeMissing_skips() {
-        when(commonCodeService.getCommonCodeByGroupAndValue(
-            NotificationBatchThresholdCodes.CODE_GROUP,
-            NotificationBatchThresholdCodes.RENEW_PROMPT_REMAINING))
-            .thenThrow(new RuntimeException("CommonCode not found"));
+        when(commonCodeService.getTenantCodeByGroupAndValue(
+            eq(TENANT_ID),
+            eq(NotificationBatchThresholdCodes.CODE_GROUP),
+            eq(NotificationBatchThresholdCodes.RENEW_PROMPT_REMAINING)))
+            .thenReturn(Optional.empty());
+        when(commonCodeService.getCoreCodeByGroupAndValue(
+            eq(NotificationBatchThresholdCodes.CODE_GROUP),
+            eq(NotificationBatchThresholdCodes.RENEW_PROMPT_REMAINING)))
+            .thenReturn(Optional.empty());
         givenMapping(MAPPING_ID, 4, 0);
         givenCompletedCount(MAPPING_ID, 4L);
 
@@ -542,6 +560,8 @@ class BatchNotificationDispatchSessionLifecycleTest {
 
         assertThat(outcome.errorCode())
             .isEqualTo(BatchNotificationTemplateCodes.ERROR_CODE_THRESHOLD_CODE_MISSING);
+        verify(commonCodeService, never()).getCommonCodeByGroupAndValue(anyString(), anyString());
+        assertNoSendAttempted();
     }
 
     @Test
@@ -684,8 +704,12 @@ class BatchNotificationDispatchSessionLifecycleTest {
             .koreanName(codeValue)
             .extraData("{\"value\":" + value + "}")
             .build();
-        when(commonCodeService.getCommonCodeByGroupAndValue(
-            NotificationBatchThresholdCodes.CODE_GROUP, codeValue)).thenReturn(code);
+        when(commonCodeService.getTenantCodeByGroupAndValue(
+            eq(TENANT_ID), eq(NotificationBatchThresholdCodes.CODE_GROUP), eq(codeValue)))
+            .thenReturn(Optional.of(code));
+        when(commonCodeService.getCoreCodeByGroupAndValue(
+            eq(NotificationBatchThresholdCodes.CODE_GROUP), eq(codeValue)))
+            .thenReturn(Optional.of(code));
     }
 
     private void givenScheduleAndUsers(Schedule schedule) {

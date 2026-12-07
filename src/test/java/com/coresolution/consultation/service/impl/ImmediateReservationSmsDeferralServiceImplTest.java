@@ -2,7 +2,9 @@ package com.coresolution.consultation.service.impl;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.Collections;
 import java.util.Optional;
@@ -281,6 +283,98 @@ class ImmediateReservationSmsDeferralServiceImplTest {
         assertThat(processed).isEqualTo(1);
         verify(batchNotificationDispatchService, never()).dispatchReservationImmediateSingle(any());
         assertThat(pending.getStatus()).isEqualTo(ImmediateReservationSmsPendingStatus.SKIPPED_CANCELLED);
+    }
+
+    @Test
+    @DisplayName("processDuePending — SINGLE 시작 시각 경과 시 dispatch 없음·SKIPPED_SLOT_PAST")
+    void processDuePending_singlePastStart_skipsWithoutDispatch() {
+        ImmediateReservationSmsPending pending = ImmediateReservationSmsPending.builder()
+                .tenantId(TENANT_ID)
+                .scheduleId(10L)
+                .templateCode(BatchNotificationTemplateCodes.RESERVATION_IMMEDIATE_SINGLE)
+                .fireAt(LocalDateTime.of(2026, 7, 29, 8, 0))
+                .status(ImmediateReservationSmsPendingStatus.PENDING)
+                .build();
+        pending.setId(40L);
+
+        // 스케줄 시작(10:00) 이후인 10:30 에 처리
+        Clock dueClock = Clock.fixed(
+                LocalDateTime.of(2026, 7, 29, 10, 30).atZone(SEOUL).toInstant(), SEOUL);
+        service = new ImmediateReservationSmsDeferralServiceImpl(
+                pendingRepository,
+                scheduleRepository,
+                batchNotificationDispatchService,
+                properties,
+                dueClock);
+
+        when(pendingRepository.findDuePending(
+                eq(ImmediateReservationSmsPendingStatus.PENDING), any(LocalDateTime.class)))
+                .thenReturn(Collections.singletonList(pending));
+
+        Schedule schedule = new Schedule();
+        schedule.setId(10L);
+        schedule.setStatus(ScheduleStatus.BOOKED);
+        schedule.setDate(LocalDate.of(2026, 7, 29));
+        schedule.setStartTime(LocalTime.of(10, 0));
+        when(scheduleRepository.findByTenantIdAndId(TENANT_ID, 10L)).thenReturn(Optional.of(schedule));
+        when(pendingRepository.existsByTenantIdAndScheduleIdAndTemplateCodeAndStatusAndIsDeletedFalse(
+                TENANT_ID, 10L, BatchNotificationTemplateCodes.RESERVATION_IMMEDIATE_SINGLE,
+                ImmediateReservationSmsPendingStatus.SENT))
+                .thenReturn(false);
+
+        int processed = service.processDuePending();
+
+        assertThat(processed).isEqualTo(1);
+        verify(batchNotificationDispatchService, never()).dispatchReservationImmediateSingle(any());
+        assertThat(pending.getStatus()).isEqualTo(ImmediateReservationSmsPendingStatus.SKIPPED_SLOT_PAST);
+    }
+
+    @Test
+    @DisplayName("processDuePending — SINGLE 시작 전이면 dispatch 후 SENT")
+    void processDuePending_singleBeforeStart_dispatchesAndMarksSent() {
+        ImmediateReservationSmsPending pending = ImmediateReservationSmsPending.builder()
+                .tenantId(TENANT_ID)
+                .scheduleId(10L)
+                .templateCode(BatchNotificationTemplateCodes.RESERVATION_IMMEDIATE_SINGLE)
+                .fireAt(LocalDateTime.of(2026, 7, 29, 8, 0))
+                .status(ImmediateReservationSmsPendingStatus.PENDING)
+                .build();
+        pending.setId(41L);
+
+        // 스케줄 시작(10:00) 이전인 09:00 에 처리
+        Clock dueClock = Clock.fixed(
+                LocalDateTime.of(2026, 7, 29, 9, 0).atZone(SEOUL).toInstant(), SEOUL);
+        service = new ImmediateReservationSmsDeferralServiceImpl(
+                pendingRepository,
+                scheduleRepository,
+                batchNotificationDispatchService,
+                properties,
+                dueClock);
+
+        when(pendingRepository.findDuePending(
+                eq(ImmediateReservationSmsPendingStatus.PENDING), any(LocalDateTime.class)))
+                .thenReturn(Collections.singletonList(pending));
+
+        Schedule schedule = new Schedule();
+        schedule.setId(10L);
+        schedule.setStatus(ScheduleStatus.BOOKED);
+        schedule.setDate(LocalDate.of(2026, 7, 29));
+        schedule.setStartTime(LocalTime.of(10, 0));
+        when(scheduleRepository.findByTenantIdAndId(TENANT_ID, 10L)).thenReturn(Optional.of(schedule));
+        when(pendingRepository.existsByTenantIdAndScheduleIdAndTemplateCodeAndStatusAndIsDeletedFalse(
+                TENANT_ID, 10L, BatchNotificationTemplateCodes.RESERVATION_IMMEDIATE_SINGLE,
+                ImmediateReservationSmsPendingStatus.SENT))
+                .thenReturn(false);
+        when(batchNotificationDispatchService.dispatchReservationImmediateSingle(10L))
+                .thenReturn(new BatchNotificationDispatchService.DispatchOutcome(
+                        BatchNotificationDispatchService.DispatchOutcome.Status.SMS_ONLY_SENT,
+                        "SMS", false, null, null, 100L));
+
+        int processed = service.processDuePending();
+
+        assertThat(processed).isEqualTo(1);
+        verify(batchNotificationDispatchService).dispatchReservationImmediateSingle(10L);
+        assertThat(pending.getStatus()).isEqualTo(ImmediateReservationSmsPendingStatus.SENT);
     }
 
     @Test

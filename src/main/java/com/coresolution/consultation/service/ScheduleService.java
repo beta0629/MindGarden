@@ -264,16 +264,7 @@ public interface ScheduleService {
     boolean canAccessScheduleDetail(Long userId, String userRole, Schedule schedule);
 
     // ==================== 지점별 스케줄 관리 ====================
-    
-    /**
-     * 지점별 스케줄 조회
-     * @param branchId 지점 ID
-     * @param startDate 시작일
-     * @param endDate 종료일
-     * @return 지점별 스케줄 목록
-     */
-    List<Schedule> getBranchSchedules(Long branchId, LocalDate startDate, LocalDate endDate);
-    
+
     /**
      * 지점별 상담사 스케줄 조회
      * @param branchId 지점 ID
@@ -283,16 +274,7 @@ public interface ScheduleService {
      * @return 상담사 스케줄 목록
      */
     List<Schedule> getBranchConsultantSchedules(Long branchId, Long consultantId, LocalDate startDate, LocalDate endDate);
-    
-    /**
-     * 지점별 스케줄 통계 조회
-     * @param branchId 지점 ID
-     * @param startDate 시작일
-     * @param endDate 종료일
-     * @return 스케줄 통계
-     */
-    Map<String, Object> getBranchScheduleStatistics(Long branchId, LocalDate startDate, LocalDate endDate);
-    
+
     /**
      * 지점별 상담사별 스케줄 현황 조회
      * @param branchId 지점 ID
@@ -300,31 +282,7 @@ public interface ScheduleService {
      * @return 상담사별 스케줄 현황
      */
     Map<String, Object> getBranchConsultantScheduleStatus(Long branchId, LocalDate date);
-    
-    /**
-     * 지점별 스케줄 생성
-     * @param branchId 지점 ID
-     * @param schedule 스케줄 정보
-     * @return 생성된 스케줄
-     */
-    Schedule createBranchSchedule(Long branchId, Schedule schedule);
-    
-    /**
-     * 지점별 스케줄 수정
-     * @param branchId 지점 ID
-     * @param scheduleId 스케줄 ID
-     * @param schedule 수정할 스케줄 정보
-     * @return 수정된 스케줄
-     */
-    Schedule updateBranchSchedule(Long branchId, Long scheduleId, Schedule schedule);
-    
-    /**
-     * 지점별 스케줄 삭제
-     * @param branchId 지점 ID
-     * @param scheduleId 스케줄 ID
-     */
-    void deleteBranchSchedule(Long branchId, Long scheduleId);
-    
+
     /**
      * 지점별 스케줄 중복 확인
      * @param branchId 지점 ID

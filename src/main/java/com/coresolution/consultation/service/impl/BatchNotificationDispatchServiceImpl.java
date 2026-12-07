@@ -36,7 +36,6 @@ import com.coresolution.consultation.service.SmsTemplateService;
 import com.coresolution.consultation.util.PersonalDataEncryptionUtil;
 import com.coresolution.consultation.util.PhoneLogMasking;
 import com.coresolution.consultation.util.ReservationSmsBusinessHours;
-import com.coresolution.consultation.util.SmsTemplateRenderer;
 import com.coresolution.core.context.TenantContextHolder;
 import com.coresolution.core.domain.Tenant;
 import com.coresolution.core.repository.TenantRepository;
@@ -483,9 +482,7 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
         params.put(BatchNotificationTemplateCodes.VAR_CONTACT_PHONE,
             orFallback(landline, BatchNotificationTemplateCodes.FALLBACK_CONTACT_PHONE));
 
-        // 테넌트가 본문에 {{scheduleDate}}/{{scheduleTime}} 자리표시자를 추가한 경우 대비
-        // (예: 인천 테넌트의 환영 + 첫 상담 일정 통합 메시지). 매칭 직후 일정이 아직 안 잡힌
-        // 경우 빈 문자열 fallback — 호출자 동작에 영향 없음.
+        // 첫 일정 일자·시각이 없으면 템플릿 본문과 무관하게 환영 발송을 하지 않는다.
         scheduleRepository
             .findFirstByTenantIdAndMappingIdAndIsDeletedFalseOrderByDateAscStartTimeAsc(tenantId, mappingId)
             .ifPresent(firstSchedule -> {
@@ -499,9 +496,10 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
                 }
             });
 
-        // 본문이 일정 일자·시각 자리표시자를 쓰는데 값이 비어 있으면 어색한 문구 대신 발송하지 않는다.
-        if (templateRequiresMissingSchedule(
-                BatchNotificationTemplateCodes.CLIENT_WELCOME_FIRST, tenantId, params)) {
+        String scheduleDate = params.get(BatchNotificationTemplateCodes.VAR_SCHEDULE_DATE);
+        String scheduleTime = params.get(BatchNotificationTemplateCodes.VAR_SCHEDULE_TIME);
+        if (scheduleDate == null || scheduleDate.isBlank()
+                || scheduleTime == null || scheduleTime.isBlank()) {
             return skipWithReason(BatchNotificationTemplateCodes.CLIENT_WELCOME_FIRST, tenantId, mappingId,
                 BatchNotificationTemplateCodes.ERROR_CODE_SCHEDULE_DATETIME_MISSING);
         }
@@ -1532,26 +1530,49 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
      * {@code NOTIFICATION_BATCH_THRESHOLD} 공통코드 임계값 조회 (테넌트 → 코어).
      * {@code extra_data.value} 우선, 없으면 {@code code_label} 정수 파싱. 기본값 없음.
      *
+     * <p>{@code getCommonCodeByGroupAndValue} 는 행 없을 때 throw 하여 REQUIRES_NEW TX 를
+     * rollback-only 로 만들 수 있으므로, throw 없는 Optional 조회만 사용한다.
+     *
      * @param codeValue 공통코드 값 ({@link NotificationBatchThresholdCodes})
      * @return 0 이상 정수 임계값, 코드 없음/비활성/파싱 실패 시 empty
      */
     private Optional<Integer> readThreshold(String codeValue) {
-        try {
-            CommonCode code = commonCodeService.getCommonCodeByGroupAndValue(
+        Optional<CommonCode> codeOpt = findThresholdCode(codeValue);
+        if (codeOpt.isEmpty()) {
+            log.warn("알림 임계값 공통코드 없음: group={}, code={}",
                 NotificationBatchThresholdCodes.CODE_GROUP, codeValue);
-            if (code == null || Boolean.FALSE.equals(code.getIsActive())) {
-                return Optional.empty();
-            }
-            Optional<Integer> fromExtra = parseThresholdFromExtraData(code.getExtraData());
-            if (fromExtra.isPresent()) {
-                return fromExtra;
-            }
-            return parseNonNegativeInt(code.getCodeLabel());
-        } catch (RuntimeException e) {
-            log.warn("알림 임계값 공통코드 조회 실패: group={}, code={}, error={}",
-                NotificationBatchThresholdCodes.CODE_GROUP, codeValue, e.getClass().getSimpleName());
             return Optional.empty();
         }
+        CommonCode code = codeOpt.get();
+        if (Boolean.FALSE.equals(code.getIsActive())) {
+            log.warn("알림 임계값 공통코드 비활성: group={}, code={}",
+                NotificationBatchThresholdCodes.CODE_GROUP, codeValue);
+            return Optional.empty();
+        }
+        Optional<Integer> fromExtra = parseThresholdFromExtraData(code.getExtraData());
+        if (fromExtra.isPresent()) {
+            return fromExtra;
+        }
+        return parseNonNegativeInt(code.getCodeLabel());
+    }
+
+    /**
+     * 임계값 공통코드 Optional 조회 — 테넌트 행 우선, 없으면 코어. throw 없음.
+     *
+     * @param codeValue 공통코드 값
+     * @return 조회된 공통코드, 없으면 empty
+     */
+    private Optional<CommonCode> findThresholdCode(String codeValue) {
+        String tenantId = TenantContextHolder.getTenantId();
+        if (tenantId != null && !tenantId.isBlank()) {
+            Optional<CommonCode> tenantCode = commonCodeService.getTenantCodeByGroupAndValue(
+                tenantId, NotificationBatchThresholdCodes.CODE_GROUP, codeValue);
+            if (tenantCode.isPresent()) {
+                return tenantCode;
+            }
+        }
+        return commonCodeService.getCoreCodeByGroupAndValue(
+            NotificationBatchThresholdCodes.CODE_GROUP, codeValue);
     }
 
     private Optional<Integer> parseThresholdFromExtraData(String extraData) {
@@ -1600,33 +1621,6 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
             templateCode, tenantId, mappingId, total, completed, reason);
         return new DispatchOutcome(DispatchOutcome.Status.SKIPPED_VALIDATION,
             null, false, reason, reason, null);
-    }
-
-    /**
-     * 일정 일자·시각 변수 없이는 어색해지는 템플릿인지 판정한다.
-     *
-     * <p>SMS_TEMPLATE 본문(테넌트 override → 글로벌)이 {@code scheduleDate}/{@code scheduleTime}
-     * 자리표시자를 쓰는데 {@code params} 값이 비어 있으면 {@code true}.
-     *
-     * @param templateCode 템플릿 코드
-     * @param tenantId     테넌트 ID
-     * @param params       변수 map
-     * @return 필요한 일정 변수가 비어 있으면 {@code true}
-     */
-    private boolean templateRequiresMissingSchedule(String templateCode, String tenantId,
-            Map<String, String> params) {
-        Optional<String> content;
-        try {
-            content = smsTemplateService.findTemplateContent(templateCode, tenantId);
-        } catch (RuntimeException e) {
-            return false;
-        }
-        if (content == null || content.isEmpty()) {
-            return false;
-        }
-        List<String> missing = SmsTemplateRenderer.findMissingVariables(content.get(), params);
-        return missing.contains(BatchNotificationTemplateCodes.VAR_SCHEDULE_DATE)
-            || missing.contains(BatchNotificationTemplateCodes.VAR_SCHEDULE_TIME);
     }
 
     /**

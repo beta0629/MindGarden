@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.dto.UserResponse;
 import com.coresolution.consultation.entity.User;
+import com.coresolution.consultation.exception.UnauthorizedException;
 import com.coresolution.consultation.service.DynamicPermissionService;
 import com.coresolution.consultation.service.UserService;
 import com.coresolution.consultation.service.support.ClientPathAccessGuard;
@@ -80,12 +81,12 @@ class UserControllerLookupAuthzTest {
     }
 
     @Test
-    @DisplayName("미인증 — AccessDeniedException (403 경로)")
-    void getByEmail_unauthenticated_denied() {
+    @DisplayName("미인증 — UnauthorizedException (401 경로)")
+    void getByEmail_unauthenticated_unauthorized() {
         sessionUtilsStatic.when(() -> SessionUtils.getCurrentUser(session)).thenReturn(null);
 
         assertThatThrownBy(() -> controller.getByEmail("a@example.com", session))
-                .isInstanceOf(AccessDeniedException.class);
+                .isInstanceOf(UnauthorizedException.class);
         verify(userService, never()).findByEmail(any());
     }
 
@@ -125,13 +126,14 @@ class UserControllerLookupAuthzTest {
     }
 
     @Test
-    @DisplayName("STAFF — USER_MANAGE 단락 통과 시 조회 허용")
-    void getByPhone_staff_allowedViaUserManageShortCircuit() {
+    @DisplayName("STAFF — USER_MANAGE 부여 mock 시 조회 허용")
+    void getByPhone_staff_allowedWithUserManageGrant() {
         User staff = userWithRole(UserRole.STAFF);
         User found = userWithRole(UserRole.CLIENT);
         found.setPhone("01012345678");
 
         sessionUtilsStatic.when(() -> SessionUtils.getCurrentUser(session)).thenReturn(staff);
+        when(dynamicPermissionService.hasPermission(any(User.class), eq("USER_MANAGE"))).thenReturn(true);
         when(userService.findByPhone("01012345678")).thenReturn(Optional.of(found));
 
         ResponseEntity<ApiResponse<UserResponse>> response =
@@ -142,12 +144,24 @@ class UserControllerLookupAuthzTest {
     }
 
     @Test
-    @DisplayName("미인증 getByGrade → AccessDeniedException")
-    void getByGrade_unauthenticated_denied() {
+    @DisplayName("STAFF — USER_MANAGE 미부여 → AccessDeniedException (403)")
+    void getByPhone_staff_withoutUserManage_denied() {
+        User staff = userWithRole(UserRole.STAFF);
+        sessionUtilsStatic.when(() -> SessionUtils.getCurrentUser(session)).thenReturn(staff);
+        when(dynamicPermissionService.hasPermission(any(User.class), eq("USER_MANAGE"))).thenReturn(false);
+
+        assertThatThrownBy(() -> controller.getByPhone("01012345678", session))
+                .isInstanceOf(AccessDeniedException.class);
+        verify(userService, never()).findByPhone(any());
+    }
+
+    @Test
+    @DisplayName("미인증 getByGrade → UnauthorizedException (401)")
+    void getByGrade_unauthenticated_unauthorized() {
         sessionUtilsStatic.when(() -> SessionUtils.getCurrentUser(session)).thenReturn(null);
 
         assertThatThrownBy(() -> controller.getByGrade("CONSULTANT_JUNIOR", session))
-                .isInstanceOf(AccessDeniedException.class);
+                .isInstanceOf(UnauthorizedException.class);
         verify(userService, never()).findByGrade(any());
     }
 

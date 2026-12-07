@@ -37,6 +37,12 @@ class UserControllerDeletedEndpointsTest {
     }
 
     @Test
+    @DisplayName("UserController — getProfileImage 메서드 없음")
+    void userController_profileImageHandlerAbsent() {
+        assertNoMethod(UserController.class, "getProfileImage");
+    }
+
+    @Test
     @DisplayName("ConsultantController — register/update/deleteSchedule stub 메서드 없음")
     void consultantController_scheduleStubsAbsent() {
         assertNoMethod(ConsultantController.class, "registerSchedule");

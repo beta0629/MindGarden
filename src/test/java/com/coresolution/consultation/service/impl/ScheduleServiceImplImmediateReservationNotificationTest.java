@@ -1,12 +1,19 @@
 package com.coresolution.consultation.service.impl;
 
+import java.lang.reflect.Method;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.ZoneId;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.coresolution.consultation.constant.ScheduleStatus;
 import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.entity.ConsultantClientMapping;
@@ -36,6 +43,8 @@ import com.coresolution.consultation.service.SessionSyncService;
 import com.coresolution.consultation.service.StatisticsService;
 import com.coresolution.consultation.service.UserPersonalDataCacheService;
 import com.coresolution.consultation.service.ConsultantClientMappingHistoryService;
+import com.coresolution.consultation.util.ReservationSmsBusinessHours;
+import com.coresolution.consultation.util.ScheduleSessionStartGate;
 import com.coresolution.core.context.TenantContextHolder;
 import com.coresolution.core.security.TenantAccessControlService;
 import com.coresolution.core.service.DashboardIntegrationService;
@@ -49,6 +58,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.slf4j.LoggerFactory;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -95,6 +106,10 @@ class ScheduleServiceImplImmediateReservationNotificationTest {
     private static final Long CLIENT_ID = 402L;
     private static final Long MAPPING_ID = 9101L;
     private static final Long SAVED_SCHEDULE_ID = 7001L;
+    private static final ZoneId ZONE_SEOUL = ReservationSmsBusinessHours.ZONE_SEOUL;
+    /** D-N·시작 가드 공통 기준 시각 (세션 시계). */
+    private static final LocalDateTime FIXED_NOW = LocalDateTime.of(2026, 6, 15, 10, 0);
+    private static final LocalDate TODAY = FIXED_NOW.toLocalDate();
 
     @Mock private ScheduleRepository scheduleRepository;
     @Mock private TenantAccessControlService accessControlService;
@@ -126,10 +141,13 @@ class ScheduleServiceImplImmediateReservationNotificationTest {
     @InjectMocks
     private ScheduleServiceImpl scheduleService;
 
+    private ListAppender<ILoggingEvent> logAppender;
+
     @BeforeEach
     void setUp() {
         TenantContextHolder.setTenantId(TENANT_ID);
-        ScheduleSessionClockFixtures.pinBeforeFixtures(scheduleService);
+        pinClock(FIXED_NOW, ZONE_SEOUL);
+        ReflectionTestUtils.setField(scheduleService, "sessionStartZoneId", ZONE_SEOUL.getId());
         when(commonCodeService.getCodeValue("ROLE", UserRole.CONSULTANT.name())).thenReturn("CONSULTANT");
         when(commonCodeService.getCodeValue("ROLE", UserRole.CLIENT.name())).thenReturn("CLIENT");
         when(commonCodeService.getCodeValue("MESSAGE_TYPE", "APPOINTMENT")).thenReturn("APPOINTMENT");
@@ -137,14 +155,23 @@ class ScheduleServiceImplImmediateReservationNotificationTest {
         when(immediateReservationSmsDeferralService.resolveDeferredFireAt())
                 .thenReturn(Optional.empty());
         stubConflictCheckAndAutoComplete();
+
+        logAppender = new ListAppender<>();
+        logAppender.start();
+        ((Logger) LoggerFactory.getLogger(ScheduleServiceImpl.class)).addAppender(logAppender);
     }
 
     @AfterEach
     void tearDown() {
+        ((Logger) LoggerFactory.getLogger(ScheduleServiceImpl.class)).detachAppender(logAppender);
         TenantContextHolder.clear();
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.clearSynchronization();
         }
+    }
+
+    private void pinClock(LocalDateTime localNow, ZoneId zone) {
+        scheduleService.useSessionStartClock(Clock.fixed(localNow.atZone(zone).toInstant(), zone));
     }
 
     @Test
@@ -153,7 +180,7 @@ class ScheduleServiceImplImmediateReservationNotificationTest {
         stubMappingMultiSession();
         stubScheduleSave();
 
-        LocalDate dPlus2 = LocalDate.now().plusDays(2);
+        LocalDate dPlus2 = TODAY.plusDays(2);
         scheduleService.createConsultantSchedule(
                 CONSULTANT_ID, CLIENT_ID, dPlus2,
                 LocalTime.of(14, 0), LocalTime.of(15, 0),
@@ -172,7 +199,7 @@ class ScheduleServiceImplImmediateReservationNotificationTest {
         stubMappingMultiSession();
         stubScheduleSave();
 
-        LocalDate dPlus1 = LocalDate.now().plusDays(1);
+        LocalDate dPlus1 = TODAY.plusDays(1);
         scheduleService.createConsultantSchedule(
                 CONSULTANT_ID, CLIENT_ID, dPlus1,
                 LocalTime.of(14, 0), LocalTime.of(15, 0),
@@ -190,7 +217,7 @@ class ScheduleServiceImplImmediateReservationNotificationTest {
         stubScheduleSave();
 
         scheduleService.createConsultantSchedule(
-                CONSULTANT_ID, CLIENT_ID, LocalDate.now(),
+                CONSULTANT_ID, CLIENT_ID, TODAY,
                 LocalTime.of(14, 0), LocalTime.of(15, 0),
                 "상담", "설명", "VIDEO", null, false);
 
@@ -209,7 +236,7 @@ class ScheduleServiceImplImmediateReservationNotificationTest {
                 .thenReturn(Optional.of(fireAt));
 
         scheduleService.createConsultantSchedule(
-                CONSULTANT_ID, CLIENT_ID, LocalDate.now(),
+                CONSULTANT_ID, CLIENT_ID, TODAY,
                 LocalTime.of(14, 0), LocalTime.of(15, 0),
                 "상담", "설명", "VIDEO", null, false);
 
@@ -228,7 +255,7 @@ class ScheduleServiceImplImmediateReservationNotificationTest {
         stubMappingMultiSession();
         stubScheduleSave();
 
-        LocalDate dPlus5 = LocalDate.now().plusDays(5);
+        LocalDate dPlus5 = TODAY.plusDays(5);
         scheduleService.createConsultantSchedule(
                 CONSULTANT_ID, CLIENT_ID, dPlus5,
                 LocalTime.of(14, 0), LocalTime.of(15, 0),
@@ -248,7 +275,7 @@ class ScheduleServiceImplImmediateReservationNotificationTest {
         stubMappingSingleSession();
         stubScheduleSave();
 
-        LocalDate dPlus5 = LocalDate.now().plusDays(5);
+        LocalDate dPlus5 = TODAY.plusDays(5);
         scheduleService.createConsultantSchedule(
                 CONSULTANT_ID, CLIENT_ID, dPlus5,
                 LocalTime.of(14, 0), LocalTime.of(15, 0),
@@ -268,7 +295,7 @@ class ScheduleServiceImplImmediateReservationNotificationTest {
         stubMappingMultiSession();
         stubScheduleSave();
 
-        LocalDate dPlus2 = LocalDate.now().plusDays(2);
+        LocalDate dPlus2 = TODAY.plusDays(2);
         Schedule saved = scheduleService.createConsultantSchedule(
                 CONSULTANT_ID, CLIENT_ID, dPlus2,
                 LocalTime.of(14, 0), LocalTime.of(15, 0),
@@ -287,7 +314,7 @@ class ScheduleServiceImplImmediateReservationNotificationTest {
         stubMappingPendingPaymentSingleSession();
         stubScheduleSave();
 
-        LocalDate dPlus5 = LocalDate.now().plusDays(5);
+        LocalDate dPlus5 = TODAY.plusDays(5);
         Schedule saved = scheduleService.createConsultantSchedule(
                 CONSULTANT_ID, CLIENT_ID, dPlus5,
                 LocalTime.of(14, 0), LocalTime.of(15, 0),
@@ -310,7 +337,7 @@ class ScheduleServiceImplImmediateReservationNotificationTest {
         stubScheduleSave();
 
         Schedule saved = scheduleService.createConsultantSchedule(
-                CONSULTANT_ID, CLIENT_ID, LocalDate.now(),
+                CONSULTANT_ID, CLIENT_ID, TODAY,
                 LocalTime.of(14, 0), LocalTime.of(15, 0),
                 "상담", "설명", "VIDEO", null, true);
 
@@ -328,7 +355,7 @@ class ScheduleServiceImplImmediateReservationNotificationTest {
         stubMappingPendingPaymentMultiSession();
         stubScheduleSave();
 
-        LocalDate dPlus1 = LocalDate.now().plusDays(1);
+        LocalDate dPlus1 = TODAY.plusDays(1);
         Schedule saved = scheduleService.createConsultantSchedule(
                 CONSULTANT_ID, CLIENT_ID, dPlus1,
                 LocalTime.of(14, 0), LocalTime.of(15, 0),
@@ -344,7 +371,7 @@ class ScheduleServiceImplImmediateReservationNotificationTest {
         stubMappingPendingPaymentMultiSession();
         stubScheduleSave();
 
-        LocalDate dPlus2 = LocalDate.now().plusDays(2);
+        LocalDate dPlus2 = TODAY.plusDays(2);
         Schedule saved = scheduleService.createConsultantSchedule(
                 CONSULTANT_ID, CLIENT_ID, dPlus2,
                 LocalTime.of(14, 0), LocalTime.of(15, 0),
@@ -365,7 +392,7 @@ class ScheduleServiceImplImmediateReservationNotificationTest {
         stubScheduleSave();
         TransactionSynchronizationManager.initSynchronization();
 
-        LocalDate dPlus2 = LocalDate.now().plusDays(2);
+        LocalDate dPlus2 = TODAY.plusDays(2);
         scheduleService.createConsultantSchedule(
                 CONSULTANT_ID, CLIENT_ID, dPlus2,
                 LocalTime.of(14, 0), LocalTime.of(15, 0),
@@ -386,6 +413,53 @@ class ScheduleServiceImplImmediateReservationNotificationTest {
             .dispatchReservationImmediateLate(anyLong());
         verify(batchNotificationDispatchService, never())
             .dispatchReservationImmediateSingle(anyLong());
+    }
+
+    @Test
+    @DisplayName("세션 시작 전 → 즉시 SMS 발송")
+    void executeImmediate_whenBeforeSessionStart_dispatches() throws Exception {
+        stubMappingSingleSession();
+        Schedule schedule = bookedSchedule(TODAY, LocalTime.of(14, 0));
+        pinClock(TODAY.atTime(13, 59), ZONE_SEOUL);
+
+        invokeExecuteImmediate(schedule);
+
+        verify(batchNotificationDispatchService).dispatchReservationImmediateSingle(SAVED_SCHEDULE_ID);
+    }
+
+    @Test
+    @DisplayName("세션 시작 후 → 즉시 SMS 미발송 + 사유 로그")
+    void executeImmediate_whenAfterSessionStart_skipsAndLogs() throws Exception {
+        stubMappingSingleSession();
+        Schedule schedule = bookedSchedule(TODAY, LocalTime.of(9, 0));
+        pinClock(TODAY.atTime(10, 0), ZONE_SEOUL);
+
+        invokeExecuteImmediate(schedule);
+
+        verify(batchNotificationDispatchService, never()).dispatchReservationImmediateSingle(anyLong());
+        verify(batchNotificationDispatchService, never()).dispatchReservationImmediateLate(anyLong());
+        verify(batchNotificationDispatchService, never()).dispatchReservationReminderD2(anyLong());
+        assertThat(logAppender.list)
+                .anyMatch(e -> e.getFormattedMessage().contains("즉시 예약 SMS skip(일정 시작 경과)")
+                        && e.getFormattedMessage().contains(String.valueOf(SAVED_SCHEDULE_ID)));
+    }
+
+    @Test
+    @DisplayName("D-N 판정은 sessionStartZoneId 기준 LocalDate")
+    void executeImmediate_daysUntil_usesSessionStartZone() throws Exception {
+        stubMappingMultiSession();
+        // Instant 2026-06-14T16:00Z = Seoul 6/15 01:00, UTC 6/14 16:00
+        Instant instant = Instant.parse("2026-06-14T16:00:00Z");
+        scheduleService.useSessionStartClock(Clock.fixed(instant, ZoneId.of("UTC")));
+        ReflectionTestUtils.setField(scheduleService, "sessionStartZoneId", ZONE_SEOUL.getId());
+
+        // Seoul 기준 today=6/15 → schedule 6/17 = D-2. UTC 기준이면 D-3(즉시 없음).
+        Schedule schedule = bookedSchedule(LocalDate.of(2026, 6, 17), LocalTime.of(14, 0));
+        invokeExecuteImmediate(schedule);
+
+        verify(batchNotificationDispatchService).dispatchReservationReminderD2(SAVED_SCHEDULE_ID);
+        verify(batchNotificationDispatchService, never()).dispatchReservationImmediateLate(anyLong());
+        assertThat(ScheduleSessionStartGate.resolveZone(ZONE_SEOUL.getId())).isEqualTo(ZONE_SEOUL);
     }
 
     // ---------------------------------------------------------------- fixtures
@@ -508,6 +582,27 @@ class ScheduleServiceImplImmediateReservationNotificationTest {
         when(mappingRepository.findActiveExhaustedOrPendingPaymentListByTenantIdAndConsultantIdAndClientId(
                 TENANT_ID, CONSULTANT_ID, CLIENT_ID))
                 .thenReturn(List.of(mapping));
+    }
+
+    private Schedule bookedSchedule(LocalDate date, LocalTime startTime) {
+        Schedule schedule = new Schedule();
+        schedule.setId(SAVED_SCHEDULE_ID);
+        schedule.setTenantId(TENANT_ID);
+        schedule.setConsultantId(CONSULTANT_ID);
+        schedule.setClientId(CLIENT_ID);
+        schedule.setDate(date);
+        schedule.setStartTime(startTime);
+        schedule.setEndTime(startTime.plusHours(1));
+        schedule.setStatus(ScheduleStatus.BOOKED);
+        schedule.setMappingId(MAPPING_ID);
+        return schedule;
+    }
+
+    private void invokeExecuteImmediate(Schedule schedule) throws Exception {
+        Method method = ScheduleServiceImpl.class
+                .getDeclaredMethod("executeImmediateReservationNotification", Schedule.class);
+        method.setAccessible(true);
+        method.invoke(scheduleService, schedule);
     }
 
 }

@@ -15,8 +15,11 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * 인증 실패 시 처리하는 클래스
- * 
+ * 인증 실패 시 처리하는 클래스.
+ *
+ * <p>Spring Security 미인증 → HTTP 401. 권한 없음(403)은
+ * {@link CustomAccessDeniedHandler} / GEH {@code AccessDeniedException} 경로.</p>
+ *
  * @author MindGarden
  * @version 1.0.0
  * @since 2024-12-19

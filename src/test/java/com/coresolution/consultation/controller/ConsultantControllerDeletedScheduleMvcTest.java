@@ -68,19 +68,23 @@ class ConsultantControllerDeletedScheduleMvcTest {
     }
 
     @Test
-    @DisplayName("POST/PUT/DELETE /consultants/{id}/schedule/{sid} — NoHandlerFound → GEH 500 [구멍: 의도 404/405]")
-    void deletedConsultantScheduleNested_geh500() throws Exception {
+    @DisplayName("POST/PUT/DELETE /consultants/{id}/schedule/{sid} — NoHandlerFound → GEH 404")
+    void deletedConsultantScheduleNested_notFound() throws Exception {
         MockHttpSession session = sessionWithAdmin();
         for (MockHttpServletRequestBuilder req : List.of(
                 post(BASE + "/1").contentType(MediaType.APPLICATION_JSON).content("{}").session(session),
                 put(BASE + "/1").contentType(MediaType.APPLICATION_JSON).content("{}").session(session),
                 delete(BASE + "/1").session(session))) {
             MvcResult result = mockMvc.perform(req).andReturn();
-            assertThat(result.getResponse().getStatus()).isEqualTo(500);
-            assertThat(result.getResolvedException())
-                    .isInstanceOfAny(
-                            NoResourceFoundException.class,
-                            org.springframework.web.servlet.NoHandlerFoundException.class);
+            assertThat(result.getResponse().getStatus())
+                    .as("삭제 nested schedule URL은 404(또는 405), 500 금지")
+                    .isIn(404, 405);
+            if (result.getResponse().getStatus() == 404) {
+                assertThat(result.getResolvedException())
+                        .isInstanceOfAny(
+                                NoResourceFoundException.class,
+                                org.springframework.web.servlet.NoHandlerFoundException.class);
+            }
         }
     }
 

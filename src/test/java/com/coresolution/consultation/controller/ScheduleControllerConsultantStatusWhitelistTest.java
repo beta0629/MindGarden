@@ -178,6 +178,10 @@ class ScheduleControllerConsultantStatusWhitelistTest {
     @Test
     @DisplayName("STAFF PUT status=BOOKED → SCHEDULE_MODIFY 경로로 허용(회귀)")
     void staffPutBooked_allowedViaScheduleModify() {
+        // STAFF는 ADMIN과 달리 자동 허용 없음 — DB role_permissions SSOT mock
+        when(dynamicPermissionService.hasPermission(any(User.class), eq("SCHEDULE_MODIFY")))
+                .thenReturn(true);
+
         ResponseEntity<ApiResponse<Map<String, Object>>> response = controller.updateSchedule(
                 SCHEDULE_ID,
                 Map.of("status", ScheduleStatus.BOOKED.name()),
@@ -185,6 +189,7 @@ class ScheduleControllerConsultantStatusWhitelistTest {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         verify(scheduleService).updateSchedule(eq(SCHEDULE_ID), any(Schedule.class));
+        verify(dynamicPermissionService).hasPermission(any(User.class), eq("SCHEDULE_MODIFY"));
     }
 
     private void stubOwnedBookedSchedule() {

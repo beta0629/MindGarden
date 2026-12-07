@@ -93,12 +93,14 @@ class AdminServiceAutoCompleteWithReminderTest {
         assertThat(first.get("success")).isEqualTo(true);
         assertThat(first.get("completedSchedules")).isEqualTo(1);
         verify(scheduleService, times(1)).deductSessionAtCompletionIfNeeded(schedule);
+        verify(scheduleService, times(1)).dispatchSessionLifecycleAfterCompletion(schedule);
         assertThat(schedule.getStatus()).isEqualTo(ScheduleStatus.COMPLETED);
 
         // 두 번째 실행: 후보 목록에는 남아 있어도 최신 상태가 COMPLETED 라 건너뛴다.
         Map<String, Object> second = adminService.autoCompleteSchedulesWithReminder();
         assertThat(second.get("completedSchedules")).isEqualTo(0);
         verify(scheduleService, times(1)).deductSessionAtCompletionIfNeeded(schedule);
+        verify(scheduleService, times(1)).dispatchSessionLifecycleAfterCompletion(schedule);
     }
 
     @Test

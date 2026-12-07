@@ -119,7 +119,7 @@ class ConsultationServiceImplCompleteBeforeStartTest {
     }
 
     @Test
-    @DisplayName("연동 일정 시작 후 → 일정 COMPLETED, 차감 훅·급여 동기 각 1회")
+    @DisplayName("연동 일정 시작 후 → 일정 COMPLETED, 차감·급여·회기 라이프사이클 훅 각 1회")
     void completeConsultation_afterStart_completesOnce() {
         service.completeConsultation(CONSULTATION_ID, "note", 5);
 
@@ -127,6 +127,7 @@ class ConsultationServiceImplCompleteBeforeStartTest {
         verify(scheduleService, times(1)).requireSessionStartedForCompletion(linkedSchedule);
         verify(scheduleService, times(1)).deductSessionAtCompletionIfNeeded(linkedSchedule);
         verify(salaryLateSessionAutoSyncService, times(1)).syncAfterScheduleCompleted(linkedSchedule);
+        verify(scheduleService, times(1)).dispatchSessionLifecycleAfterCompletion(linkedSchedule);
     }
 
     @Test
@@ -139,5 +140,6 @@ class ConsultationServiceImplCompleteBeforeStartTest {
         verify(scheduleService, never()).requireSessionStartedForCompletion(any());
         verify(scheduleService, never()).deductSessionAtCompletionIfNeeded(any());
         verify(salaryLateSessionAutoSyncService, never()).syncAfterScheduleCompleted(any());
+        verify(scheduleService, never()).dispatchSessionLifecycleAfterCompletion(any());
     }
 }

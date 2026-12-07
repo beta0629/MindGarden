@@ -7,7 +7,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * FE 호출처 0 인 UserController 쓰기 엔드포인트·ConsultantController schedule stub 제거 회귀.
+ * FE 호출처 0 인 UserController 쓰기·중복검사 엔드포인트·ConsultantController schedule stub 제거 회귀.
  *
  * @author MindGarden
  * @since 2026-12-07
@@ -24,6 +24,16 @@ class UserControllerDeletedEndpointsTest {
         assertNoMethod(UserController.class, "addExperience");
         assertNoMethod(UserController.class, "incrementConsultations");
         assertNoMethod(UserController.class, "updateLastLogin");
+    }
+
+    @Test
+    @DisplayName("UserController — password/reset-password/duplicate-check 메서드 없음")
+    void userController_passwordAndDuplicateHandlersAbsent() {
+        assertNoMethod(UserController.class, "changePassword");
+        assertNoMethod(UserController.class, "resetPassword");
+        assertNoMethod(UserController.class, "checkEmailDuplicate");
+        assertNoMethod(UserController.class, "checkNicknameDuplicate");
+        assertNoMethod(UserController.class, "checkPhoneDuplicate");
     }
 
     @Test

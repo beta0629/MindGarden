@@ -71,6 +71,7 @@ import lombok.NoArgsConstructor;
         "password",
         "passwordResetToken",
         "passwordResetExpiresAt",
+        "emailVerificationToken",
         "userSocialAccounts"
 })
 public class User extends BaseEntity implements Serializable {
@@ -286,6 +287,7 @@ public class User extends BaseEntity implements Serializable {
     @Builder.Default
     private Boolean isEmailVerified = false;
     
+    @JsonIgnore
     @Column(name = "email_verification_token", length = 100)
     private String emailVerificationToken;
     
@@ -475,39 +477,6 @@ public class User extends BaseEntity implements Serializable {
     private Integer preferredSessionDuration = 50;
     
     // 비즈니스 메서드
-    /**
-     * 경험치 추가
-     */
-    public void addExperiencePoints(Long points) {
-        if (points != null && points > 0) {
-            this.experiencePoints += points;
-            this.lastGradeUpdate = LocalDateTime.now();
-        }
-    }
-    
-    /**
-     * 상담 횟수 증가
-     */
-    public void incrementConsultations() {
-        this.totalConsultations++;
-    }
-    
-    /**
-     * 마지막 로그인 시간 업데이트
-     */
-    public void updateLastLogin() {
-        this.lastLoginAt = LocalDateTime.now();
-    }
-    
-    /**
-     * 이메일 인증 완료
-     */
-    public void verifyEmail() {
-        this.isEmailVerified = true;
-        this.emailVerificationToken = null;
-        this.emailVerificationExpiresAt = null;
-    }
-    
     /**
      * 비밀번호 변경
      */
@@ -715,6 +684,7 @@ public class User extends BaseEntity implements Serializable {
         this.isEmailVerified = isEmailVerified;
     }
     
+    @JsonIgnore
     public String getEmailVerificationToken() {
         return emailVerificationToken;
     }

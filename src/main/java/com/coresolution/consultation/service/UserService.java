@@ -271,12 +271,7 @@ public interface UserService extends BaseService<User, Long> {
      * 사용자 비밀번호 변경
      */
     void changePassword(Long userId, String oldPassword, String newPassword);
-    
-    /**
-     * 사용자 비밀번호 재설정
-     */
-    void resetPassword(String email);
-    
+
     /**
      * 사용자 계정 활성화/비활성화
      */

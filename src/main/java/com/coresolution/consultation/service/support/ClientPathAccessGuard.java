@@ -167,6 +167,43 @@ public class ClientPathAccessGuard {
     }
 
     /**
+     * 사용자 프로필 이미지 메타 조회 권한을 검증한다.
+     *
+     * <p>허용: 본인, 같은 테넌트 ADMIN·STAFF, 상담사↔내담자 배정(매핑) 상대.
+     * 그 외·다른 테넌트·미인증은 거부.</p>
+     *
+     * @param session HTTP 세션
+     * @param userId  대상 사용자 ID
+     * @return 세션 사용자
+     * @throws UnauthorizedException 로그인 사용자가 없을 때
+     * @throws AccessDeniedException 본인·관리자·매핑 조건 불충족 또는 테넌트 불일치
+     * @author CoreSolution
+     * @since 2026-12-07
+     */
+    public User requireUserProfileImageAccess(HttpSession session, Long userId) {
+        User caller = requireCaller(session);
+        UserRole role = requireRole(caller);
+        String tenantId = resolveTenantId(caller);
+        if (userId == null) {
+            deny(DENIAL_UNKNOWN_CALLER, caller, "userId", null);
+        }
+        if (Objects.equals(caller.getId(), userId)) {
+            return caller;
+        }
+        if (isTenantManager(caller)) {
+            assertUserInTenant(caller, tenantId, "userId", userId);
+            return caller;
+        }
+        if (role.isConsultant() && hasAnyMapping(tenantId, caller.getId(), userId)) {
+            return caller;
+        }
+        if (role.isClient() && hasAnyMapping(tenantId, userId, caller.getId())) {
+            return caller;
+        }
+        throw denied(DENIAL_UNKNOWN_CALLER, caller, "userId", userId);
+    }
+
+    /**
      * 일정 예약 확정 권한을 검증한다.
      *
      * <p>ADMIN·STAFF 는 허용. CONSULTANT 는 배정된 담당 상담사일 때만 허용.

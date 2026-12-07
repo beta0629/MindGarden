@@ -69,7 +69,6 @@ import org.springframework.security.access.AccessDeniedException;
 class ScheduleControllerStaffPermissionTest {
 
     private static final String TENANT_ID = "tenant-staff-permission-1";
-    private static final String SPOOFED_ADMIN_PARAM = "ADMIN";
     private static final Long OWN_CONSULTANT_ID = 3L;
     private static final Long OTHER_CONSULTANT_ID = 99L;
 
@@ -116,10 +115,10 @@ class ScheduleControllerStaffPermissionTest {
         body.put("adminNote", "테스트 확정");
 
         ResponseEntity<ApiResponse<Map<String, Object>>> response =
-                controller.confirmSchedule(42L, body, null, sessionOf(2L, UserRole.STAFF));
+                controller.confirmSchedule(42L, body, sessionOf(2L, UserRole.STAFF));
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        verify(scheduleService, times(1)).confirmSchedule(eq(42L), anyString());
+        verify(scheduleService, times(1)).confirmSchedule(eq(42L), anyString(), eq(UserRole.STAFF));
         verify(auditLogService, times(1)).log(
                 eq(TENANT_ID),
                 eq(2L),
@@ -137,10 +136,10 @@ class ScheduleControllerStaffPermissionTest {
         stubConfirm(43L);
 
         ResponseEntity<ApiResponse<Map<String, Object>>> response =
-                controller.confirmSchedule(43L, new HashMap<>(), null, sessionOf(1L, UserRole.ADMIN));
+                controller.confirmSchedule(43L, new HashMap<>(), sessionOf(1L, UserRole.ADMIN));
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        verify(scheduleService, times(1)).confirmSchedule(eq(43L), anyString());
+        verify(scheduleService, times(1)).confirmSchedule(eq(43L), anyString(), eq(UserRole.ADMIN));
         verify(auditLogService, times(1)).log(
                 eq(TENANT_ID),
                 eq(1L),
@@ -159,10 +158,11 @@ class ScheduleControllerStaffPermissionTest {
 
         ResponseEntity<ApiResponse<Map<String, Object>>> response =
                 controller.confirmSchedule(
-                        44L, new HashMap<>(), null, sessionOf(OWN_CONSULTANT_ID, UserRole.CONSULTANT));
+                        44L, new HashMap<>(), sessionOf(OWN_CONSULTANT_ID, UserRole.CONSULTANT));
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        verify(scheduleService, times(1)).confirmSchedule(eq(44L), anyString());
+        verify(scheduleService, times(1)).confirmSchedule(
+                eq(44L), anyString(), eq(UserRole.CONSULTANT));
         verify(auditLogService, times(1)).log(
                 eq(TENANT_ID),
                 eq(OWN_CONSULTANT_ID),
@@ -179,23 +179,23 @@ class ScheduleControllerStaffPermissionTest {
         stubScheduleLookup(45L, OTHER_CONSULTANT_ID);
 
         assertThatThrownBy(() -> controller.confirmSchedule(
-                45L, new HashMap<>(), null, sessionOf(OWN_CONSULTANT_ID, UserRole.CONSULTANT)))
+                45L, new HashMap<>(), sessionOf(OWN_CONSULTANT_ID, UserRole.CONSULTANT)))
                 .isInstanceOf(AccessDeniedException.class)
                 .hasMessage(ClientPathAccessGuard.DENIAL_ASSIGNED_CONSULTANT_ONLY);
-        verify(scheduleService, never()).confirmSchedule(anyLong(), anyString());
+        verify(scheduleService, never()).confirmSchedule(anyLong(), anyString(), any());
         verify(auditLogService, never()).log(
                 anyString(), any(), anyString(), any(), any(), anyString(), any());
     }
 
     @Test
-    @DisplayName("반례(권한) — CLIENT 가 userRole=ADMIN 으로 위장해도 403, 확정 없음")
-    void clientSpoofingAdminParam_forbidden() {
+    @DisplayName("반례(권한) — CLIENT 는 403, 확정 없음")
+    void clientConfirm_forbidden() {
         stubScheduleLookup(46L, OWN_CONSULTANT_ID);
 
         assertThatThrownBy(() -> controller.confirmSchedule(
-                46L, new HashMap<>(), SPOOFED_ADMIN_PARAM, sessionOf(4L, UserRole.CLIENT)))
+                46L, new HashMap<>(), sessionOf(4L, UserRole.CLIENT)))
                 .isInstanceOf(AccessDeniedException.class);
-        verify(scheduleService, never()).confirmSchedule(anyLong(), anyString());
+        verify(scheduleService, never()).confirmSchedule(anyLong(), anyString(), any());
         verify(auditLogService, never()).log(
                 anyString(), any(), anyString(), any(), any(), anyString(), any());
     }
@@ -207,9 +207,9 @@ class ScheduleControllerStaffPermissionTest {
         MockHttpSession session = sessionOf(5L, UserRole.ADMIN);
         ((User) session.getAttribute(SessionConstants.USER_OBJECT)).setTenantId("tenant-other");
 
-        assertThatThrownBy(() -> controller.confirmSchedule(47L, new HashMap<>(), null, session))
+        assertThatThrownBy(() -> controller.confirmSchedule(47L, new HashMap<>(), session))
                 .isInstanceOf(AccessDeniedException.class);
-        verify(scheduleService, never()).confirmSchedule(anyLong(), anyString());
+        verify(scheduleService, never()).confirmSchedule(anyLong(), anyString(), any());
         verify(auditLogService, never()).log(
                 anyString(), any(), anyString(), any(), any(), anyString(), any());
     }
@@ -229,7 +229,8 @@ class ScheduleControllerStaffPermissionTest {
         Schedule confirmed = new Schedule();
         confirmed.setId(id);
         confirmed.setStatus(ScheduleStatus.CONFIRMED);
-        lenient().when(scheduleService.confirmSchedule(eq(id), anyString())).thenReturn(confirmed);
+        lenient().when(scheduleService.confirmSchedule(eq(id), anyString(), any(UserRole.class)))
+                .thenReturn(confirmed);
     }
 
     private MockHttpSession sessionOf(Long userId, UserRole role) {

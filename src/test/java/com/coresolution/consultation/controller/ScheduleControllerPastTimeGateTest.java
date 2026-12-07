@@ -183,7 +183,7 @@ class ScheduleControllerPastTimeGateTest {
     @DisplayName("지난 날짜 그대로 상태만 변경(슬롯 미변경) → 과거 판정 생략")
     void samePastDate_statusOnly_notJudged() {
         Map<String, Object> body = slotBody(PAST_DATE, "11:00", "11:50");
-        body.put("status", ScheduleStatus.CONFIRMED.name());
+        body.put("status", ScheduleStatus.IN_PROGRESS.name());
 
         ResponseEntity<ApiResponse<Map<String, Object>>> response =
             controller.updateSchedule(SCHEDULE_ID, body, session);

@@ -9,6 +9,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.coresolution.consultation.constant.ScheduleServiceUserFacingMessages;
 import com.coresolution.consultation.constant.ScheduleStatus;
 import com.coresolution.consultation.constant.SessionConstants;
 import com.coresolution.consultation.constant.UserRole;
@@ -150,10 +151,24 @@ class ScheduleControllerCompleteBeforeStartTest {
     }
 
     @Test
-    @DisplayName("COMPLETED 외 상태 변경(CONFIRMED)은 시작 판정을 거치지 않는다")
-    void nonCompletedStatus_skipsGate() {
+    @DisplayName("PUT status=CONFIRMED 는 시작 판정 전에 거부되고 update 없음")
+    void confirmedViaPut_rejectedBeforeServiceUpdate() {
         Map<String, Object> body = new HashMap<>();
         body.put("status", ScheduleStatus.CONFIRMED.name());
+
+        assertThatThrownBy(() -> controller.updateSchedule(SCHEDULE_ID, body, session))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage(ScheduleServiceUserFacingMessages.MSG_CONFIRM_VIA_CONFIRM_ENDPOINT_ONLY);
+
+        verify(scheduleService, never()).requireSessionStartedForCompletion(any());
+        verify(scheduleService, never()).updateSchedule(any(), any());
+    }
+
+    @Test
+    @DisplayName("COMPLETED 외 상태 변경(IN_PROGRESS)은 시작 판정을 거치지 않는다")
+    void nonCompletedStatus_skipsGate() {
+        Map<String, Object> body = new HashMap<>();
+        body.put("status", ScheduleStatus.IN_PROGRESS.name());
 
         controller.updateSchedule(SCHEDULE_ID, body, session);
 

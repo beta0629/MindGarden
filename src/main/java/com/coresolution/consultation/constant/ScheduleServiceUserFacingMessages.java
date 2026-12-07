@@ -63,6 +63,24 @@ public final class ScheduleServiceUserFacingMessages {
     public static final String MSG_SCHEDULE_STATUS_NOT_CONFIRMABLE =
             "현재 상태에서는 일정을 확정할 수 없습니다. 예약됨 또는 가예약 일정만 확정할 수 있습니다.";
 
+    /**
+     * 일반 일정 수정(PUT /schedules/{id})으로 CONFIRMED 전이를 요청한 경우.
+     * 확정은 예약 확정 API({@code PUT /schedules/{id}/confirm})만 허용한다.
+     */
+    public static final String MSG_CONFIRM_VIA_CONFIRM_ENDPOINT_ONLY =
+            "일정 확정은 예약 확정 기능으로만 처리할 수 있습니다. 일반 수정으로는 확정할 수 없습니다.";
+
+    /**
+     * 확정 메모 접두사. 역할 표시명은 {@link UserRole#getDisplayName()} 사용.
+     *
+     * @param confirmerRole 호출자 역할 (null 이면 ADMIN 표시명)
+     * @return {@code [표시명 확정] } 접두사
+     */
+    public static String confirmNotePrefix(UserRole confirmerRole) {
+        UserRole role = confirmerRole != null ? confirmerRole : UserRole.ADMIN;
+        return "[" + role.getDisplayName() + " 확정] ";
+    }
+
     /** 취소·완료된 일정을 예약·확정·진행 중으로 되돌리려 한 경우 (회기 변경 없음). */
     public static final String MSG_SCHEDULE_TERMINAL_REOCCUPY_DENIED =
             "취소되었거나 완료된 일정은 다시 예약·확정 상태로 바꿀 수 없습니다. 새 일정을 등록해 주세요.";

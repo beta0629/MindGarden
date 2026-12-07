@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import com.coresolution.consultation.constant.ConsultationType;
+import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.dto.CumulativeConsultantCountsResponse;
 import com.coresolution.consultation.dto.CumulativeMissingConsultationLogsResponse;
 import com.coresolution.consultation.dto.MonthlyConsultantCountsResponse;
@@ -159,9 +160,25 @@ public interface ScheduleService {
     Schedule cancelSchedule(Long scheduleId, String reason);
     
     /**
-     * 예약 확정 (관리자가 입금 확인 후)
+     * 예약 확정 (관리자·사무원 또는 담당 상담사). 호출자 역할은 확정 메모 접두사에 반영된다.
+     *
+     * @param scheduleId 스케줄 ID
+     * @param adminNote 확정 메모
+     * @param confirmerRole 호출자 역할 ({@link UserRole#getDisplayName()} 사용)
+     * @return 확정된(또는 이미 확정이면 그대로인) 스케줄
      */
-    Schedule confirmSchedule(Long scheduleId, String adminNote);
+    Schedule confirmSchedule(Long scheduleId, String adminNote, UserRole confirmerRole);
+
+    /**
+     * 예약 확정 — 역할 미지정 시 관리자 표시명 접두사(호환 오버로드).
+     *
+     * @param scheduleId 스케줄 ID
+     * @param adminNote 확정 메모
+     * @return 확정된 스케줄
+     */
+    default Schedule confirmSchedule(Long scheduleId, String adminNote) {
+        return confirmSchedule(scheduleId, adminNote, null);
+    }
     
     /**
      * 스케줄 완료

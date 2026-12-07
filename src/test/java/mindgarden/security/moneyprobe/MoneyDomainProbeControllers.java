@@ -237,15 +237,34 @@ public class MoneyDomainProbeControllers {
 
     @RestController
     @RequestMapping("/api/v1/payments")
-    @PreAuthorize(PermissionExpressionConstants.HAS_FINANCIAL_MANAGE)
     static class PaymentProbe {
         @GetMapping
-        ResponseEntity<Map<String, Object>> get() {
+        @PreAuthorize(PermissionExpressionConstants.HAS_FINANCIAL_MANAGE)
+        ResponseEntity<Map<String, Object>> getAll() {
             return ok();
         }
 
         @PostMapping
-        ResponseEntity<Map<String, Object>> post() {
+        @PreAuthorize(PermissionExpressionConstants.HAS_FINANCIAL_MANAGE)
+        ResponseEntity<Map<String, Object>> create() {
+            return ok();
+        }
+
+        @GetMapping("/pay-own-1")
+        @PreAuthorize(PermissionExpressionConstants.HAS_PAYMENT_VIEW_OWN)
+        ResponseEntity<Map<String, Object>> getOwn() {
+            return ok();
+        }
+
+        @GetMapping("/payer/500")
+        @PreAuthorize(PermissionExpressionConstants.HAS_PAYMENT_VIEW_OWN)
+        ResponseEntity<Map<String, Object>> getByPayer() {
+            return ok();
+        }
+
+        @PostMapping("/pay-own-1/verify")
+        @PreAuthorize(PermissionExpressionConstants.HAS_PAYMENT_VIEW_OWN)
+        ResponseEntity<Map<String, Object>> verifyOwn() {
             return ok();
         }
 

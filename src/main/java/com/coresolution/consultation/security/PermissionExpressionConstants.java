@@ -1,6 +1,7 @@
 package com.coresolution.consultation.security;
 
 import com.coresolution.consultation.constant.ErpRestrictedPermissions;
+import com.coresolution.consultation.constant.PaymentSelfPermissions;
 import com.coresolution.consultation.constant.SalarySelfPermissions;
 
 /**
@@ -61,6 +62,12 @@ public final class PermissionExpressionConstants {
      */
     public static final String HAS_SALARY_VIEW_OWN =
             "hasPermission(null, '" + SalarySelfPermissions.SALARY_VIEW_OWN + "')";
+
+    /**
+     * 내담자 본인 결제 조회·검증 — ErpRestricted 아님. CLIENT(+ADMIN) baseline.
+     */
+    public static final String HAS_PAYMENT_VIEW_OWN =
+            "hasPermission(null, '" + PaymentSelfPermissions.PAYMENT_VIEW_OWN + "')";
 
     private PermissionExpressionConstants() {
         // constants

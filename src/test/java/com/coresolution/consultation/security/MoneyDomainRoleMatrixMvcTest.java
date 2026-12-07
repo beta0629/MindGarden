@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 import java.util.List;
 import java.util.stream.Stream;
+import com.coresolution.consultation.constant.PaymentSelfPermissions;
 import com.coresolution.consultation.constant.SalarySelfPermissions;
 import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.entity.User;
@@ -36,8 +37,8 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 /**
  * Money domain 역할×엔드포인트 MockMvc 매트릭스.
  *
- * <p>미인증 401 · CLIENT/STAFF/CONSULTANT(관리 머니) 403 · CONSULTANT 본인급여 2xx ·
- * ADMIN 비(401/403) · 공개 웹훅 미인증 2xx.</p>
+ * <p>미인증 401 · CLIENT/STAFF/CONSULTANT(관리 머니) 403 · CLIENT 본인결제 2xx ·
+ * CONSULTANT 본인급여 2xx · ADMIN 비(401/403) · 공개 웹훅 미인증 2xx.</p>
  *
  * @author MindGarden
  * @since 2026-12-08
@@ -65,6 +66,13 @@ class MoneyDomainRoleMatrixMvcTest {
                 .thenAnswer(inv -> {
                     User u = inv.getArgument(0);
                     return u != null && u.getRole() == UserRole.CONSULTANT;
+                });
+        lenient().when(dynamicPermissionService.hasPermission(any(User.class),
+                        eq(PaymentSelfPermissions.PAYMENT_VIEW_OWN)))
+                .thenAnswer(inv -> {
+                    User u = inv.getArgument(0);
+                    return u != null && (u.getRole() == UserRole.CLIENT
+                            || u.getRole() == UserRole.ADMIN);
                 });
     }
 
@@ -111,7 +119,7 @@ class MoneyDomainRoleMatrixMvcTest {
                 Arguments.of(Named.of("SalaryBatch POST", post("/api/v1/admin/salary-batch/execute"))),
                 Arguments.of(Named.of("SalaryConfig GET", get("/api/v1/admin/salary-config/settings"))),
                 Arguments.of(Named.of("SalaryConfig POST", post("/api/v1/admin/salary-config/settings"))),
-                Arguments.of(Named.of("Payment GET", get("/api/v1/payments"))),
+                Arguments.of(Named.of("Payment GET all", get("/api/v1/payments"))),
                 Arguments.of(Named.of("Payment POST", post("/api/v1/payments"))),
                 Arguments.of(Named.of("Payment refund", post("/api/v1/payments/x/refund"))),
                 Arguments.of(Named.of("PaymentTest GET", get("/api/v1/test/payment/health"))),
@@ -190,6 +198,38 @@ class MoneyDomainRoleMatrixMvcTest {
 
     static Stream<Arguments> consultantSelfSalary() {
         return Stream.of(Arguments.of(get("/api/v1/consultants/me/salary-calculations")));
+    }
+
+    @ParameterizedTest(name = "CLIENT 본인결제 → not 401/403 · {0}")
+    @MethodSource("clientOwnPayment")
+    void client_ownPayment_allowed(MockHttpServletRequestBuilder request) throws Exception {
+        authenticate(UserRole.CLIENT);
+        MvcResult result = mockMvc.perform(request).andReturn();
+        assertThat(result.getResponse().getStatus()).isNotIn(401, 403);
+    }
+
+    @ParameterizedTest(name = "STAFF 본인결제 경로 → 403 · {0}")
+    @MethodSource("clientOwnPayment")
+    void staff_ownPaymentPath_forbidden(MockHttpServletRequestBuilder request) throws Exception {
+        authenticate(UserRole.STAFF);
+        MvcResult result = mockMvc.perform(request).andReturn();
+        assertThat(result.getResponse().getStatus()).isEqualTo(403);
+    }
+
+    @ParameterizedTest(name = "ADMIN 본인결제 경로 → not 401/403 · {0}")
+    @MethodSource("clientOwnPayment")
+    void admin_ownPaymentPath_allowed(MockHttpServletRequestBuilder request) throws Exception {
+        authenticate(UserRole.ADMIN);
+        MvcResult result = mockMvc.perform(request).andReturn();
+        assertThat(result.getResponse().getStatus()).isNotIn(401, 403);
+    }
+
+    static Stream<Arguments> clientOwnPayment() {
+        return Stream.of(
+                Arguments.of(Named.of("Payment GET own", get("/api/v1/payments/pay-own-1"))),
+                Arguments.of(Named.of("Payment GET payer", get("/api/v1/payments/payer/500"))),
+                Arguments.of(Named.of("Payment verify", post("/api/v1/payments/pay-own-1/verify")))
+        );
     }
 
     @ParameterizedTest(name = "공개 웹훅 미인증 → not 401/403")

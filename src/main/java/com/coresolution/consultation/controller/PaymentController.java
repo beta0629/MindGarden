@@ -56,7 +56,6 @@ import lombok.extern.slf4j.Slf4j;
 @RequestMapping("/api/v1/payments") // 표준화 2025-12-05: 레거시 경로 제거
 @RequiredArgsConstructor
 @CrossOrigin(origins = "*")
-@PreAuthorize(PermissionExpressionConstants.HAS_FINANCIAL_MANAGE)
 public class PaymentController extends BaseApiController {
 
     /** CONSULTANT 가 결제 정보를 조회·수정·통계에 접근할 때 발생시키는 권한 거부 사유. */
@@ -85,7 +84,7 @@ public class PaymentController extends BaseApiController {
      * 결제 단건 조회. CLIENT 호출 시 본인 소유 결제만 허용한다.
      */
     @GetMapping("/{paymentId}")
-    @PreAuthorize(PermissionExpressionConstants.HAS_FINANCIAL_MANAGE)
+    @PreAuthorize(PermissionExpressionConstants.HAS_PAYMENT_VIEW_OWN)
     public ResponseEntity<ApiResponse<PaymentResponse>> getPayment(
             @PathVariable String paymentId,
             HttpSession session) {
@@ -101,7 +100,7 @@ public class PaymentController extends BaseApiController {
      * 결제 목록 조회 (결제자별). CLIENT 호출 시 본인 ID 만 허용한다.
      */
     @GetMapping("/payer/{payerId}")
-    @PreAuthorize(PermissionExpressionConstants.HAS_FINANCIAL_MANAGE)
+    @PreAuthorize(PermissionExpressionConstants.HAS_PAYMENT_VIEW_OWN)
     public ResponseEntity<ApiResponse<Map<String, Object>>> getPaymentsByPayerId(
             @PathVariable Long payerId,
             @PageableDefault(size = 20) Pageable pageable,
@@ -193,7 +192,7 @@ public class PaymentController extends BaseApiController {
      * 결제 검증. CLIENT 는 본인 소유 결제만 검증 가능.
      */
     @PostMapping("/{paymentId}/verify")
-    @PreAuthorize(PermissionExpressionConstants.HAS_FINANCIAL_MANAGE)
+    @PreAuthorize(PermissionExpressionConstants.HAS_PAYMENT_VIEW_OWN)
     public ResponseEntity<ApiResponse<Map<String, Object>>> verifyPayment(
             @PathVariable String paymentId,
             @RequestParam BigDecimal amount,

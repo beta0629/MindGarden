@@ -80,7 +80,7 @@ class UserControllerLookupAuthzTest {
     }
 
     @Test
-    @DisplayName("미인증 — AccessDeniedException (401 경로)")
+    @DisplayName("미인증 — AccessDeniedException (403 경로)")
     void getByEmail_unauthenticated_denied() {
         sessionUtilsStatic.when(() -> SessionUtils.getCurrentUser(session)).thenReturn(null);
 

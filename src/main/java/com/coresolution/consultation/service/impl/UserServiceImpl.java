@@ -1046,39 +1046,6 @@ public class UserServiceImpl implements UserService {
         return result;
     }
     
-    /**
-     * 이메일로 임시 비밀번호를 발급하고 문자로만 안내한다.
-     * 임시 비밀번호 평문은 이메일·로그·응답에 넣지 않는다.
-     *
-     * @param email 사용자 이메일
-     * @throws RuntimeException 사용자를 찾지 못하거나 비밀번호를 갱신하지 못한 경우
-     */
-    @Override
-    public void resetPassword(String email) {
-        User found = findByEmail(email)
-                .orElseThrow(() -> new RuntimeException("이메일로 사용자를 찾을 수 없습니다: " + email));
-        User user = decryptUserPersonalData(found);
-
-        String tempPassword = generateTempPassword();
-        String tenantId = TenantContextHolder.getRequiredTenantId();
-        int updated = userRepository.updatePasswordRequiringCredentialChange(
-            user.getId(), tenantId, passwordService.encodeSecret(tempPassword), LocalDateTime.now());
-        if (updated != 1) {
-            throw new RuntimeException("비밀번호 초기화 대상을 갱신하지 못했습니다: " + user.getId());
-        }
-        if (clientCredentialNotificationService == null) {
-            log.warn("임시 비밀번호 문자 발송 실패: email={}, userId={}, reason={}",
-                EmailLogMasking.maskForLog(user.getEmail()), user.getId(),
-                ClientCredentialNotificationService.REASON_SEND_FAILED);
-            return;
-        }
-        clientCredentialNotificationService.deliverAfterCommit(sent -> log.info(
-                "임시 비밀번호 문자 처리: email={}, userId={}, smsSent={}, reason={}",
-                EmailLogMasking.maskForLog(user.getEmail()), user.getId(), sent.isSmsSent(),
-                sent.getSkipReason()),
-            user.getPhone(), user.getUserId(), tempPassword, tenantId, user.getId());
-    }
-    
     @Override
     public void setUserActive(Long id, boolean isActive) {
         User user = findActiveByIdOrThrow(id);

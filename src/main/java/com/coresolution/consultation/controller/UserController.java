@@ -507,33 +507,15 @@ public class UserController extends BaseApiController {
         return updated("프로필이 수정되었습니다.", updatedUser);
     }
     
-    /**
-     * 사용자 비밀번호 변경
-     */
-    @PutMapping("/{id}/password")
-    public ResponseEntity<ApiResponse<Void>> changePassword(
-            @PathVariable Long id,
-            @RequestParam String oldPassword,
-            @RequestParam String newPassword) {
-        userService.changePassword(id, oldPassword, newPassword);
-        return success("비밀번호가 변경되었습니다.");
-    }
-    
-    /**
-     * 사용자 비밀번호 재설정. 임시 비밀번호는 문자로만 안내한다.
-     */
-    @PostMapping("/reset-password")
-    public ResponseEntity<ApiResponse<Void>> resetPassword(@RequestParam String email) {
-        userService.resetPassword(email);
-        return success("임시 비밀번호 안내를 문자로 처리했습니다.");
-    }
-    
+    // FE 호출처 0 — PUT /{id}/password, POST /reset-password HTTP 삭제
+    // (비밀번호 변경·재설정은 Auth/PasswordManagement/AdminUser 경로 사용)
+
     /**
      * 사용자 계정 활성화/비활성화
      */
     @PutMapping("/{id}/active")
     public ResponseEntity<ApiResponse<Void>> setActive(@PathVariable Long id, @RequestParam boolean isActive, HttpSession session) {
-        User currentUser = requireAdminUserManage(session);
+        requireAdminUserManage(session);
         userService.setUserActive(id, isActive);
         return success(isActive ? "계정이 활성화되었습니다." : "계정이 비활성화되었습니다.");
     }
@@ -577,42 +559,8 @@ public class UserController extends BaseApiController {
     }
     
     // FE 호출처 0 — experience/consultations/last-login/verify-email/account/restore-account HTTP 삭제
+    // FE 호출처 0 — GET /duplicate-check/{email|nickname|phone} HTTP 삭제 (auth/admin 경로 사용)
 
-    // ==================== 중복 검사 메서드 ====================
-    
-    /**
-     * 이메일 중복 검사
-     */
-    @GetMapping("/duplicate-check/email")
-    public ResponseEntity<ApiResponse<Boolean>> checkEmailDuplicate(
-            @RequestParam String email,
-            @RequestParam(required = false) Long excludeId) {
-        boolean isDuplicate = userService.isDuplicateExcludingId(excludeId, "email", email);
-        return success(isDuplicate);
-    }
-    
-    /**
-     * 닉네임 중복 검사
-     */
-    @GetMapping("/duplicate-check/nickname")
-    public ResponseEntity<ApiResponse<Boolean>> checkNicknameDuplicate(
-            @RequestParam String nickname,
-            @RequestParam(required = false) Long excludeId) {
-        boolean isDuplicate = userService.isDuplicateExcludingId(excludeId, "nickname", nickname);
-        return success(isDuplicate);
-    }
-    
-    /**
-     * 전화번호 중복 검사
-     */
-    @GetMapping("/duplicate-check/phone")
-    public ResponseEntity<ApiResponse<Boolean>> checkPhoneDuplicate(
-            @RequestParam String phone,
-            @RequestParam(required = false) Long excludeId) {
-        boolean isDuplicate = userService.isDuplicateExcludingId(excludeId, "phone", phone);
-        return success(isDuplicate);
-    }
-    
     // ==================== 특수 조회 메서드 ====================
     
     /**
@@ -675,9 +623,19 @@ public class UserController extends BaseApiController {
         return success(userService.findByTotalConsultationsGreaterThanEqual(minCount, pageable).map(UserResponse::from));
     }
 
+    /**
+     * 사용자 프로필 이미지 메타 조회. 본인·같은 테넌트 ADMIN/STAFF·배정 매핑 상대만.
+     * FE 목록 아바타는 {@code /api/v1/files/profile-images/...} 를 쓰므로 이 API 가드와 무관하다.
+     *
+     * @param userId  대상 사용자 ID
+     * @param session HTTP 세션
+     * @return 프로필 이미지 정보
+     */
     @GetMapping("/{userId}/profile-image")
-    public ResponseEntity<ApiResponse<ProfileImageInfo>> getProfileImage(@PathVariable Long userId) {
-        log.info("🖼️ 사용자 프로필 이미지 조회: {}", userId);
+    public ResponseEntity<ApiResponse<ProfileImageInfo>> getProfileImage(
+            @PathVariable Long userId, HttpSession session) {
+        clientPathAccessGuard.requireUserProfileImageAccess(session, userId);
+        log.info("🖼️ 사용자 프로필 이미지 조회: userId={}", userId);
         ProfileImageInfo profileImageInfo = userService.getProfileImageInfo(userId);
         return success(profileImageInfo);
     }

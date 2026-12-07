@@ -47,10 +47,12 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
  * 같은 매핑 규칙(클래스+메서드 경로 결합, placeholder 해석)으로 핸들러를 모은다. 컨트롤러 인스턴스·DB·Redis 를
  * 만들지 않으므로 수 초 안에 끝난다. 경로가 {@code /api/v1/admin/**} 또는 {@code /api/admin/**} 인 핸들러만 본다.</p>
  *
- * <p><b>가드 판정</b>: (1) 메서드/클래스에 역할식이 있는 {@code @PreAuthorize}(hasRole·hasAuthority 등),
+ * <p><b>가드 판정</b>: (1) 메서드/클래스에 역할·권한식이 있는 {@code @PreAuthorize}
+ * ({@code hasRole}/{@code hasAuthority} 등, 그리고 Phase-2 카탈로그 권한 선언인 {@code hasPermission(...)}),
  * {@code @Secured}, {@code @RolesAllowed}, {@code @RequireRole} 이 있거나 (2) 핸들러 바이트코드(같은 컨트롤러·상위
  * 클래스의 헬퍼 메서드와 람다 본문까지 깊이 5 추적)에 {@code guardrails/admin-api-guard-methods.txt} 의 공통 가드
- * 호출이 하나라도 있으면 통과. 소스 정규식 대신 바이트코드를 보는 이유: 주석·문자열 오탐이 없고, 헬퍼로
+ * 호출이 하나라도 있으면 통과. {@code hasPermission} 은 카탈로그 기반 권한 가드로 취급하며, 해당 컨트롤러를
+ * PUBLIC allowlist 에 넣지 않는다. 소스 정규식 대신 바이트코드를 보는 이유: 주석·문자열 오탐이 없고, 헬퍼로
  * 감싼 가드 호출도 따라갈 수 있다. 서비스 계층 안쪽의 검사는 추적하지 않는다(그런 핸들러는 베이스라인에 사유와 함께 둔다).</p>
  *
  * <p><b>예외/베이스라인</b>: {@code guardrails/admin-api-guard-allowlist.txt} 한 파일. {@code PUBLIC} 은 의도된
@@ -69,8 +71,9 @@ class AdminApiGuardCoverageTest {
     private static final List<String> ADMIN_PREFIXES = List.of("/api/v1/admin/", "/api/admin/");
     private static final int MAX_DEPTH = 5;
     private static final Set<String> ROLE_ANNOTATIONS = Set.of("Secured", "RolesAllowed", "RequireRole");
+    /** hasRole/hasAuthority/denyAll 및 Phase-2 카탈로그 {@code hasPermission(...)} 를 가드로 인정. */
     private static final Pattern ROLE_EXPRESSION =
-        Pattern.compile("has(Any)?(Role|Authority)\\s*\\(|denyAll");
+        Pattern.compile("has(Any)?(Role|Authority)\\s*\\(|hasPermission\\s*\\(|denyAll");
 
     @Test
     @DisplayName("미가드 관리자 핸들러는 allowlist(PUBLIC/TODO) 와 정확히 일치해야 한다 (신규 FAIL · 정리된 항목 삭제 FAIL)")
@@ -94,7 +97,7 @@ class AdminApiGuardCoverageTest {
         GuardrailBaseline baseline = GuardrailBaseline.load(ALLOWLIST, Set.of("PUBLIC", "TODO"));
         List<String> failures = baseline.diff(unguarded.keySet(),
             "핸들러에서 공통 가드(ClientPathAccessGuard.requireTenantManager 등, admin-api-guard-methods.txt)를 호출하거나"
-                + " @PreAuthorize(hasRole…) 를 붙이세요. 공개 API 면 allowlist 에 'PUBLIC <key> # 사유' 추가");
+                + " @PreAuthorize(hasRole…/hasPermission…) 를 붙이세요. 공개 API 면 allowlist 에 'PUBLIC <key> # 사유' 추가");
         failures.replaceAll(f -> withPaths(f, unguarded));
         assertTrue(failures.isEmpty(), GuardrailBaseline.report("관리자 API 가드 누락", failures)
             + "\n  (전체 현재 목록: " + CURRENT_OUT + ")");

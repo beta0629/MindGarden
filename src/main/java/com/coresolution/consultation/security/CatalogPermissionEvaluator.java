@@ -19,8 +19,17 @@ import lombok.extern.slf4j.Slf4j;
  * 전달한다. 운영재무({@link ErpRestrictedPermissions})는 ADMIN 전용이며, 그 외는
  * {@link DynamicPermissionService} 의 테넌트 스코프 조회에 위임한다.</p>
  *
- * <p>Fail-closed: 미인증·익명·User 미해결·TenantContext/User 테넌트 불일치(둘 다 non-blank)는
- * 모두 false. ROLE_ADMIN authority fallback 은 두지 않는다 — 테스트는 User 를 details 에 주입한다.</p>
+ * <p>Fail-closed: 미인증·익명·User 미해결·테넌트 스코프 불일치(아래)는 모두 false.
+ * ROLE_ADMIN authority fallback 은 두지 않는다 — 테스트는 User 를 details 에 주입한다.</p>
+ *
+ * <p><strong>테넌트 스코프 (모든 카탈로그 권한 코드, ErpRestricted 포함)</strong>:
+ * {@link TenantContextHolder} tenantId 와 {@code user.tenantId} 가 둘 다 non-blank 이고
+ * 서로 같을 때만 계속 진행한다. 어느 한쪽이 blank/missing 이거나 서로 다르면 DENY.
+ * ErpRestricted ADMIN 단락보다 먼저 적용한다.</p>
+ *
+ * <p><strong>플랫폼/시스템 예외 없음</strong>: Ops({@code ROLE_OPS} · {@code /api/v1/ops/**})는
+ * 본 evaluator 를 쓰지 않으며, 여기에 플랫폼 우회(blank tenant 허용·ROLE_OPS bypass)를
+ * 두지 않는다. blank tenant 는 절대 허용하지 않는다.</p>
  *
  * @author MindGarden
  * @since 2026-12-08
@@ -72,8 +81,8 @@ public class CatalogPermissionEvaluator implements PermissionEvaluator {
             return false;
         }
 
-        if (isCrossTenantDenied(user)) {
-            log.debug("권한 판정 fail-closed: cross-tenant permission={}, contextTenant={}, userTenant={}",
+        if (!hasMatchingTenantScope(user)) {
+            log.debug("권한 판정 fail-closed: tenant 스코프 불일치 permission={}, contextTenant={}, userTenant={}",
                     permissionCode, TenantContextHolder.getTenantId(), user.getTenantId());
             return false;
         }
@@ -83,11 +92,6 @@ public class CatalogPermissionEvaluator implements PermissionEvaluator {
             log.debug("운영재무 권한 판정: permission={}, admin={}, allowed={}",
                     permissionCode, allowed, allowed);
             return allowed;
-        }
-
-        if (!hasTenantScope(user)) {
-            log.debug("권한 판정 fail-closed: tenant 없음 permission={}", permissionCode);
-            return false;
         }
 
         return dynamicPermissionService.hasPermission(user, permissionCode);
@@ -126,13 +130,13 @@ public class CatalogPermissionEvaluator implements PermissionEvaluator {
     }
 
     /**
-     * TenantContext 가 설정된 경우 User.tenantId 와 다르면 cross-tenant deny.
-     * 둘 다 non-blank 일 때만 비교한다.
+     * TenantContext 와 User.tenantId 가 둘 다 non-blank 이고 서로 같을 때만 true.
+     * blank/missing 어느 한쪽이라도 있으면 false (플랫폼 우회 없음).
      *
      * @param user 해석된 사용자
-     * @return cross-tenant 이면 true
+     * @return 매칭된 테넌트 스코프이면 true
      */
-    private static boolean isCrossTenantDenied(User user) {
+    private static boolean hasMatchingTenantScope(User user) {
         String contextTenantId = TenantContextHolder.getTenantId();
         if (contextTenantId == null || contextTenantId.isBlank()) {
             return false;
@@ -141,21 +145,6 @@ public class CatalogPermissionEvaluator implements PermissionEvaluator {
         if (userTenantId == null || userTenantId.isBlank()) {
             return false;
         }
-        return !contextTenantId.equals(userTenantId);
-    }
-
-    /**
-     * TenantContext 또는 User.tenantId 존재 여부.
-     *
-     * @param user 사용자
-     * @return 테넌트 스코프가 있으면 true
-     */
-    private static boolean hasTenantScope(User user) {
-        String tenantId = TenantContextHolder.getTenantId();
-        if (tenantId != null && !tenantId.isBlank()) {
-            return true;
-        }
-        String userTenantId = user.getTenantId();
-        return userTenantId != null && !userTenantId.isBlank();
+        return contextTenantId.equals(userTenantId);
     }
 }

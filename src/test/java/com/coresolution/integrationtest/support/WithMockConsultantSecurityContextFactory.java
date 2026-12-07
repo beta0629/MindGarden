@@ -4,6 +4,7 @@ import java.util.List;
 
 import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.entity.User;
+import com.coresolution.core.context.TenantContextHolder;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -13,6 +14,9 @@ import org.springframework.security.test.context.support.WithSecurityContextFact
 
 /**
  * {@link WithMockConsultantSecurityContext} 용 SecurityContext 팩토리.
+ *
+ * <p>{@link TenantContextHolder} 에도 동일 tenantId 를 넣어
+ * {@code CatalogPermissionEvaluator} 테넌트 fail-closed 와 정합한다.</p>
  *
  * @author MindGarden
  * @since 2026-12-07
@@ -32,6 +36,8 @@ public class WithMockConsultantSecurityContextFactory
         consultant.setPassword("test-password-not-used");
         consultant.setRole(UserRole.CONSULTANT);
         consultant.setTenantId(annotation.tenantId());
+
+        TenantContextHolder.setTenantId(annotation.tenantId());
 
         Authentication authentication = new UsernamePasswordAuthenticationToken(
                 consultant,

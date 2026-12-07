@@ -102,8 +102,34 @@ class CatalogPermissionEvaluatorTest {
     }
 
     @Test
-    @DisplayName("tenant 없음 → fail-closed (비-money 권한)")
-    void missingTenant_failClosed() {
+    @DisplayName("blank TenantContext + user.tenantId 있음 + ADMIN + ERP_ACCESS → false")
+    void blankContext_userTenantSet_adminErpAccess_false() {
+        TenantContextHolder.clear();
+        User admin = user(UserRole.ADMIN);
+        Authentication auth = authOf(admin);
+        assertThat(evaluator.hasPermission(auth, null, ErpRestrictedPermissions.ERP_ACCESS))
+                .isFalse();
+        verify(dynamicPermissionService, never()).hasPermission(any(User.class), any());
+    }
+
+    @Test
+    @DisplayName("TenantContext 있음 + user.tenantId blank/null + ADMIN + ERP_ACCESS → false")
+    void contextSet_userTenantBlank_adminErpAccess_false() {
+        User admin = user(UserRole.ADMIN);
+        admin.setTenantId(null);
+        Authentication auth = authOf(admin);
+        assertThat(evaluator.hasPermission(auth, null, ErpRestrictedPermissions.ERP_ACCESS))
+                .isFalse();
+
+        admin.setTenantId("   ");
+        assertThat(evaluator.hasPermission(authOf(admin), null, ErpRestrictedPermissions.ERP_ACCESS))
+                .isFalse();
+        verify(dynamicPermissionService, never()).hasPermission(any(User.class), any());
+    }
+
+    @Test
+    @DisplayName("blank context + blank user tenant + 비-money → false")
+    void blankContext_blankUserTenant_nonMoney_false() {
         TenantContextHolder.clear();
         User staff = user(UserRole.STAFF);
         staff.setTenantId(null);

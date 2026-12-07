@@ -37,7 +37,10 @@ import './ScheduleReassignMapping.css';
 import VehiclePlateQuickRegisterModal from '../admin/mapping-management/integrated-schedule/molecules/VehiclePlateQuickRegisterModal';
 import { REASSIGN_UI } from '../../constants/scheduleReassignMapping';
 import { ProfileCard } from '../ui/Card/index';
-import { resolveScheduleDetailPaymentActions } from '../../utils/scheduleDetailSameDayPaymentActions';
+import {
+    canShowScheduleConfirm,
+    resolveScheduleDetailPaymentActions
+} from '../../utils/scheduleDetailSameDayPaymentActions';
 import { applyPartyPiiPolicy } from '../../utils/partyPiiDisplay';
 import { getProfessionalProviderTypeLabel } from '../../constants/professionalProviderRoles';
 import { useTranslation } from 'react-i18next';
@@ -920,7 +923,8 @@ const ScheduleDetailModal = ({
     const displayData = localScheduleOverride ?? scheduleData;
     const statusForDisplay = resolveStatusForActions(displayData) ?? displayData.status;
     const statusCodeForActions = getStatusCodeValue(resolveStatusForActions(displayData));
-    const paymentActions = resolveScheduleDetailPaymentActions(displayData);
+    const paymentActions = resolveScheduleDetailPaymentActions(displayData, { user });
+    const showConfirmFallback = canShowScheduleConfirm({ schedule: displayData, user });
     const showRescheduleAction = shouldShowRescheduleAction(
         statusCodeForActions,
         canRescheduleByRole,
@@ -1135,7 +1139,7 @@ const ScheduleDetailModal = ({
                             >
                                 {t('admin:mapping.card.actions.checkoutSameDayPayment')}
                             </ActionBarButton>
-                        ) : (
+                        ) : showConfirmFallback ? (
                             <ActionBarButton
                                 variant="primary"
                                 onClick={() => setShowConfirmModal(true)}
@@ -1144,7 +1148,7 @@ const ScheduleDetailModal = ({
                             >
                                 {t('schedule:ScheduleDetailModal.t_a64e8746')}
                             </ActionBarButton>
-                        )}
+                        ) : null}
                         {paymentActions.showCancel && (
                             <ActionBarButton
                                 variant="danger"

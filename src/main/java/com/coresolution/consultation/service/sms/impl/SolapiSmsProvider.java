@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import com.coresolution.consultation.config.SmsProperties;
+import com.coresolution.consultation.constant.BatchNotificationTemplateCodes;
 import com.coresolution.consultation.dto.TenantSmsEffectiveCredentials;
 import com.coresolution.consultation.integration.solapi.SolapiSignatureSigner;
 import com.coresolution.consultation.service.TenantSmsSettingsService;
@@ -32,8 +33,9 @@ import lombok.extern.slf4j.Slf4j;
  * 인증 헤더는 {@link SolapiSignatureSigner} 가 만든 HMAC-SHA256 서명을 사용한다.
  *
  * <p>{@link SmsProperties#isTestMode() testMode=true} 인 경우 외부 호출을 건너뛰고
- * 로그만 남기며 성공으로 처리한다(비용·실발송 방지). 실제 호출은 {@code testMode=false}
- * 이고 자격 증명·발신 번호가 모두 유효할 때만 수행한다.
+ * {@link BatchNotificationTemplateCodes#ERROR_CODE_SMS_TEST_MODE_NOT_SENT} 로 실패 처리한다
+ * (실발송과 구분; 비용 방지). 실제 호출은 {@code testMode=false} 이고 자격 증명·발신 번호가
+ * 모두 유효할 때만 수행한다.
  *
  * @author CoreSolution
  * @since 2026-05-20
@@ -105,7 +107,8 @@ public class SolapiSmsProvider implements SmsProvider {
         if (smsProperties.isTestMode()) {
             log.info("🧪 Solapi 테스트 모드 - 실제 발송 스킵: count={}, sender={}",
                 phoneNumbers.size(), PhoneLogMasking.maskForLog(creds.senderNumber()));
-            return true;
+            LAST_ERROR_DETAIL.set(BatchNotificationTemplateCodes.ERROR_CODE_SMS_TEST_MODE_NOT_SENT);
+            return false;
         }
 
         try {

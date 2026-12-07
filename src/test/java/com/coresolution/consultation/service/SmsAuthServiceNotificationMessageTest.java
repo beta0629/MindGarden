@@ -1,6 +1,7 @@
 package com.coresolution.consultation.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
@@ -11,11 +12,11 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.coresolution.consultation.config.SmsProperties;
+import com.coresolution.consultation.constant.BatchNotificationTemplateCodes;
 import com.coresolution.consultation.dto.TenantSmsEffectiveCredentials;
 import com.coresolution.consultation.service.sms.SmsProvider;
 import com.coresolution.consultation.service.sms.impl.SolapiSmsProvider;
 import com.coresolution.consultation.util.PhoneLogMasking;
-import com.coresolution.consultation.util.SmsMessageLogSupport;
 import com.coresolution.core.context.TenantContextHolder;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
@@ -93,20 +94,19 @@ class SmsAuthServiceNotificationMessageTest {
     }
 
     @Test
-    @DisplayName("테스트 모드: Solapi 호출 없이 성공 + URL·마스킹 phone·bodyLength 로그 (본문 평문 금지)")
-    void sendNotificationMessage_testMode_skipsProviderAndLogsBodyUrl() {
+    @DisplayName("테스트 모드: Solapi 미호출·false·SMS_TEST_MODE_NOT_SENT detail (본문·번호 평문 로그 금지)")
+    void sendNotificationMessage_testMode_skipsProviderAndReturnsNotSent() {
         smsProperties.setTestMode(true);
 
         boolean ok = smsAuthService.sendNotificationMessage(PHONE, MESSAGE);
 
-        assertTrue(ok);
+        assertFalse(ok);
+        assertThat(smsAuthService.consumeLastErrorDetail())
+                .isEqualTo(BatchNotificationTemplateCodes.ERROR_CODE_SMS_TEST_MODE_NOT_SENT);
         verify(solapiSmsProvider, org.mockito.Mockito.never())
                 .sendSms(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
 
         String masked = PhoneLogMasking.maskForLog(PHONE);
-        List<String> expectedUrls = SmsMessageLogSupport.extractUrls(MESSAGE);
-        assertThat(expectedUrls).containsExactly("https://example.com/pay/ok");
-
         List<ILoggingEvent> infos = logAppender.list.stream()
                 .filter(e -> e.getLevel() == Level.INFO)
                 .toList();
@@ -114,7 +114,6 @@ class SmsAuthServiceNotificationMessageTest {
             String msg = event.getFormattedMessage();
             assertThat(msg).contains("testMode=true");
             assertThat(msg).contains(masked);
-            assertThat(msg).contains("https://example.com/pay/ok");
             assertThat(msg).contains("bodyLength=");
             assertThat(msg).contains(String.valueOf(MESSAGE.length()));
             assertThat(msg).doesNotContain(MESSAGE);

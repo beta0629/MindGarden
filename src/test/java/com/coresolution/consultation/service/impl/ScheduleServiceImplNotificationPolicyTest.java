@@ -111,7 +111,7 @@ class ScheduleServiceImplNotificationPolicyTest {
     // ------------------------------------------------------------------ P1: 입금 확정 과거 일정 가드
 
     @Test
-    @DisplayName("입금 확정 시 일정 시작이 이미 지났으면 CONSULTATION_CONFIRMED·INITIAL_GUIDE 발송 0 (푸시는 유지)")
+    @DisplayName("입금 확정 시 일정 시작이 이미 지났으면 CONSULTATION_CONFIRMED·INITIAL_GUIDE·푸시 발송 0")
     void depositConfirm_pastSchedule_doesNotSendConfirmedOrInitialGuide() {
         Schedule past = tentative(LocalDate.of(2026, 12, 6), LocalTime.of(10, 0));
         stubFinalize(past, 10, 5);
@@ -121,12 +121,12 @@ class ScheduleServiceImplNotificationPolicyTest {
         verify(notificationService, never()).sendConsultationConfirmed(
                 any(User.class), anyString(), anyString(), anyString());
         verify(batchNotificationDispatchService, never()).dispatchInitialGuide(anyLong());
-        verify(mobilePushDispatchService, times(1)).dispatchBookingConfirmed(
-                eq(TENANT_ID), any(Schedule.class), any());
+        verify(mobilePushDispatchService, never()).dispatchBookingConfirmed(
+                anyString(), any(Schedule.class), any());
     }
 
     @Test
-    @DisplayName("입금 확정 시 시작 시각이 서버 시계와 같은 순간이면 이미 시작으로 보고 발송 0")
+    @DisplayName("입금 확정 시 시작 시각이 서버 시계와 같은 순간이면 이미 시작으로 보고 SMS·푸시 발송 0")
     void depositConfirm_scheduleStartingNow_isTreatedAsPast() {
         Schedule startingNow = tentative(LocalDate.of(2026, 12, 7), LocalTime.of(12, 0));
         stubFinalize(startingNow, 10, 5);
@@ -136,10 +136,12 @@ class ScheduleServiceImplNotificationPolicyTest {
         verify(notificationService, never()).sendConsultationConfirmed(
                 any(User.class), anyString(), anyString(), anyString());
         verify(batchNotificationDispatchService, never()).dispatchInitialGuide(anyLong());
+        verify(mobilePushDispatchService, never()).dispatchBookingConfirmed(
+                anyString(), any(Schedule.class), any());
     }
 
     @Test
-    @DisplayName("입금 확정 시 시작 전 일정이면 확정 안내·첫 상담 안내 발송 — 일자·시각이 일정 데이터와 일치")
+    @DisplayName("입금 확정 시 시작 전 일정이면 확정 안내·첫 상담 안내·푸시 발송 — 일자·시각이 일정 데이터와 일치")
     void depositConfirm_futureSchedule_sendsConfirmedAndInitialGuideWithMatchingValues() {
         Schedule future = tentative(LocalDate.of(2026, 12, 10), LocalTime.of(10, 0));
         stubFinalize(future, 10, 5);
@@ -149,6 +151,8 @@ class ScheduleServiceImplNotificationPolicyTest {
         verify(notificationService, times(1)).sendConsultationConfirmed(
                 eq(client), eq("김상담"), eq("2026-12-10"), eq("10:00-10:50"));
         verify(batchNotificationDispatchService, times(1)).dispatchInitialGuide(SCHEDULE_ID);
+        verify(mobilePushDispatchService, times(1)).dispatchBookingConfirmed(
+                eq(TENANT_ID), any(Schedule.class), any());
     }
 
     // ------------------------------------------------------------------ P2: mappingId 로 템플릿 판정

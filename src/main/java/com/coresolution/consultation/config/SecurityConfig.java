@@ -800,11 +800,12 @@ public class SecurityConfig {
     }
     
     /**
-     * 커스텀 접근 거부 핸들러
+     * 커스텀 접근 거부 핸들러.
+     * 미인증 CSRF 실패 → EntryPoint(401) 위임을 위해 동일 EntryPoint 인스턴스를 주입한다.
      */
     @Bean
     public CustomAccessDeniedHandler customAccessDeniedHandler() {
-        return new CustomAccessDeniedHandler();
+        return new CustomAccessDeniedHandler(customAuthenticationEntryPoint());
     }
     
     /**

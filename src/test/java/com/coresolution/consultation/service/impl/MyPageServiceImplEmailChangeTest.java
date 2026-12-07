@@ -20,7 +20,9 @@ import com.coresolution.consultation.entity.AuditLog;
 import com.coresolution.consultation.entity.User;
 import com.coresolution.consultation.repository.UserAddressRepository;
 import com.coresolution.consultation.repository.UserRepository;
+import com.coresolution.consultation.repository.UserSocialAccountRepository;
 import com.coresolution.consultation.service.AuditLogService;
+import com.coresolution.consultation.service.ClientProfilePhoneVerificationService;
 import com.coresolution.consultation.service.EmailOtpVerificationService;
 import com.coresolution.consultation.service.ProfileImageStorageService;
 import com.coresolution.consultation.service.RefreshTokenService;
@@ -68,6 +70,8 @@ class MyPageServiceImplEmailChangeTest {
     @Mock
     private UserRepository userRepository;
     @Mock
+    private UserSocialAccountRepository userSocialAccountRepository;
+    @Mock
     private UserService userService;
     @Mock
     private PersonalDataEncryptionUtil encryptionUtil;
@@ -85,6 +89,8 @@ class MyPageServiceImplEmailChangeTest {
     private RefreshTokenService refreshTokenService;
     @Mock
     private AuditLogService auditLogService;
+    @Mock
+    private ClientProfilePhoneVerificationService clientProfilePhoneVerificationService;
 
     @InjectMocks
     private MyPageServiceImpl myPageService;
@@ -92,13 +98,15 @@ class MyPageServiceImplEmailChangeTest {
     @BeforeEach
     void setTenant() {
         TenantContextHolder.setTenantId(TENANT);
-        lenient().when(userRepository.findProfileImageInfoByUserId(eq(TENANT), eq(USER_ID)))
+        lenient().when(userSocialAccountRepository.findByTenantIdAndUserIdAndIsDeletedFalse(eq(TENANT), eq(USER_ID)))
                 .thenReturn(Collections.emptyList());
         lenient().when(userAddressRepository.findByUserIdAndIsPrimaryTrueAndIsDeletedFalse(eq(USER_ID)))
                 .thenReturn(Optional.empty());
         lenient().when(notificationChannelPreferenceResolutionService.buildProfileSnapshot(any()))
                 .thenReturn(new NotificationChannelPreferenceResolutionService.NotificationChannelProfileSnapshot(
                         null, false, false, null, false));
+        lenient().when(clientProfilePhoneVerificationService.isPhoneVerifiedForPayment(any()))
+                .thenReturn(false);
     }
 
     @AfterEach

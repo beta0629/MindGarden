@@ -14,9 +14,11 @@ import com.coresolution.consultation.dto.MyPageUpdateRequest;
 import com.coresolution.consultation.entity.AuditLog;
 import com.coresolution.consultation.entity.User;
 import com.coresolution.consultation.entity.UserAddress;
+import com.coresolution.consultation.entity.UserSocialAccount;
 import com.coresolution.consultation.exception.SmsOtpVerificationFailedException;
 import com.coresolution.consultation.repository.UserAddressRepository;
 import com.coresolution.consultation.repository.UserRepository;
+import com.coresolution.consultation.repository.UserSocialAccountRepository;
 import com.coresolution.consultation.service.AuditLogService;
 import com.coresolution.consultation.service.ClientProfilePhoneVerificationService;
 import com.coresolution.consultation.service.EmailOtpVerificationService;
@@ -43,6 +45,7 @@ import lombok.extern.slf4j.Slf4j;
 public class MyPageServiceImpl implements MyPageService {
 
     private final UserRepository userRepository;
+    private final UserSocialAccountRepository userSocialAccountRepository;
     private final UserService userService;
     private final PersonalDataEncryptionUtil encryptionUtil;
     private final UserAddressRepository userAddressRepository;
@@ -83,36 +86,34 @@ public class MyPageServiceImpl implements MyPageService {
                 user.getProfileImageUrl().substring(0, Math.min(50, user.getProfileImageUrl().length())) + "..." : "null",
             user.getProfileImageUrl() != null && user.getProfileImageUrl().startsWith("data:") ? "base64" : "url");
         
-        // 프로필 이미지 정보 조회
-        List<Object[]> profileResults = userRepository.findProfileImageInfoByUserId(tenantId, userId);
-        
-        // 프로필 이미지 우선순위 결정
+        // 프로필 이미지 우선순위 결정 (User 로드 후 테넌트 스코프 소셜 계정 조회)
         String finalProfileImageUrl;
         String profileImageType;
         String socialProvider = null;
         String socialProfileImage = null;
-        
+
         // 1. 사용자 프로필 사진 우선
         if (user.getProfileImageUrl() != null && !user.getProfileImageUrl().trim().isEmpty()) {
-            log.info("🖼️ 사용자 프로필 이미지 사용: userId={}, imageType={}, imageLength={}", 
+            log.info("🖼️ 사용자 프로필 이미지 사용: userId={}, imageType={}, imageLength={}",
                 userId,
                 user.getProfileImageUrl().startsWith("data:") ? "base64" : "url",
                 user.getProfileImageUrl().length());
             finalProfileImageUrl = user.getProfileImageUrl();
             profileImageType = "USER_PROFILE";
         } else {
-            // 2. SNS 이미지 찾기
-            for (Object[] result : profileResults) {
-                String provider = (String) result[5];
-                String providerImage = (String) result[6];
-                
+            // 2. SNS 이미지 찾기 (테넌트 격리 쿼리)
+            List<UserSocialAccount> socialAccounts =
+                    userSocialAccountRepository.findByTenantIdAndUserIdAndIsDeletedFalse(tenantId, userId);
+            for (UserSocialAccount account : socialAccounts) {
+                String provider = account.getProvider();
+                String providerImage = account.getProviderProfileImage();
                 if (provider != null && providerImage != null && !providerImage.trim().isEmpty()) {
                     socialProfileImage = providerImage;
                     socialProvider = provider;
                     break;
                 }
             }
-            
+
             if (socialProfileImage != null && !socialProfileImage.trim().isEmpty()) {
                 finalProfileImageUrl = socialProfileImage;
                 profileImageType = "SOCIAL_IMAGE";

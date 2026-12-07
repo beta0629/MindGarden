@@ -201,7 +201,12 @@ public class KakaoAlimTalkServiceImpl implements KakaoAlimTalkService {
         requestData.put("senderKey", senderKey);
         requestData.put("templateCode", apiTemplateCode);
         requestData.put("recipientNo", phoneNumber);
-        requestData.put("content", buildMessageContent(contentKey, templateParams));
+        String content = buildMessageContent(contentKey, templateParams);
+        if (content == null && !simulationMode) {
+            LAST_ERROR_DETAIL.set("bizmsg template content not found in common codes");
+            return false;
+        }
+        requestData.put("content", content);
         requestData.put("templateParameter", templateParams);
         requestData.put("requestDate",
             LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")));
@@ -427,7 +432,9 @@ public class KakaoAlimTalkServiceImpl implements KakaoAlimTalkService {
     }
     
     /**
-     * 템플릿 코드에 따른 메시지 내용 생성 (공통 코드 기반)
+     * 템플릿 코드에 따른 메시지 내용 생성 (공통 코드 기반).
+     *
+     * @return 치환된 본문, 공통코드에 본문이 없으면 {@code null}
      */
     private String buildMessageContent(String templateCode, Map<String, String> params) {
         try {
@@ -472,82 +479,14 @@ public class KakaoAlimTalkServiceImpl implements KakaoAlimTalkService {
                 }
             }
             
-            log.warn("⚠️ 공통 코드에서 템플릿을 찾을 수 없음: {}, 기본 템플릿 사용", templateCode);
+            log.warn("⚠️ 공통 코드에서 템플릿을 찾을 수 없음: {}", templateCode);
             
         } catch (Exception e) {
             log.error("❌ 공통 코드 템플릿 조회 실패: {}", templateCode, e);
         }
         
-        // 공통 코드에서 찾지 못한 경우 기본 템플릿 사용
-        return getDefaultTemplate(templateCode, params);
-    }
-    
-    /**
-     * 기본 템플릿 (공통 코드 실패 시 백업용)
-     */
-    private String getDefaultTemplate(String templateCode, Map<String, String> params) {
-        switch (templateCode) {
-            case "CONSULTATION_CONFIRMED":
-                return String.format(
-                    "[마인드가든] 상담이 확정되었습니다.\n\n" +
-                    "📅 상담일: %s\n" +
-                    "⏰ 시간: %s\n" +
-                    "👩‍⚕️ 상담사: %s\n\n" +
-                    "상담 10분 전에 다시 알려드리겠습니다.\n" +
-                    "감사합니다.",
-                    params.getOrDefault("consultationDate", "미정"),
-                    params.getOrDefault("consultationTime", "미정"), 
-                    params.getOrDefault("consultantName", "상담사")
-                );
-                
-            case "CONSULTATION_REMINDER":
-                return String.format(
-                    "[마인드가든] 1시간 후 상담이 예정되어 있습니다.\n\n" +
-                    "⏰ 상담시간: %s\n" +
-                    "👩‍⚕️ 상담사: %s\n\n" +
-                    "준비해주시고 시간에 맞춰 참석해주세요.\n" +
-                    "감사합니다.",
-                    params.getOrDefault("consultationTime", "미정"),
-                    params.getOrDefault("consultantName", "상담사")
-                );
-                
-            case "REFUND_COMPLETED":
-                return String.format(
-                    "[마인드가든] 환불이 완료되었습니다.\n\n" +
-                    "💰 환불 회기: %s회\n" +
-                    "💳 환불 금액: %s원\n\n" +
-                    "환불 금액은 결제하신 계좌로 2-3일 내에 입금됩니다.\n" +
-                    "감사합니다.",
-                    params.getOrDefault("refundSessions", "0"),
-                    params.getOrDefault("refundAmount", "0")
-                );
-                
-            case "SCHEDULE_CHANGED":
-                return String.format(
-                    "[마인드가든] 상담 일정이 변경되었습니다.\n\n" +
-                    "👩‍⚕️ 상담사: %s\n" +
-                    "📅 변경 전: %s\n" +
-                    "📅 변경 후: %s\n\n" +
-                    "변경된 일정에 맞춰 참석해주세요.\n" +
-                    "감사합니다.",
-                    params.getOrDefault("consultantName", "상담사"),
-                    params.getOrDefault("oldDateTime", "미정"),
-                    params.getOrDefault("newDateTime", "미정")
-                );
-            
-            case "CONSULTATION_CANCELLED":
-                return String.format(
-                    "[마인드가든] 상담 예약이 취소 처리되었습니다.\n\n" +
-                    "👩‍⚕️ 상담사: %s\n" +
-                    "📅 예약 일시: %s\n\n" +
-                    "자세한 내용은 앱에서 확인해 주세요.",
-                    params.getOrDefault("consultantName", "상담사"),
-                    params.getOrDefault("cancelledDateTime", "미정")
-                );
-                
-            default:
-                return "마인드가든에서 알림을 보내드립니다.";
-        }
+        // 코드에 하드코딩된 본문은 두지 않는다 — 공통코드에 본문이 없으면 발송하지 않는다.
+        return null;
     }
     
     /**

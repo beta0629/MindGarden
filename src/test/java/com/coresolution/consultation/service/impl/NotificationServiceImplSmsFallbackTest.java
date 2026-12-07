@@ -68,6 +68,8 @@ class NotificationServiceImplSmsFallbackTest {
     private TenantKakaoAlimtalkSettingsService tenantKakaoAlimtalkSettingsService;
     @Mock
     private NotificationChannelPreferenceResolutionService channelPreferenceResolutionService;
+    @Mock
+    private NotificationBatchSendLogger sendLogger;
 
     @InjectMocks
     private NotificationServiceImpl notificationService;
@@ -164,23 +166,60 @@ class NotificationServiceImplSmsFallbackTest {
     }
 
     @Test
-    @DisplayName("clientName putIfAbsent — DEPOSIT_PENDING_REMINDER 처럼 type 별 매핑이 이미 clientName 을 채운 경우 덮어쓰지 않는다")
-    void sendDepositPendingReminder_preservesExistingClientName() {
-        User adminUser = userWithPhone();
-        adminUser.setName("운영관리자");
-        ArgumentCaptor<java.util.Map<String, String>> varCaptor =
-            ArgumentCaptor.forClass(java.util.Map.class);
-        when(smsTemplateService.renderForType(
-                eq("DEPOSIT_PENDING_REMINDER"), eq(TENANT_ID), varCaptor.capture(), any()))
-            .thenReturn(java.util.Optional.of("렌더 결과"));
+    @DisplayName("발송 로그 — SMS 성공 시 알림 유형·수신자 단위 1행(마스킹 번호, 본문·변수 미전달), 알림톡 실패 후 폴백 표시")
+    void sendPaymentCompleted_recordsSendLogWithoutBodyOrPlainPhone() {
+        User user = userWithPhone();
+        when(smsTemplateService.renderForType(eq("PAYMENT_COMPLETED"), eq(TENANT_ID), any(), any()))
+            .thenReturn(java.util.Optional.of("결제가 완료되었습니다. 금액 500,000원"));
 
-        notificationService.sendDepositPendingReminder(
-            adminUser, 9001L, "내담자홍길동", "김상담", 90_000L, 24L);
+        notificationService.sendPaymentCompleted(user, 500_000L, "10회 패키지", "김상담");
 
-        java.util.Map<String, String> variables = varCaptor.getValue();
-        Assertions.assertThat(variables)
-            .containsEntry("clientName", "내담자홍길동")
-            .doesNotContainEntry("clientName", "운영관리자");
+        ArgumentCaptor<String> phoneCaptor = ArgumentCaptor.forClass(String.class);
+        verify(sendLogger).recordEvent(eq(TENANT_ID), eq("PAYMENT_COMPLETED"), eq("NOTIFICATION"),
+            eq(42L), eq(42L), phoneCaptor.capture(), eq("ALIMTALK"), eq(false), eq(false),
+            eq("ALIMTALK_FAILED"));
+        verify(sendLogger).recordEvent(eq(TENANT_ID), eq("PAYMENT_COMPLETED"), eq("NOTIFICATION"),
+            eq(42L), eq(42L), phoneCaptor.capture(), eq("SMS"), eq(true), eq(true),
+            org.mockito.ArgumentMatchers.isNull());
+        Assertions.assertThat(phoneCaptor.getAllValues())
+            .allSatisfy(masked -> Assertions.assertThat(masked)
+                .isEqualTo("010****0000").doesNotContain("01000000000"));
+    }
+
+    @Test
+    @DisplayName("발송 로그 — SMS_TEMPLATE 미시드로 SMS skip 시 SMS_SKIPPED 실패 행, 실제 발송 없음")
+    void sendPaymentCompleted_whenSmsSkipped_recordsSkippedLog() {
+        User user = userWithPhone();
+
+        notificationService.sendPaymentCompleted(user, 500_000L, "10회 패키지", "김상담");
+
+        verify(smsAuthService, never()).sendNotificationMessage(anyString(), anyString());
+        verify(sendLogger).recordEvent(eq(TENANT_ID), eq("PAYMENT_COMPLETED"), eq("NOTIFICATION"),
+            eq(42L), eq(42L), anyString(), eq("SMS"), eq(true), eq(false), eq("SMS_SKIPPED"));
+    }
+
+    @Test
+    @DisplayName("발송 로그 — 알림톡 성공 시 ALIMTALK 성공 1행만 기록")
+    void sendConsultationConfirmed_whenAlimtalkSucceeds_recordsSingleSuccessLog() {
+        User user = userWithPhone();
+        when(kakaoAlimTalkService.sendAlimTalk(anyString(), anyString(), anyString(), any())).thenReturn(true);
+
+        notificationService.sendConsultationConfirmed(user, "김상담", "2026-06-15", "14:00");
+
+        verify(sendLogger).recordEvent(eq(TENANT_ID), eq("CONSULTATION_CONFIRMED"), eq("NOTIFICATION"),
+            eq(42L), eq(42L), anyString(), eq("ALIMTALK"), eq(false), eq(true),
+            org.mockito.ArgumentMatchers.isNull());
+        verify(sendLogger, org.mockito.Mockito.times(1)).recordEvent(anyString(), anyString(), anyString(),
+            org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.anyLong(), anyString(),
+            anyString(), anyBoolean(), anyBoolean(), nullable(String.class));
+    }
+
+    @Test
+    @DisplayName("입금 확인 대기 알림 삭제 — NotificationType 에 DEPOSIT_PENDING_REMINDER 가 없다")
+    void depositPendingReminderType_isRemoved() {
+        Assertions.assertThat(java.util.Arrays.stream(
+                com.coresolution.consultation.service.NotificationService.NotificationType.values())
+            .map(Enum::name)).doesNotContain("DEPOSIT_PENDING_REMINDER");
     }
 
     private User userWithPhone() {

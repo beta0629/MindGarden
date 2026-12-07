@@ -146,4 +146,22 @@ class SmsOtpVerificationServiceImplTest {
 
         assertThat(service.getSendStatus(PHONE).remainingAttempts()).isEqualTo(3);
     }
+
+    @Test
+    @DisplayName("OTP 유효 시간: 설정값(ttl-seconds)을 만료 판정·안내(getOtpTtlSeconds·expiresInSeconds)에 동일 적용")
+    void configuredTtl_isUsedForExpiryAndAnnouncement() {
+        SmsOtpVerificationServiceImpl service = new SmsOtpVerificationServiceImpl(30L, 5, 600L, 180L);
+
+        assertThat(service.getOtpTtlSeconds()).isEqualTo(180L);
+        assertThat(service.getSendStatus(PHONE).expiresInSeconds()).isEqualTo(180L);
+    }
+
+    @Test
+    @DisplayName("OTP 유효 시간: 기본 생성자는 5분(300초)")
+    void defaultTtl_isFiveMinutes() {
+        SmsOtpVerificationServiceImpl service = new SmsOtpVerificationServiceImpl(
+            Clock.fixed(Instant.parse("2026-06-11T12:00:00Z"), ZoneOffset.UTC));
+
+        assertThat(service.getOtpTtlSeconds()).isEqualTo(300L);
+    }
 }

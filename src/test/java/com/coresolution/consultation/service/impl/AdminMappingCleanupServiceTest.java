@@ -11,8 +11,11 @@ import com.coresolution.consultation.entity.User;
 import com.coresolution.consultation.repository.ConsultantClientMappingRepository;
 import com.coresolution.consultation.repository.ScheduleRepository;
 import com.coresolution.consultation.service.NotificationService;
+import com.coresolution.consultation.util.PersonalDataEncryptionUtil;
 import com.coresolution.core.context.TenantContextHolder;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
@@ -77,6 +80,7 @@ class AdminMappingCleanupServiceTest {
     @Mock private ConsultantClientMappingRepository mappingRepository;
     @Mock private ScheduleRepository scheduleRepository;
     @Mock private NotificationService notificationService;
+    @Mock private PersonalDataEncryptionUtil encryptionUtil;
 
     private final PlatformTransactionManager noopTransactionManager = new AbstractPlatformTransactionManager() {
         @Override
@@ -102,7 +106,8 @@ class AdminMappingCleanupServiceTest {
     @BeforeEach
     void setUp() {
         service = new AdminMappingCleanupServiceImpl(
-                mappingRepository, scheduleRepository, notificationService, noopTransactionManager);
+                mappingRepository, scheduleRepository, notificationService, noopTransactionManager,
+                encryptionUtil);
         TenantContextHolder.setTenantId(TEST_TENANT_ID);
     }
 
@@ -181,8 +186,40 @@ class AdminMappingCleanupServiceTest {
     }
 
     @Test
-    @DisplayName("notify 발송 — notifyClient=true 면 NotificationService.sendConsultationCancelled 호출")
-    void cleanupPendingPaymentMapping_notifiesClientWhenRequested() {
+    @DisplayName("notify 발송 — 복호화한 상담사명과 취소된 일정의 일자·시각(매핑 createdAt 아님)으로 sendConsultationCancelled 호출")
+    void cleanupPendingPaymentMapping_notifiesClientWithDecryptedNameAndScheduleSlot() {
+        ConsultantClientMapping mapping = newPendingPaymentMapping(MAPPING_ID);
+        mapping.getConsultant().setName("enc-consultant-name");
+        when(encryptionUtil.decrypt("enc-consultant-name")).thenReturn("김상담");
+        when(mappingRepository.findByTenantIdAndId(eq(TEST_TENANT_ID), eq(MAPPING_ID)))
+                .thenReturn(Optional.of(mapping));
+        Schedule later = new Schedule();
+        later.setStatus(ScheduleStatus.BOOKED);
+        later.setDate(LocalDate.of(2026, 12, 20));
+        later.setStartTime(LocalTime.of(16, 0));
+        Schedule earlier = new Schedule();
+        earlier.setStatus(ScheduleStatus.TENTATIVE_PENDING_PAYMENT);
+        earlier.setDate(LocalDate.of(2026, 12, 15));
+        earlier.setStartTime(LocalTime.of(10, 30));
+        when(scheduleRepository.findByTenantIdAndMappingIdAndStatusIn(
+                eq(TEST_TENANT_ID), eq(MAPPING_ID), any(Collection.class)))
+                .thenReturn(Arrays.asList(later, earlier));
+        when(mappingRepository.save(any(ConsultantClientMapping.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(scheduleRepository.save(any(Schedule.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(notificationService.sendConsultationCancelled(any(User.class), anyString(), anyString()))
+                .thenReturn(true);
+
+        PendingPaymentCleanupResult result = service.cleanupPendingPaymentMapping(
+                MAPPING_ID, CLEANUP_REASON, Boolean.TRUE, ACTOR);
+
+        verify(notificationService, times(1)).sendConsultationCancelled(
+                any(User.class), eq("김상담"), eq("2026-12-15 10:30"));
+        assertThat(result.getNotifiedClientCount()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("notify 발송 — 취소된 일정이 없으면 안내할 일시가 없으므로 문자를 보내지 않는다")
+    void cleanupPendingPaymentMapping_withoutCancelledSchedule_doesNotNotify() {
         ConsultantClientMapping mapping = newPendingPaymentMapping(MAPPING_ID);
         when(mappingRepository.findByTenantIdAndId(eq(TEST_TENANT_ID), eq(MAPPING_ID)))
                 .thenReturn(Optional.of(mapping));
@@ -190,15 +227,36 @@ class AdminMappingCleanupServiceTest {
                 eq(TEST_TENANT_ID), eq(MAPPING_ID), any(Collection.class)))
                 .thenReturn(Collections.emptyList());
         when(mappingRepository.save(any(ConsultantClientMapping.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(notificationService.sendConsultationCancelled(any(User.class), anyString(), anyString()))
-                .thenReturn(true);
 
         PendingPaymentCleanupResult result = service.cleanupPendingPaymentMapping(
                 MAPPING_ID, CLEANUP_REASON, Boolean.TRUE, ACTOR);
 
-        verify(notificationService, times(1))
-                .sendConsultationCancelled(any(User.class), anyString(), anyString());
-        assertThat(result.getNotifiedClientCount()).isEqualTo(1);
+        verify(notificationService, never()).sendConsultationCancelled(
+                any(User.class), anyString(), anyString());
+        assertThat(result.getNotifiedClientCount()).isZero();
+    }
+
+    @Test
+    @DisplayName("notify 발송 — 복호화 실패·빈 값이면 암호문을 노출하지 않고 기본 표시명 사용")
+    void cleanupPendingPaymentMapping_whenDecryptFails_usesFallbackName() {
+        ConsultantClientMapping mapping = newPendingPaymentMapping(MAPPING_ID);
+        mapping.getConsultant().setName("enc-broken");
+        when(encryptionUtil.decrypt("enc-broken")).thenThrow(new IllegalStateException("bad cipher"));
+        when(mappingRepository.findByTenantIdAndId(eq(TEST_TENANT_ID), eq(MAPPING_ID)))
+                .thenReturn(Optional.of(mapping));
+        Schedule booked = new Schedule();
+        booked.setStatus(ScheduleStatus.BOOKED);
+        booked.setDate(LocalDate.of(2026, 12, 15));
+        when(scheduleRepository.findByTenantIdAndMappingIdAndStatusIn(
+                eq(TEST_TENANT_ID), eq(MAPPING_ID), any(Collection.class)))
+                .thenReturn(Collections.singletonList(booked));
+        when(mappingRepository.save(any(ConsultantClientMapping.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(scheduleRepository.save(any(Schedule.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        service.cleanupPendingPaymentMapping(MAPPING_ID, CLEANUP_REASON, Boolean.TRUE, ACTOR);
+
+        verify(notificationService).sendConsultationCancelled(
+                any(User.class), eq("담당 상담사"), eq("2026-12-15"));
     }
 
     @Test

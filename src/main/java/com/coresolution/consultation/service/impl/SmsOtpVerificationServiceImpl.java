@@ -33,7 +33,7 @@ import lombok.extern.slf4j.Slf4j;
 @Service
 public class SmsOtpVerificationServiceImpl implements SmsOtpVerificationService {
 
-    /** OTP TTL — 5분(ms). */
+    /** OTP TTL 기본값(ms) — {@code mindgarden.otp.sms.ttl-seconds} 미지정·테스트 생성자에서 사용. */
     static final long OTP_TTL_MS = 5L * 60L * 1000L;
 
     /** 테스트 생성자 기본값 — 재발송 권장 대기(초). */
@@ -53,6 +53,7 @@ public class SmsOtpVerificationServiceImpl implements SmsOtpVerificationService 
     private final long resendCooldownSeconds;
     private final int maxFailedAttempts;
     private final long lockMs;
+    private final long otpTtlMs;
 
     /**
      * Spring 주입 생성자.
@@ -60,13 +61,16 @@ public class SmsOtpVerificationServiceImpl implements SmsOtpVerificationService 
      * @param resendCooldownSeconds 재발송 권장 대기(초)
      * @param maxFailedAttempts     잠기기 전 허용 실패 횟수
      * @param lockSeconds           잠김 시간(초)
+     * @param otpTtlSeconds         OTP 유효 시간(초) — 발송 문구의 유효 시간 안내와 동일 값을 쓴다
      */
     @Autowired
     public SmsOtpVerificationServiceImpl(
             @Value("${mindgarden.otp.sms.resend-cooldown-seconds:30}") long resendCooldownSeconds,
             @Value("${mindgarden.otp.sms.max-failed-attempts:5}") int maxFailedAttempts,
-            @Value("${mindgarden.otp.sms.lock-seconds:600}") long lockSeconds) {
-        this(Clock.systemUTC(), resendCooldownSeconds, maxFailedAttempts, lockSeconds);
+            @Value("${mindgarden.otp.sms.lock-seconds:600}") long lockSeconds,
+            @Value("${mindgarden.otp.sms.ttl-seconds:300}") long otpTtlSeconds) {
+        this(Clock.systemUTC(), resendCooldownSeconds, maxFailedAttempts, lockSeconds,
+                Math.max(1L, otpTtlSeconds) * MILLIS_PER_SECOND);
     }
 
     /**
@@ -81,6 +85,13 @@ public class SmsOtpVerificationServiceImpl implements SmsOtpVerificationService 
      */
     SmsOtpVerificationServiceImpl(
             Clock clock, long resendCooldownSeconds, int maxFailedAttempts, long lockSeconds) {
+        this(clock, resendCooldownSeconds, maxFailedAttempts, lockSeconds, OTP_TTL_MS);
+    }
+
+    private SmsOtpVerificationServiceImpl(
+            Clock clock, long resendCooldownSeconds, int maxFailedAttempts, long lockSeconds,
+            long otpTtlMs) {
+        this.otpTtlMs = otpTtlMs;
         this.clock = clock;
         this.resendCooldownSeconds = Math.max(0L, resendCooldownSeconds);
         this.maxFailedAttempts = Math.max(1, maxFailedAttempts);
@@ -97,7 +108,7 @@ public class SmsOtpVerificationServiceImpl implements SmsOtpVerificationService 
         }
         store.put(normalizedPhone, new Entry(code, clock.millis()));
         log.debug("SMS OTP 저장: phone={}, expiresInMs={}",
-                PhoneLogMasking.maskForLog(normalizedPhone), OTP_TTL_MS);
+                PhoneLogMasking.maskForLog(normalizedPhone), otpTtlMs);
     }
 
     @Override
@@ -118,7 +129,7 @@ public class SmsOtpVerificationServiceImpl implements SmsOtpVerificationService 
             log.debug("SMS OTP 미존재: phone={}", PhoneLogMasking.maskForLog(normalizedPhone));
             return false;
         }
-        if (now - entry.createdAtMs > OTP_TTL_MS) {
+        if (now - entry.createdAtMs > otpTtlMs) {
             store.remove(normalizedPhone);
             log.debug("SMS OTP 만료: phone={}, ageMs={}",
                     PhoneLogMasking.maskForLog(normalizedPhone), now - entry.createdAtMs);
@@ -136,8 +147,13 @@ public class SmsOtpVerificationServiceImpl implements SmsOtpVerificationService 
     }
 
     @Override
+    public long getOtpTtlSeconds() {
+        return otpTtlMs / MILLIS_PER_SECOND;
+    }
+
+    @Override
     public SmsOtpSendStatus getSendStatus(String normalizedPhone) {
-        long expiresInSeconds = OTP_TTL_MS / MILLIS_PER_SECOND;
+        long expiresInSeconds = getOtpTtlSeconds();
         if (normalizedPhone == null || normalizedPhone.isBlank()) {
             return SmsOtpSendStatus.available(expiresInSeconds, resendCooldownSeconds, maxFailedAttempts);
         }
@@ -159,7 +175,7 @@ public class SmsOtpVerificationServiceImpl implements SmsOtpVerificationService 
         Iterator<Map.Entry<String, Entry>> it = store.entrySet().iterator();
         while (it.hasNext()) {
             Map.Entry<String, Entry> e = it.next();
-            if (now - e.getValue().createdAtMs > OTP_TTL_MS) {
+            if (now - e.getValue().createdAtMs > otpTtlMs) {
                 it.remove();
             }
         }

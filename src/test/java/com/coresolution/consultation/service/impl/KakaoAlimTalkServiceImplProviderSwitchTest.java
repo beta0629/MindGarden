@@ -241,4 +241,43 @@ class KakaoAlimTalkServiceImplProviderSwitchTest {
 
         assertThat(service.isServiceAvailable()).isTrue();
     }
+
+    @Test
+    @DisplayName("bizmsg 실제 모드 + ALIMTALK_TEMPLATE 공통코드 본문 없음: 코드 내 기본 본문으로 보내지 않고 실패 반환")
+    void bizmsgRealModeWithoutTemplateContent_doesNotSendHardcodedBody() {
+        ReflectionTestUtils.setField(service, "simulationMode", false);
+        ReflectionTestUtils.setField(service, "apiKey", "key");
+        ReflectionTestUtils.setField(service, "senderKey", "sender");
+        when(commonCodeRepository.findByCodeGroupOrderBySortOrderAsc("ALIMTALK_TEMPLATE"))
+            .thenReturn(java.util.Collections.emptyList());
+
+        boolean result = service.sendAlimTalk(PHONE, API_TEMPLATE, "CONSULTATION_CONFIRMED", new HashMap<>());
+
+        assertThat(result).isFalse();
+        assertThat(service.consumeLastErrorDetail()).contains("template content not found");
+    }
+
+    @Test
+    @DisplayName("본문 생성: 공통코드 본문만 사용하고 변수를 치환, 없으면 null (하드코딩 기본 본문 메서드 삭제)")
+    void buildMessageContent_usesCommonCodeOnly() {
+        com.coresolution.consultation.entity.CommonCode code = com.coresolution.consultation.entity.CommonCode
+            .builder().codeGroup("ALIMTALK_TEMPLATE").codeValue("CONSULTATION_CONFIRMED")
+            .codeLabel("라벨").koreanName("확정")
+            .extraData("{\"template\":\"상담 #{consultationDate} #{consultantName}\"}").build();
+        when(commonCodeRepository.findByCodeGroupOrderBySortOrderAsc("ALIMTALK_TEMPLATE"))
+            .thenReturn(java.util.List.of(code));
+        Map<String, String> params = new HashMap<>();
+        params.put("consultationDate", "2026-12-10");
+        params.put("consultantName", "김상담");
+
+        String found = ReflectionTestUtils.invokeMethod(service, "buildMessageContent",
+            "CONSULTATION_CONFIRMED", params);
+        String missing = ReflectionTestUtils.invokeMethod(service, "buildMessageContent",
+            "CONSULTATION_REMINDER", params);
+
+        assertThat(found).isEqualTo("상담 2026-12-10 김상담");
+        assertThat(missing).isNull();
+        assertThat(java.util.Arrays.stream(KakaoAlimTalkServiceImpl.class.getDeclaredMethods())
+            .map(java.lang.reflect.Method::getName)).doesNotContain("getDefaultTemplate");
+    }
 }

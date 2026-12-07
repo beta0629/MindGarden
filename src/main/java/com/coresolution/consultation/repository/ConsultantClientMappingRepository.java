@@ -176,6 +176,21 @@ public interface ConsultantClientMappingRepository extends BaseRepository<Consul
             @Param("clientId") Long clientId);
 
     /**
+     * 내담자의 테넌트 내 첫 매핑 ID (삭제 제외, TERMINATED 포함).
+     *
+     * <p>CLIENT_WELCOME_FIRST 가 첫 매핑에서만 발송되도록 판정하는 데 쓴다.</p>
+     *
+     * @param tenantId 테넌트 ID (필수)
+     * @param clientId 내담자 ID
+     * @return 가장 작은 매핑 ID, 매핑이 없으면 {@code null}
+     * @since 2026-12-07
+     */
+    @Query("SELECT MIN(m.id) FROM ConsultantClientMapping m "
+            + "WHERE m.tenantId = :tenantId AND m.client.id = :clientId AND m.isDeleted = false")
+    Long findFirstMappingIdByTenantIdAndClientId(
+            @Param("tenantId") String tenantId, @Param("clientId") Long clientId);
+
+    /**
      * 내담자({@code clientId}) 의 모든 매핑(TERMINATED 포함) {@code usedSessions} 합산.
      *
      * <p>일정 상세 모달의 "누적 상담 N회" 라벨 SSOT. {@code users.past_session_count} 와 합쳐서

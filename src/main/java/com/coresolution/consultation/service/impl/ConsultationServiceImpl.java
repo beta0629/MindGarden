@@ -2747,6 +2747,7 @@ public class ConsultationServiceImpl extends BaseTenantEntityServiceImpl<Consult
                     schedule.setUpdatedAt(java.time.LocalDateTime.now());
                     scheduleRepository.save(schedule);
                     salaryLateSessionAutoSyncService.syncAfterScheduleCompleted(schedule);
+                    scheduleService.dispatchSessionLifecycleAfterCompletion(schedule);
                     log.info("✅ 스케줄 상태 업데이트 완료: scheduleId={}, status=COMPLETED", schedule.getId());
                 }
             }

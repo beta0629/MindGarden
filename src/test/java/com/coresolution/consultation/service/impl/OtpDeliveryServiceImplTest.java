@@ -10,6 +10,9 @@ import com.coresolution.consultation.service.AuditLogService;
 import com.coresolution.consultation.service.MobilePushDispatchService;
 import com.coresolution.consultation.service.OtpCurrentTokenService;
 import com.coresolution.consultation.service.SmsGatewayService;
+import com.coresolution.consultation.service.SmsOtpVerificationService;
+import com.coresolution.core.domain.Tenant;
+import com.coresolution.core.repository.TenantRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import org.junit.jupiter.api.DisplayName;
@@ -23,6 +26,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
@@ -60,6 +64,15 @@ class OtpDeliveryServiceImplTest {
 
     @Mock
     private AuditLogService auditLogService;
+
+    @Mock
+    private SmsOtpVerificationService smsOtpVerificationService;
+
+    @Mock
+    private TenantRepository tenantRepository;
+
+    @Mock
+    private NotificationBatchSendLogger sendLogger;
 
     @Spy
     private ObjectMapper objectMapper = new ObjectMapper();
@@ -247,6 +260,119 @@ class OtpDeliveryServiceImplTest {
         String result = sut.fetchCurrentOtp("token-xyz", USER_ID);
 
         assertThat(result).isNull();
+    }
+
+    @Test
+    @DisplayName("SMS 본문 — 브랜드 고정 문구 대신 테넌트명 접두, 유효 시간은 OTP TTL 설정값(180초→3분)")
+    void deliver_smsBody_usesTenantNameAndConfiguredValidity() {
+        givenSmsFallbackSucceeds();
+        givenTenantName("마음정원 서울센터");
+        when(smsOtpVerificationService.getOtpTtlSeconds()).thenReturn(180L);
+
+        sut.deliver(TENANT_ID, null, PHONE, CODE, OtpPurpose.SIGNUP_VERIFICATION, IP);
+
+        ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
+        verify(smsGatewayService).sendDetailed(eq(PHONE), body.capture());
+        assertThat(body.getValue())
+                .isEqualTo("[마음정원 서울센터] 인증번호: 123456 (3분 내 입력)")
+                .doesNotContain("MindGarden")
+                .doesNotContain("5분");
+    }
+
+    @Test
+    @DisplayName("SMS 본문 — TTL 이 분 단위가 아니면 초 단위로 안내(90초)")
+    void deliver_smsBody_validityInSecondsWhenNotWholeMinutes() {
+        givenSmsFallbackSucceeds();
+        givenTenantName("센터");
+        when(smsOtpVerificationService.getOtpTtlSeconds()).thenReturn(90L);
+
+        sut.deliver(TENANT_ID, null, PHONE, CODE, OtpPurpose.GENERIC, IP);
+
+        ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
+        verify(smsGatewayService).sendDetailed(eq(PHONE), body.capture());
+        assertThat(body.getValue()).isEqualTo("[센터] 인증번호: 123456 (90초 내 입력)");
+    }
+
+    @Test
+    @DisplayName("SMS 본문 — 테넌트를 알 수 없으면(비로그인·테넌트 미식별) 브랜드 없이 접두 생략")
+    void deliver_smsBody_withoutTenant_omitsPrefix() {
+        givenSmsFallbackSucceeds();
+        when(smsOtpVerificationService.getOtpTtlSeconds()).thenReturn(300L);
+
+        sut.deliver(null, null, PHONE, CODE, OtpPurpose.GENERIC, IP);
+
+        ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
+        verify(smsGatewayService).sendDetailed(eq(PHONE), body.capture());
+        assertThat(body.getValue()).isEqualTo("인증번호: 123456 (5분 내 입력)");
+        verify(tenantRepository, never()).findByTenantIdAndIsDeletedFalse(anyString());
+    }
+
+    @Test
+    @DisplayName("발송 로그 — SMS 성공 1행: OTP 템플릿·마스킹 번호만, 코드·본문·평문 번호 미전달")
+    void deliver_recordsSendLogWithoutCodeOrPlainPhone() {
+        givenSmsFallbackSucceeds();
+        givenTenantName("센터");
+        when(smsOtpVerificationService.getOtpTtlSeconds()).thenReturn(300L);
+
+        sut.deliver(TENANT_ID, null, PHONE, CODE, OtpPurpose.SIGNUP_VERIFICATION, IP);
+
+        ArgumentCaptor<String> text = ArgumentCaptor.forClass(String.class);
+        verify(sendLogger).recordEvent(
+                eq(TENANT_ID), text.capture(), text.capture(), org.mockito.ArgumentMatchers.isNull(),
+                org.mockito.ArgumentMatchers.isNull(), text.capture(), text.capture(), eq(false), eq(true),
+                org.mockito.ArgumentMatchers.isNull());
+        assertThat(text.getAllValues()).containsExactly("OTP", "OTP", "010****5678", "SMS");
+        assertThat(text.getAllValues()).noneMatch(v -> v.contains(CODE) || v.contains(PHONE));
+    }
+
+    @Test
+    @DisplayName("발송 로그 — push 성공 시 PUSH 채널 성공 1행(수신자 userId)")
+    void deliver_whenPushSucceeds_recordsPushLog() {
+        when(otpCurrentTokenService.issue(eq(USER_ID), eq(CODE))).thenReturn("token-xyz");
+        when(mobilePushDispatchService.dispatchAuthenticationOtp(
+                anyString(), any(), anyString(), anyString(), anyString(), anyString())).thenReturn(true);
+
+        sut.deliver(TENANT_ID, USER_ID, PHONE, CODE, OtpPurpose.PHONE_CHANGE, IP);
+
+        verify(sendLogger).recordEvent(eq(TENANT_ID), eq("OTP"), eq("OTP"), eq(USER_ID), eq(USER_ID),
+                eq("010****5678"), eq("PUSH"), eq(false), eq(true), org.mockito.ArgumentMatchers.isNull());
+    }
+
+    @Test
+    @DisplayName("발송 로그 — push·SMS 모두 실패하면 FAILED 실패 행에 게이트웨이 사유 코드만")
+    void deliver_whenAllFail_recordsFailedLogWithReasonCode() {
+        when(otpCurrentTokenService.issue(eq(USER_ID), eq(CODE))).thenReturn("token-xyz");
+        when(mobilePushDispatchService.dispatchAuthenticationOtp(
+                anyString(), any(), anyString(), anyString(), anyString(), anyString())).thenReturn(false);
+        when(smsGatewayService.sendDetailed(eq(PHONE), anyString()))
+                .thenReturn(SmsGatewaySendResult.failure("failure", "Solapi 500: server error"));
+        when(smsOtpVerificationService.getOtpTtlSeconds()).thenReturn(300L);
+
+        sut.deliver(TENANT_ID, USER_ID, PHONE, CODE, OtpPurpose.PHONE_CHANGE, IP);
+
+        verify(sendLogger).recordEvent(eq(TENANT_ID), eq("OTP"), eq("OTP"), eq(USER_ID), eq(USER_ID),
+                eq("010****5678"), eq("FAILED"), eq(false), eq(false), eq("failure"));
+    }
+
+    @Test
+    @DisplayName("코드 형식 비정상 — 발송 로그도 남기지 않는다")
+    void deliver_whenInvalidCode_noSendLog() {
+        sut.deliver(TENANT_ID, USER_ID, PHONE, "12345", OtpPurpose.PHONE_CHANGE, IP);
+
+        verify(sendLogger, never()).recordEvent(anyString(), anyString(), anyString(), any(), any(),
+                anyString(), anyString(), anyBoolean(), anyBoolean(), any());
+    }
+
+    private void givenSmsFallbackSucceeds() {
+        when(smsGatewayService.sendDetailed(eq(PHONE), anyString()))
+                .thenReturn(SmsGatewaySendResult.success("ok", "solapi accepted"));
+        when(smsGatewayService.isStubMode()).thenReturn(false);
+    }
+
+    private void givenTenantName(String name) {
+        Tenant tenant = new Tenant();
+        tenant.setName(name);
+        when(tenantRepository.findByTenantIdAndIsDeletedFalse(TENANT_ID)).thenReturn(java.util.Optional.of(tenant));
     }
 
     private AuditLog captureAuditLog() {

@@ -455,6 +455,7 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
                 && saved.getStatus() == ScheduleStatus.COMPLETED) {
             deductSessionAtCompletionIfNeeded(saved);
             salaryLateSessionAutoSyncService.syncAfterScheduleCompleted(saved);
+            dispatchSessionLifecycleAfterCompletion(saved);
         }
         
         // 상태가 CANCELLED로 바뀐 경우 회기 1회 복원 (예약·확정·진행 중이었을 때만) 후 매칭 동기 취소
@@ -1101,12 +1102,20 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         } catch (Exception ex) {
             log.warn("가예약 확정 푸시 실패: scheduleId={}", schedule.getId(), ex);
         }
+        // 입금 확정이 일정 시작 이후에 일어나면 확정·첫 상담 안내 문자는 보내지 않는다(서버 시계 기준).
+        boolean startAlreadyPassed = hasScheduleStartPassed(schedule);
+        if (startAlreadyPassed) {
+            log.info("가예약 입금 확정 안내 skip(일정 시작 경과): tenantId={}, scheduleId={}",
+                    tenantId, schedule.getId());
+        }
         String previousTenant = TenantContextHolder.getTenantId();
         try {
             if (tenantId != null && !tenantId.isBlank()) {
                 TenantContextHolder.setTenantId(tenantId);
             }
-            tryDispatchScheduleConfirmedExternalNotification(schedule);
+            if (!startAlreadyPassed) {
+                tryDispatchScheduleConfirmedExternalNotification(schedule);
+            }
         } catch (Exception ex) {
             log.warn("가예약 확정 외부 알림 실패: scheduleId={}", schedule.getId(), ex);
         } finally {
@@ -1117,7 +1126,7 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
             }
         }
         try {
-            notifyScheduleCreated(schedule, false);
+            notifyScheduleCreated(schedule, false, !startAlreadyPassed);
         } catch (Exception ex) {
             log.warn("가예약 확정 인앱 알림 실패: scheduleId={}", schedule.getId(), ex);
         }
@@ -1132,9 +1141,27 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
     }
 
     private void notifyScheduleCreated(Schedule schedule, boolean includeMobilePush) {
+        notifyScheduleCreated(schedule, includeMobilePush, true);
+    }
+
+    private void notifyScheduleCreated(Schedule schedule, boolean includeMobilePush,
+            boolean includeInitialGuide) {
         scheduleCreatedNotificationHelper.notifyScheduleCreated(schedule, includeMobilePush);
         dispatchImmediateReservationNotification(schedule);
-        dispatchInitialGuideNotification(schedule);
+        if (includeInitialGuide) {
+            dispatchInitialGuideNotification(schedule);
+        }
+    }
+
+    /**
+     * 일정 시작 시각(date + startTime)이 서버 시계 기준으로 이미 지났는지.
+     * 일자가 없으면 판정하지 않고 {@code false}.
+     *
+     * @param schedule 일정
+     * @return 시작 시각이 지났으면 {@code true}
+     */
+    private boolean hasScheduleStartPassed(Schedule schedule) {
+        return schedule != null && schedule.getDate() != null && !isBeforeSessionStart(schedule);
     }
 
     /**
@@ -1234,6 +1261,32 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
     }
 
     /**
+     * 즉시 예약 SMS 템플릿 판정용 매핑. 일정의 {@code mappingId} 가 있으면 그 매핑(테넌트 범위)만 사용하고,
+     * 없는 일정에 한해 상담사·내담자 쌍의 최신 매핑으로 폴백한다. mappingId 가 있는데 매핑이 없으면
+     * 추측하지 않고 비어 있는 결과를 돌려준다.
+     *
+     * @param tenantId 테넌트 ID
+     * @param schedule 일정
+     * @param status   일정 상태
+     * @return 템플릿 판정에 쓸 매핑
+     */
+    private Optional<ConsultantClientMapping> resolveMappingForImmediateReservationSms(
+            String tenantId, Schedule schedule, ScheduleStatus status) {
+        if (schedule.getMappingId() != null) {
+            Optional<ConsultantClientMapping> byMappingId =
+                mappingRepository.findByTenantIdAndId(tenantId, schedule.getMappingId());
+            return byMappingId != null ? byMappingId : Optional.empty();
+        }
+        // SMS 전용 lookup: PENDING_PAYMENT(SAME_DAY 현장결제) 포함. 회기 차감용 ACTIVE-only 와 분리.
+        List<ConsultantClientMapping> mappingCandidates = mappingRepository
+            .findActiveExhaustedOrPendingPaymentListByTenantIdAndConsultantIdAndClientId(
+                tenantId, schedule.getConsultantId(), schedule.getClientId());
+        boolean preferPendingPayment = status == ScheduleStatus.TENTATIVE_PENDING_PAYMENT;
+        return ScheduleMappingContextResolver
+            .selectLatestMappingForReservationSms(mappingCandidates, preferPendingPayment);
+    }
+
+    /**
      * 즉시 예약 안내 SMS 실제 디스패치 (afterCommit 또는 비트랜잭션 동기 경로).
      *
      * @param schedule BOOKED/CONFIRMED/TENTATIVE_PENDING_PAYMENT 일정
@@ -1261,13 +1314,8 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
                 return;
             }
 
-            // SMS 전용 lookup: PENDING_PAYMENT(SAME_DAY 현장결제) 포함. 회기 차감용 ACTIVE-only 와 분리.
-            List<ConsultantClientMapping> mappingCandidates = mappingRepository
-                .findActiveExhaustedOrPendingPaymentListByTenantIdAndConsultantIdAndClientId(
-                    tenantId, schedule.getConsultantId(), schedule.getClientId());
-            boolean preferPendingPayment = status == ScheduleStatus.TENTATIVE_PENDING_PAYMENT;
-            Optional<ConsultantClientMapping> opt = ScheduleMappingContextResolver
-                .selectLatestMappingForReservationSms(mappingCandidates, preferPendingPayment);
+            Optional<ConsultantClientMapping> opt =
+                resolveMappingForImmediateReservationSms(tenantId, schedule, status);
             if (opt.isEmpty()) {
                 log.debug("즉시 발송 분기 skip — 매핑 없음: scheduleId={}", schedule.getId());
                 return;
@@ -1324,45 +1372,66 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
     }
 
     /**
-     * {@code useSession()} 직후 회기 라이프사이클 알림 발송 분기.
+     * 일정이 COMPLETED 로 저장된 직후 회기 라이프사이클 알림(SESSION_ENDING_SOON / SESSION_RENEW_PROMPT)
+     * 평가를 예약한다.
      *
-     * <p>트랙 A·B (NOTIFICATION_BATCH_MESSAGE_DESIGN P1.2 + 2026-05-23 라운드 정정):
-     * <ul>
-     *   <li>{@code totalSessions <= 1} (단발성 결제) → 모든 라이프사이클 알림 제외.</li>
-     *   <li>{@code totalSessions >= 3 && remainingSessions == 1} → {@code SESSION_ENDING_SOON}.
-     *       2회기 패키지는 첫 상담 직후 remaining=1 상태가 되어 첫상담 안내와 마지막 회기 안내가
-     *       거의 동시에 발송되므로 사용자 경험 저해 — 본 가드로 제외한다.</li>
-     *   <li>{@code remainingSessions == 0} + 패키지(총 {@code &gt; 1}) + 마케팅 동의 + cutoff 통과
-     *       → {@code SESSION_RENEW_PROMPT}.
-     *       회기 종료 시점이라 2회기 패키지에서도 자연(첫상담 안내와 동시 발화 위험 없음).</li>
-     * </ul>
+     * <p>예약·가예약·회기 차감 경로에서는 호출하지 않는다. 활성 트랜잭션이 있으면
+     * {@code afterCommit} 이후에 실행하여, 발송 직전 DB 재조회가 커밋된 COMPLETED 수를 읽게 한다.
+     * 트랜잭션이 없으면 즉시 동기 실행. 실제 발송 여부는
+     * {@link BatchNotificationDispatchService} 가 실측(총 회기 − COMPLETED 수)과 공통코드 임계값으로
+     * 판정하며, 멱등 로그로 중복 발송을 차단한다.
      *
-     * <p>발송 자체는 {@link BatchNotificationDispatchService} 가 멱등 로그로 중복을 차단하므로,
-     * 본 메서드는 사전 분기만 담당한다. 예외는 swallow (회기 차감 본 흐름을 막지 않음).
-     *
-     * @param mapping useSession() 호출 후 영속된 매핑
+     * @param schedule COMPLETED 로 저장된 일정
      */
-    private void dispatchSessionLifecycleNotification(ConsultantClientMapping mapping) {
+    @Override
+    public void dispatchSessionLifecycleAfterCompletion(Schedule schedule) {
+        if (schedule == null || schedule.getMappingId() == null) {
+            return;
+        }
+        final Long mappingId = schedule.getMappingId();
+        final String tenantId = resolveTenantIdForLifecycleNotification(schedule);
+        if (tenantId == null) {
+            log.debug("회기 라이프사이클 알림 skip — tenant context 없음: mappingId={}", mappingId);
+            return;
+        }
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    executeSessionLifecycleNotification(tenantId, mappingId);
+                }
+            });
+            return;
+        }
+        executeSessionLifecycleNotification(tenantId, mappingId);
+    }
+
+    private String resolveTenantIdForLifecycleNotification(Schedule schedule) {
+        String tenantId = TenantContextHolder.getTenantId();
+        if (tenantId == null || tenantId.isBlank()) {
+            tenantId = schedule.getTenantId();
+        }
+        return (tenantId == null || tenantId.isBlank()) ? null : tenantId;
+    }
+
+    /**
+     * afterCommit 시점 실제 디스패치. 각 dispatch 메서드가 실측 가드를 수행하므로 여기서는 둘 다 호출한다.
+     * 예외는 swallow (완료 처리 본 흐름을 막지 않음, PII 로그 금지).
+     *
+     * @param tenantId  테넌트 ID
+     * @param mappingId 매핑 ID
+     */
+    private void executeSessionLifecycleNotification(String tenantId, Long mappingId) {
+        String previousTenantId = TenantContextHolder.peekTenantId();
+        TenantContextHolder.setTenantId(tenantId);
         try {
-            if (mapping == null || mapping.getId() == null) {
-                return;
-            }
-            Integer total = mapping.getTotalSessions();
-            Integer remaining = mapping.getRemainingSessions();
-            if (total == null || total <= 1) {
-                // 단발성(=1회기) 패키지는 회기 라이프사이클 알림 대상 아님.
-                return;
-            }
-            // SESSION_ENDING_SOON: 3회기 이상 패키지에만 발화 — 2회기 패키지의 첫상담 중복 회피.
-            if (total >= 3 && remaining != null && remaining == 1) {
-                batchNotificationDispatchService.dispatchSessionEndingSoon(mapping.getId());
-            } else if (remaining != null && remaining == 0) {
-                // SESSION_RENEW_PROMPT: 회기 종료 시점 — 2회기 패키지에도 자연 발화. 마케팅 동의 가드는 dispatch 내부에서 별도 검증.
-                batchNotificationDispatchService.dispatchSessionRenewPrompt(mapping.getId());
-            }
+            batchNotificationDispatchService.dispatchSessionEndingSoon(mappingId);
+            batchNotificationDispatchService.dispatchSessionRenewPrompt(mappingId);
         } catch (Exception e) {
-            log.warn("회기 라이프사이클 알림 분기 실패(무시): mappingId={}, error={}",
-                mapping != null ? mapping.getId() : null, e.getMessage());
+            log.warn("회기 라이프사이클 알림 분기 실패(무시): tenantId={}, mappingId={}, error={}",
+                tenantId, mappingId, e.getClass().getSimpleName());
+        } finally {
+            TenantContextHolder.setTenantIdOrClear(previousTenantId);
         }
     }
 
@@ -1437,7 +1506,6 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         } catch (Exception pushEx) {
             log.warn("회기 임박 푸시 실패: mappingId={}", mappingId, pushEx);
         }
-        dispatchSessionLifecycleNotification(freshMapping);
     }
 
     /**
@@ -1565,7 +1633,6 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
                 remBefore, freshMapping.getRemainingSessions(),
                 usedBefore, freshMapping.getUsedSessions(),
                 beforeStateJson, serializeSessionSnapshot(freshMapping));
-        dispatchSessionLifecycleNotification(freshMapping);
     }
 
     /**
@@ -2224,6 +2291,7 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         
         Schedule completedSchedule = scheduleRepository.save(schedule);
         salaryLateSessionAutoSyncService.syncAfterScheduleCompleted(completedSchedule);
+        dispatchSessionLifecycleAfterCompletion(completedSchedule);
         
         try {
             log.info("📊 상담 완료 후 통계 자동 업데이트 시작: scheduleId={}", scheduleId);
@@ -4700,8 +4768,6 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
                     beforeStateJson, serializeSessionSnapshot(freshMapping));
 
             log.info("✅ 회기 사용 완료: 남은 회기 수 {}", freshMapping.getRemainingSessions());
-
-            dispatchSessionLifecycleNotification(freshMapping);
         } catch (Exception e) {
             log.error("❌ 회기 사용 처리 실패: {}", e.getMessage(), e);
             throw new RuntimeException("회기 사용 처리에 실패했습니다: " + e.getMessage());
@@ -5816,6 +5882,7 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
                             latestSchedule.setUpdatedAt(LocalDateTime.now());
                             scheduleRepository.save(latestSchedule);
                             salaryLateSessionAutoSyncService.syncAfterScheduleCompleted(latestSchedule);
+                            dispatchSessionLifecycleAfterCompletion(latestSchedule);
                             completedCount++;
                             log.info("✅ 오늘 확정 스케줄 자동 완료: ID={}, 제목={}, 시간={}", 
                                 latestSchedule.getId(), latestSchedule.getTitle(), latestSchedule.getStartTime());
@@ -5850,6 +5917,7 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
                             latestSchedule.setUpdatedAt(LocalDateTime.now());
                             scheduleRepository.save(latestSchedule);
                             salaryLateSessionAutoSyncService.syncAfterScheduleCompleted(latestSchedule);
+                            dispatchSessionLifecycleAfterCompletion(latestSchedule);
                             completedCount++;
                             log.info("✅ 지난 예약 스케줄 자동 완료: ID={}, 제목={}, 날짜={}, 시간={}", 
                                 latestSchedule.getId(), latestSchedule.getTitle(), latestSchedule.getDate(), latestSchedule.getStartTime());
@@ -5879,6 +5947,7 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
                             latestSchedule.setUpdatedAt(LocalDateTime.now());
                             scheduleRepository.save(latestSchedule);
                             salaryLateSessionAutoSyncService.syncAfterScheduleCompleted(latestSchedule);
+                            dispatchSessionLifecycleAfterCompletion(latestSchedule);
                             completedCount++;
                             log.info("✅ 지난 확정 스케줄 자동 완료: ID={}, 제목={}, 날짜={}, 시간={}", 
                                 latestSchedule.getId(), latestSchedule.getTitle(), latestSchedule.getDate(), latestSchedule.getStartTime());
@@ -5910,6 +5979,7 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
                             latestSchedule.setUpdatedAt(LocalDateTime.now());
                             scheduleRepository.save(latestSchedule);
                             salaryLateSessionAutoSyncService.syncAfterScheduleCompleted(latestSchedule);
+                            dispatchSessionLifecycleAfterCompletion(latestSchedule);
                             completedCount++;
                             log.info("✅ 지난 진행중 스케줄 자동 완료: ID={}, 제목={}, 날짜={}, 시간={}",
                                     latestSchedule.getId(), latestSchedule.getTitle(), latestSchedule.getDate(), latestSchedule.getStartTime());
@@ -7048,6 +7118,7 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         schedule.setStatus(ScheduleStatus.COMPLETED);
         scheduleRepository.save(schedule);
         salaryLateSessionAutoSyncService.syncAfterScheduleCompleted(schedule);
+        dispatchSessionLifecycleAfterCompletion(schedule);
         log.info("상담일지 존재로 스케줄 COMPLETED 승격: tenantId={}, scheduleId={}", tenantId, scheduleId);
     }
 }

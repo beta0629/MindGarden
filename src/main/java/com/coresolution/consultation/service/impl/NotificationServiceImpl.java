@@ -4,6 +4,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import com.coresolution.consultation.constant.BatchNotificationTemplateCodes;
 import com.coresolution.consultation.constant.NotificationChannelPreferenceCode;
 import com.coresolution.consultation.constant.NotificationPhysicalChannel;
 import com.coresolution.consultation.dto.EmailRequest;
@@ -52,6 +53,9 @@ import lombok.extern.slf4j.Slf4j;
 public class NotificationServiceImpl implements NotificationService {
     
     private static final String CODE_GROUP_ALIMTALK_BIZ_TEMPLATE_CODE = "ALIMTALK_BIZ_TEMPLATE_CODE";
+    private static final String SEND_LOG_ERROR_ALIMTALK_FAILED = "ALIMTALK_FAILED";
+    private static final String SEND_LOG_ERROR_SMS_FAILED = "SMS_FAILED";
+    private static final String SEND_LOG_ERROR_SMS_SKIPPED = "SMS_SKIPPED";
     
     private final KakaoAlimTalkService kakaoAlimTalkService;
     private final CommonCodeRepository commonCodeRepository;
@@ -63,6 +67,7 @@ public class NotificationServiceImpl implements NotificationService {
     private final PersonalDataEncryptionUtil encryptionUtil;
     private final TenantKakaoAlimtalkSettingsService tenantKakaoAlimtalkSettingsService;
     private final NotificationChannelPreferenceResolutionService channelPreferenceResolutionService;
+    private final NotificationBatchSendLogger sendLogger;
     
     @Override
     public boolean sendNotification(User user, NotificationType notificationType, NotificationPriority priority, String... params) {
@@ -152,14 +157,6 @@ public class NotificationServiceImpl implements NotificationService {
                               String.format("%,d", paymentAmount), packageName, consultantName);
     }
     
-    @Override
-    public boolean sendDepositPendingReminder(User user, Long mappingId, String clientName, String consultantName, 
-                                            Long packagePrice, long hoursElapsed) {
-        return sendNotification(user, NotificationType.DEPOSIT_PENDING_REMINDER, NotificationPriority.HIGH, 
-                              String.valueOf(mappingId), clientName, consultantName, 
-                              String.format("%,d", packagePrice), String.valueOf(hoursElapsed));
-    }
-
     /**
      * 단일 resolve: 선호·테넌트 인프라·레거시 {@code notification_preferences}를 반영한 순서로 알림톡·SMS 시도.
      *
@@ -177,11 +174,16 @@ public class NotificationServiceImpl implements NotificationService {
         String tenantId = TenantContextHolder.getTenantId();
         List<NotificationPhysicalChannel> order = channelPreferenceResolutionService.resolveDeliveryOrder(
             pref, priority, isKakaoAlimTalkEnabled(user), isSmsEnabled(user), tenantId);
+        boolean alimTalkAttempted = false;
         for (NotificationPhysicalChannel ch : order) {
             if (ch == NotificationPhysicalChannel.KAKAO && phoneNumber != null) {
                 Map<String, String> alimTalkParams = buildAlimTalkParams(notificationType, params);
                 injectRecipientNameIfAbsent(alimTalkParams, user);
-                if (sendKakaoAlimTalk(phoneNumber, notificationType, alimTalkParams)) {
+                boolean alimTalkSent = sendKakaoAlimTalk(phoneNumber, notificationType, alimTalkParams);
+                alimTalkAttempted = true;
+                recordSendLog(user, notificationType, BatchNotificationTemplateCodes.CHANNEL_ALIMTALK,
+                        false, alimTalkSent, alimTalkSent ? null : SEND_LOG_ERROR_ALIMTALK_FAILED, phoneNumber);
+                if (alimTalkSent) {
                     log.info("✅ 카카오 알림톡 발송 성공: userId={}, 사용자={}",
                             user.getId(), NameLogMasking.maskForLog(user.getName()));
                     return true;
@@ -193,9 +195,14 @@ public class NotificationServiceImpl implements NotificationService {
                     // 알림톡 검수 통과 후 자연 해소되며, 인앱·푸시 채널은 영향 없음.
                     log.info("SMS 발송 skip — SMS_TEMPLATE 미발견: userId={}, type={}",
                             user.getId(), notificationType.name());
+                    recordSendLog(user, notificationType, BatchNotificationTemplateCodes.CHANNEL_SMS,
+                            alimTalkAttempted, false, SEND_LOG_ERROR_SMS_SKIPPED, phoneNumber);
                     continue;
                 }
-                if (sendSms(phoneNumber, smsMessage)) {
+                boolean smsSent = sendSms(phoneNumber, smsMessage);
+                recordSendLog(user, notificationType, BatchNotificationTemplateCodes.CHANNEL_SMS,
+                        alimTalkAttempted, smsSent, smsSent ? null : SEND_LOG_ERROR_SMS_FAILED, phoneNumber);
+                if (smsSent) {
                     log.info("✅ SMS 발송 성공: userId={}, 사용자={}",
                             user.getId(), NameLogMasking.maskForLog(user.getName()));
                     return true;
@@ -203,6 +210,29 @@ public class NotificationServiceImpl implements NotificationService {
             }
         }
         return false;
+    }
+
+    /**
+     * NotificationService 경로 채널 시도 결과를 {@code notification_batch_send_log} 에 1행 남긴다.
+     * 본문·변수·평문 전화번호는 기록하지 않는다(마스킹 번호·사유 코드만).
+     */
+    private void recordSendLog(User user, NotificationType type, String channel, boolean fallbackToSms,
+            boolean success, String errorCode, String phoneNumber) {
+        try {
+            sendLogger.recordEvent(
+                    TenantContextHolder.getTenantId(),
+                    type.name(),
+                    BatchNotificationTemplateCodes.TARGET_TYPE_NOTIFICATION,
+                    user.getId(),
+                    user.getId(),
+                    PhoneLogMasking.maskForLog(phoneNumber),
+                    channel,
+                    fallbackToSms,
+                    success,
+                    errorCode);
+        } catch (RuntimeException e) {
+            log.warn("알림 발송 로그 기록 실패(무시): userId={}, type={}", user.getId(), type.name());
+        }
     }
     
     /**
@@ -299,15 +329,6 @@ public class NotificationServiceImpl implements NotificationService {
                 }
                 break;
                 
-            case DEPOSIT_PENDING_REMINDER:
-                if (params.length >= 5) {
-                    alimTalkParams.put("mappingId", params[0]);
-                    alimTalkParams.put("clientName", params[1]);
-                    alimTalkParams.put("consultantName", params[2]);
-                    alimTalkParams.put("packagePrice", params[3]);
-                    alimTalkParams.put("hoursElapsed", params[4]);
-                }
-                break;
         }
         
         return alimTalkParams;
@@ -434,9 +455,7 @@ public class NotificationServiceImpl implements NotificationService {
      * 어드민 UI 에서 테넌트 override 본문에 {@code {{clientName}}} 자리표시자가 포함된 경우,
      * 발송 대상 User 의 이름이 자동으로 채워지도록 한다.</p>
      *
-     * <p>{@code putIfAbsent} 사용 — DEPOSIT_PENDING_REMINDER 처럼 type 별 매핑이
-     * 이미 다른 의미로 {@code clientName} 을 채우는 경우 (관리자 수신, params[1]=내담자 이름)
-     * 덮어쓰지 않는다.</p>
+     * <p>{@code putIfAbsent} 사용 — type 별 매핑이 이미 {@code clientName} 을 채운 경우 덮어쓰지 않는다.</p>
      *
      * @param variables 변수 map (in-place 수정)
      * @param recipient 발송 대상 User (null 안전)
@@ -463,7 +482,6 @@ public class NotificationServiceImpl implements NotificationService {
             case REFUND_COMPLETED: return "[마인드가든] 환불 완료 안내";
             case SCHEDULE_CHANGED: return "[마인드가든] 상담 일정 변경 안내";
             case PAYMENT_COMPLETED: return "[마인드가든] 결제 완료 안내";
-            case DEPOSIT_PENDING_REMINDER: return "[마인드가든] 입금 확인 대기 알림";
             default: return "[마인드가든] 알림";
         }
     }
@@ -572,7 +590,6 @@ public class NotificationServiceImpl implements NotificationService {
             case REFUND_COMPLETED: return "환불이 완료되었습니다";
             case SCHEDULE_CHANGED: return "일정이 변경되었습니다";
             case PAYMENT_COMPLETED: return "결제가 완료되었습니다";
-            case DEPOSIT_PENDING_REMINDER: return "입금 확인 대기 알림";
             default: return "마인드가든 알림";
         }
     }
@@ -603,10 +620,6 @@ public class NotificationServiceImpl implements NotificationService {
             case PAYMENT_COMPLETED:
                 return String.format("결제가 완료되었습니다. 금액: %s원", 
                     params.length > 0 ? params[0] : "0");
-            case DEPOSIT_PENDING_REMINDER:
-                return String.format("입금 확인이 필요합니다. 매핑 ID: %s, 금액: %s원", 
-                    params.length > 0 ? params[0] : "0", 
-                    params.length > 1 ? params[1] : "0");
             default:
                 return "마인드가든에서 중요한 알림을 보내드립니다.";
         }
@@ -632,7 +645,6 @@ public class NotificationServiceImpl implements NotificationService {
             case REFUND_COMPLETED: return "bi-cash-coin";
             case SCHEDULE_CHANGED: return "bi-calendar-event";
             case PAYMENT_COMPLETED: return "bi-credit-card-fill";
-            case DEPOSIT_PENDING_REMINDER: return "bi-exclamation-triangle-fill";
             default: return "bi-bell-fill";
         }
     }
@@ -648,7 +660,6 @@ public class NotificationServiceImpl implements NotificationService {
             case REFUND_COMPLETED: return "#17a2b8";
             case SCHEDULE_CHANGED: return "#fd7e14";
             case PAYMENT_COMPLETED: return "#007bff";
-            case DEPOSIT_PENDING_REMINDER: return "#dc3545";
             default: return "#6c757d";
         }
     }

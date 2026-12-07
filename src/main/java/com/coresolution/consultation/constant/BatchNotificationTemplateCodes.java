@@ -161,6 +161,21 @@ public final class BatchNotificationTemplateCodes {
     /** 멱등성 로그 target_type — users.id (WELCOME/INITIAL_GUIDE 영구 1회 보장). */
     public static final String TARGET_TYPE_USER = "USER";
 
+    /** 이벤트 발송 로그 target_type — NotificationService 경로(알림 유형·수신자 단위, 멱등 키 아님). */
+    public static final String TARGET_TYPE_NOTIFICATION = "NOTIFICATION";
+
+    /** 이벤트 발송 로그 target_type / template_code — 인증번호(OTP) 발송 경로. */
+    public static final String TARGET_TYPE_OTP = "OTP";
+
+    /** 이벤트 발송 로그 template_code — 인증번호(OTP). 본문·코드는 기록하지 않는다. */
+    public static final String TEMPLATE_CODE_OTP = "OTP";
+
+    /** 이벤트 발송 로그 recipient_user_id — 비로그인(사용자 미식별) 수신자. */
+    public static final long ANONYMOUS_RECIPIENT_USER_ID = 0L;
+
+    /** 이벤트 발송 로그 tenant_id — 테넌트 미식별 흐름. */
+    public static final String TENANT_ID_UNKNOWN = "_unknown";
+
     /** 멱등성 로그 error_code — INITIAL_GUIDE 발송 조건 미충족(첫 상담 아님). */
     public static final String ERROR_CODE_NOT_FIRST_SCHEDULE = "NOT_FIRST_SCHEDULE";
 
@@ -211,6 +226,27 @@ public final class BatchNotificationTemplateCodes {
 
     /** 사전 검증 실패 — 예약 리마인드 대상 일정의 시작 일시가 이미 지남(과거로 이동 포함). */
     public static final String ERROR_CODE_SCHEDULE_SLOT_PAST = "SCHEDULE_SLOT_PAST";
+
+    /** 단발성(1회기) 패키지 총 회기 — SESSION_RENEW_PROMPT 대상 제외 기준(도메인 상수). */
+    public static final int SINGLE_SESSION_PACKAGE_TOTAL = 1;
+
+    /** 사전 검증 실패 — 테넌트 컨텍스트 없음. */
+    public static final String ERROR_CODE_TENANT_CONTEXT_MISSING = "TENANT_CONTEXT_MISSING";
+
+    /** 사전 가드 skip — 환영 안내는 내담자의 테넌트 내 첫 매핑에서만 발송. */
+    public static final String ERROR_CODE_NOT_FIRST_MAPPING = "NOT_FIRST_MAPPING";
+
+    /** 사전 가드 skip — 일정 일자·시각이 비어 있어 문구를 만들 수 없음. */
+    public static final String ERROR_CODE_SCHEDULE_DATETIME_MISSING = "SCHEDULE_DATETIME_MISSING";
+
+    /** 회기 라이프사이클 skip — 실측 잔여 회기가 공통코드 임계값과 불일치. */
+    public static final String ERROR_CODE_THRESHOLD_NOT_MET = "THRESHOLD_NOT_MET";
+
+    /** 회기 라이프사이클 skip — {@code NOTIFICATION_BATCH_THRESHOLD} 공통코드 미존재/파싱 실패. */
+    public static final String ERROR_CODE_THRESHOLD_CODE_MISSING = "THRESHOLD_CODE_MISSING";
+
+    /** 회기 라이프사이클 skip — 패키지 총 회기가 최소 기준 미만. */
+    public static final String ERROR_CODE_TOTAL_BELOW_MIN = "TOTAL_BELOW_MIN";
 
     /**
      * 멱등성 로그 error_code — 마케팅 템플릿 알림톡 실패 + F2 정책에 의해 SMS 폴백 미수행.

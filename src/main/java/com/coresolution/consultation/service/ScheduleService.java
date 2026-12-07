@@ -587,6 +587,20 @@ public interface ScheduleService {
      * @since 2026-06-05
      */
     void deductSessionAtCompletionIfNeeded(Schedule schedule);
+
+    /**
+     * 일정이 COMPLETED 로 저장된 직후 회기 라이프사이클 알림(SESSION_ENDING_SOON / SESSION_RENEW_PROMPT)
+     * 평가를 예약한다.
+     *
+     * <p>활성 트랜잭션이 있으면 {@code afterCommit} 이후 실행하고, 없으면 즉시 실행한다.
+     * 발송 직전 실측(총 회기 − COMPLETED 수)과 공통코드 임계값으로 판정하며 멱등이다.
+     * 예약·차감 경로에서는 호출하지 않는다. {@code mappingId} 가 없으면 no-op.</p>
+     *
+     * @param schedule COMPLETED 로 저장된 일정
+     * @author MindGarden
+     * @since 2026-12-07
+     */
+    void dispatchSessionLifecycleAfterCompletion(Schedule schedule);
     
     /**
      * 특정 스케줄이 시간이 지났는지 확인

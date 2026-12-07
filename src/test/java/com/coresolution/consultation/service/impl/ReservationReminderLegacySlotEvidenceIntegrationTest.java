@@ -26,6 +26,7 @@ import com.coresolution.consultation.repository.ScheduleRepository;
 import com.coresolution.consultation.repository.UserPrivacyConsentRepository;
 import com.coresolution.consultation.repository.UserRepository;
 import com.coresolution.consultation.service.BatchNotificationDispatchService.DispatchOutcome;
+import com.coresolution.consultation.service.CommonCodeService;
 import com.coresolution.consultation.service.SmsTemplateService;
 import com.coresolution.consultation.util.PersonalDataEncryptionUtil;
 import com.coresolution.consultation.util.PhoneLogMasking;
@@ -340,7 +341,8 @@ class ReservationReminderLegacySlotEvidenceIntegrationTest {
             scheduleRepository, mappingRepository, userRepository,
             mock(UserPrivacyConsentRepository.class), sendLogRepository, sendLogger,
             dispatchHelper, mock(AlimtalkTemplateMappingResolver.class), encryptionUtil,
-            properties, mock(TenantRepository.class), smsTemplateService, clock,
+            properties, mock(TenantRepository.class), smsTemplateService,
+            mock(CommonCodeService.class), clock,
             scheduleChangeHistoryRepository)
             .dispatchReservationImmediateLate(scheduleId));
     }

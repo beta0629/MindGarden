@@ -492,6 +492,7 @@ public class ScheduleAutoCompleteService {
                 scheduleRepository.save(fresh);
                 realTimeStatisticsService.updateStatisticsOnScheduleCompletion(fresh);
                 salaryLateSessionAutoSyncService.syncAfterScheduleCompleted(fresh);
+                scheduleService.dispatchSessionLifecycleAfterCompletion(fresh);
                 log.info("✅ 지난 스케줄 COMPLETED 전환 및 통계 업데이트: tenantId={}, ID={}, 제목={}, 날짜={}",
                     tenantId, fresh.getId(), fresh.getTitle(), fresh.getDate());
                 return true;

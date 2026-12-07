@@ -69,7 +69,6 @@ public class TenantKakaoAlimtalkSettingsServiceImpl implements TenantKakaoAlimta
             case REFUND_COMPLETED -> row.get().getTemplateRefundCompleted();
             case SCHEDULE_CHANGED -> row.get().getTemplateScheduleChanged();
             case PAYMENT_COMPLETED -> row.get().getTemplatePaymentCompleted();
-            case DEPOSIT_PENDING_REMINDER -> row.get().getTemplateDepositPendingReminder();
         };
         if (raw == null || raw.isBlank()) {
             return Optional.empty();

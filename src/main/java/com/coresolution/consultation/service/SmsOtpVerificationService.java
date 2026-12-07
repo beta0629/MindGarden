@@ -16,7 +16,7 @@ public interface SmsOtpVerificationService {
 
     /**
      * OTP 발송 직후 호출. 정규화된 휴대폰 번호와 함께 6자리 코드를 저장한다.
-     * TTL 은 구현체가 보장한다 (5분 기본). 같은 번호로 재발송 시 직전 코드는 덮어쓴다.
+     * TTL 은 구현체가 보장한다 ({@code mindgarden.otp.sms.ttl-seconds}, 기본 5분). 같은 번호로 재발송 시 직전 코드는 덮어쓴다.
      *
      * @param normalizedPhone {@link com.coresolution.consultation.util.LoginIdentifierUtils#normalizeAndValidateKoreanMobileForSms(String)} 결과
      * @param code            6자리 숫자 코드
@@ -40,6 +40,13 @@ public interface SmsOtpVerificationService {
      * @return 현재 발송 상태
      */
     SmsOtpSendStatus getSendStatus(String normalizedPhone);
+
+    /**
+     * OTP 유효 시간(초). 발송 문구의 유효 시간 안내는 이 값을 그대로 쓴다.
+     *
+     * @return 유효 시간(초)
+     */
+    long getOtpTtlSeconds();
 
     /**
      * 만료된 항목을 정리한다. 스케줄러나 테스트에서 사용. 일반 흐름에서는 verify 시점 lazy 삭제로 충분.

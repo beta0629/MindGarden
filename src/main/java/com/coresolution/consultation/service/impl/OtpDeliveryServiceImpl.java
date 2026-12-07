@@ -5,6 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import com.coresolution.consultation.constant.AuditAction;
+import com.coresolution.consultation.constant.BatchNotificationTemplateCodes;
 import com.coresolution.consultation.constant.OtpDeliveryChannel;
 import com.coresolution.consultation.constant.OtpPurpose;
 import com.coresolution.consultation.dto.OtpDeliveryResult;
@@ -15,7 +16,10 @@ import com.coresolution.consultation.service.MobilePushDispatchService;
 import com.coresolution.consultation.service.OtpCurrentTokenService;
 import com.coresolution.consultation.service.OtpDeliveryService;
 import com.coresolution.consultation.service.SmsGatewayService;
+import com.coresolution.consultation.service.SmsOtpVerificationService;
 import com.coresolution.consultation.util.PhoneLogMasking;
+import com.coresolution.core.domain.Tenant;
+import com.coresolution.core.repository.TenantRepository;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -46,7 +50,7 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 public class OtpDeliveryServiceImpl implements OtpDeliveryService {
 
-    private static final String OTP_PUSH_TITLE = "[MindGarden] 인증번호";
+    private static final String OTP_PUSH_TITLE_BASE = "인증번호";
 
     /**
      * 2026-06-11 PR #224 후속 — 잠금 화면 평문 OTP 노출 차단 정책.
@@ -54,13 +58,18 @@ public class OtpDeliveryServiceImpl implements OtpDeliveryService {
      * {@code /api/v1/auth/otp/current?otpToken=...} 로 1회 조회한다.
      */
     private static final String OTP_PUSH_BODY = "인증번호가 발송되었습니다. 앱에서 확인하세요.";
-    private static final String OTP_SMS_BODY_FMT = "[MindGarden] 인증번호: %s (5분 내 입력)";
+    /** 인자: 테넌트 접두("[이름] " 또는 빈 문자열), 코드, 유효 시간 안내. */
+    private static final String OTP_SMS_BODY_FMT = "%s인증번호: %s (%s 내 입력)";
+    private static final long SECONDS_PER_MINUTE = 60L;
 
     private final MobilePushDispatchService mobilePushDispatchService;
     private final SmsGatewayService smsGatewayService;
     private final OtpCurrentTokenService otpCurrentTokenService;
     private final AuditLogService auditLogService;
     private final ObjectMapper objectMapper;
+    private final SmsOtpVerificationService smsOtpVerificationService;
+    private final TenantRepository tenantRepository;
+    private final NotificationBatchSendLogger sendLogger;
 
     @Override
     public OtpDeliveryResult deliver(
@@ -79,7 +88,8 @@ public class OtpDeliveryServiceImpl implements OtpDeliveryService {
         OtpPurpose effectivePurpose = purpose != null ? purpose : OtpPurpose.GENERIC;
 
         // 1. push-first 시도 — 로그인 사용자 + 테넌트 ID 둘 다 존재해야 push 후보.
-        String pushFallbackReason = tryPush(tenantId, userId, code, effectivePurpose);
+        String tenantLabel = resolveTenantLabel(tenantId);
+        String pushFallbackReason = tryPush(tenantId, userId, code, effectivePurpose, tenantLabel);
         if (pushFallbackReason == null) {
             log.info("OTP 발송 채널 결정: PUSH tenantId={} userId={} purpose={}",
                     tenantId, userId, effectivePurpose.getCode());
@@ -89,6 +99,7 @@ public class OtpDeliveryServiceImpl implements OtpDeliveryService {
                     .build();
             recordAudit(tenantId, userId, normalizedPhone, effectivePurpose,
                     OtpDeliveryChannel.PUSH, "push", ipAddress, null);
+            recordSendLog(tenantId, userId, normalizedPhone, OtpDeliveryChannel.PUSH, true, null);
             return result;
         }
 
@@ -99,9 +110,13 @@ public class OtpDeliveryServiceImpl implements OtpDeliveryService {
             OtpDeliveryResult fail = OtpDeliveryResult.failure("sms_fallback_no_phone:" + pushFallbackReason);
             recordAudit(tenantId, userId, normalizedPhone, effectivePurpose,
                     OtpDeliveryChannel.FAILED, "no_phone", ipAddress, pushFallbackReason);
+            recordSendLog(tenantId, userId, normalizedPhone, OtpDeliveryChannel.FAILED, false, "no_phone");
             return fail;
         }
-        String smsBody = String.format(OTP_SMS_BODY_FMT, code);
+        String smsBody = String.format(OTP_SMS_BODY_FMT,
+                tenantLabel.isEmpty() ? "" : "[" + tenantLabel + "] ",
+                code,
+                formatValidity(smsOtpVerificationService.getOtpTtlSeconds()));
         SmsGatewaySendResult smsResult = smsGatewayService.sendDetailed(normalizedPhone, smsBody);
         if (!smsResult.isOk()) {
             log.warn("OTP 발송 실패: push·SMS 모두 실패 tenantId={} userId={} pushReason={} smsCode={}",
@@ -109,6 +124,8 @@ public class OtpDeliveryServiceImpl implements OtpDeliveryService {
             OtpDeliveryResult fail = OtpDeliveryResult.failure("sms_dispatch_failed:" + pushFallbackReason);
             recordAudit(tenantId, userId, normalizedPhone, effectivePurpose,
                     OtpDeliveryChannel.FAILED, smsResult.getGatewayStatusCode(), ipAddress, pushFallbackReason);
+            recordSendLog(tenantId, userId, normalizedPhone, OtpDeliveryChannel.FAILED, false,
+                    smsResult.getGatewayStatusCode());
             return fail;
         }
         OtpDeliveryChannel smsChannel = smsGatewayService.isStubMode()
@@ -124,6 +141,7 @@ public class OtpDeliveryServiceImpl implements OtpDeliveryService {
                 .build();
         recordAudit(tenantId, userId, normalizedPhone, effectivePurpose,
                 smsChannel, smsResult.getGatewayStatusCode(), ipAddress, pushFallbackReason);
+        recordSendLog(tenantId, userId, normalizedPhone, smsChannel, true, null);
         return result;
     }
 
@@ -139,7 +157,8 @@ public class OtpDeliveryServiceImpl implements OtpDeliveryService {
      * {@link OtpCurrentTokenService} 발급 토큰을 data 페이로드에 동봉한다.
      * push 발송 실패 시 발급된 토큰은 만료될 때까지 메모리에 남지만 단일 사용 정책으로 무해.</p>
      */
-    private String tryPush(String tenantId, Long userId, String code, OtpPurpose purpose) {
+    private String tryPush(String tenantId, Long userId, String code, OtpPurpose purpose,
+            String tenantLabel) {
         if (userId == null) {
             return "no_user_context";
         }
@@ -154,8 +173,63 @@ public class OtpDeliveryServiceImpl implements OtpDeliveryService {
             return "otp_token_issue_failed";
         }
         boolean ok = mobilePushDispatchService.dispatchAuthenticationOtp(
-                tenantId, userId, OTP_PUSH_TITLE, OTP_PUSH_BODY, purpose.getCode(), otpToken);
+                tenantId, userId, buildPushTitle(tenantLabel), OTP_PUSH_BODY, purpose.getCode(), otpToken);
         return ok ? null : "push_dispatch_failed_or_no_token";
+    }
+
+    /**
+     * 문구 접두용 테넌트 이름. 테넌트를 알 수 없거나 이름이 비어 있으면 빈 문자열.
+     */
+    private String resolveTenantLabel(String tenantId) {
+        if (tenantId == null || tenantId.isBlank()) {
+            return "";
+        }
+        try {
+            return tenantRepository.findByTenantIdAndIsDeletedFalse(tenantId)
+                    .map(Tenant::getName)
+                    .map(String::trim)
+                    .orElse("");
+        } catch (RuntimeException ex) {
+            log.warn("OTP 문구용 테넌트명 조회 실패: tenantId={}", tenantId);
+            return "";
+        }
+    }
+
+    private String buildPushTitle(String tenantLabel) {
+        return tenantLabel.isEmpty() ? OTP_PUSH_TITLE_BASE : "[" + tenantLabel + "] " + OTP_PUSH_TITLE_BASE;
+    }
+
+    /**
+     * OTP 유효 시간 안내 문구 — 설정(TTL 초)이 분 단위로 떨어지면 분, 아니면 초.
+     */
+    private static String formatValidity(long ttlSeconds) {
+        if (ttlSeconds >= SECONDS_PER_MINUTE && ttlSeconds % SECONDS_PER_MINUTE == 0L) {
+            return (ttlSeconds / SECONDS_PER_MINUTE) + "분";
+        }
+        return ttlSeconds + "초";
+    }
+
+    /**
+     * notification_batch_send_log 에 OTP 발송 결과 1행 기록. OTP 코드·본문·평문 전화번호는 남기지 않는다
+     * (마스킹 번호만, 실패 사유는 게이트웨이/내부 사유 코드).
+     */
+    private void recordSendLog(String tenantId, Long userId, String phoneRaw,
+            OtpDeliveryChannel channel, boolean success, String errorCode) {
+        try {
+            sendLogger.recordEvent(
+                    tenantId,
+                    BatchNotificationTemplateCodes.TEMPLATE_CODE_OTP,
+                    BatchNotificationTemplateCodes.TARGET_TYPE_OTP,
+                    userId,
+                    userId,
+                    PhoneLogMasking.maskForLog(phoneRaw),
+                    channel.name(),
+                    false,
+                    success,
+                    errorCode);
+        } catch (RuntimeException ex) {
+            log.warn("OTP 발송 로그 기록 실패(무시): tenantId={} channel={}", tenantId, channel);
+        }
     }
 
     /**

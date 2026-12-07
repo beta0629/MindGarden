@@ -7,7 +7,9 @@ import java.util.List;
 import java.util.Optional;
 import com.coresolution.consultation.config.BatchNotificationProperties;
 import com.coresolution.consultation.constant.BatchNotificationTemplateCodes;
+import com.coresolution.consultation.constant.NotificationBatchThresholdCodes;
 import com.coresolution.consultation.constant.ScheduleStatus;
+import com.coresolution.consultation.entity.CommonCode;
 import com.coresolution.consultation.entity.ConsultantClientMapping;
 import com.coresolution.consultation.entity.ConsultantClientMapping.MappingStatus;
 import com.coresolution.consultation.entity.NotificationBatchSendLog;
@@ -19,6 +21,7 @@ import com.coresolution.consultation.repository.ScheduleRepository;
 import com.coresolution.consultation.repository.UserPrivacyConsentRepository;
 import com.coresolution.consultation.repository.UserRepository;
 import com.coresolution.consultation.service.BatchNotificationDispatchService.DispatchOutcome;
+import com.coresolution.consultation.service.CommonCodeService;
 import com.coresolution.consultation.util.PersonalDataEncryptionUtil;
 import com.coresolution.core.context.TenantContext;
 import com.coresolution.core.context.TenantContextHolder;
@@ -104,6 +107,8 @@ class BatchNotificationDispatchServiceImplTest {
     private TenantRepository tenantRepository;
     @Mock
     private com.coresolution.consultation.service.SmsTemplateService smsTemplateService;
+    @Mock
+    private CommonCodeService commonCodeService;
 
     private BatchNotificationProperties properties;
     private BatchNotificationDispatchServiceImpl service;
@@ -127,7 +132,7 @@ class BatchNotificationDispatchServiceImplTest {
             scheduleRepository, mappingRepository, userRepository,
             userPrivacyConsentRepository, sendLogRepository, sendLogger,
             dispatchHelper, templateMappingResolver, encryptionUtil, properties,
-            tenantRepository, smsTemplateService);
+            tenantRepository, smsTemplateService, commonCodeService);
 
         // 2단계 게이트(글로벌 + 종목별, V20260603_002 + SmsDispatchFlagKeys) — 본 테스트군은 게이트 ON
         // 동작 시나리오를 검증하므로 setUp 에서 일괄 ON 으로 stub 한다. 게이트 OFF 회귀 시나리오는
@@ -143,6 +148,15 @@ class BatchNotificationDispatchServiceImplTest {
 
         // 복호화: 입력값을 그대로 반환 (테스트 단순화).
         when(encryptionUtil.decrypt(anyString())).thenAnswer(inv -> inv.getArgument(0));
+
+        // CLIENT_WELCOME_FIRST — 기본은 해당 매핑이 내담자의 테넌트 내 첫 매핑.
+        when(mappingRepository.findFirstMappingIdByTenantIdAndClientId(anyString(), anyLong()))
+            .thenReturn(MAPPING_ID);
+
+        // 회기 라이프사이클 임계값(공통코드 시드와 동일한 테스트 fixture).
+        givenThreshold(NotificationBatchThresholdCodes.ENDING_SOON_REMAINING, 1);
+        givenThreshold(NotificationBatchThresholdCodes.ENDING_SOON_MIN_TOTAL, 3);
+        givenThreshold(NotificationBatchThresholdCodes.RENEW_PROMPT_REMAINING, 0);
     }
 
     @AfterEach
@@ -316,6 +330,7 @@ class BatchNotificationDispatchServiceImplTest {
     void dispatch_whenAlimtalkFailsAndMarketingTemplate_skipsFallback() {
         ConsultantClientMapping mapping = givenMapping(MAPPING_ID, 10, 0,
             MappingStatus.SESSIONS_EXHAUSTED, LocalDateTime.of(2026, 5, 30, 18, 0));
+        givenCompletedCount(MAPPING_ID, 10L);
         when(mappingRepository.findByTenantIdAndId(TENANT_ID, MAPPING_ID))
             .thenReturn(Optional.of(mapping));
         when(userPrivacyConsentRepository
@@ -366,6 +381,7 @@ class BatchNotificationDispatchServiceImplTest {
     void dispatch_whenMarketingTemplateNotMapped_skipsFallback() {
         ConsultantClientMapping mapping = givenMapping(MAPPING_ID, 10, 0,
             MappingStatus.SESSIONS_EXHAUSTED, LocalDateTime.of(2026, 5, 30, 18, 0));
+        givenCompletedCount(MAPPING_ID, 10L);
         when(mappingRepository.findByTenantIdAndId(TENANT_ID, MAPPING_ID))
             .thenReturn(Optional.of(mapping));
         when(userPrivacyConsentRepository
@@ -525,6 +541,7 @@ class BatchNotificationDispatchServiceImplTest {
     void dispatchSessionRenewPrompt_whenMarketingConsentFalse_skips() {
         ConsultantClientMapping mapping = givenMapping(MAPPING_ID, 10, 0,
             MappingStatus.SESSIONS_EXHAUSTED, LocalDateTime.of(2026, 5, 30, 18, 0));
+        givenCompletedCount(MAPPING_ID, 10L);
         when(mappingRepository.findByTenantIdAndId(TENANT_ID, MAPPING_ID))
             .thenReturn(Optional.of(mapping));
         when(userPrivacyConsentRepository
@@ -546,6 +563,7 @@ class BatchNotificationDispatchServiceImplTest {
         properties.setSessionRenewDeployCutoff(LocalDate.of(2026, 12, 31));
         ConsultantClientMapping mapping = givenMapping(MAPPING_ID, 10, 0,
             MappingStatus.SESSIONS_EXHAUSTED, LocalDateTime.of(2026, 5, 30, 18, 0));
+        givenCompletedCount(MAPPING_ID, 10L);
         when(mappingRepository.findByTenantIdAndId(TENANT_ID, MAPPING_ID))
             .thenReturn(Optional.of(mapping));
 
@@ -563,6 +581,7 @@ class BatchNotificationDispatchServiceImplTest {
     void dispatchSessionEndingSoon_alimtalkSent() {
         ConsultantClientMapping mapping = givenMapping(MAPPING_ID, 10, 1,
             MappingStatus.ACTIVE, null);
+        givenCompletedCount(MAPPING_ID, 9L);
         when(mappingRepository.findByTenantIdAndId(TENANT_ID, MAPPING_ID))
             .thenReturn(Optional.of(mapping));
         givenIdempotencyNotExists();
@@ -1172,6 +1191,23 @@ class BatchNotificationDispatchServiceImplTest {
         mapping.setId(mappingId);
         mapping.setTenantId(TENANT_ID);
         return mapping;
+    }
+
+    private void givenCompletedCount(Long mappingId, long completed) {
+        when(scheduleRepository.countByTenantIdAndMappingIdAndStatus(
+            TENANT_ID, mappingId, ScheduleStatus.COMPLETED)).thenReturn(completed);
+    }
+
+    private void givenThreshold(String codeValue, int value) {
+        CommonCode code = CommonCode.builder()
+            .codeGroup(NotificationBatchThresholdCodes.CODE_GROUP)
+            .codeValue(codeValue)
+            .codeLabel(String.valueOf(value))
+            .koreanName(codeValue)
+            .extraData("{\"value\":" + value + "}")
+            .build();
+        when(commonCodeService.getCommonCodeByGroupAndValue(
+            NotificationBatchThresholdCodes.CODE_GROUP, codeValue)).thenReturn(code);
     }
 
     private void givenTenantBusinessLandline(String tenantId, String landline) {

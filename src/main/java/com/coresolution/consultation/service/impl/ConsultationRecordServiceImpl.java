@@ -1450,6 +1450,7 @@ public class ConsultationRecordServiceImpl implements ConsultationRecordService 
                 schedule.setStatus(ScheduleStatus.COMPLETED);
                 scheduleRepository.save(schedule);
                 salaryLateSessionAutoSyncService.syncAfterScheduleCompleted(schedule);
+                scheduleService.dispatchSessionLifecycleAfterCompletion(schedule);
                 log.info("일지 세션 완료 — 스케줄 COMPLETED + 회기 차감: scheduleId={}", scheduleId);
             }
             case SKIP -> log.info(

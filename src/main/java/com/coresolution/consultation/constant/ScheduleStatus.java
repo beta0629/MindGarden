@@ -163,4 +163,14 @@ public enum ScheduleStatus {
     public boolean isReservationReminderSmsEligible() {
         return this == BOOKED || this == CONFIRMED || this == TENTATIVE_PENDING_PAYMENT;
     }
+
+    /**
+     * 상담사(전문가)가 본인 일정에 대해 {@code SCHEDULE_MODIFY} 없이 status-only 로 변경할 수 있는 상태인지.
+     * 허용: {@link #IN_PROGRESS}, {@link #COMPLETED}. 취소·예약복귀·확정 등은 포함하지 않는다.
+     *
+     * @return 상담사 self status-only 허용이면 true
+     */
+    public boolean isConsultantSelfStatusOnlyAllowed() {
+        return this == IN_PROGRESS || this == COMPLETED;
+    }
 }

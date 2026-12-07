@@ -250,7 +250,7 @@ public class ConsultantController extends BaseApiController {
     /**
      * 상담사 스케줄 수정 (리다이렉트)
      * PUT /api/v1/consultants/{id}/schedule/{scheduleId}
-     * @deprecated ScheduleController 사용 권장
+     * @deprecated {@code PUT /api/v1/schedules/{scheduleId}} 사용
      */
     @Deprecated
     @PutMapping("/{id}/schedule/{scheduleId}")
@@ -261,16 +261,17 @@ public class ConsultantController extends BaseApiController {
             @RequestParam LocalTime startTime,
             @RequestParam LocalTime endTime) {
         
-        log.warn("⚠️ 사용 중단된 API 호출: /api/v1/consultants/{}/schedule/{} -> /api/schedules/consultant/{}/{} 사용 권장", 
-                id, scheduleId, id, scheduleId);
+        log.warn("⚠️ 사용 중단된 API 호출: /api/v1/consultants/{}/schedule/{} -> PUT /api/v1/schedules/{} 사용 권장",
+                id, scheduleId, scheduleId);
         
-        throw new RuntimeException("이 API는 사용 중단되었습니다. /api/schedules/consultant/" + id + "/" + scheduleId + "를 사용해주세요.");
+        throw new RuntimeException(
+                "이 API는 사용 중단되었습니다. 일정 수정은 PUT /api/v1/schedules/" + scheduleId + " 를 사용해주세요.");
     }
     
     /**
      * 상담사 스케줄 삭제 (리다이렉트)
      * DELETE /api/v1/consultants/{id}/schedule/{scheduleId}
-     * @deprecated ScheduleController 사용 권장
+     * @deprecated 일정 상태 변경은 {@code PUT /api/v1/schedules/{scheduleId}}, 등록은 {@code POST /api/v1/schedules/consultant}
      */
     @Deprecated
     @DeleteMapping("/{id}/schedule/{scheduleId}")
@@ -278,10 +279,13 @@ public class ConsultantController extends BaseApiController {
             @PathVariable Long id,
             @PathVariable Long scheduleId) {
         
-        log.warn("⚠️ 사용 중단된 API 호출: /api/v1/consultants/{}/schedule/{} -> /api/schedules/consultant/{}/{} 사용 권장", 
-                id, scheduleId, id, scheduleId);
+        log.warn("⚠️ 사용 중단된 API 호출: /api/v1/consultants/{}/schedule/{} -> PUT /api/v1/schedules/{} 사용 권장",
+                id, scheduleId, scheduleId);
         
-        throw new RuntimeException("이 API는 사용 중단되었습니다. /api/schedules/consultant/" + id + "/" + scheduleId + "를 사용해주세요.");
+        throw new RuntimeException(
+                "이 API는 사용 중단되었습니다. 일정 수정·상태 변경은 PUT /api/v1/schedules/"
+                        + scheduleId
+                        + " 를, 신규 등록은 POST /api/v1/schedules/consultant 를 사용해주세요.");
     }
     
     // === 상담 관리 ===

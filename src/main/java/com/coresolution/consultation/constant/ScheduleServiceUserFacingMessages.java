@@ -71,6 +71,12 @@ public final class ScheduleServiceUserFacingMessages {
             "일정 확정은 예약 확정 기능으로만 처리할 수 있습니다. 일반 수정으로는 확정할 수 없습니다.";
 
     /**
+     * 상담사가 본인 일정 status-only 로 진행중·완료 외 상태(취소·예약복귀 등)를 요청한 경우.
+     */
+    public static final String MSG_CONSULTANT_STATUS_ONLY_IN_PROGRESS_OR_COMPLETED =
+            "상담사는 일정 상태를 진행중 또는 완료로만 변경할 수 있습니다.";
+
+    /**
      * 확정 메모 접두사. 역할 표시명은 {@link UserRole#getDisplayName()} 사용.
      *
      * @param confirmerRole 호출자 역할 (null 이면 ADMIN 표시명)

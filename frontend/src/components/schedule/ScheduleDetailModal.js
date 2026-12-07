@@ -3,7 +3,7 @@ import StandardizedApi from '../../utils/standardizedApi';
 import { getCommonCodes } from '../../utils/commonCodeApi';
 import notificationManager from '../../utils/notification';
 import { useSession } from '../../contexts/SessionContext';
-import { RoleUtils, USER_ROLES } from '../../constants/roles';
+import { RoleUtils } from '../../constants/roles';
 import { canAccessConsultationLogBody } from '../../utils/consultationLogBodyAccess';
 import UnifiedModal from '../common/modals/UnifiedModal';
 import '../admin/AdminDashboard/AdminDashboardB0KlA.css';
@@ -598,9 +598,8 @@ const ScheduleDetailModal = ({
         setLoading(true);
         try {
             console.log('✅ 예약 확정 요청:', scheduleData.id);
-            const confirmRole = encodeURIComponent(user?.role || USER_ROLES.ADMIN);
             const response = await StandardizedApi.put(
-                `/api/v1/schedules/${scheduleData.id}/confirm?userRole=${confirmRole}`,
+                `/api/v1/schedules/${scheduleData.id}/confirm`,
                 { adminNote: adminNote || t('schedule:ScheduleDetailModal.t_2709bbf3') }
             );
             if (response != null) {

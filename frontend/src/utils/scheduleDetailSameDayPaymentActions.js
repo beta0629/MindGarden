@@ -228,9 +228,7 @@ export function resolveScheduleDetailPaymentActions(scheduleLike, opts = {}) {
     if (!showConfirm) {
       return false;
     }
-    if (opts.user == null) {
-      return showConfirm;
-    }
+    // user 없으면 fail-closed (확정 CTA 비표시)
     return canShowScheduleConfirm({ schedule: scheduleLike, user: opts.user });
   };
 

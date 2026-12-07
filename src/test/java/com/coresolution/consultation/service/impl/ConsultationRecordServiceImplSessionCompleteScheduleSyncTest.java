@@ -199,6 +199,7 @@ class ConsultationRecordServiceImplSessionCompleteScheduleSyncTest {
         ArgumentCaptor<Schedule> captor = ArgumentCaptor.forClass(Schedule.class);
         verify(scheduleRepository).save(captor.capture());
         assertThat(captor.getValue().getStatus()).isEqualTo(ScheduleStatus.COMPLETED);
+        verify(scheduleService).dispatchSessionLifecycleAfterCompletion(booked);
     }
 
     @Test
@@ -224,6 +225,7 @@ class ConsultationRecordServiceImplSessionCompleteScheduleSyncTest {
         verify(scheduleService).deductSessionAtCompletionIfNeeded(completed);
         verify(scheduleRepository, never()).save(any(Schedule.class));
         verify(salaryLateSessionAutoSyncService, never()).syncAfterScheduleCompleted(any());
+        verify(scheduleService, never()).dispatchSessionLifecycleAfterCompletion(any());
     }
 
     private ConsultationRecord activeRecord() {

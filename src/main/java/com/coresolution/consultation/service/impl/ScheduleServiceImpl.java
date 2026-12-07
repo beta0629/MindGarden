@@ -1423,6 +1423,7 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
 
     /**
      * afterCommit 시점 실제 디스패치. 각 dispatch 메서드가 실측 가드를 수행하므로 여기서는 둘 다 호출한다.
+     * ENDING_SOON / RENEW_PROMPT 는 각각 별도 try/catch — 한쪽 실패가 다른 쪽 평가를 막지 않는다.
      * 예외는 swallow (완료 처리 본 흐름을 막지 않음, PII 로그 금지).
      *
      * @param tenantId  테넌트 ID
@@ -1432,11 +1433,18 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         String previousTenantId = TenantContextHolder.peekTenantId();
         TenantContextHolder.setTenantId(tenantId);
         try {
-            batchNotificationDispatchService.dispatchSessionEndingSoon(mappingId);
-            batchNotificationDispatchService.dispatchSessionRenewPrompt(mappingId);
-        } catch (Exception e) {
-            log.warn("회기 라이프사이클 알림 분기 실패(무시): tenantId={}, mappingId={}, error={}",
-                tenantId, mappingId, e.getClass().getSimpleName());
+            try {
+                batchNotificationDispatchService.dispatchSessionEndingSoon(mappingId);
+            } catch (Exception e) {
+                log.warn("회기 종료 예고 알림 분기 실패(무시): tenantId={}, mappingId={}, error={}",
+                    tenantId, mappingId, e.getClass().getSimpleName());
+            }
+            try {
+                batchNotificationDispatchService.dispatchSessionRenewPrompt(mappingId);
+            } catch (Exception e) {
+                log.warn("회기 갱신 유도 알림 분기 실패(무시): tenantId={}, mappingId={}, error={}",
+                    tenantId, mappingId, e.getClass().getSimpleName());
+            }
         } finally {
             TenantContextHolder.setTenantIdOrClear(previousTenantId);
         }

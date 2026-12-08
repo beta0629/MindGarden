@@ -18,9 +18,6 @@ PUBLIC CssThemeController#getThemeColors # CSS 테마 색상 조회(SecurityConf
 PUBLIC CssThemeController#getThemeColorsByCategory # CSS 테마 색상 조회(SecurityConfig permitAll) [GET /api/v1/admin/css-themes/themes/{themeName}/categories/{category}]
 PUBLIC MenuPermissionController#getIosReviewMode # iOS 심사 모드 플래그 조회(앱 공통) [GET /api/v1/admin/menu-permissions/ios-review-mode]
 PUBLIC MenuPermissionController#getUserAccessibleMenus # 로그인 사용자 본인 메뉴 조회 [GET /api/v1/admin/menu-permissions/user/accessible]
-PUBLIC SalaryManagementController#getGrades # 상담사 등급 라벨(공통코드) 조회 [GET /api/v1/admin/salary/grades]
-PUBLIC SalaryManagementController#getOptionTypes # 급여 옵션 유형 라벨(공통코드) 조회 [GET /api/v1/admin/salary/option-types]
-PUBLIC SalaryManagementController#getSalaryCodes # 급여 코드 라벨(공통코드) 조회 [GET /api/v1/admin/salary/codes]
 
 # --- TODO (2026-10-04 release/dev 기준 미가드)
 TODO AdminController#checkEmailDuplicate # TODO 공통 가드(requireTenantManager 등) 추가 [GET /api/v1/admin/duplicate-check/email]
@@ -44,8 +41,6 @@ TODO PlSqlMappingSyncController#getRefundStatistics # TODO 공통 가드(require
 TODO PlSqlMappingSyncController#getStatus # TODO 공통 가드(requireTenantManager 등) 추가 [GET /api/v1/admin/plsql-mapping-sync/status]
 TODO PlSqlMappingSyncController#syncAllMappings # TODO 공통 가드(requireTenantManager 등) 추가 [POST /api/v1/admin/plsql-mapping-sync/sync-all]
 TODO PlSqlMappingSyncController#validateMappingIntegrity # TODO 공통 가드(requireTenantManager 등) 추가 [GET /api/v1/admin/plsql-mapping-sync/validate/{mappingId}]
-TODO SalaryManagementController#getSalaryConfigOptions # TODO 공통 가드(requireTenantManager 등) 추가 [GET /api/v1/admin/salary/config-options]
-TODO SalaryManagementController#getSalaryConfigs # TODO 공통 가드(requireTenantManager 등) 추가 [GET /api/v1/admin/salary/configs]
 TODO StatisticsManagementController#checkPlSqlStatus # TODO 공통 가드(requireTenantManager 등) 추가 [GET /api/v1/admin/statistics-management/plsql/status]
 TODO StatisticsManagementController#getSchedulerStatus # TODO 공통 가드(requireTenantManager 등) 추가 [GET /api/v1/admin/statistics-management/scheduler/status]
 TODO StatisticsManagementController#runPerformanceMonitoring # TODO 공통 가드(requireTenantManager 등) 추가 [POST /api/v1/admin/statistics-management/performance-monitoring/run]

@@ -41,6 +41,7 @@ import com.coresolution.consultation.service.NotificationService;
 import com.coresolution.consultation.service.RefundAutoCancelNotificationService;
 import com.coresolution.consultation.service.SalaryTaxRateLookupService;
 import com.coresolution.core.context.TenantContextHolder;
+import com.coresolution.integrationtest.support.IntegrationTestTenantSync;
 import com.coresolution.integrationtest.support.WithMockAdminSecurityContext;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zaxxer.hikari.HikariDataSource;
@@ -110,7 +111,8 @@ class RefundLedgerFailClosedIntegrationTest {
     @BeforeEach
     void setUp() {
         tenantId = "rlf-" + UUID.randomUUID().toString().replace("-", "").substring(0, 28);
-        TenantContextHolder.setTenantId(tenantId);
+        // WithMockAdmin 기본 test-tenant 와 랜덤 rlf-* 불일치 → HAS_REFUND_MANAGE/가드 403 방지
+        IntegrationTestTenantSync.syncSecurityContextUserTenant(tenantId);
         consultant = saveUser(UserRole.CONSULTANT, "상담사");
         client = saveUser(UserRole.CLIENT, "내담자");
 

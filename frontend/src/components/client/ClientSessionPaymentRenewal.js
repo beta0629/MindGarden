@@ -86,11 +86,14 @@ const ClientSessionPaymentRenewal = () => {
     try {
       setLoading(true);
       const [paymentsRes, sessionsRes] = await Promise.all([
-        TenantAwareApiClient.get(API_PAYMENTS, { clientId }).catch(() => []),
+        TenantAwareApiClient.get(`${API_PAYMENTS}/payer/${clientId}`).catch(() => []),
         TenantAwareApiClient.get(API_ADMIN_SESSION_EXTENSIONS, { clientId }).catch(() => null)
       ]);
 
-      const paymentList = Array.isArray(paymentsRes) ? paymentsRes : (paymentsRes?.data || []);
+      const paymentPayload = Array.isArray(paymentsRes) ? paymentsRes : (paymentsRes?.data || []);
+      const paymentList = Array.isArray(paymentPayload)
+        ? paymentPayload
+        : (Array.isArray(paymentPayload?.payments) ? paymentPayload.payments : []);
       setPayments(
         paymentList.map((p) => ({
           id: p.id || p.paymentId,

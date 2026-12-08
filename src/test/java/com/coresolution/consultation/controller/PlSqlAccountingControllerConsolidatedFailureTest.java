@@ -64,7 +64,7 @@ class PlSqlAccountingControllerConsolidatedFailureTest {
         admin.setRole(UserRole.ADMIN);
         sessionUtilsStatic.when(() -> SessionUtils.getCurrentUser(session)).thenReturn(admin);
 
-        controller = new PlSqlAccountingController(plSqlAccountingService, dynamicPermissionService);
+        controller = new PlSqlAccountingController(plSqlAccountingService);
     }
 
     @AfterEach

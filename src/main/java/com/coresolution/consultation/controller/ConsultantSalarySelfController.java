@@ -16,6 +16,7 @@ import jakarta.servlet.http.HttpSession;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
+import com.coresolution.consultation.security.PermissionExpressionConstants;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -34,7 +35,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/consultants/me")
 @CrossOrigin(origins = "*")
 @RequiredArgsConstructor
-@PreAuthorize("isAuthenticated()") // B8 (2026-06-14): 무가드 회귀 방지 fallback. 본인(self) 접근만 가능하도록 메서드 본문에서 인증 사용자 검증.
+@PreAuthorize(PermissionExpressionConstants.HAS_SALARY_VIEW_OWN)
 public class ConsultantSalarySelfController extends BaseApiController {
 
     private final SalaryManagementService salaryManagementService;

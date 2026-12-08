@@ -52,6 +52,7 @@ import com.coresolution.consultation.service.SalaryTaxRateLookupService;
 import com.coresolution.consultation.service.portone.PortOneV2PaymentCancelService;
 import com.coresolution.consultation.service.support.ResourceOwnerAccessGuard;
 import com.coresolution.core.context.TenantContextHolder;
+import com.coresolution.integrationtest.support.IntegrationTestTenantSync;
 import com.coresolution.integrationtest.support.WithMockAdminSecurityContext;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zaxxer.hikari.HikariDataSource;
@@ -128,7 +129,8 @@ class AdminBulkMappingPaymentIntegrationTest {
     @BeforeEach
     void setUp() {
         tenantId = "bmp-" + UUID.randomUUID().toString().replace("-", "").substring(0, 28);
-        TenantContextHolder.setTenantId(tenantId);
+        // WithMockAdmin 기본 test-tenant 와 랜덤 bmp-* 불일치 → hasPermission/가드 403 방지
+        IntegrationTestTenantSync.syncSecurityContextUserTenant(tenantId);
         consultant = saveUser(tenantId, UserRole.CONSULTANT, "상담사");
         client = saveUser(tenantId, UserRole.CLIENT, "내담자");
 

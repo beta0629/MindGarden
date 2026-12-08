@@ -8,7 +8,9 @@ import com.coresolution.consultation.constant.ProcedureUserFacingMessages;
 import com.coresolution.consultation.service.PlSqlDiscountAccountingService;
 import com.coresolution.consultation.service.support.ResourceOwnerAccessGuard;
 import com.coresolution.consultation.util.ProcedureResults;
+import com.coresolution.consultation.security.PermissionExpressionConstants;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -39,6 +41,7 @@ import lombok.extern.slf4j.Slf4j;
 @RestController
 @RequestMapping("/api/v1/admin/plsql-discount-accounting") // 표준화 2025-12-05: 레거시 경로 제거
 @RequiredArgsConstructor
+@PreAuthorize(PermissionExpressionConstants.HAS_ERP_ACCESS)
 public class PlSqlDiscountAccountingController {
     
     private final PlSqlDiscountAccountingService plSqlDiscountAccountingService;

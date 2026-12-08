@@ -26,6 +26,7 @@ import com.coresolution.consultation.dto.response.ConsultantSessionStatisticsRes
 import com.coresolution.consultation.entity.User;
 import com.coresolution.consultation.service.ConsultantCompletedSessionStatisticsService;
 import com.coresolution.core.context.TenantContextHolder;
+import com.coresolution.integrationtest.support.IntegrationTestTenantSync;
 import com.coresolution.integrationtest.support.WithMockConsultantSecurityContext;
 
 /**
@@ -68,6 +69,7 @@ class ConsultantSessionStatisticsControllerIntegrationTest {
     @Test
     @DisplayName("상담사·정상 파라미터 → 200 및 data 필드")
     void consultant_validParams_returns200() throws Exception {
+        IntegrationTestTenantSync.syncSecurityContextUserTenant(TENANT);
         MockHttpSession httpSession = new MockHttpSession();
         httpSession.setAttribute(SessionConstants.USER_OBJECT, consultant(5L));
         httpSession.setAttribute(SessionConstants.TENANT_ID, TENANT);
@@ -106,6 +108,8 @@ class ConsultantSessionStatisticsControllerIntegrationTest {
     @Test
     @DisplayName("세션 없음 → 401")
     void withoutSession_returns401() throws Exception {
+        // WithMockConsultant User 가 SessionUtils fallback 으로 잡히지 않도록 비움
+        IntegrationTestTenantSync.clearSecurityAndTenantContext();
         mockMvc.perform(get("/api/v1/consultants/me/session-statistics")
                         .param("startDate", "2026-05-01")
                         .param("endDate", "2026-05-31")
@@ -116,6 +120,7 @@ class ConsultantSessionStatisticsControllerIntegrationTest {
     @Test
     @DisplayName("내담자 → 403")
     void client_returns403() throws Exception {
+        IntegrationTestTenantSync.syncSecurityContextUserTenant(TENANT);
         User u = new User();
         u.setId(9L);
         u.setTenantId(TENANT);
@@ -135,6 +140,7 @@ class ConsultantSessionStatisticsControllerIntegrationTest {
     @Test
     @DisplayName("잘못된 granularity → 400")
     void badGranularity_returns400() throws Exception {
+        IntegrationTestTenantSync.syncSecurityContextUserTenant(TENANT);
         MockHttpSession httpSession = new MockHttpSession();
         httpSession.setAttribute(SessionConstants.USER_OBJECT, consultant(5L));
         httpSession.setAttribute(SessionConstants.TENANT_ID, TENANT);

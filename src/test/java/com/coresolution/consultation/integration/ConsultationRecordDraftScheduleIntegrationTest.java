@@ -17,6 +17,7 @@ import com.coresolution.consultation.entity.Schedule;
 import com.coresolution.consultation.entity.User;
 import com.coresolution.consultation.repository.ScheduleRepository;
 import com.coresolution.core.context.TenantContextHolder;
+import com.coresolution.integrationtest.support.IntegrationTestTenantSync;
 import com.coresolution.integrationtest.support.WithMockConsultantSecurityContext;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterEach;
@@ -62,6 +63,7 @@ class ConsultationRecordDraftScheduleIntegrationTest {
     @DisplayName("PUT 후 GET — X-Tenant-Id·세션 상담사·schedule- 접두 consultationId 로 200")
     void putThenGet_draft_returns200() throws Exception {
         String tenantId = UUID.randomUUID().toString();
+        IntegrationTestTenantSync.syncSecurityContextUserTenant(tenantId);
 
         User consultant = new User();
         consultant.setId(99001L);
@@ -114,6 +116,10 @@ class ConsultationRecordDraftScheduleIntegrationTest {
     @Test
     @DisplayName("GET 초안 — 테넌트 컨텍스트 없음(사용자·세션·헤더 모두 없음) 시 400 ApiResponse")
     void getDraft_missingTenant_returns400() throws Exception {
+        // 팩토리 기본 test-tenant 를 비워 ensureTenantContextFromSession 이 채우지 못하게 함.
+        // isAuthenticated() 통과를 위해 SecurityContext 는 유지하고 TenantContext 만 clear.
+        TenantContextHolder.clear();
+
         User consultant = new User();
         consultant.setId(99101L);
         consultant.setUserId("consultant-no-tenant");
@@ -148,6 +154,8 @@ class ConsultationRecordDraftScheduleIntegrationTest {
     void getDraft_wrongTenantHeader_only_noUserTenant_isRejected() throws Exception {
         String realTenant = UUID.randomUUID().toString();
         String wrongHeaderTenant = UUID.randomUUID().toString();
+        // addFilters=false 라 X-Tenant-Id 는 무시됨. 팩토리 TenantContext 만 비우면 400.
+        TenantContextHolder.clear();
 
         User consultant = new User();
         consultant.setId(99102L);
@@ -184,6 +192,7 @@ class ConsultationRecordDraftScheduleIntegrationTest {
     @DisplayName("PUT 초안 — 상담사가 본인이 아닌 consultantId 로 저장 시 403")
     void putDraft_consultantCannotWriteOtherConsultant_returns403() throws Exception {
         String tenantId = UUID.randomUUID().toString();
+        IntegrationTestTenantSync.syncSecurityContextUserTenant(tenantId);
         Long selfId = 99103L;
         Long otherConsultantId = 99104L;
 
@@ -215,6 +224,7 @@ class ConsultationRecordDraftScheduleIntegrationTest {
     @DisplayName("PUT 초안 — expectedVersion 불일치 시 400 VALIDATION_ERROR")
     void putDraft_expectedVersionMismatch_returns400() throws Exception {
         String tenantId = UUID.randomUUID().toString();
+        IntegrationTestTenantSync.syncSecurityContextUserTenant(tenantId);
         Long consultantPk = 99105L;
 
         User consultant = new User();

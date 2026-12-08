@@ -29,7 +29,7 @@
 - [ ] SystemNotificationManagement.js
 - [ ] SystemConfigManagement.js
 - [ ] SessionManagement.js
-- [ ] PermissionManagement.js
+- [ ] 
 - [ ] PaymentConfirmationModal.js
 - [ ] DiscountPaymentConfirmationModal.js
 - [ ] ConsultationCompletionStats.js
@@ -57,7 +57,7 @@
 - [ ] ClientComprehensiveManagement.js
 - [ ] ConsultantComprehensiveManagement.js
 - [ ] SystemConfigManagement.js
-- [ ] PermissionManagement.js
+- [ ] 
 - [ ] ConsultantRatingStatistics.js
 - [ ] VacationManagementModal.js
 - [ ] PaymentConfirmationModal.js

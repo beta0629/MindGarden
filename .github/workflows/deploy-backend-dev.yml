@@ -126,9 +126,14 @@ jobs:
       # DATA_GO_KR_SERVICE_KEY 는 data.go.kr 디코딩된 일반 인증키. 클라이언트 쿼리 인코딩을 한 번만 한다.
       DATA_GO_KR_SERVICE_KEY: ${{ secrets.DATA_GO_KR_SERVICE_KEY }}
       JUSO_CONFM_KEY: ${{ secrets.JUSO_CONFM_KEY }}
-      # OPS_ADMIN_PASSWORD: 개발 전용 GitHub Secret OPS_ADMIN_PASSWORD_DEV.
-      # 런타임 키 이름은 OPS_ADMIN_PASSWORD. application-dev.yml ops.admin.password 는 기본값 없음.
+      # OPS_ADMIN_*: 개발 전용 GitHub Secret → 런타임 키(값 커밋 금지).
+      #   Secret OPS_ADMIN_PASSWORD_DEV → 런타임 OPS_ADMIN_PASSWORD (기본값 없음, blank 시 로그인 거부)
+      #   Secret OPS_ADMIN_USERNAME_DEV → 런타임 OPS_ADMIN_USERNAME
+      #   Secret OPS_ADMIN_ROLE_DEV     → 런타임 OPS_ADMIN_ROLE
+      # OpsAuthController 는 DB 시드가 아니라 env 단일 계정 비교. 기존 DB 계정 덮어쓰기 없음.
       OPS_ADMIN_PASSWORD: ${{ secrets.OPS_ADMIN_PASSWORD_DEV }}
+      OPS_ADMIN_USERNAME: ${{ secrets.OPS_ADMIN_USERNAME_DEV }}
+      OPS_ADMIN_ROLE: ${{ secrets.OPS_ADMIN_ROLE_DEV }}
       # V20260831_004 Flyway success=0 원샷 repair (서비스 재시작 직전) — 표준 프로시저 step 과 동일 Secret
       DEV_DB_HOST: ${{ secrets.DEV_DB_HOST }}
       DEV_DB_USER: ${{ secrets.DEV_DB_USER }}
@@ -358,6 +363,58 @@ jobs:
         ssh_host: ${{ secrets.DEV_SERVER_HOST }}
         ssh_user: ${{ secrets.DEV_SERVER_USER }}
         ssh_key: ${{ secrets.DEV_SERVER_SSH_KEY }}
+
+    # GitHub Secret OPS_ADMIN_USERNAME_DEV / OPS_ADMIN_ROLE_DEV → dev.env 런타임 키.
+    # Secret 이 비면 파일 미변경(앱 기본값 ops_core / HQ_ADMIN 가능). 값 echo 금지. 운영 yml 영향 0.
+    - name: 🔑 OPS_ADMIN_USERNAME·ROLE env 자동 주입
+      uses: appleboy/ssh-action@c4f70287fc37c43b14b30b407224bbbc8e8c6327 # master 2026-08-16 (v1.2.5+10) 고정
+      with:
+        host: ${{ secrets.DEV_SERVER_HOST }}
+        username: ${{ secrets.DEV_SERVER_USER }}
+        key: ${{ secrets.DEV_SERVER_SSH_KEY }}
+        port: 22
+        timeout: 120s
+        command_timeout: 10m
+        envs: OPS_ADMIN_USERNAME,OPS_ADMIN_ROLE
+        script: |
+          DEV_ENV_FILE=/etc/mindgarden/dev.env
+          if [ ! -f "$DEV_ENV_FILE" ]; then
+            echo "::warning title=dev.env 누락::$DEV_ENV_FILE 가 없어 신규 생성합니다."
+            sudo mkdir -p /etc/mindgarden
+            sudo touch "$DEV_ENV_FILE"
+            sudo chmod 600 "$DEV_ENV_FILE"
+            sudo chown [REDACTED]:[REDACTED] "$DEV_ENV_FILE"
+          fi
+
+          upsert_key() {
+            KEY="$1"
+            VALUE="$2"
+            SECRET_NAME="$3"
+            _trimmed=$(printf '%s' "$VALUE" | tr -d '[:space:]')
+            if [ -z "$_trimmed" ]; then
+              unset _trimmed
+              echo "::notice title=${SECRET_NAME} unset::GitHub Secret ${SECRET_NAME} 가 비어 있어 ${KEY} 는 갱신하지 않습니다."
+              return 0
+            fi
+            unset _trimmed
+            CURRENT_VALUE=$(sudo grep -E "^[[:space:]]*${KEY}=" "$DEV_ENV_FILE" 2>/dev/null | tail -n1 | sed -n 's/^[^=]*=//p' | sed -E 's/^"(.*)"$/\1/' | sed -E "s/^'(.*)'$/\1/" | tr -d '\r')
+            if [ "$CURRENT_VALUE" = "$VALUE" ]; then
+              echo "✅ ${KEY} 변경 없음 — no-op"
+              return 0
+            fi
+            escaped_value=$(printf '%s' "$VALUE" | sed -e 's/[\\&|]/\\&/g')
+            if sudo grep -qE "^[[:space:]]*${KEY}=" "$DEV_ENV_FILE" 2>/dev/null; then
+              sudo sed -i "s|^[[:space:]]*${KEY}=.*|${KEY}=\"${escaped_value}\"|" "$DEV_ENV_FILE"
+            else
+              printf '%s="%s"\n' "$KEY" "$VALUE" | sudo tee -a "$DEV_ENV_FILE" >/dev/null
+            fi
+            sudo chmod 600 "$DEV_ENV_FILE"
+            echo "✅ ${KEY} 갱신 완료 (값 미표시)"
+            sudo touch /tmp/mindgarden-dev-env-pending-restart
+          }
+
+          upsert_key OPS_ADMIN_USERNAME "${OPS_ADMIN_USERNAME}" OPS_ADMIN_USERNAME_DEV
+          upsert_key OPS_ADMIN_ROLE "${OPS_ADMIN_ROLE}" OPS_ADMIN_ROLE_DEV
 
     - name: 🚀 개발 서버 배포 준비
       uses: appleboy/ssh-action@c4f70287fc37c43b14b30b407224bbbc8e8c6327 # master 2026-08-16 (v1.2.5+10) 고정

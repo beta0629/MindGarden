@@ -1757,5 +1757,3 @@ class TenantPgConfigurationServiceImplTest {
         assertThat(testConfiguration.getPendingRequestJson()).isNotBlank();
     }
 }
-
-# placeholder - will use search_replace instead

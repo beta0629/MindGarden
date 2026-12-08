@@ -184,7 +184,8 @@ public class TenantPgConfigurationController extends BaseApiController {
     }
 
     /**
-     * PG 설정 테스트 모드 변경 — catalog {@code OPS_SYSTEM_CONFIG} (ADMIN 전용).
+     * PG 설정 테스트 모드 변경 — {@link PermissionExpressionConstants#PG_SENSITIVE_MUTATION_PREAUTHORIZE}
+     * (기본: 플랫폼 ROLE_OPS 전용).
      *
      * @param tenantId 테넌트 ID
      * @param configId PG 설정 ID
@@ -192,16 +193,17 @@ public class TenantPgConfigurationController extends BaseApiController {
      * @return 변경된 PG 설정
      */
     @Operation(
-            summary = "PG 테스트 모드 변경 (ADMIN)",
-            description = "OPS_SYSTEM_CONFIG(ADMIN) 만 testMode 를 변경할 수 있습니다."
+            summary = "PG 테스트 모드 변경 (OPS)",
+            description = "플랫폼 OPS(ROLE_OPS) 만 testMode 를 변경할 수 있습니다."
     )
     @ApiResponses(value = {
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "변경 성공",
                     content = @Content(schema = @Schema(implementation = TenantPgConfigurationResponse.class))),
-            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403", description = "권한 없음")
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403", description = "권한 없음"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "PG 설정을 찾을 수 없음")
     })
     @PatchMapping("/{configId}/test-mode")
-    @PreAuthorize(PermissionExpressionConstants.HAS_OPS_SYSTEM_CONFIG)
+    @PreAuthorize(PermissionExpressionConstants.PG_SENSITIVE_MUTATION_PREAUTHORIZE)
     public ResponseEntity<ApiResponse<TenantPgConfigurationResponse>> patchTestMode(
             @Parameter(description = "테넌트 ID", required = true) @PathVariable String tenantId,
             @Parameter(description = "PG 설정 ID", required = true) @PathVariable String configId,
@@ -217,7 +219,9 @@ public class TenantPgConfigurationController extends BaseApiController {
     }
 
     /**
-     * PG 설정 포트원 웹훅 시크릿 변경 — catalog {@code OPS_SYSTEM_CONFIG} (ADMIN 전용).
+     * PG 설정 포트원 웹훅 시크릿 변경 —
+     * {@link PermissionExpressionConstants#PG_SENSITIVE_MUTATION_PREAUTHORIZE}
+     * (기본: 플랫폼 ROLE_OPS 전용).
      *
      * <p>응답·로그에 평문 시크릿을 남기지 않는다 ({@code secretLength} 만 기록).</p>
      *
@@ -227,17 +231,18 @@ public class TenantPgConfigurationController extends BaseApiController {
      * @return 변경된 PG 설정
      */
     @Operation(
-            summary = "PG 웹훅 시크릿 변경 (ADMIN)",
-            description = "OPS_SYSTEM_CONFIG(ADMIN) 만 웹훅 시크릿을 변경할 수 있습니다. 평문 시크릿은 응답에 포함되지 않습니다."
+            summary = "PG 웹훅 시크릿 변경 (OPS)",
+            description = "플랫폼 OPS(ROLE_OPS) 만 웹훅 시크릿을 변경할 수 있습니다. 평문 시크릿은 응답에 포함되지 않습니다."
     )
     @ApiResponses(value = {
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "변경 성공",
                     content = @Content(schema = @Schema(implementation = TenantPgConfigurationResponse.class))),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "시크릿 형식 오류"),
-            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403", description = "권한 없음")
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403", description = "권한 없음"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "PG 설정을 찾을 수 없음")
     })
     @PatchMapping("/{configId}/webhook-secret")
-    @PreAuthorize(PermissionExpressionConstants.HAS_OPS_SYSTEM_CONFIG)
+    @PreAuthorize(PermissionExpressionConstants.PG_SENSITIVE_MUTATION_PREAUTHORIZE)
     public ResponseEntity<ApiResponse<TenantPgConfigurationResponse>> patchWebhookSecret(
             @Parameter(description = "테넌트 ID", required = true) @PathVariable String tenantId,
             @Parameter(description = "PG 설정 ID", required = true) @PathVariable String configId,

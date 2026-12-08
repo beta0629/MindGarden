@@ -93,13 +93,13 @@ public class Domain2ProbeControllers {
         }
 
         @PatchMapping("/cfg-1/test-mode")
-        @PreAuthorize(PermissionExpressionConstants.HAS_OPS_SYSTEM_CONFIG)
+        @PreAuthorize(PermissionExpressionConstants.PG_SENSITIVE_MUTATION_PREAUTHORIZE)
         ResponseEntity<Map<String, Object>> patchTestMode() {
             return ok();
         }
 
         @PatchMapping("/cfg-1/webhook-secret")
-        @PreAuthorize(PermissionExpressionConstants.HAS_OPS_SYSTEM_CONFIG)
+        @PreAuthorize(PermissionExpressionConstants.PG_SENSITIVE_MUTATION_PREAUTHORIZE)
         ResponseEntity<Map<String, Object>> patchWebhookSecret() {
             return ok();
         }

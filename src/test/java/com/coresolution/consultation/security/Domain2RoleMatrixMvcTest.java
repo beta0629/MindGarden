@@ -91,10 +91,6 @@ class Domain2RoleMatrixMvcTest {
                         get("/api/v1/tenant/common-codes/groups"))),
                 Arguments.of(Named.of("PG config GET",
                         get("/api/v1/tenants/tenant-domain2/pg-configurations"))),
-                Arguments.of(Named.of("PG test-mode PATCH",
-                        patch("/api/v1/tenants/tenant-domain2/pg-configurations/cfg-1/test-mode"))),
-                Arguments.of(Named.of("PG webhook-secret PATCH",
-                        patch("/api/v1/tenants/tenant-domain2/pg-configurations/cfg-1/webhook-secret"))),
                 Arguments.of(Named.of("PG portone-client-config GET",
                         get("/api/v1/tenants/tenant-domain2/pg-configurations/active/portone-client-config"))),
                 Arguments.of(Named.of("SMS settings GET",
@@ -147,6 +143,48 @@ class Domain2RoleMatrixMvcTest {
         authenticate(UserRole.ADMIN);
         MvcResult result = mockMvc.perform(request).andReturn();
         assertThat(result.getResponse().getStatus()).isNotIn(401, 403);
+    }
+
+    static Stream<Arguments> opsOnlyPgSensitiveEndpoints() {
+        return Stream.of(
+                Arguments.of(Named.of("PG test-mode PATCH",
+                        patch("/api/v1/tenants/tenant-domain2/pg-configurations/cfg-1/test-mode"))),
+                Arguments.of(Named.of("PG webhook-secret PATCH",
+                        patch("/api/v1/tenants/tenant-domain2/pg-configurations/cfg-1/webhook-secret")))
+        );
+    }
+
+    @ParameterizedTest(name = "센터 ADMIN → 403 · {0}")
+    @MethodSource("opsOnlyPgSensitiveEndpoints")
+    void centerAdmin_pgSensitive_forbidden(MockHttpServletRequestBuilder request) throws Exception {
+        authenticate(UserRole.ADMIN);
+        MvcResult result = mockMvc.perform(request).andReturn();
+        assertThat(result.getResponse().getStatus()).isEqualTo(403);
+    }
+
+    @ParameterizedTest(name = "ROLE_OPS → not 401/403 · {0}")
+    @MethodSource("opsOnlyPgSensitiveEndpoints")
+    void ops_pgSensitive_allowed(MockHttpServletRequestBuilder request) throws Exception {
+        authenticateOps();
+        MvcResult result = mockMvc.perform(request).andReturn();
+        assertThat(result.getResponse().getStatus()).isNotIn(401, 403);
+    }
+
+    private static void authenticateOps() {
+        User user = new User();
+        user.setId(2L);
+        user.setUserId("domain2-ops");
+        user.setEmail("ops@example.com");
+        user.setName("OPS");
+        user.setPassword("encoded-password-1234");
+        user.setRole(UserRole.ADMIN);
+        user.setTenantId(TENANT);
+        UsernamePasswordAuthenticationToken token = new UsernamePasswordAuthenticationToken(
+                user.getEmail(),
+                null,
+                List.of(new SimpleGrantedAuthority("ROLE_OPS")));
+        token.setDetails(user);
+        SecurityContextHolder.getContext().setAuthentication(token);
     }
 
     private static void authenticate(UserRole role) {

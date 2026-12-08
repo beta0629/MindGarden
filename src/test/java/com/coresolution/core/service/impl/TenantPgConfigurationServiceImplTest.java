@@ -505,6 +505,29 @@ class TenantPgConfigurationServiceImplTest {
     }
 
     @Test
+    @DisplayName("테스트 모드 PATCH — 설정 미존재 → EntityNotFoundException (404)")
+    void patchTestMode_missingConfig_entityNotFound() {
+        when(configurationRepository.findByConfigIdAndIsDeletedFalse(testConfigId))
+                .thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.patchTestMode(testTenantId, testConfigId, true))
+                .isInstanceOf(com.coresolution.consultation.exception.EntityNotFoundException.class)
+                .hasMessageContaining("PG 설정을 찾을 수 없습니다");
+    }
+
+    @Test
+    @DisplayName("웹훅 시크릿 PATCH — 설정 미존재 → EntityNotFoundException (404)")
+    void patchWebhookSecret_missingConfig_entityNotFound() {
+        when(configurationRepository.findByConfigIdAndIsDeletedFalse(testConfigId))
+                .thenReturn(Optional.empty());
+
+        assertThatThrownBy(() ->
+                service.patchWebhookSecret(testTenantId, testConfigId, "whsec_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"))
+                .isInstanceOf(com.coresolution.consultation.exception.EntityNotFoundException.class)
+                .hasMessageContaining("PG 설정을 찾을 수 없습니다");
+    }
+
+    @Test
     @DisplayName("테스트 모드 PATCH — ON 성공, 승인 상태 유지")
     void patchTestMode_turnOn_keepsApprovalStatus() {
         testConfiguration.setTestMode(false);
@@ -1735,3 +1758,4 @@ class TenantPgConfigurationServiceImplTest {
     }
 }
 
+# placeholder - will use search_replace instead

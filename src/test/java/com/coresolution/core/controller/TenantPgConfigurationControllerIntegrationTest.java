@@ -359,9 +359,28 @@ class TenantPgConfigurationControllerIntegrationTest {
     }
 
     @Test
-    @DisplayName("웹훅 시크릿 PATCH - ADMIN(OPS_SYSTEM_CONFIG) 성공, 평문 시크릿 미응답")
+    @DisplayName("웹훅 시크릿 PATCH - 센터 ADMIN → 403 (OPS-only)")
     @WithMockAdminSecurityContext(tenantId = "test-tenant-id")
-    void testPatchWebhookSecret_AdminAllowed() throws Exception {
+    void testPatchWebhookSecret_CenterAdminForbidden() throws Exception {
+        PgConfigurationWebhookSecretPatchRequest request = PgConfigurationWebhookSecretPatchRequest.builder()
+                .webhookSecret("whsec_patch")
+                .build();
+
+        mockMvc.perform(patch("/api/v1/tenants/{tenantId}/pg-configurations/{configId}/webhook-secret",
+                        testTenantId, testConfigId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("X-Tenant-Id", testTenantId)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isForbidden());
+
+        verify(pgConfigurationService, never())
+                .patchWebhookSecret(anyString(), anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("웹훅 시크릿 PATCH - ROLE_OPS 성공, 평문 시크릿 미응답")
+    @WithMockUser(authorities = {"ROLE_OPS"})
+    void testPatchWebhookSecret_OpsAllowed() throws Exception {
         doNothing().when(tenantAccessControlService).validateTenantAccess(eq(testTenantId));
 
         TenantPgConfigurationResponse patched = TenantPgConfigurationResponse.builder()
@@ -475,9 +494,28 @@ class TenantPgConfigurationControllerIntegrationTest {
     }
 
     @Test
-    @DisplayName("테스트 모드 PATCH - ADMIN(OPS_SYSTEM_CONFIG) 성공")
+    @DisplayName("테스트 모드 PATCH - 센터 ADMIN → 403 (OPS-only)")
     @WithMockAdminSecurityContext(tenantId = "test-tenant-id")
-    void testPatchTestMode_AdminAllowed() throws Exception {
+    void testPatchTestMode_CenterAdminForbidden() throws Exception {
+        PgConfigurationTestModePatchRequest request = PgConfigurationTestModePatchRequest.builder()
+                .testMode(false)
+                .build();
+
+        mockMvc.perform(patch("/api/v1/tenants/{tenantId}/pg-configurations/{configId}/test-mode",
+                        testTenantId, testConfigId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("X-Tenant-Id", testTenantId)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isForbidden());
+
+        verify(pgConfigurationService, never())
+                .patchTestMode(anyString(), anyString(), any());
+    }
+
+    @Test
+    @DisplayName("테스트 모드 PATCH - ROLE_OPS 성공")
+    @WithMockUser(authorities = {"ROLE_OPS"})
+    void testPatchTestMode_OpsAllowed() throws Exception {
         doNothing().when(tenantAccessControlService).validateTenantAccess(eq(testTenantId));
 
         TenantPgConfigurationResponse patched = TenantPgConfigurationResponse.builder()

@@ -323,6 +323,61 @@ class PrfAuthzCleanupMvcTest {
     }
 
     @Test
+    @DisplayName("onboarding PUT — ADMIN 바디 없이 → 403 (400 아님)")
+    @WithMockUser(roles = "ADMIN")
+    void onboardingUpdate_admin_emptyBody_403() throws Exception {
+        mockMvc.perform(put("/api/v1/ops/onboarding/requests/{id}", 99L)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isForbidden());
+        verify(onboardingService, never()).update(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("onboarding PUT — STAFF 바디 없이 → 403")
+    @WithMockUser(roles = "STAFF")
+    void onboardingUpdate_staff_emptyBody_403() throws Exception {
+        mockMvc.perform(put("/api/v1/ops/onboarding/requests/{id}", 99L)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isForbidden());
+        verify(onboardingService, never()).update(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("onboarding PUT — CLIENT 바디 없이 → 403")
+    @WithMockUser(roles = "CLIENT")
+    void onboardingUpdate_client_emptyBody_403() throws Exception {
+        mockMvc.perform(put("/api/v1/ops/onboarding/requests/{id}", 99L)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isForbidden());
+        verify(onboardingService, never()).update(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("OPS — 가짜 onboarding id GET/PUT/decision → 404")
+    @WithMockUser(authorities = "ROLE_OPS")
+    void ops_fakeOnboardingId_getPutDecision_404() throws Exception {
+        doThrow(new EntityNotFoundException("온보딩 요청을 찾을 수 없습니다: 999001"))
+                .when(onboardingService).getById(eq(999_001L));
+        doThrow(new EntityNotFoundException("온보딩 요청을 찾을 수 없습니다: 999001"))
+                .when(onboardingService)
+                .update(eq(999_001L), any(), any(), any(), any(), any());
+        doThrow(new EntityNotFoundException("온보딩 요청을 찾을 수 없습니다: 999001"))
+                .when(onboardingService)
+                .decide(eq(999_001L), any(), any(), any());
+
+        mockMvc.perform(get("/api/v1/ops/onboarding/requests/{id}", 999_001L))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(put("/api/v1/ops/onboarding/requests/{id}", 999_001L)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"tenantName\":\"x\"}"))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(post("/api/v1/ops/onboarding/requests/{id}/decision", 999_001L)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"APPROVED\",\"actorId\":\"ops-1\"}"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
     @DisplayName("OPS — 가짜 PG configId test-connection → 404")
     @WithMockUser(authorities = "ROLE_OPS")
     void ops_fakePgConfig_testConnection_404() throws Exception {

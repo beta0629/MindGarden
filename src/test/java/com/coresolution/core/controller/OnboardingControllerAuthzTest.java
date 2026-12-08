@@ -164,4 +164,49 @@ class OnboardingControllerAuthzTest {
 
         verifyNoInteractions(onboardingService);
     }
+
+    @Test
+    @DisplayName("ROLE_ADMIN — PUT update 바디 null → AccessDenied (400 아님, 서비스 미호출)")
+    void update_adminWithoutBody_throwsAccessDenied() {
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(
+                        "admin-user",
+                        "n/a",
+                        List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))));
+
+        assertThatThrownBy(() -> opsOnboardingController.update(1L, null))
+                .isInstanceOf(AccessDeniedException.class);
+
+        verify(onboardingService, never()).update(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("ROLE_STAFF — PUT update 바디 null → AccessDenied")
+    void update_staffWithoutBody_throwsAccessDenied() {
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(
+                        "staff-user",
+                        "n/a",
+                        List.of(new SimpleGrantedAuthority("ROLE_STAFF"))));
+
+        assertThatThrownBy(() -> opsOnboardingController.update(1L, null))
+                .isInstanceOf(AccessDeniedException.class);
+
+        verifyNoInteractions(onboardingService);
+    }
+
+    @Test
+    @DisplayName("ROLE_CLIENT — PUT update 바디 null → AccessDenied")
+    void update_clientWithoutBody_throwsAccessDenied() {
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(
+                        "client-user",
+                        "n/a",
+                        List.of(new SimpleGrantedAuthority("ROLE_CLIENT"))));
+
+        assertThatThrownBy(() -> opsOnboardingController.update(1L, null))
+                .isInstanceOf(AccessDeniedException.class);
+
+        verifyNoInteractions(onboardingService);
+    }
 }

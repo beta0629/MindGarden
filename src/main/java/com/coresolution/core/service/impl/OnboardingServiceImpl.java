@@ -107,7 +107,7 @@ public class OnboardingServiceImpl implements OnboardingService {
     @Transactional(readOnly = true)
     public OnboardingRequest getById(Long id) {
         log.debug("온보딩 요청 조회: id={}", id);
-        return repository.findActiveById(id).orElseThrow(() -> new IllegalArgumentException(
+        return repository.findActiveById(id).orElseThrow(() -> new EntityNotFoundException(
                 OnboardingConstants.formatError(OnboardingConstants.ERROR_TENANT_NOT_FOUND, id)));
     }
 
@@ -315,7 +315,7 @@ public class OnboardingServiceImpl implements OnboardingService {
                 requestId, tenantName, subdomain, brandName, regionCode, businessType);
 
         OnboardingRequest request = repository.findActiveById(requestId)
-                .orElseThrow(() -> new IllegalArgumentException(OnboardingConstants
+                .orElseThrow(() -> new EntityNotFoundException(OnboardingConstants
                         .formatError(OnboardingConstants.ERROR_TENANT_NOT_FOUND, requestId)));
 
         // 수정 가능한 상태인지 확인 (PENDING, IN_REVIEW, ON_HOLD만 수정 가능)
@@ -477,7 +477,7 @@ public class OnboardingServiceImpl implements OnboardingService {
         log.info("온보딩 요청 결정 (내부): requestId={}, status={}, actorId={}", requestId, status, actorId);
 
         OnboardingRequest request = repository.findActiveById(requestId)
-                .orElseThrow(() -> new IllegalArgumentException(OnboardingConstants
+                .orElseThrow(() -> new EntityNotFoundException(OnboardingConstants
                         .formatError(OnboardingConstants.ERROR_TENANT_NOT_FOUND, requestId)));
 
         // 이미 승인된 요청을 다시 승인하려는 경우 검증

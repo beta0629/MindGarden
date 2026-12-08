@@ -72,6 +72,7 @@ public class OpsOnboardingController extends BaseApiController {
      * @return 대기 목록
      */
     @GetMapping("/requests/pending")
+    @PreAuthorize(PermissionExpressionConstants.HAS_PLATFORM_OPS)
     public ResponseEntity<ApiResponse<List<OnboardingRequestAdminResponse>>> getPendingRequests() {
         OpsPermissionUtils.requireOps();
 
@@ -86,6 +87,7 @@ public class OpsOnboardingController extends BaseApiController {
      * @return 관리자용 상세
      */
     @GetMapping("/requests/{id}")
+    @PreAuthorize(PermissionExpressionConstants.HAS_PLATFORM_OPS)
     public ResponseEntity<ApiResponse<OnboardingRequestAdminResponse>> getRequest(@PathVariable Long id) {
         OpsPermissionUtils.requireOps();
 
@@ -99,14 +101,16 @@ public class OpsOnboardingController extends BaseApiController {
 
     /**
      * 온보딩 요청 수정. PENDING, IN_REVIEW, ON_HOLD 에서만 수정 가능.
+     * {@code @PreAuthorize} 가 바디 검증보다 먼저 평가되어 비OPS 는 바디 없어도 403.
      *
      * @param id 온보딩 요청 ID
      * @param payload 수정 본문
      * @return 수정된 공개 상태
      */
     @PutMapping("/requests/{id}")
+    @PreAuthorize(PermissionExpressionConstants.HAS_PLATFORM_OPS)
     public ResponseEntity<ApiResponse<OnboardingPublicStatusResponse>> update(@PathVariable Long id,
-            @RequestBody OnboardingUpdateRequest payload) {
+            @RequestBody(required = false) OnboardingUpdateRequest payload) {
         OpsPermissionUtils.requireOps();
         BeanValidationSupport.validateRequired(validator, payload);
         log.info(
@@ -210,6 +214,7 @@ public class OpsOnboardingController extends BaseApiController {
      * @return 페이지
      */
     @GetMapping("/requests")
+    @PreAuthorize(PermissionExpressionConstants.HAS_PLATFORM_OPS)
     public ResponseEntity<ApiResponse<Page<OnboardingRequestAdminResponse>>> getRequests(
             @RequestParam(required = false) OnboardingStatus status,
             @PageableDefault(size = 20) Pageable pageable) {
@@ -232,6 +237,7 @@ public class OpsOnboardingController extends BaseApiController {
      * @return 처리 상태 맵
      */
     @GetMapping("/requests/{id}/processing-status")
+    @PreAuthorize(PermissionExpressionConstants.HAS_PLATFORM_OPS)
     public ResponseEntity<ApiResponse<Map<String, Object>>> getProcessingStatus(@PathVariable Long id) {
         OpsPermissionUtils.requireOps();
 
@@ -278,6 +284,7 @@ public class OpsOnboardingController extends BaseApiController {
      * @return 개수
      */
     @GetMapping("/requests/count")
+    @PreAuthorize(PermissionExpressionConstants.HAS_PLATFORM_OPS)
     public ResponseEntity<ApiResponse<Long>> getRequestCount(
             @RequestParam(required = false) OnboardingStatus status) {
         OpsPermissionUtils.requireOps();
@@ -300,6 +307,7 @@ public class OpsOnboardingController extends BaseApiController {
      * @return 재시도 결과
      */
     @PostMapping("/requests/{id}/retry")
+    @PreAuthorize(PermissionExpressionConstants.HAS_PLATFORM_OPS)
     public ResponseEntity<ApiResponse<OnboardingRequestAdminResponse>> retryApproval(
             @PathVariable Long id,
             @RequestBody(required = false) Map<String, String> payload) {

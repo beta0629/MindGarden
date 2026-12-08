@@ -76,11 +76,26 @@ class SecurityConfigCsrfIgnoredMatchersTest {
     @DisplayName("유지 대상 — 공개 온보딩·public·ops/auth 면제는 그대로")
     void retainedPublicExemptions_remainCsrfIgnored() {
         assertThat(isCsrfIgnored("POST", "/api/v1/onboarding/requests")).isTrue();
+        assertThat(isCsrfIgnored("GET", "/api/v1/onboarding/captcha/site-key")).isTrue();
+        assertThat(isCsrfIgnored("GET", "/api/v1/onboarding/requests/public")).isTrue();
+        assertThat(isCsrfIgnored("GET", "/api/v1/onboarding/requests/public/1")).isTrue();
+        assertThat(isCsrfIgnored("GET", "/api/v1/onboarding/email-check")).isTrue();
+        assertThat(isCsrfIgnored("GET", "/api/v1/onboarding/subdomain-check")).isTrue();
         assertThat(isCsrfIgnored("POST", "/api/v1/public/sct/sessions")).isTrue();
         assertThat(isCsrfIgnored("GET", "/api/v1/public/tenants/abc")).isTrue();
         assertThat(isCsrfIgnored("POST", "/api/v1/public/kr-public-data/x")).isTrue();
         assertThat(isCsrfIgnored("POST", "/api/v1/ops/auth/login")).isTrue();
         assertThat(isCsrfIgnored("POST", "/api/auth/login")).isTrue();
+    }
+
+    @Test
+    @DisplayName("온보딩 OPS alias(decision/retry) 세션 요청은 CSRF 면제 아님 — blanket ignore 축소")
+    void onboardingOpsAlias_isNotCsrfIgnored() {
+        assertThat(isCsrfIgnored("POST", "/api/v1/onboarding/requests/1/decision")).isFalse();
+        assertThat(isCsrfIgnored("POST", "/api/v1/onboarding/requests/1/retry")).isFalse();
+        assertThat(isCsrfIgnored("POST", "/api/v1/onboarding/requests/1/retry-initialization"))
+                .isFalse();
+        assertThat(isCsrfIgnored("PUT", "/api/v1/onboarding/requests/1")).isFalse();
     }
 
     @Test

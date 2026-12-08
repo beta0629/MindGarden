@@ -42,4 +42,18 @@ class EntityNotFoundExceptionParticleTest {
         EntityNotFoundException ex = new EntityNotFoundException("PG 설정", "cfg-1");
         assertThat(ex.getMessage()).startsWith("PG 설정을 찾을 수 없습니다");
     }
+
+    @Test
+    @DisplayName("역할 권한 → '역할 권한을 찾을 수 없습니다'")
+    void message_rolePermission_usesEul() {
+        EntityNotFoundException ex = new EntityNotFoundException("역할 권한", 99L);
+        assertThat(ex.getMessage()).startsWith("역할 권한을 찾을 수 없습니다");
+    }
+
+    @Test
+    @DisplayName("역할 → '역할을 찾을 수 없습니다'")
+    void message_role_usesEul() {
+        EntityNotFoundException ex = new EntityNotFoundException("역할", "role-1");
+        assertThat(ex.getMessage()).startsWith("역할을 찾을 수 없습니다");
+    }
 }

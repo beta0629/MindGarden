@@ -28,9 +28,9 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
 /**
- * 백필 컨트롤러 — ROLE_OPS 전용·ADMIN/CLIENT/미인증 거부·EnvironmentGuard 유지.
+ * 백필 컨트롤러 — ROLE_CLIENT_EVENT_BACKFILL 또는 ROLE_OPS · ADMIN/CLIENT/미인증 거부.
  *
- * <p>공유 시크릿 헤더 → ROLE_OPS 는 필터 단위 테스트에서 검증.</p>
+ * <p>공유 시크릿 헤더 → ROLE_CLIENT_EVENT_BACKFILL 은 필터 단위 테스트에서 검증.</p>
  *
  * @author MindGarden
  * @since 2026-11-26
@@ -92,6 +92,23 @@ class ClientEventBackfillControllerMvcTest {
                 .andExpect(status().isForbidden());
         verify(clientEventBackfillService, never()).run(any(), any());
         verifyNoInteractions(environmentGuard);
+    }
+
+    @Test
+    @DisplayName("ROLE_CLIENT_EVENT_BACKFILL → 200 (시크릿 전용 authority)")
+    @WithMockUser(authorities = {"ROLE_CLIENT_EVENT_BACKFILL"})
+    void backfillAuthority_returns200() throws Exception {
+        when(environmentGuard.describeActiveProfiles()).thenReturn("[dev]");
+        when(clientEventBackfillService.run(ClientEventBackfillMode.DRY_RUN, "tenant-a"))
+                .thenReturn(ClientEventBackfillResult.empty(
+                        ClientEventBackfillMode.DRY_RUN, "tenant-a"));
+
+        mockMvc.perform(post(URI)
+                        .param("mode", "dry-run")
+                        .param("tenant_id", "tenant-a"))
+                .andExpect(status().isOk());
+
+        verify(clientEventBackfillService).run(ClientEventBackfillMode.DRY_RUN, "tenant-a");
     }
 
     @Test

@@ -16,8 +16,6 @@ PUBLIC CssThemeController#getDefaultTheme # CSS 테마 조회(SecurityConfig per
 PUBLIC CssThemeController#getThemeColor # CSS 테마 색상 조회(SecurityConfig permitAll) [GET /api/v1/admin/css-themes/themes/{themeName}/colors/{colorKey}]
 PUBLIC CssThemeController#getThemeColors # CSS 테마 색상 조회(SecurityConfig permitAll) [GET /api/v1/admin/css-themes/themes/{themeName}/colors]
 PUBLIC CssThemeController#getThemeColorsByCategory # CSS 테마 색상 조회(SecurityConfig permitAll) [GET /api/v1/admin/css-themes/themes/{themeName}/categories/{category}]
-PUBLIC MenuPermissionController#getIosReviewMode # iOS 심사 모드 플래그 조회(앱 공통) [GET /api/v1/admin/menu-permissions/ios-review-mode]
-PUBLIC MenuPermissionController#getUserAccessibleMenus # 로그인 사용자 본인 메뉴 조회 [GET /api/v1/admin/menu-permissions/user/accessible]
 
 # --- TODO (2026-10-04 release/dev 기준 미가드)
 TODO AdminController#checkEmailDuplicate # TODO 공통 가드(requireTenantManager 등) 추가 [GET /api/v1/admin/duplicate-check/email]
@@ -30,11 +28,6 @@ TODO AmountManagementController#validateAmount # TODO 공통 가드(requireTenan
 TODO BusinessTimeController#checkBusinessTime # TODO 공통 가드(requireTenantManager 등) 추가 [GET /api/v1/admin/business-time/check-time]
 TODO BusinessTimeController#getBusinessTimeSettings # TODO 공통 가드(requireTenantManager 등) 추가 [GET /api/v1/admin/business-time/settings]
 TODO BusinessTimeController#updateBusinessTimeSettings # TODO 공통 가드(requireTenantManager 등) 추가 [POST /api/v1/admin/business-time/settings]
-TODO MenuPermissionController#batchUpdateMenuPermissions # TODO 공통 가드(requireTenantManager 등) 추가 [POST /api/v1/admin/menu-permissions/batch]
-TODO MenuPermissionController#getRoleMenuPermissions # TODO 공통 가드(requireTenantManager 등) 추가 [GET /api/v1/admin/menu-permissions/roles/{roleId}]
-TODO MenuPermissionController#grantMenuPermission # TODO 공통 가드(requireTenantManager 등) 추가 [POST /api/v1/admin/menu-permissions/grant]
-TODO MenuPermissionController#revokeMenuPermission # TODO 공통 가드(requireTenantManager 등) 추가 [DELETE /api/v1/admin/menu-permissions/revoke]
-TODO MenuPermissionController#setIosReviewMode # TODO 공통 가드(requireTenantManager 등) 추가 [POST /api/v1/admin/menu-permissions/ios-review-mode]
 TODO PhoneMigrationController#checkPhoneEncryptionStatus # TODO 공통 가드(requireTenantManager 등) 추가 [GET /api/v1/admin/migration/phone/status]
 TODO PhoneMigrationController#migratePhoneNumbers # TODO 공통 가드(requireTenantManager 등) 추가 [POST /api/v1/admin/migration/phone/encrypt]
 TODO PlSqlMappingSyncController#getRefundStatistics # TODO 공통 가드(requireTenantManager 등) 추가 [GET /api/v1/admin/plsql-mapping-sync/refund-statistics]

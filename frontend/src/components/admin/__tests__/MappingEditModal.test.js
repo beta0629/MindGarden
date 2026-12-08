@@ -79,6 +79,14 @@ jest.mock('../../erp/common/erpMgButtonProps', () => ({
   ERP_MG_BUTTON_LOADING_TEXT: '처리 중...'
 }));
 
+jest.mock('../../../utils/csrfTokenManager', () => ({
+  __esModule: true,
+  default: {
+    put: jest.fn()
+  }
+}));
+
+import csrfTokenManager from '../../../utils/csrfTokenManager';
 import MappingEditModal from '../MappingEditModal';
 
 describe('MappingEditModal — 회기 0 검증', () => {
@@ -94,13 +102,9 @@ describe('MappingEditModal — 회기 0 검증', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    global.fetch = jest.fn().mockResolvedValue({
+    csrfTokenManager.put.mockResolvedValue({
       json: async () => ({ success: true, message: 'ok' })
     });
-  });
-
-  afterEach(() => {
-    delete global.fetch;
   });
 
   test('totalSessions=0 배정은 폼에 0으로 유지되고 제출이 거부되지 않는다', async () => {
@@ -123,9 +127,8 @@ describe('MappingEditModal — 회기 0 검증', () => {
       fireEvent.click(screen.getByText('수정 완료'));
     });
 
-    await waitFor(() => expect(global.fetch).toHaveBeenCalled());
-    const [, fetchOpts] = global.fetch.mock.calls[0];
-    const body = JSON.parse(fetchOpts.body);
+    await waitFor(() => expect(csrfTokenManager.put).toHaveBeenCalled());
+    const [, body] = csrfTokenManager.put.mock.calls[0];
     expect(body.totalSessions).toBe(0);
     expect(body.packagePrice).toBe(50000);
   });

@@ -16,6 +16,8 @@
 #
 # 사용 예:
 #   NON_INTERACTIVE=1 /opt/mindgarden/scripts/database/sync/prod-to-dev-daily.sh
+#   PROD_TO_DEV_FIXTURES_ONLY=1 NON_INTERACTIVE=1 .../prod-to-dev-daily.sh
+#     → env 로드·가드·mysql_dev 정의 후 run_post_sync_test_fixtures 만 실행 (DROP/restore 없음)
 #
 # 권장 스케줄: 매일 새벽(예: 03:30 KST) — crontab.example 참고 (CRON_TZ=Asia/Seoul)
 #
@@ -383,6 +385,38 @@ NON_INTERACTIVE="${NON_INTERACTIVE:-0}"
 
 PROD_MYSQL_PORT="${PROD_MYSQL_PORT:-3306}"
 DEV_MYSQL_PORT="${DEV_MYSQL_PORT:-3306}"
+
+# 픽스처-only: DROP/restore/anonymize/SCT/procedure/BE stop·start 없이
+# run_post_sync_test_fixtures 만 실행. KST 03:30~04:30 은 야간 sync 충돌 방지로 skip.
+if [[ "${PROD_TO_DEV_FIXTURES_ONLY:-0}" == "1" ]]; then
+  kst_hhmm="$(TZ=Asia/Seoul date +%H%M)"
+  kst_hhmm_n=$((10#$kst_hhmm))
+  if (( kst_hhmm_n >= 330 && kst_hhmm_n <= 430 )); then
+    log "WARN: KST ${kst_hhmm} 은 야간 sync 구간(03:30~04:30) — 픽스처-only skip"
+    exit 0
+  fi
+
+  [[ -n "${DEV_MYSQL_HOST:-}" ]] || die "DEV_MYSQL_HOST 미설정"
+  [[ -n "${DEV_DB_NAME:-}" ]] || die "DEV_DB_NAME 미설정"
+  [[ -n "${DEV_MYSQL_USER:-}" ]] || die "DEV_MYSQL_USER 미설정"
+  # assert_dev_target_safe 비교용(운영 동일 대상 거부). env 에 있으면 검사.
+  assert_dev_target_safe
+
+  mysql_dev() {
+    mysql -h "$DEV_MYSQL_HOST" -P "$DEV_MYSQL_PORT" -u "$DEV_MYSQL_USER" \
+      ${DEV_MYSQL_PASSWORD:+-p"$DEV_MYSQL_PASSWORD"} "$@"
+  }
+
+  mkdir -p "$LOG_DIR"
+  RUN_ID="$(date +%Y%m%d_%H%M%S)"
+  LOG_FILE="${LOG_DIR}/prod-to-dev-fixtures_${RUN_ID}.log"
+  exec > >(tee -a "$LOG_FILE") 2>&1
+  log "=== 픽스처-only 시작 (DROP/restore 없음, log=$LOG_FILE) ==="
+  command -v mysql >/dev/null 2>&1 || die "mysql 클라이언트 없음(PATH 확인). which: $(command -v mysql || true)"
+  run_post_sync_test_fixtures
+  log "=== 픽스처-only 완료 (log=$LOG_FILE) ==="
+  exit 0
+fi
 
 [[ -n "${PROD_MYSQL_HOST:-}" ]] || die "PROD_MYSQL_HOST 미설정"
 [[ -n "${PROD_DB_NAME:-}" ]] || die "PROD_DB_NAME 미설정"

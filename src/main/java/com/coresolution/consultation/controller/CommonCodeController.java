@@ -48,7 +48,6 @@ import lombok.extern.slf4j.Slf4j;
  * @since 2025-01-17
  */
 @Slf4j
-@PublicEndpoint(reason = "Whitelist common-code GET groups only via PublicCommonCodeRequestMatcher; writes authenticated")
 @RestController
 @RequestMapping("/api/v1/common-codes") // 표준화 2025-12-05: 레거시 경로 제거
 @RequiredArgsConstructor
@@ -285,6 +284,7 @@ public class CommonCodeController extends BaseApiController {
         @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "코드를 찾을 수 없음"),
         @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "500", description = "서버 오류")
     })
+    @PublicEndpoint(reason = "Whitelist common-code GET groups only via PublicCommonCodeRequestMatcher; writes authenticated")
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<CommonCodeResponse>> findById(@PathVariable Long id) {
         log.info("공통코드 상세 조회 요청: id={}", id);
@@ -310,6 +310,7 @@ public class CommonCodeController extends BaseApiController {
             content = @Content(schema = @Schema(implementation = CommonCodeListResponse.class))),
         @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "500", description = "서버 오류")
     })
+    @PublicEndpoint(reason = "Whitelist common-code GET groups only via PublicCommonCodeRequestMatcher; writes authenticated")
     @GetMapping
     public ResponseEntity<ApiResponse<CommonCodeListResponse>> findAll(
             @RequestParam(required = false) String codeGroup,
@@ -425,6 +426,7 @@ public class CommonCodeController extends BaseApiController {
      * @param groups 쉼표로 구분된 그룹 목록 (예: "USER_ROLE,BRANCH_STATUS")
      * @return 그룹별 공통코드 맵
      */
+    @PublicEndpoint(reason = "Whitelist common-code GET groups only via PublicCommonCodeRequestMatcher; writes authenticated")
     @GetMapping("/groups")
     public ResponseEntity<ApiResponse<Map<String, List<CommonCode>>>> getCommonCodesByGroups(
             @RequestParam(required = false) String groups) {
@@ -479,6 +481,7 @@ public class CommonCodeController extends BaseApiController {
      * @param groupCode 그룹 코드
      * @return 공통코드 목록
      */
+    @PublicEndpoint(reason = "Whitelist common-code GET groups only via PublicCommonCodeRequestMatcher; writes authenticated")
     @GetMapping("/by-group/{groupCode}")
     @Deprecated
     public ResponseEntity<ApiResponse<List<CommonCode>>> getCommonCodesByGroup(
@@ -513,6 +516,7 @@ public class CommonCodeController extends BaseApiController {
      * @param codeGroup 코드 그룹
      * @return 코어솔루션 코드 목록
      */
+    @PublicEndpoint(reason = "Whitelist common-code GET groups only via PublicCommonCodeRequestMatcher; writes authenticated")
     @GetMapping("/core/groups/{codeGroup}")
     public ResponseEntity<ApiResponse<List<CommonCode>>> getCoreCodesByGroup(@PathVariable String codeGroup) {
         log.info("코어솔루션 코드 그룹 조회 요청: {}", codeGroup);
@@ -531,6 +535,7 @@ public class CommonCodeController extends BaseApiController {
      * @param codeGroup 코드 그룹
      * @return 테넌트별 코드 목록 (코어 코드 폴백 없음)
      */
+    @PublicEndpoint(reason = "Whitelist common-code GET groups only via PublicCommonCodeRequestMatcher; writes authenticated")
     @GetMapping("/tenant")
     public ResponseEntity<ApiResponse<CommonCodeListResponse>> getTenantCodes(
             @RequestParam(required = false) String codeGroup,
@@ -568,6 +573,7 @@ public class CommonCodeController extends BaseApiController {
      * @param codeGroup 코드 그룹
      * @return 테넌트별 코드 목록 (코어 코드 폴백 없음)
      */
+    @PublicEndpoint(reason = "Whitelist common-code GET groups only via PublicCommonCodeRequestMatcher; writes authenticated")
     @GetMapping("/tenant/groups/{codeGroup}")
     public ResponseEntity<ApiResponse<List<CommonCode>>> getTenantCodesByGroup(@PathVariable String codeGroup) {
         log.info("테넌트별 코드 그룹 조회 요청 (독립성 보장): {}", codeGroup);
@@ -585,6 +591,7 @@ public class CommonCodeController extends BaseApiController {
      * @param codeGroup 코드 그룹
      * @return 공통코드 목록
      */
+    @PublicEndpoint(reason = "Whitelist common-code GET groups only via PublicCommonCodeRequestMatcher; writes authenticated")
     @GetMapping("/groups/{codeGroup}")
     public ResponseEntity<ApiResponse<List<CommonCode>>> getCodesByGroup(@PathVariable String codeGroup) {
         log.info("코드 그룹 조회 요청 (통합): {}", codeGroup);
@@ -599,6 +606,7 @@ public class CommonCodeController extends BaseApiController {
      * @param groupCode 그룹 코드
      * @return 활성 공통코드 목록
      */
+    @PublicEndpoint(reason = "Whitelist common-code GET groups only via PublicCommonCodeRequestMatcher; writes authenticated")
     @GetMapping("/group/{groupCode}/active")
     public ResponseEntity<ApiResponse<List<CommonCode>>> getActiveCommonCodesByGroup(
             @PathVariable String groupCode) {
@@ -618,6 +626,7 @@ public class CommonCodeController extends BaseApiController {
      * @param codeValue 코드 값
      * @return 공통코드 상세 정보
      */
+    @PublicEndpoint(reason = "Whitelist common-code GET groups only via PublicCommonCodeRequestMatcher; writes authenticated")
     @GetMapping("/by-group-value/{groupCode}/{codeValue}")
     @Deprecated
     public ResponseEntity<ApiResponse<CommonCode>> getCommonCode(
@@ -642,6 +651,7 @@ public class CommonCodeController extends BaseApiController {
      * @param groups 쉼표로 구분된 그룹 목록
      * @return 활성 공통코드 맵
      */
+    @PublicEndpoint(reason = "Whitelist common-code GET groups only via PublicCommonCodeRequestMatcher; writes authenticated")
     @GetMapping("/active")
     public ResponseEntity<ApiResponse<Map<String, List<CommonCode>>>> getActiveCommonCodes(
             @RequestParam String groups) {
@@ -659,6 +669,7 @@ public class CommonCodeController extends BaseApiController {
      * 
      * @return 그룹 목록
      */
+    @PublicEndpoint(reason = "Whitelist common-code GET groups only via PublicCommonCodeRequestMatcher; writes authenticated")
     @GetMapping("/groups/list")
     public ResponseEntity<ApiResponse<List<String>>> getCommonCodeGroups() {
         log.info("공통코드 그룹 목록 조회 요청");

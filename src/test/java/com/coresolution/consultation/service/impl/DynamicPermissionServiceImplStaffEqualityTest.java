@@ -12,20 +12,24 @@ import com.coresolution.consultation.entity.User;
 import com.coresolution.consultation.repository.CommonCodeRepository;
 import com.coresolution.consultation.repository.LegacyRolePermissionRepository;
 import com.coresolution.consultation.repository.PermissionRepository;
+import com.coresolution.core.context.TenantContextHolder;
 import java.util.Optional;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.cache.CacheManager;
 import org.springframework.core.env.Environment;
 
 /**
  * {@link DynamicPermissionServiceImpl} STAFF 동적 권한 SSOT 검증.
  *
  * <p>STAFF 비-ERP 자동 허용을 제거하고 DB {@code role_permissions} 조회로 판정한다.
- * ErpRestricted 는 DB 시드와 무관 fail-closed.</p>
+ * ErpRestricted 는 DB 시드와 무관 fail-closed. 조회는 테넌트 스코프.</p>
  *
  * @author MindGarden
  * @since 2026-06-03
@@ -33,6 +37,8 @@ import org.springframework.core.env.Environment;
 @ExtendWith(MockitoExtension.class)
 @DisplayName("DynamicPermissionServiceImpl — STAFF 동적 권한 SSOT (ERP fail-closed)")
 class DynamicPermissionServiceImplStaffEqualityTest {
+
+    private static final String TENANT_ID = "tenant-staff-equality";
 
     @Mock
     private PermissionRepository permissionRepository;
@@ -46,8 +52,22 @@ class DynamicPermissionServiceImplStaffEqualityTest {
     @Mock
     private CommonCodeRepository commonCodeRepository;
 
+    @Mock
+    private CacheManager cacheManager;
+
     @InjectMocks
     private DynamicPermissionServiceImpl service;
+
+    @BeforeEach
+    void setTenant() {
+        TenantContextHolder.clear();
+        TenantContextHolder.setTenantId(TENANT_ID);
+    }
+
+    @AfterEach
+    void clearTenant() {
+        TenantContextHolder.clear();
+    }
 
     private User staff() {
         User user = new User();
@@ -56,13 +76,21 @@ class DynamicPermissionServiceImplStaffEqualityTest {
         user.setName("스태프");
         user.setPassword("encoded-password-1234");
         user.setRole(UserRole.STAFF);
+        user.setTenantId(TENANT_ID);
         return user;
     }
 
     private void stubStaffPermission(String permissionCode, boolean granted) {
-        when(rolePermissionRepository.findByRoleNameAndPermissionCodeAndIsActiveTrue(
-                        eq("STAFF"), eq(permissionCode)))
-                .thenReturn(granted ? Optional.of(new RolePermission()) : Optional.empty());
+        when(rolePermissionRepository.findByTenantIdAndRoleNameAndPermissionCode(
+                        eq(TENANT_ID), eq("STAFF"), eq(permissionCode)))
+                .thenReturn(granted
+                        ? Optional.of(RolePermission.grant(TENANT_ID, "STAFF", permissionCode, "t"))
+                        : Optional.empty());
+        if (!granted) {
+            when(rolePermissionRepository.findBaselineByRoleNameAndPermissionCode(
+                            eq("STAFF"), eq(permissionCode)))
+                    .thenReturn(Optional.empty());
+        }
     }
 
     @Test
@@ -105,6 +133,9 @@ class DynamicPermissionServiceImplStaffEqualityTest {
     void staffErpAccess_failClosed() {
         assertThat(service.hasPermission(staff(), "ERP_ACCESS")).isFalse();
         verify(rolePermissionRepository, never())
+                .findByTenantIdAndRoleNameAndPermissionCode(
+                        eq(TENANT_ID), eq("STAFF"), eq("ERP_ACCESS"));
+        verify(rolePermissionRepository, never())
                 .findByRoleNameAndPermissionCodeAndIsActiveTrue(eq("STAFF"), eq("ERP_ACCESS"));
     }
 
@@ -125,7 +156,8 @@ class DynamicPermissionServiceImplStaffEqualityTest {
     void staffSalaryManage_failClosed() {
         assertThat(service.hasPermission(staff(), "SALARY_MANAGE")).isFalse();
         verify(rolePermissionRepository, never())
-                .findByRoleNameAndPermissionCodeAndIsActiveTrue(eq("STAFF"), eq("SALARY_MANAGE"));
+                .findByTenantIdAndRoleNameAndPermissionCode(
+                        eq(TENANT_ID), eq("STAFF"), eq("SALARY_MANAGE"));
     }
 
     @Test
@@ -159,6 +191,7 @@ class DynamicPermissionServiceImplStaffEqualityTest {
     void staffRoleName_erpAccess_failClosed() {
         assertThat(service.hasPermission("STAFF", "ERP_ACCESS")).isFalse();
         verify(rolePermissionRepository, never())
-                .findByRoleNameAndPermissionCodeAndIsActiveTrue(eq("STAFF"), eq("ERP_ACCESS"));
+                .findByTenantIdAndRoleNameAndPermissionCode(
+                        eq(TENANT_ID), eq("STAFF"), eq("ERP_ACCESS"));
     }
 }

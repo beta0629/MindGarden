@@ -154,3 +154,23 @@
 **/PublicLegalTermsContentNegotiationMvcTest.java
 # 2026-12-08 PR D — 인천 SESSION_ENDING_SOON slash-display (V20261208_104)
 **/TenantIncheonSessionEndingSoonSlashDisplayMigrationSmokeTest.java
+
+# 2026-12-08 PR E — 비관리자 제한코드 가드·AdminOnly 확장·baseline revoke·PG OPS-only·CSRF·SMS V105
+**/DynamicPermissionServiceImplNonAdminRestrictedGuardTest.java
+**/PermissionManagementNonAdminRestrictedForbiddenMvcTest.java
+**/DynamicPermissionServiceImplSetRolePermissionsBaselineRevokeTest.java
+**/EntityNotFoundExceptionParticleTest.java
+**/TenantIncheonSessionEndingSoonVariablesMigrationSmokeTest.java
+**/TenantStaffPermissionServiceImplDenialAuditRateLimitTest.java
+**/DevCsrfEnforcementMvcTest.java
+**/SmsTemplateServiceImplTenantVariablesTest.java
+
+# 2026-12-08 PR E item4 — platform OPS SSOT · OpsExclusive · ROLE_OPS matrix
+**/OpsPermissionUtilsTest.java
+**/OpsExclusiveCatalogPermissionsTest.java
+**/PlatformOpsAuthorityTest.java
+**/TenantPgConfigurationControllerIntegrationTest.java
+**/PermissionManagementRolePermissionsForbiddenMvcTest.java
+**/DynamicPermissionServiceImplStaffGrantGuardTest.java
+**/TenantStaffPermissionServiceImplRestrictedGuardOrderTest.java
+**/OnboardingOpsIntegrationTest.java

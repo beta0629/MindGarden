@@ -59,34 +59,17 @@ class PermissionCheckUtilsStaffEqualityTest {
     }
 
     @Test
-    @DisplayName("STAFF + USER_MANAGE 미부여 → 403 (동적 권한 호출)")
-    void staff_userManage_deniedWithoutGrant() {
+    @DisplayName("STAFF + USER_MANAGE → AdminOnly fail-closed (DPS 미호출)")
+    void staff_userManage_adminOnlyFailClosed() {
         when(session.getAttribute(SessionConstants.USER_OBJECT))
                 .thenReturn(userWithRole(UserRole.STAFF, "staff02"));
-        when(dynamicPermissionService.hasPermission(any(User.class), eq("USER_MANAGE")))
-                .thenReturn(false);
 
         ResponseEntity<?> response = PermissionCheckUtils.checkPermission(
                 session, "USER_MANAGE", dynamicPermissionService);
 
         assertThat(response).isNotNull();
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-        verify(dynamicPermissionService).hasPermission(any(User.class), eq("USER_MANAGE"));
-    }
-
-    @Test
-    @DisplayName("STAFF + USER_MANAGE 부여 mock → 통과 (null)")
-    void staff_userManage_passesWithGrant() {
-        when(session.getAttribute(SessionConstants.USER_OBJECT))
-                .thenReturn(userWithRole(UserRole.STAFF, "staff02b"));
-        when(dynamicPermissionService.hasPermission(any(User.class), eq("USER_MANAGE")))
-                .thenReturn(true);
-
-        ResponseEntity<?> response = PermissionCheckUtils.checkPermission(
-                session, "USER_MANAGE", dynamicPermissionService);
-
-        assertThat(response).isNull();
-        verify(dynamicPermissionService).hasPermission(any(User.class), eq("USER_MANAGE"));
+        verify(dynamicPermissionService, never()).hasPermission(any(User.class), anyString());
     }
 
     @Test

@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import com.coresolution.consultation.constant.AdminOnlyCatalogPermissions;
 import com.coresolution.consultation.constant.ErpRestrictedPermissions;
+import com.coresolution.consultation.constant.OpsExclusiveCatalogPermissions;
 import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.entity.Permission;
 import com.coresolution.consultation.entity.User;
@@ -317,15 +318,23 @@ public class PermissionManagementController extends BaseApiController {
             throw new RuntimeException("roleName과 permissionCodes가 필요합니다.");
         }
 
+        List<String> opsExclusiveCodes = permissionCodes.stream()
+                .filter(OpsExclusiveCatalogPermissions::isOpsExclusive)
+                .toList();
+        if (!opsExclusiveCodes.isEmpty()) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "플랫폼 OPS 전용 권한은 테넌트 역할에 부여할 수 없습니다: " + opsExclusiveCodes);
+        }
+
         UserRole targetRole = UserRole.fromString(roleName);
-        if (targetRole != null && targetRole.isStaff()) {
+        if (targetRole != null && !targetRole.isAdmin()) {
             List<String> restrictedCodes = permissionCodes.stream()
                     .filter(code -> ErpRestrictedPermissions.isErpRestricted(code)
                             || AdminOnlyCatalogPermissions.isAdminOnlyRestricted(code))
                     .toList();
             if (!restrictedCodes.isEmpty()) {
                 throw new org.springframework.security.access.AccessDeniedException(
-                        "STAFF 역할에는 운영재무·ADMIN 전용 권한을 부여할 수 없습니다: " + restrictedCodes);
+                        "관리자가 아닌 역할에는 운영재무·ADMIN 전용 권한을 부여할 수 없습니다: " + restrictedCodes);
             }
         }
         

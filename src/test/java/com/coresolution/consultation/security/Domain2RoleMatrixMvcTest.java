@@ -7,6 +7,7 @@ import static org.mockito.Mockito.lenient;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 import java.util.List;
 import java.util.stream.Stream;
@@ -91,10 +92,6 @@ class Domain2RoleMatrixMvcTest {
                         get("/api/v1/tenant/common-codes/groups"))),
                 Arguments.of(Named.of("PG config GET",
                         get("/api/v1/tenants/tenant-domain2/pg-configurations"))),
-                Arguments.of(Named.of("PG test-mode PATCH",
-                        patch("/api/v1/tenants/tenant-domain2/pg-configurations/cfg-1/test-mode"))),
-                Arguments.of(Named.of("PG webhook-secret PATCH",
-                        patch("/api/v1/tenants/tenant-domain2/pg-configurations/cfg-1/webhook-secret"))),
                 Arguments.of(Named.of("PG portone-client-config GET",
                         get("/api/v1/tenants/tenant-domain2/pg-configurations/active/portone-client-config"))),
                 Arguments.of(Named.of("SMS settings GET",
@@ -147,6 +144,79 @@ class Domain2RoleMatrixMvcTest {
         authenticate(UserRole.ADMIN);
         MvcResult result = mockMvc.perform(request).andReturn();
         assertThat(result.getResponse().getStatus()).isNotIn(401, 403);
+    }
+
+    /**
+     * ① 플랫폼 OPS-only — 센터 ADMIN/STAFF/CONSULTANT/CLIENT → 403, ROLE_OPS → not 401/403.
+     */
+    static Stream<Arguments> opsOnlyPlatformEndpoints() {
+        return Stream.of(
+                Arguments.of(Named.of("PG test-mode PATCH",
+                        patch("/api/v1/tenants/tenant-domain2/pg-configurations/cfg-1/test-mode"))),
+                Arguments.of(Named.of("PG webhook-secret PATCH",
+                        patch("/api/v1/tenants/tenant-domain2/pg-configurations/cfg-1/webhook-secret"))),
+                Arguments.of(Named.of("Ops onboarding PUT",
+                        put("/api/v1/ops/onboarding/requests/req-1"))),
+                Arguments.of(Named.of("PricingPlanOps GET",
+                        get("/api/v1/ops/plans")))
+        );
+    }
+
+    @ParameterizedTest(name = "센터 ADMIN → 403 · {0}")
+    @MethodSource("opsOnlyPlatformEndpoints")
+    void centerAdmin_opsOnly_forbidden(MockHttpServletRequestBuilder request) throws Exception {
+        authenticate(UserRole.ADMIN);
+        MvcResult result = mockMvc.perform(request).andReturn();
+        assertThat(result.getResponse().getStatus()).isEqualTo(403);
+    }
+
+    @ParameterizedTest(name = "STAFF → 403 · {0}")
+    @MethodSource("opsOnlyPlatformEndpoints")
+    void staff_opsOnly_forbidden(MockHttpServletRequestBuilder request) throws Exception {
+        authenticate(UserRole.STAFF);
+        MvcResult result = mockMvc.perform(request).andReturn();
+        assertThat(result.getResponse().getStatus()).isEqualTo(403);
+    }
+
+    @ParameterizedTest(name = "CONSULTANT → 403 · {0}")
+    @MethodSource("opsOnlyPlatformEndpoints")
+    void consultant_opsOnly_forbidden(MockHttpServletRequestBuilder request) throws Exception {
+        authenticate(UserRole.CONSULTANT);
+        MvcResult result = mockMvc.perform(request).andReturn();
+        assertThat(result.getResponse().getStatus()).isEqualTo(403);
+    }
+
+    @ParameterizedTest(name = "CLIENT → 403 · {0}")
+    @MethodSource("opsOnlyPlatformEndpoints")
+    void client_opsOnly_forbidden(MockHttpServletRequestBuilder request) throws Exception {
+        authenticate(UserRole.CLIENT);
+        MvcResult result = mockMvc.perform(request).andReturn();
+        assertThat(result.getResponse().getStatus()).isEqualTo(403);
+    }
+
+    @ParameterizedTest(name = "ROLE_OPS → not 401/403 · {0}")
+    @MethodSource("opsOnlyPlatformEndpoints")
+    void ops_opsOnly_allowed(MockHttpServletRequestBuilder request) throws Exception {
+        authenticateOps();
+        MvcResult result = mockMvc.perform(request).andReturn();
+        assertThat(result.getResponse().getStatus()).isNotIn(401, 403);
+    }
+
+    private static void authenticateOps() {
+        User user = new User();
+        user.setId(2L);
+        user.setUserId("domain2-ops");
+        user.setEmail("ops@example.com");
+        user.setName("OPS");
+        user.setPassword("encoded-password-1234");
+        user.setRole(UserRole.ADMIN);
+        user.setTenantId(TENANT);
+        UsernamePasswordAuthenticationToken token = new UsernamePasswordAuthenticationToken(
+                user.getEmail(),
+                null,
+                List.of(new SimpleGrantedAuthority("ROLE_OPS")));
+        token.setDetails(user);
+        SecurityContextHolder.getContext().setAuthentication(token);
     }
 
     private static void authenticate(UserRole role) {

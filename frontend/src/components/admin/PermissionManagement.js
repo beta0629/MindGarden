@@ -11,6 +11,7 @@ import './AdminDashboard/AdminDashboardB0KlA.css';
 import './PermissionManagementB0KlA.css';
 import { USER_ROLES, mapLegacyRole } from '../../constants/roles';
 import { useTranslation } from 'react-i18next';
+import csrfTokenManager from '../../utils/csrfTokenManager';
 
 // T5 표준화 2026-05-21: API 경로 리터럴 → 로컬 상수 (운영 게이트 P0)
 const API_AUTH_CURRENT_USER = '/api/v1/auth/current-user';
@@ -303,16 +304,9 @@ const PermissionManagement = () => {
         setMessage('');
         
         try {
-            const response = await fetch(API_PERMISSIONS_ROLE_PERMISSIONS, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json'
-                },
-                credentials: 'include',
-                body: JSON.stringify({
-                    roleName: selectedRole,
-                    permissionCodes: rolePermissions
-                })
+            const response = await csrfTokenManager.post(API_PERMISSIONS_ROLE_PERMISSIONS, {
+                roleName: selectedRole,
+                permissionCodes: rolePermissions
             });
 
             if (response.ok) {

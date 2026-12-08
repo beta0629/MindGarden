@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Package2, DollarSign, Calendar, AlertCircle, User, CalendarDays } from 'lucide-react';
 import notificationManager from '../../utils/notification';
+import csrfTokenManager from '../../utils/csrfTokenManager';
 import UnifiedModal from '../common/modals/UnifiedModal';
 import { ActionButton, StatusBadge } from '../common';
 import { toPackageOption, buildCombinedPackageName, parseCombinedPackageName } from '../../utils/packagePricing';
@@ -209,14 +210,10 @@ const MappingEditModal = ({ isOpen, onClose, mapping, onSuccess }) => {
     setLoading(true);
 
     try {
-      const response = await fetch(`/api/v1/admin/mappings/${mapping.id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          packageName: formData.packageName,
-          packagePrice: Number.parseFloat(formData.packagePrice),
-          totalSessions: Number.parseInt(formData.totalSessions, 10)
-        })
+      const response = await csrfTokenManager.put(`/api/v1/admin/mappings/${mapping.id}`, {
+        packageName: formData.packageName,
+        packagePrice: Number.parseFloat(formData.packagePrice),
+        totalSessions: Number.parseInt(formData.totalSessions, 10)
       });
 
       const result = await response.json();

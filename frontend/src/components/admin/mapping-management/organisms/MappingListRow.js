@@ -20,8 +20,10 @@ import { useTranslation } from 'react-i18next';
 import { ADMIN_ROUTES } from '../../../../constants/adminRoutes';
 import {
   MAPPING_DATE_KIND,
+  MAPPING_DATE_LABEL,
   resolveMappingPrimaryDateDisplay
 } from '../integrated-schedule/utils/mappingDateDisplay';
+import { MAPPING_STATUS_LABELS } from '../../../../constants/mapping';
 
 const formatDate = (dateString) => {
   if (!dateString) return 'N/A';
@@ -46,7 +48,7 @@ const resolveListDatePresentation = (mapping) => {
   const text = formatDate(primary.date);
   if (primary.kind === MAPPING_DATE_KIND.FIRST_CONSULTATION) {
     const startLabel = primary.mappingStartDate
-      ? ` · 매핑 시작일 ${formatDate(primary.mappingStartDate)}`
+      ? ` · ${MAPPING_DATE_LABEL.MAPPING_START} ${formatDate(primary.mappingStartDate)}`
       : '';
     return {
       text,
@@ -109,7 +111,10 @@ const MappingListRow = ({
     mapping.erpTransactionId ||
     mapping.paymentConfirmed === true;
 
-  const statusLabel = statusInfo.label || mapping.status || 'N/A';
+  const statusLabel = statusInfo.label
+    || MAPPING_STATUS_LABELS[mapping.status]
+    || mapping.status
+    || 'N/A';
   const badgeVariant = statusInfo.variant === 'secondary' ? 'neutral' : (statusInfo.variant || undefined);
   const primaryDate = resolveMappingPrimaryDateDisplay(mapping);
   const listDate = resolveListDatePresentation(mapping);

@@ -112,6 +112,7 @@ import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.util.StringUtils;
+import com.coresolution.consultation.constant.ErpRestrictedPermissions;
 import com.coresolution.consultation.security.PermissionExpressionConstants;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.CrossOrigin;
@@ -4548,6 +4549,7 @@ public class AdminController extends BaseApiController {
      * 반복 지출 목록 조회
      */
     @GetMapping("/recurring-expenses")
+    @PreAuthorize(PermissionExpressionConstants.HAS_FINANCIAL_VIEW)
     public ResponseEntity<Map<String, Object>> getRecurringExpenses(HttpSession session) {
         try {
             User currentUser = SessionUtils.getCurrentUser(session);
@@ -4556,7 +4558,8 @@ public class AdminController extends BaseApiController {
                         .body(Map.of("success", false, "message", "인증이 필요합니다."));
             }
 
-            if (!dynamicPermissionService.hasPermission(currentUser, "FINANCIAL_VIEW")) {
+            if (!dynamicPermissionService.hasPermission(
+                    currentUser, ErpRestrictedPermissions.FINANCIAL_VIEW)) {
                 return ResponseEntity.status(HttpStatus.FORBIDDEN)
                         .body(Map.of("success", false, "message", "재무 조회 권한이 없습니다."));
             }
@@ -4575,6 +4578,7 @@ public class AdminController extends BaseApiController {
      * 반복 지출 통계 조회
      */
     @GetMapping("/statistics/recurring-expenses")
+    @PreAuthorize(PermissionExpressionConstants.HAS_FINANCIAL_VIEW)
     public ResponseEntity<Map<String, Object>> getRecurringExpenseStatistics(HttpSession session) {
         try {
             User currentUser = SessionUtils.getCurrentUser(session);
@@ -4583,7 +4587,8 @@ public class AdminController extends BaseApiController {
                         .body(Map.of("success", false, "message", "인증이 필요합니다."));
             }
 
-            if (!dynamicPermissionService.hasPermission(currentUser, "FINANCIAL_VIEW")) {
+            if (!dynamicPermissionService.hasPermission(
+                    currentUser, ErpRestrictedPermissions.FINANCIAL_VIEW)) {
                 return ResponseEntity.status(HttpStatus.FORBIDDEN)
                         .body(Map.of("success", false, "message", "재무 조회 권한이 없습니다."));
             }
@@ -4603,6 +4608,7 @@ public class AdminController extends BaseApiController {
      * 지출 카테고리 목록 조회
      */
     @GetMapping("/expense-categories")
+    @PreAuthorize(PermissionExpressionConstants.HAS_FINANCIAL_VIEW)
     public ResponseEntity<Map<String, Object>> getExpenseCategories(HttpSession session) {
         try {
             User currentUser = SessionUtils.getCurrentUser(session);
@@ -4611,7 +4617,8 @@ public class AdminController extends BaseApiController {
                         .body(Map.of("success", false, "message", "인증이 필요합니다."));
             }
 
-            if (!dynamicPermissionService.hasPermission(currentUser, "FINANCIAL_VIEW")) {
+            if (!dynamicPermissionService.hasPermission(
+                    currentUser, ErpRestrictedPermissions.FINANCIAL_VIEW)) {
                 return ResponseEntity.status(HttpStatus.FORBIDDEN)
                         .body(Map.of("success", false, "message", "재무 조회 권한이 없습니다."));
             }

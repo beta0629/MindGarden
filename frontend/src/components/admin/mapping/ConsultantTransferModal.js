@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next';
 import { formatDateKeyInZone } from '../../../utils/zonedDateTime';
 import { selectActiveConsultants } from '../../../utils/selectActiveConsultants';
 import StandardizedApi from '../../../utils/standardizedApi';
+import csrfTokenManager from '../../../utils/csrfTokenManager';
 import { normalizeConsultantsPayload } from '../../../utils/apiResponseNormalize';
 
 // T5 표준화 2026-05-21: API 경로 리터럴 → 로컬 상수 (운영 게이트 P0)
@@ -167,13 +168,7 @@ const ConsultantTransferModal = ({
         packagePrice: formData.packagePrice ? parseInt(formData.packagePrice) : null
       };
       
-      const response = await fetch(API_ADMIN_MAPPINGS_TRANSFER, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(transferData)
-      });
+      const response = await csrfTokenManager.post(API_ADMIN_MAPPINGS_TRANSFER, transferData);
       
       const result = await response.json();
       

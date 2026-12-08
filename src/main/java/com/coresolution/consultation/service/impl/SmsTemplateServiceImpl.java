@@ -401,7 +401,7 @@ public class SmsTemplateServiceImpl implements SmsTemplateService {
     private SmsTemplateAdminItem toAdminItem(CommonCode core, CommonCode tenantOverride) {
         Map<String, Object> extras = parseExtraData(core.getExtraData());
         String category = stringValue(extras.get(EXTRA_KEY_CATEGORY));
-        List<String> variables = listValue(extras.get(EXTRA_KEY_VARIABLES));
+        List<String> globalVariables = listValue(extras.get(EXTRA_KEY_VARIABLES));
         String audience = stringValue(extras.get(EXTRA_KEY_AUDIENCE));
         if (audience == null || audience.isBlank()) {
             audience = AUDIENCE_DEFAULT;
@@ -414,6 +414,18 @@ public class SmsTemplateServiceImpl implements SmsTemplateService {
                 && trimToNull(tenantOverride.getCodeLabel()) != null;
 
         String tenantContent = hasOverride ? tenantOverride.getCodeLabel() : null;
+
+        // 테넌트 오버라이드 extra_data.variables 가 있으면 DTO 에 우선 반영 (글로벌 행은 변경하지 않음)
+        List<String> variables = globalVariables;
+        if (hasOverride) {
+            Map<String, Object> tenantExtras = parseExtraData(tenantOverride.getExtraData());
+            List<String> tenantVariables = listValue(tenantExtras.get(EXTRA_KEY_VARIABLES));
+            if (!tenantVariables.isEmpty()) {
+                variables = tenantVariables;
+            }
+        }
+
+        String effectiveContent = tenantContent != null ? tenantContent : core.getCodeLabel();
 
         boolean globalDispatch = isGlobalAutoDispatchEnabled();
         Boolean tenantDispatchOverride = hasOverride
@@ -429,7 +441,7 @@ public class SmsTemplateServiceImpl implements SmsTemplateService {
                 .description(core.getCodeDescription())
                 .category(category)
                 .variables(variables.isEmpty()
-                        ? SmsTemplateRenderer.extractNamedVariables(core.getCodeLabel())
+                        ? SmsTemplateRenderer.extractNamedVariables(effectiveContent)
                         : variables)
                 .globalContent(core.getCodeLabel())
                 .tenantContent(tenantContent)

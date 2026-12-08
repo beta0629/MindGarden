@@ -10,8 +10,10 @@ import static org.mockito.Mockito.when;
 
 import com.coresolution.consultation.constant.AdminOnlyCatalogPermissions;
 import com.coresolution.consultation.constant.ErpRestrictedPermissions;
+import com.coresolution.consultation.constant.OpsExclusiveCatalogPermissions;
 import com.coresolution.consultation.constant.PaymentSelfPermissions;
 import com.coresolution.consultation.constant.UserRole;
+import com.coresolution.core.constants.SecurityRoleConstants;
 import com.coresolution.consultation.entity.User;
 import com.coresolution.consultation.repository.CommonCodeRepository;
 import com.coresolution.consultation.repository.LegacyRolePermissionRepository;
@@ -109,23 +111,37 @@ class AdminEmptyCatalogLockoutTest {
         }
 
         @Test
-        @DisplayName("ADMIN + OPS_SYSTEM_CONFIG → true (DPS 미호출)")
-        void admin_opsSystemConfig_true_withoutDps() {
+        @DisplayName("ADMIN(no ROLE_OPS) + OPS_SYSTEM_CONFIG → false (OpsExclusive)")
+        void admin_opsSystemConfig_false_withoutOpsAuthority() {
             Authentication auth = authOf(user(UserRole.ADMIN));
-            assertThat(evaluator.hasPermission(auth, null, AdminOnlyCatalogPermissions.OPS_SYSTEM_CONFIG))
+            assertThat(evaluator.hasPermission(auth, null, OpsExclusiveCatalogPermissions.OPS_SYSTEM_CONFIG))
+                    .isFalse();
+            verify(dynamicPermissionService, never()).hasPermission(any(User.class), any());
+        }
+
+        @Test
+        @DisplayName("ROLE_OPS + OPS_SYSTEM_CONFIG → true (DPS 미호출)")
+        void ops_opsSystemConfig_true_withoutDps() {
+            User admin = user(UserRole.ADMIN);
+            UsernamePasswordAuthenticationToken token = new UsernamePasswordAuthenticationToken(
+                    admin.getEmail(),
+                    null,
+                    List.of(new SimpleGrantedAuthority(SecurityRoleConstants.ROLE_OPS)));
+            token.setDetails(admin);
+            assertThat(evaluator.hasPermission(token, null, OpsExclusiveCatalogPermissions.OPS_SYSTEM_CONFIG))
                     .isTrue();
             verify(dynamicPermissionService, never()).hasPermission(any(User.class), any());
         }
 
         @Test
-        @DisplayName("STAFF + OPS_SYSTEM_CONFIG + DPS stub true → false (AdminOnly 단락)")
+        @DisplayName("STAFF + OPS_SYSTEM_CONFIG + DPS stub true → false (OpsExclusive 단락)")
         void staff_opsSystemConfig_false_evenIfDpsWouldGrant() {
             User staff = user(UserRole.STAFF);
             lenient().when(dynamicPermissionService.hasPermission(staff,
-                    AdminOnlyCatalogPermissions.OPS_SYSTEM_CONFIG)).thenReturn(true);
+                    OpsExclusiveCatalogPermissions.OPS_SYSTEM_CONFIG)).thenReturn(true);
 
             Authentication auth = authOf(staff);
-            assertThat(evaluator.hasPermission(auth, null, AdminOnlyCatalogPermissions.OPS_SYSTEM_CONFIG))
+            assertThat(evaluator.hasPermission(auth, null, OpsExclusiveCatalogPermissions.OPS_SYSTEM_CONFIG))
                     .isFalse();
             verify(dynamicPermissionService, never()).hasPermission(any(User.class), any());
         }

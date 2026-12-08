@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import java.util.List;
 import com.coresolution.consultation.constant.AdminOnlyCatalogPermissions;
 import com.coresolution.consultation.constant.ErpRestrictedPermissions;
+import com.coresolution.consultation.constant.OpsExclusiveCatalogPermissions;
 import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.entity.User;
 import com.coresolution.consultation.service.DynamicPermissionService;
@@ -87,6 +88,21 @@ class PermissionManagementRolePermissionsForbiddenMvcTest {
     }
 
     @Test
+    @DisplayName("ADMIN setRolePermissions ADMIN+OPS_SYSTEM_CONFIG → 403 (OpsExclusive 전역 거부)")
+    void admin_setAdmin_opsSystemConfig_forbidden() throws Exception {
+        authenticate(UserRole.ADMIN);
+
+        MvcResult result = mockMvc.perform(post(PATH)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"roleName\":\"ADMIN\",\"permissionCodes\":[\""
+                                + OpsExclusiveCatalogPermissions.OPS_SYSTEM_CONFIG + "\"]}"))
+                .andReturn();
+
+        assertThat(result.getResponse().getStatus()).isEqualTo(403);
+        verify(dynamicPermissionService, never()).setRolePermissions(anyString(), any());
+    }
+
+    @Test
     @DisplayName("ADMIN setRolePermissions STAFF+PERMISSION_MANAGEMENT → 403")
     void admin_setStaff_permissionManagement_forbidden() throws Exception {
         authenticate(UserRole.ADMIN);
@@ -127,7 +143,7 @@ class PermissionManagementRolePermissionsForbiddenMvcTest {
         // 컨트롤러 가드 통과용 일반 코드 — DPS 가드 stub 으로 403
         MvcResult result = mockMvc.perform(post(PATH)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"roleName\":\"STAFF\",\"permissionCodes\":[\"USER_MANAGE\"]}"))
+                        .content("{\"roleName\":\"STAFF\",\"permissionCodes\":[\"MAPPING_MANAGE\"]}"))
                 .andReturn();
 
         assertThat(result.getResponse().getStatus()).isEqualTo(403);

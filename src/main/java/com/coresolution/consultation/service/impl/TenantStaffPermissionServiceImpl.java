@@ -2,7 +2,9 @@ package com.coresolution.consultation.service.impl;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import com.coresolution.consultation.constant.AdminOnlyCatalogPermissions;
+import com.coresolution.consultation.constant.OpsExclusiveCatalogPermissions;
 import com.coresolution.consultation.constant.AuditAction;
 import com.coresolution.consultation.constant.ErpRestrictedPermissions;
 import com.coresolution.consultation.constant.UserRole;
@@ -48,10 +50,19 @@ public class TenantStaffPermissionServiceImpl implements TenantStaffPermissionSe
     private static final String ACTION_REVOKE_DENIED = "REVOKE_DENIED";
     private static final String MSG_ADMIN_ONLY = "관리자만 STAFF 권한을 부여·회수할 수 있습니다.";
     private static final String MSG_STAFF_RESTRICTED =
-            "STAFF 역할에는 운영재무·ADMIN 전용 권한을 부여할 수 없습니다.";
+            "관리자가 아닌 역할에는 운영재무·ADMIN 전용 권한을 부여할 수 없습니다.";
+
+    /** 거부 감사 중복 억제 윈도우 (ms) — (userId, permissionCode, action) 키 */
+    private static final long DENIAL_AUDIT_SUPPRESS_WINDOW_MS = 60_000L;
 
     /** 감사 metadata 전용 — PII/시크릿 없는 단순 Map 직렬화 */
     private static final ObjectMapper METADATA_MAPPER = new ObjectMapper();
+
+    /**
+     * 거부 감사 in-memory rate-limit / 중복 억제 (빈 인스턴스 스코프).
+     * 키: {@code userId|permissionCode|actionLabel} → 마지막 기록 epoch ms.
+     */
+    private final ConcurrentHashMap<String, Long> denialAuditLastWritten = new ConcurrentHashMap<>();
 
     private final DynamicPermissionService dynamicPermissionService;
     private final AuditLogService auditLogService;
@@ -157,7 +168,8 @@ public class TenantStaffPermissionServiceImpl implements TenantStaffPermissionSe
 
     private static boolean isStaffRestricted(String permissionCode) {
         return ErpRestrictedPermissions.isErpRestricted(permissionCode)
-                || AdminOnlyCatalogPermissions.isAdminOnlyRestricted(permissionCode);
+                || AdminOnlyCatalogPermissions.isAdminOnlyRestricted(permissionCode)
+                || OpsExclusiveCatalogPermissions.isOpsExclusive(permissionCode);
     }
 
     /**
@@ -168,6 +180,14 @@ public class TenantStaffPermissionServiceImpl implements TenantStaffPermissionSe
      */
     private void recordDenialAudit(User actor, String tenantId, String permissionCode,
             AuditAction action, String actionLabel) {
+        String suppressKey = denialAuditSuppressKey(actor, permissionCode, actionLabel);
+        long now = System.currentTimeMillis();
+        Long previous = denialAuditLastWritten.get(suppressKey);
+        if (previous != null && (now - previous) < DENIAL_AUDIT_SUPPRESS_WINDOW_MS) {
+            log.debug("STAFF 권한 거부 감사 중복 억제(요청은 403 유지): key={}, ageMs={}",
+                    suppressKey, now - previous);
+            return;
+        }
         try {
             TransactionTemplate template = new TransactionTemplate(transactionManager);
             template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -175,11 +195,19 @@ public class TenantStaffPermissionServiceImpl implements TenantStaffPermissionSe
                 AuditLog entry = buildAuditEntry(actor, tenantId, permissionCode, action, actionLabel);
                 auditLogService.record(entry);
             });
+            denialAuditLastWritten.put(suppressKey, now);
         } catch (RuntimeException e) {
             log.error("STAFF 권한 거부 감사 기록 실패(요청은 403 유지): tenant={}, code={}, action={}, "
                     + "actorUserId={}, error={}", tenantId, permissionCode, actionLabel,
                     actor != null ? actor.getId() : null, e.getClass().getSimpleName());
         }
+    }
+
+    private static String denialAuditSuppressKey(User actor, String permissionCode, String actionLabel) {
+        String userPart = actor != null && actor.getId() != null
+                ? String.valueOf(actor.getId())
+                : "anonymous";
+        return userPart + "|" + permissionCode + "|" + actionLabel;
     }
 
     private AuditLog buildAuditEntry(User actor, String tenantId, String permissionCode,

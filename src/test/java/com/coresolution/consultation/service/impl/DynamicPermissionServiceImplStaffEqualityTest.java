@@ -1,6 +1,7 @@
 package com.coresolution.consultation.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -94,17 +95,11 @@ class DynamicPermissionServiceImplStaffEqualityTest {
     }
 
     @Test
-    @DisplayName("STAFF + USER_MANAGE 미부여 → false")
-    void staffUserManage_falseWithoutDbGrant() {
-        stubStaffPermission("USER_MANAGE", false);
+    @DisplayName("STAFF + USER_MANAGE — AdminOnly fail-closed (DB 미조회)")
+    void staffUserManage_adminOnlyFailClosed() {
         assertThat(service.hasPermission(staff(), "USER_MANAGE")).isFalse();
-    }
-
-    @Test
-    @DisplayName("STAFF + USER_MANAGE DB 부여 → true")
-    void staffUserManage_trueWithDbGrant() {
-        stubStaffPermission("USER_MANAGE", true);
-        assertThat(service.hasPermission(staff(), "USER_MANAGE")).isTrue();
+        verify(rolePermissionRepository, never())
+                .findByTenantIdAndRoleNameAndPermissionCode(any(), any(), any());
     }
 
     @Test

@@ -129,17 +129,19 @@ class RoleDomainEntityNotFoundMvcTest {
     @Test
     @DisplayName("addPermission 카탈로그에 있는 코드는 정상 201")
     void addPermission_knownCode_returns201() throws Exception {
+        // USER_MANAGE 는 AdminOnly — rejectRestrictedPermissionCode 가 403.
+        // CLIENT_MANAGE 는 Erp/AdminOnly/OpsExclusive 밖 일반 운영 코드.
         TenantRole role = TenantRole.builder().tenantRoleId(ROLE_ID).tenantId(TENANT).build();
         when(tenantRoleRepository.findByTenantRoleIdAndIsDeletedFalse(ROLE_ID))
                 .thenReturn(Optional.of(role));
-        when(dynamicPermissionService.permissionExists("USER_MANAGE")).thenReturn(true);
+        when(dynamicPermissionService.permissionExists("CLIENT_MANAGE")).thenReturn(true);
         when(rolePermissionRepository.save(any(RolePermission.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
 
         MvcResult result = mockMvc.perform(post("/api/v1/tenant/roles/" + ROLE_ID + "/permissions")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"permissionCode\":\"USER_MANAGE\",\"scope\":\"TENANT\"}"))
+                        .content("{\"permissionCode\":\"CLIENT_MANAGE\",\"scope\":\"TENANT\"}"))
                 .andReturn();
 
         assertThat(result.getResponse().getStatus()).isEqualTo(201);

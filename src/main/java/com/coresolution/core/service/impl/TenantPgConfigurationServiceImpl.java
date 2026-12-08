@@ -23,6 +23,7 @@ import com.coresolution.consultation.service.EmailService;
 import com.coresolution.consultation.util.EmailLogMasking;
 import com.coresolution.consultation.util.SecretValueMasking;
 import com.coresolution.consultation.util.UrlDisplayMasking;
+import com.coresolution.consultation.exception.EntityNotFoundException;
 import com.coresolution.consultation.service.PersonalDataEncryptionService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -328,7 +329,7 @@ public class TenantPgConfigurationServiceImpl implements TenantPgConfigurationSe
 
         TenantPgConfiguration configuration = configurationRepository
                 .findByConfigIdAndIsDeletedFalse(configId)
-                .orElseThrow(() -> new IllegalArgumentException("PG 설정을 찾을 수 없습니다: " + configId));
+                .orElseThrow(() -> new EntityNotFoundException("PG 설정", configId));
 
         accessControlService.validateConfigurationAccess(configuration, tenantId);
 
@@ -382,7 +383,7 @@ public class TenantPgConfigurationServiceImpl implements TenantPgConfigurationSe
 
         TenantPgConfiguration configuration = configurationRepository
                 .findByConfigIdAndIsDeletedFalse(configId)
-                .orElseThrow(() -> new IllegalArgumentException("PG 설정을 찾을 수 없습니다: " + configId));
+                .orElseThrow(() -> new EntityNotFoundException("PG 설정", configId));
 
         accessControlService.validateConfigurationAccess(configuration, tenantId);
 

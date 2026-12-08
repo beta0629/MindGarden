@@ -19,6 +19,7 @@ import { useNavigate } from 'react-router-dom';
 
 import { ADMIN_ROUTES } from '../../../../constants/adminRoutes';
 import SafeText from '../../../common/SafeText';
+import csrfTokenManager from '../../../../utils/csrfTokenManager';
 import '../Widget.css';
 const ManagementGridWidget = ({ widget, user }) => {
   const navigate = useNavigate();
@@ -116,10 +117,8 @@ const ManagementGridWidget = ({ widget, user }) => {
         navigate(item.action.url);
       } else if (item.action.type === 'api' && item.action.url) {
         // API 호출 처리
-        fetch(item.action.url, {
-          method: item.action.method || 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'include'
+        csrfTokenManager.fetchWithCsrf(item.action.url, {
+          method: item.action.method || 'POST'
         }).then(response => {
           if (response.ok) {
             console.log(`✅ ${item.label} 완료`);

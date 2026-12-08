@@ -12,6 +12,7 @@ import ActionBarButton from '../common/ActionBarButton';
 import { API_BASE_URL } from '../../constants/api';
 import { resolveAdminPaymentStatusLabel } from '../../constants/adminShopApi';
 import { apiGet } from '../../utils/ajax';
+import csrfTokenManager from '../../utils/csrfTokenManager';
 import './PaymentManagement.css';
 import notificationManager from '../../utils/notification';
 import { useConfirm } from '../../hooks/useConfirm';
@@ -259,13 +260,10 @@ const PaymentManagement = () => {
 
   const handleStatusUpdate = async(paymentId, status) => {
     try {
-      const response = await fetch(`${API_BASE_URL}/api/payments/${paymentId}/status?status=${status}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        credentials: 'include'
-      });
+      const response = await csrfTokenManager.put(
+        `/api/payments/${paymentId}/status?status=${status}`,
+        null
+      );
 
       if (response.ok) {
         loadPayments();
@@ -281,16 +279,9 @@ const PaymentManagement = () => {
 
   const handleRefund = async(paymentId, amount) => {
     try {
-      const response = await fetch(`${API_BASE_URL}/api/payments/${paymentId}/refund`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        credentials: 'include',
-        body: JSON.stringify({
-          amount: amount,
-          reason: '관리자 환불'
-        })
+      const response = await csrfTokenManager.post(`/api/payments/${paymentId}/refund`, {
+        amount: amount,
+        reason: '관리자 환불'
       });
 
       if (response.ok) {

@@ -9,8 +9,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.Optional;
-import com.coresolution.consultation.constant.AdminCatalogPermissions;
 import com.coresolution.consultation.constant.AdminOnlyCatalogPermissions;
+import com.coresolution.consultation.constant.OpsExclusiveCatalogPermissions;
 import com.coresolution.consultation.constant.ErpRestrictedPermissions;
 import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.entity.RolePermission;
@@ -44,7 +44,8 @@ class DynamicPermissionServiceImplStaffGrantGuardTest {
 
     private static final String TENANT_A = "tenant-grant-a";
     private static final String TENANT_B = "tenant-grant-b";
-    private static final String GRANTABLE = AdminCatalogPermissions.USER_MANAGE;
+    /** AdminOnly/ErpRestricted 가 아닌 STAFF 부여 가능 코드 */
+    private static final String GRANTABLE = "MAPPING_MANAGE";
 
     @Mock
     private PermissionRepository permissionRepository;
@@ -88,7 +89,20 @@ class DynamicPermissionServiceImplStaffGrantGuardTest {
 
         assertThatThrownBy(() ->
                 service.grantPermission("STAFF",
-                        AdminOnlyCatalogPermissions.OPS_SYSTEM_CONFIG, "1"))
+                        OpsExclusiveCatalogPermissions.OPS_SYSTEM_CONFIG, "1"))
+                .isInstanceOf(AccessDeniedException.class);
+
+        verify(rolePermissionRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("ADMIN 역할에도 OPS_SYSTEM_CONFIG 부여 → AccessDeniedException (OpsExclusive)")
+    void grant_admin_opsSystemConfig_denied() {
+        TenantContextHolder.setTenantId(TENANT_A);
+
+        assertThatThrownBy(() ->
+                service.grantPermission("ADMIN",
+                        OpsExclusiveCatalogPermissions.OPS_SYSTEM_CONFIG, "1"))
                 .isInstanceOf(AccessDeniedException.class);
 
         verify(rolePermissionRepository, never()).save(any());
@@ -149,7 +163,7 @@ class DynamicPermissionServiceImplStaffGrantGuardTest {
     }
 
     @Test
-    @DisplayName("STAFF + USER_MANAGE 부여 → tenant 오버라이드 저장, 판정 true")
+    @DisplayName("STAFF + MAPPING_MANAGE 부여 → tenant 오버라이드 저장, 판정 true")
     void grant_staff_grantable_persistsTenantOverride() {
         TenantContextHolder.setTenantId(TENANT_A);
         when(permissionRepository.existsByPermissionCode(GRANTABLE)).thenReturn(true);

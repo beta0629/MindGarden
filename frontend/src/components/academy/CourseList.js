@@ -18,6 +18,7 @@ import { buildErpMgButtonClassName, ERP_MG_BUTTON_LOADING_TEXT } from '../erp/co
 import { DataTable, FilterBar, ErrorState } from './shared';
 import { ACADEMY_API, ACADEMY_MESSAGES, PRICING_POLICY_LABELS, ACADEMY_FILTERS } from '../../constants/academy';
 import { API_BASE_URL } from '../../constants/api';
+import csrfTokenManager from '../../utils/csrfTokenManager';
 import notificationManager from '../../utils/notification';
 import './Academy.css';
 import { useTranslation } from 'react-i18next';
@@ -81,13 +82,7 @@ const CourseList = ({ branchId, onCourseSelect, onCreateCourse, onEditCourse, on
     if (!ok) return;
     
     try {
-      const response = await fetch(`${API_BASE_URL}${ACADEMY_API.COURSE_DELETE(courseId)}`, {
-        method: 'DELETE',
-        credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json'
-        }
-      });
+      const response = await csrfTokenManager.delete(ACADEMY_API.COURSE_DELETE(courseId));
       
       const data = await response.json();
       

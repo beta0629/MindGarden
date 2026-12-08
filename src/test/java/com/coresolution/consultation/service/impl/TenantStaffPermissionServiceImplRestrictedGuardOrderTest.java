@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.coresolution.consultation.constant.AdminOnlyCatalogPermissions;
+import com.coresolution.consultation.constant.OpsExclusiveCatalogPermissions;
 import com.coresolution.consultation.constant.AuditAction;
 import com.coresolution.consultation.constant.ErpRestrictedPermissions;
 import com.coresolution.consultation.constant.UserRole;
@@ -89,7 +90,7 @@ class TenantStaffPermissionServiceImplRestrictedGuardOrderTest {
 
     @ParameterizedTest(name = "{0} → AccessDenied, permissionExists 미호출")
     @ValueSource(strings = {
-            AdminOnlyCatalogPermissions.OPS_SYSTEM_CONFIG,
+            OpsExclusiveCatalogPermissions.OPS_SYSTEM_CONFIG,
             AdminOnlyCatalogPermissions.PERMISSION_MANAGEMENT,
             ErpRestrictedPermissions.ERP_ACCESS
     })
@@ -115,7 +116,7 @@ class TenantStaffPermissionServiceImplRestrictedGuardOrderTest {
                 .thenThrow(new IllegalStateException("audit-down"));
 
         assertThatThrownBy(() -> service.grantStaffPermission(
-                admin(), TENANT, AdminOnlyCatalogPermissions.OPS_SYSTEM_CONFIG))
+                admin(), TENANT, OpsExclusiveCatalogPermissions.OPS_SYSTEM_CONFIG))
                 .isInstanceOf(AccessDeniedException.class);
 
         verify(dynamicPermissionService, never()).grantPermission(anyString(), anyString(), anyString());

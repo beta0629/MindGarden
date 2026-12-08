@@ -1,7 +1,6 @@
 package com.coresolution.consultation.security;
 
 import com.coresolution.consultation.constant.AdminCatalogPermissions;
-import com.coresolution.consultation.constant.AdminOnlyCatalogPermissions;
 import com.coresolution.consultation.constant.ErpRestrictedPermissions;
 import com.coresolution.consultation.constant.PaymentSelfPermissions;
 import com.coresolution.consultation.constant.SalarySelfPermissions;
@@ -10,7 +9,9 @@ import com.coresolution.core.constants.SecurityRoleConstants;
 /**
  * {@code @PreAuthorize} 표현식 문서·복붙용 상수.
  *
- * <p>실제 판정은 {@link CatalogPermissionEvaluator} 가 수행한다.</p>
+ * <p>실제 카탈로그 판정은 {@link CatalogPermissionEvaluator} 가 수행한다.
+ * 플랫폼 OPS 는 {@link #HAS_PLATFORM_OPS}/{@link #HAS_OPS_AUTHORITY} —
+ * 온보딩 {@code OpsPermissionUtils.requireOps()} 와 동일 ROLE_OPS 판정.</p>
  *
  * @author MindGarden
  * @since 2026-12-08
@@ -52,16 +53,31 @@ public final class PermissionExpressionConstants {
             HAS_SYSTEM_CONFIGURATION
                     + " or hasAuthority('" + SecurityRoleConstants.ROLE_OPS + "')";
 
-    /** 플랫폼 OPS 전용 (의도적 HARDCODED_ROLE — CatalogPermissionEvaluator 미사용). */
+    /**
+     * 플랫폼 OPS SpEL 빈 — {@code @platformOps.check()} =
+     * {@link com.coresolution.core.util.OpsPermissionUtils#hasOpsAuthority()}.
+     */
+    public static final String HAS_PLATFORM_OPS = "@platformOps.check()";
+
+    /**
+     * 플랫폼 OPS 전용 (의도적 HARDCODED_ROLE — CatalogPermissionEvaluator 미사용).
+     * {@link #HAS_PLATFORM_OPS} 와 온보딩 requireOps 와 동등(ROLE_OPS).
+     */
     public static final String HAS_OPS_AUTHORITY =
             "hasAuthority('" + SecurityRoleConstants.ROLE_OPS + "')";
 
     /**
-     * OPS 시스템 설정(PG test-mode·webhook-secret·portone-client-config) —
-     * ADMIN 전용. STAFF/CONSULTANT/CLIENT 는 DB 부여와 무관 거부.
+     * 플랫폼 OPS 시스템 설정 — {@link #HAS_PLATFORM_OPS} 별칭.
+     * 센터 ADMIN isAdmin / hasPermission(OPS_SYSTEM_CONFIG) 경로를 쓰지 않는다.
      */
-    public static final String HAS_OPS_SYSTEM_CONFIG =
-            "hasPermission(null, '" + AdminOnlyCatalogPermissions.OPS_SYSTEM_CONFIG + "')";
+    public static final String HAS_OPS_SYSTEM_CONFIG = HAS_PLATFORM_OPS;
+
+    /**
+     * PG 민감 변경(test-mode·webhook-secret) PreAuthorize — 플랫폼 OPS 만
+     * ({@link #HAS_OPS_SYSTEM_CONFIG} = {@link #HAS_PLATFORM_OPS}).
+     * CSRF ignore·permitAll 은 변경하지 않는다.
+     */
+    public static final String PG_SENSITIVE_MUTATION_PREAUTHORIZE = HAS_OPS_SYSTEM_CONFIG;
 
     /** 통합 재무 조회 */
     public static final String HAS_INTEGRATED_FINANCE_VIEW =

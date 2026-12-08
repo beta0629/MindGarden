@@ -26,6 +26,7 @@
 
 import React, { useState, useEffect } from 'react';
 import notificationManager from '../../../utils/notification';
+import csrfTokenManager from '../../../utils/csrfTokenManager';
 import { useConfirm } from '../../../hooks/useConfirm';
 import DashboardWidgetManagerPresentation from './DashboardWidgetManagerPresentation';
 import { USER_ROLES } from '../../../constants/roles';
@@ -135,20 +136,18 @@ const DashboardWidgetManagerContainer = ({ dashboard, user, onWidgetChange }) =>
    */
   const handleAddWidget = async(widgetType) => {
     try {
-      const response = await fetch(
+      const response = await csrfTokenManager.post(
         `/api/v1/widgets/dashboards/${dashboard.dashboardId}/widgets`,
         {
-          method: 'POST',
+          widgetType,
+          businessType,
+          roleCode,
+          displayOrder: widgets.length + 1
+        },
+        {
           headers: {
-            'X-Tenant-ID': tenantId,
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({
-            widgetType,
-            businessType,
-            roleCode,
-            displayOrder: widgets.length + 1
-          })
+            'X-Tenant-ID': tenantId
+          }
         }
       );
       
@@ -181,13 +180,11 @@ const DashboardWidgetManagerContainer = ({ dashboard, user, onWidgetChange }) =>
     }
     
     try {
-      const response = await fetch(
+      const response = await csrfTokenManager.delete(
         `/api/v1/widgets/dashboards/${dashboard.dashboardId}/widgets/${widgetId}`,
         {
-          method: 'DELETE',
           headers: {
-            'X-Tenant-ID': tenantId,
-            'Content-Type': 'application/json'
+            'X-Tenant-ID': tenantId
           }
         }
       );

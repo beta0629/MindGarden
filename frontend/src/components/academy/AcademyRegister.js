@@ -21,6 +21,7 @@ import MGButton from '../common/MGButton';
 import { buildErpMgButtonClassName, ERP_MG_BUTTON_LOADING_TEXT } from '../erp/common/erpMgButtonProps';
 import { ACADEMY_API } from '../../constants/academy';
 import { API_BASE_URL } from '../../constants/api';
+import csrfTokenManager from '../../utils/csrfTokenManager';
 import notificationManager from '../../utils/notification';
 import { kakaoLogin, naverLogin, googleLogin } from '../../utils/socialLogin';
 import '../../styles/unified-design-tokens.css';
@@ -165,18 +166,14 @@ const AcademyRegister = () => {
     setLoading(true);
 
     try {
-      const response = await fetch(`${API_BASE_URL}/api/v1/academy/registration/register?tenantId=${tenantId}`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
+      const response = await csrfTokenManager.post(
+        `/api/v1/academy/registration/register?tenantId=${tenantId}`,
+        {
           ...formData,
           password: committedPassword.value,
           confirmPassword: committedPassword.confirmValue
-        })
-      });
+        }
+      );
 
       const data = await response.json();
 

@@ -66,21 +66,5 @@ public interface StoredProcedureService {
      * @return 권한 확인 결과
      */
     Map<String, Object> checkMappingUpdatePermission(Long mappingId, Long userId, String userRole);
-    
-    // ==================== 동적 권한 관리 ====================
-    
-    /**
-     * 사용자 권한 확인
-     * @param roleName 역할명
-     * @param permissionCode 권한 코드
-     * @return 권한 확인 결과
-     */
-    Map<String, Object> checkUserPermission(String roleName, String permissionCode);
-    
-    /**
-     * 사용자 권한 목록 조회
-     * @param roleName 역할명
-     * @return 권한 목록
-     */
-    List<Map<String, Object>> getUserPermissions(String roleName);
+
 }

@@ -260,6 +260,18 @@ public final class BatchNotificationTemplateCodes {
     /** 알림톡 본문 변수 — 상담사명. */
     public static final String VAR_CONSULTANT_NAME = "consultantName";
 
+    /**
+     * SMS 본문 변수 — 상담사 직함(전문가 유형 라벨).
+     * 테넌트 {@code PROFESSIONAL_PROVIDER_TYPE} 에서 해석. 없으면 빈 문자열.
+     */
+    public static final String VAR_CONSULTANT_TITLE = "consultantTitle";
+
+    /**
+     * SMS 본문 변수 — {@code 이름/직함} 또는 이름만.
+     * {@link com.coresolution.consultation.util.ConsultantTitleFormatter#formatSlashDisplay} 결과.
+     */
+    public static final String VAR_CONSULTANT_SLASH_DISPLAY = "consultantSlashDisplay";
+
     /** 알림톡 본문 변수 — 예약일 (YYYY-MM-DD 또는 YYYY년 M월 D일 포맷). */
     public static final String VAR_SCHEDULE_DATE = "scheduleDate";
 

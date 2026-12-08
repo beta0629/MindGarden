@@ -20,6 +20,7 @@ import com.coresolution.consultation.repository.ConsultantRepository;
 import com.coresolution.consultation.repository.ScheduleChangeNotificationPendingRepository;
 import com.coresolution.consultation.repository.ScheduleRepository;
 import com.coresolution.consultation.repository.UserRepository;
+import com.coresolution.consultation.service.ConsultantTitleResolver;
 import com.coresolution.consultation.service.NotificationService;
 import com.coresolution.consultation.service.ScheduleChangeNotificationDebounceService;
 import com.coresolution.consultation.service.UserPersonalDataCacheService;
@@ -55,6 +56,10 @@ public class ScheduleChangeNotificationDebounceServiceImpl
     private final NotificationService notificationService;
     private final ScheduleChangeNotificationProperties properties;
     private final Clock clock;
+
+    /** 상담사 직함 — 생성자 DI 호환을 위해 선택 필드 주입. */
+    @Autowired(required = false)
+    private ConsultantTitleResolver consultantTitleResolver;
 
     /**
      * 운영용 생성자 (시스템 기본 시계).
@@ -250,10 +255,11 @@ public class ScheduleChangeNotificationDebounceServiceImpl
                 return true;
             }
 
-            String consultantName = resolveConsultantDisplayName(tenantId, schedule.getConsultantId());
+            ConsultantNameTitle consultant = resolveConsultantNameAndTitle(tenantId, schedule.getConsultantId());
             String oldSlot = formatScheduleSlot(pending.getPreviousDate(), pending.getPreviousStartTime());
             String newSlot = formatScheduleSlot(schedule.getDate(), schedule.getStartTime());
-            notificationService.sendScheduleChanged(client, consultantName, oldSlot, newSlot);
+            notificationService.sendScheduleChanged(
+                client, consultant.name(), consultant.title(), oldSlot, newSlot);
 
             pending.setSlotVersion(latestSlotVersion);
             mark(pending, ScheduleChangeNotificationPendingStatus.SENT);
@@ -299,30 +305,50 @@ public class ScheduleChangeNotificationDebounceServiceImpl
         return date.toString() + " " + start;
     }
 
-    private String resolveConsultantDisplayName(String tenantId, Long consultantId) {
+    private record ConsultantNameTitle(String name, String title) {
+        static ConsultantNameTitle fallback() {
+            return new ConsultantNameTitle(
+                ConsultationServiceUserFacingMessages.DEFAULT_CONSULTANT_DISPLAY_NAME, "");
+        }
+    }
+
+    private ConsultantNameTitle resolveConsultantNameAndTitle(String tenantId, Long consultantId) {
         if (consultantId == null || !StringUtils.hasText(tenantId)) {
-            return ConsultationServiceUserFacingMessages.DEFAULT_CONSULTANT_DISPLAY_NAME;
+            return ConsultantNameTitle.fallback();
         }
         try {
             Optional<Consultant> consultantOpt = consultantRepository.findByTenantIdAndId(tenantId, consultantId);
             if (consultantOpt.isEmpty()) {
-                return ConsultationServiceUserFacingMessages.DEFAULT_CONSULTANT_DISPLAY_NAME;
+                return ConsultantNameTitle.fallback();
             }
             Consultant consultant = consultantOpt.get();
+            String name = ConsultationServiceUserFacingMessages.DEFAULT_CONSULTANT_DISPLAY_NAME;
             try {
                 Map<String, String> decrypted = userPersonalDataCacheService.getDecryptedUserData(consultant);
                 if (decrypted != null && decrypted.get("name") != null && !decrypted.get("name").isEmpty()) {
-                    return decrypted.get("name");
+                    name = decrypted.get("name");
+                } else if (consultant.getName() != null) {
+                    name = consultant.getName();
                 }
             } catch (Exception e) {
                 log.warn("상담사명 복호화 실패: consultantId={}, {}", consultantId, e.getMessage());
+                if (consultant.getName() != null) {
+                    name = consultant.getName();
+                }
             }
-            return consultant.getName() != null
-                    ? consultant.getName()
-                    : ConsultationServiceUserFacingMessages.DEFAULT_CONSULTANT_DISPLAY_NAME;
+            String title = "";
+            if (consultantTitleResolver != null) {
+                try {
+                    String resolved = consultantTitleResolver.resolveTitleLabel(tenantId, consultant);
+                    title = resolved != null ? resolved : "";
+                } catch (Exception e) {
+                    log.warn("상담사 직함 해석 실패: consultantId={}", consultantId, e);
+                }
+            }
+            return new ConsultantNameTitle(name, title);
         } catch (Exception e) {
             log.warn("상담사 표시명 조회 실패: consultantId={}", consultantId, e);
-            return ConsultationServiceUserFacingMessages.DEFAULT_CONSULTANT_DISPLAY_NAME;
+            return ConsultantNameTitle.fallback();
         }
     }
 }

@@ -20,6 +20,7 @@ import com.coresolution.consultation.service.NotificationService;
 import com.coresolution.consultation.service.SmsAuthService;
 import com.coresolution.consultation.service.SmsTemplateService;
 import com.coresolution.consultation.service.TenantKakaoAlimtalkSettingsService;
+import com.coresolution.consultation.util.ConsultantTitleFormatter;
 import com.coresolution.consultation.util.EmailLogMasking;
 import com.coresolution.consultation.util.NameLogMasking;
 import com.coresolution.consultation.util.PersonalDataEncryptionUtil;
@@ -123,20 +124,38 @@ public class NotificationServiceImpl implements NotificationService {
     
     @Override
     public boolean sendConsultationConfirmed(User user, String consultantName, String consultationDate, String consultationTime) {
-        return sendNotification(user, NotificationType.CONSULTATION_CONFIRMED, NotificationPriority.HIGH, 
-                              consultantName, consultationDate, consultationTime);
+        return sendConsultationConfirmed(user, consultantName, "", consultationDate, consultationTime);
+    }
+
+    @Override
+    public boolean sendConsultationConfirmed(User user, String consultantName, String consultantTitle,
+                                             String consultationDate, String consultationTime) {
+        return sendNotification(user, NotificationType.CONSULTATION_CONFIRMED, NotificationPriority.HIGH,
+            consultantName, consultationDate, consultationTime, nullToEmpty(consultantTitle));
     }
     
     @Override
     public boolean sendConsultationCancelled(User user, String consultantName, String cancelledReservationDateTime) {
+        return sendConsultationCancelled(user, consultantName, "", cancelledReservationDateTime);
+    }
+
+    @Override
+    public boolean sendConsultationCancelled(User user, String consultantName, String consultantTitle,
+                                             String cancelledReservationDateTime) {
         return sendNotification(user, NotificationType.CONSULTATION_CANCELLED, NotificationPriority.HIGH,
-            consultantName, cancelledReservationDateTime);
+            consultantName, cancelledReservationDateTime, nullToEmpty(consultantTitle));
     }
     
     @Override
     public boolean sendConsultationReminder(User user, String consultantName, String consultationTime) {
-        return sendNotification(user, NotificationType.CONSULTATION_REMINDER, NotificationPriority.HIGH, 
-                              consultantName, consultationTime);
+        return sendConsultationReminder(user, consultantName, "", consultationTime);
+    }
+
+    @Override
+    public boolean sendConsultationReminder(User user, String consultantName, String consultantTitle,
+                                            String consultationTime) {
+        return sendNotification(user, NotificationType.CONSULTATION_REMINDER, NotificationPriority.HIGH,
+            consultantName, consultationTime, nullToEmpty(consultantTitle));
     }
     
     @Override
@@ -147,14 +166,30 @@ public class NotificationServiceImpl implements NotificationService {
     
     @Override
     public boolean sendScheduleChanged(User user, String consultantName, String oldDateTime, String newDateTime) {
-        return sendNotification(user, NotificationType.SCHEDULE_CHANGED, NotificationPriority.HIGH, 
-                              consultantName, oldDateTime, newDateTime);
+        return sendScheduleChanged(user, consultantName, "", oldDateTime, newDateTime);
+    }
+
+    @Override
+    public boolean sendScheduleChanged(User user, String consultantName, String consultantTitle,
+                                       String oldDateTime, String newDateTime) {
+        return sendNotification(user, NotificationType.SCHEDULE_CHANGED, NotificationPriority.HIGH,
+            consultantName, oldDateTime, newDateTime, nullToEmpty(consultantTitle));
     }
     
     @Override
     public boolean sendPaymentCompleted(User user, long paymentAmount, String packageName, String consultantName) {
-        return sendNotification(user, NotificationType.PAYMENT_COMPLETED, NotificationPriority.MEDIUM, 
-                              String.format("%,d", paymentAmount), packageName, consultantName);
+        return sendPaymentCompleted(user, paymentAmount, packageName, consultantName, "");
+    }
+
+    @Override
+    public boolean sendPaymentCompleted(User user, long paymentAmount, String packageName,
+                                        String consultantName, String consultantTitle) {
+        return sendNotification(user, NotificationType.PAYMENT_COMPLETED, NotificationPriority.MEDIUM,
+            String.format("%,d", paymentAmount), packageName, consultantName, nullToEmpty(consultantTitle));
+    }
+
+    private static String nullToEmpty(String value) {
+        return value != null ? value : "";
     }
     
     /**
@@ -435,15 +470,54 @@ public class NotificationServiceImpl implements NotificationService {
      * NotificationType 별 String[] params 를 named 변수 map 으로 변환한다.
      *
      * <p>알림톡 변수명({@link #buildAlimTalkParams(NotificationType, String[])})과 동일한
-     * 키 네이밍을 사용하여, SMS 템플릿 본문을 알림톡과 동일한 변수로 작성할 수 있게 한다.
+     * 키 네이밍을 사용하되, SMS 전용으로 {@code consultantTitle}/{@code consultantSlashDisplay} 를
+     * 추가한다. 알림톡 params 의 {@code consultantName} 은 이름만 유지한다.
      *
      * @param type   알림 유형
-     * @param params positional 인자 배열
+     * @param params positional 인자 배열 (직함은 유형별 마지막 선택 인자)
      * @return named 변수 map (positional 자리표시자도 호환을 위해 함께 적용된다)
      */
     private Map<String, String> buildSmsTemplateVariables(NotificationType type, String[] params) {
-        // 알림톡 변수 매핑과 동일한 named 키를 재사용 — SMS 본문에 {{consultantName}} 등 사용 가능.
-        return buildAlimTalkParams(type, params);
+        Map<String, String> variables = new HashMap<>(buildAlimTalkParams(type, params));
+        String consultantName = variables.getOrDefault(BatchNotificationTemplateCodes.VAR_CONSULTANT_NAME, "");
+        String consultantTitle = extractConsultantTitleParam(type, params);
+        variables.put(BatchNotificationTemplateCodes.VAR_CONSULTANT_TITLE, consultantTitle);
+        variables.put(BatchNotificationTemplateCodes.VAR_CONSULTANT_SLASH_DISPLAY,
+            ConsultantTitleFormatter.formatSlashDisplay(consultantName, consultantTitle));
+        return variables;
+    }
+
+    /**
+     * 유형별 params 배열 끝의 선택 직함 인자를 추출한다.
+     *
+     * @param type   알림 유형
+     * @param params positional 인자
+     * @return 직함 (없으면 빈 문자열)
+     */
+    private String extractConsultantTitleParam(NotificationType type, String[] params) {
+        if (params == null) {
+            return "";
+        }
+        int titleIndex;
+        switch (type) {
+            case CONSULTATION_CONFIRMED:
+                titleIndex = 3;
+                break;
+            case CONSULTATION_REMINDER:
+            case CONSULTATION_CANCELLED:
+                titleIndex = 2;
+                break;
+            case SCHEDULE_CHANGED:
+            case PAYMENT_COMPLETED:
+                titleIndex = 3;
+                break;
+            default:
+                return "";
+        }
+        if (params.length <= titleIndex) {
+            return "";
+        }
+        return nullToEmpty(params[titleIndex]).trim();
     }
 
     /**

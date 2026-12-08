@@ -316,7 +316,7 @@ class AdminBulkMappingPaymentIntegrationTest {
     }
 
     @Test
-    @DisplayName("이미 종료된 매칭이 하나라도 섞이면 409, 다른 매칭도 처리 안 함")
+    @DisplayName("이미 종료된 배정이 하나라도 섞이면 409, 다른 배정도 처리 안 함")
     void cancel_batchWithClosedMapping_conflictNothingProcessed() throws Exception {
         ConsultantClientMapping active = saveMapping(MappingStatus.ACTIVE, 10, 6);
         ConsultantClientMapping closed = saveMapping(MappingStatus.CANCELLED, 10, 0);

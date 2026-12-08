@@ -85,7 +85,7 @@ class PlSqlAccountingControllerServerErrorSanitizeTest {
     @DisplayName("반례: 서비스 IllegalArgumentException → 500 으로 덮지 않고 그대로 던짐(전역 400)")
     void businessException_isNotSwallowedInto500() {
         loginAsAdmin();
-        IllegalArgumentException business = new IllegalArgumentException("매칭을 찾을 수 없습니다.");
+        IllegalArgumentException business = new IllegalArgumentException("배정을 찾을 수 없습니다.");
         when(plSqlAccountingService.validateIntegratedAmount(anyLong(), any(BigDecimal.class))).thenThrow(business);
 
         assertThatThrownBy(() -> controller.validateIntegratedAmount(

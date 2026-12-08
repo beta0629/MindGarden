@@ -102,7 +102,7 @@ class ScheduleServiceImplCancelLinkedMappingSyncTest {
     }
 
     @Test
-    @DisplayName("cancelSchedule — PENDING_PAYMENT 매칭은 일정만 취소하고 매핑 상태는 유지한다")
+    @DisplayName("cancelSchedule — PENDING_PAYMENT 배정은 일정만 취소하고 매핑 상태는 유지한다")
     void cancelSchedule_doesNotCloseLinkedPendingPaymentMapping() {
         Schedule schedule = buildSchedule(SCHEDULE_ID, MAPPING_ID, ScheduleStatus.BOOKED);
         ConsultantClientMapping mapping = pendingPaymentMapping(MAPPING_ID);

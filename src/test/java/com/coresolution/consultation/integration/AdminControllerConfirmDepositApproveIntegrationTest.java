@@ -12,8 +12,10 @@ import com.coresolution.consultation.service.AdminService;
 import com.coresolution.consultation.service.DynamicPermissionService;
 import com.coresolution.consultation.service.RealTimeStatisticsService;
 import com.coresolution.consultation.service.support.ResourceOwnerAccessGuard;
+import com.coresolution.integrationtest.support.IntegrationTestTenantSync;
 import com.coresolution.integrationtest.support.WithMockAdminSecurityContext;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -52,6 +54,12 @@ class AdminControllerConfirmDepositApproveIntegrationTest {
     // tenant_id 컬럼 길이(36) 한도. UUID(no-dash) 32자 + prefix 4자 = 36자.
     private static final String TEST_TENANT_ID = "acd-"
             + java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 32);
+
+    @BeforeEach
+    void syncTenantWithSecurityContext() {
+        // WithMockAdmin 기본 test-tenant vs 세션 acd-* → ClientPathAccessGuard OTHER_TENANT 방지
+        IntegrationTestTenantSync.syncSecurityContextUserTenant(TEST_TENANT_ID);
+    }
 
     @org.junit.jupiter.api.AfterEach
     void clearTenantContext() {

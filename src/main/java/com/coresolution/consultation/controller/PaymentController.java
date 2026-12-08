@@ -10,7 +10,6 @@ import com.coresolution.consultation.dto.PaymentRequest;
 import com.coresolution.consultation.dto.PaymentResponse;
 import com.coresolution.consultation.entity.Payment;
 import com.coresolution.consultation.entity.User;
-import com.coresolution.consultation.service.DynamicPermissionService;
 import com.coresolution.consultation.service.PaymentService;
 import com.coresolution.consultation.utils.SessionUtils;
 import com.coresolution.core.controller.BaseApiController;
@@ -20,6 +19,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
+import com.coresolution.consultation.security.PermissionExpressionConstants;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -30,7 +30,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -57,14 +56,7 @@ import lombok.extern.slf4j.Slf4j;
 @RequestMapping("/api/v1/payments") // 표준화 2025-12-05: 레거시 경로 제거
 @RequiredArgsConstructor
 @CrossOrigin(origins = "*")
-@PreAuthorize("isAuthenticated()")
 public class PaymentController extends BaseApiController {
-
-    /** 결제 단건 / 결제자별 조회 허용 역할(소유자 검증 병행). */
-    private static final String ROLES_READ_PAYMENT = "hasAnyRole('ADMIN','STAFF','CLIENT')";
-
-    /** 결제 생성·상태 변경·취소·환불·통계 등 관리자 전용 역할 (ROLE_STANDARD: 고위험 결제 작업은 ADMIN). */
-    private static final String ROLES_MANAGE_PAYMENT = "hasRole('ADMIN')";
 
     /** CONSULTANT 가 결제 정보를 조회·수정·통계에 접근할 때 발생시키는 권한 거부 사유. */
     private static final String DENIAL_MESSAGE_PAYMENT_FORBIDDEN = "결제 정보 접근 권한이 없습니다.";
@@ -73,22 +65,14 @@ public class PaymentController extends BaseApiController {
     private static final String DENIAL_MESSAGE_PAYMENT_OWNERSHIP = "본인 결제 정보만 조회할 수 있습니다.";
 
     private final PaymentService paymentService;
-    private final DynamicPermissionService dynamicPermissionService;
 
     /**
-     * 결제 생성 (테넌트 관리자 등 결제 권한 보유자)
+     * 결제 생성 (테넌트 관리자 — {@code FINANCIAL_MANAGE}).
      */
     @PostMapping
-    @PreAuthorize(ROLES_MANAGE_PAYMENT)
-    public ResponseEntity<ApiResponse<PaymentResponse>> createPayment(@Valid @RequestBody PaymentRequest request, HttpServletRequest httpRequest) {
-        // 동적 권한 체크 - 결제 기능 접근 권한
-        String userRole = (String) httpRequest.getAttribute("userRole");
-        UserRole role = UserRole.fromString(userRole);
-
-        if (!dynamicPermissionService.canAccessPayment(role)) {
-            throw new AccessDeniedException(DENIAL_MESSAGE_PAYMENT_FORBIDDEN);
-        }
-
+    @PreAuthorize(PermissionExpressionConstants.HAS_FINANCIAL_MANAGE)
+    public ResponseEntity<ApiResponse<PaymentResponse>> createPayment(
+            @Valid @RequestBody PaymentRequest request) {
         log.info("결제 생성 요청: {}", request.getOrderId());
 
         PaymentResponse response = paymentService.createPayment(request);
@@ -100,7 +84,7 @@ public class PaymentController extends BaseApiController {
      * 결제 단건 조회. CLIENT 호출 시 본인 소유 결제만 허용한다.
      */
     @GetMapping("/{paymentId}")
-    @PreAuthorize(ROLES_READ_PAYMENT)
+    @PreAuthorize(PermissionExpressionConstants.HAS_PAYMENT_VIEW_OWN)
     public ResponseEntity<ApiResponse<PaymentResponse>> getPayment(
             @PathVariable String paymentId,
             HttpSession session) {
@@ -116,7 +100,7 @@ public class PaymentController extends BaseApiController {
      * 결제 목록 조회 (결제자별). CLIENT 호출 시 본인 ID 만 허용한다.
      */
     @GetMapping("/payer/{payerId}")
-    @PreAuthorize(ROLES_READ_PAYMENT)
+    @PreAuthorize(PermissionExpressionConstants.HAS_PAYMENT_VIEW_OWN)
     public ResponseEntity<ApiResponse<Map<String, Object>>> getPaymentsByPayerId(
             @PathVariable Long payerId,
             @PageableDefault(size = 20) Pageable pageable,
@@ -134,7 +118,7 @@ public class PaymentController extends BaseApiController {
      * 결제 목록 조회 (지점별). 관리자/스태프 전용.
      */
     @GetMapping("/branch/{branchId}")
-    @PreAuthorize(ROLES_MANAGE_PAYMENT)
+    @PreAuthorize(PermissionExpressionConstants.HAS_FINANCIAL_MANAGE)
     public ResponseEntity<ApiResponse<Map<String, Object>>> getPaymentsByBranchId(
             @PathVariable Long branchId,
             @PageableDefault(size = 20) Pageable pageable) {
@@ -149,7 +133,7 @@ public class PaymentController extends BaseApiController {
      * 전체 결제 목록 조회 (관리자용)
      */
     @GetMapping
-    @PreAuthorize(ROLES_MANAGE_PAYMENT)
+    @PreAuthorize(PermissionExpressionConstants.HAS_FINANCIAL_MANAGE)
     public ResponseEntity<ApiResponse<Map<String, Object>>> getAllPayments(@PageableDefault(size = 20) Pageable pageable) {
         log.info("전체 결제 목록 조회");
 
@@ -162,7 +146,7 @@ public class PaymentController extends BaseApiController {
      * 결제 상태 업데이트 (관리자/스태프 전용).
      */
     @PutMapping("/{paymentId}/status")
-    @PreAuthorize(ROLES_MANAGE_PAYMENT)
+    @PreAuthorize(PermissionExpressionConstants.HAS_FINANCIAL_MANAGE)
     public ResponseEntity<ApiResponse<PaymentResponse>> updatePaymentStatus(
             @PathVariable String paymentId,
             @RequestParam Payment.PaymentStatus status) {
@@ -177,7 +161,7 @@ public class PaymentController extends BaseApiController {
      * 결제 취소 (관리자/스태프 전용).
      */
     @PostMapping("/{paymentId}/cancel")
-    @PreAuthorize(ROLES_MANAGE_PAYMENT)
+    @PreAuthorize(PermissionExpressionConstants.HAS_FINANCIAL_MANAGE)
     public ResponseEntity<ApiResponse<PaymentResponse>> cancelPayment(
             @PathVariable String paymentId,
             @RequestParam(required = false) String reason) {
@@ -192,7 +176,7 @@ public class PaymentController extends BaseApiController {
      * 결제 환불 (관리자/스태프 전용).
      */
     @PostMapping("/{paymentId}/refund")
-    @PreAuthorize(ROLES_MANAGE_PAYMENT)
+    @PreAuthorize(PermissionExpressionConstants.HAS_REFUND_MANAGE)
     public ResponseEntity<ApiResponse<PaymentResponse>> refundPayment(
             @PathVariable String paymentId,
             @RequestParam(required = false) BigDecimal amount,
@@ -208,7 +192,7 @@ public class PaymentController extends BaseApiController {
      * 결제 검증. CLIENT 는 본인 소유 결제만 검증 가능.
      */
     @PostMapping("/{paymentId}/verify")
-    @PreAuthorize(ROLES_READ_PAYMENT)
+    @PreAuthorize(PermissionExpressionConstants.HAS_PAYMENT_VIEW_OWN)
     public ResponseEntity<ApiResponse<Map<String, Object>>> verifyPayment(
             @PathVariable String paymentId,
             @RequestParam BigDecimal amount,
@@ -231,7 +215,7 @@ public class PaymentController extends BaseApiController {
      * 결제 통계 조회 (관리자/스태프 전용).
      */
     @GetMapping("/statistics")
-    @PreAuthorize(ROLES_MANAGE_PAYMENT)
+    @PreAuthorize(PermissionExpressionConstants.HAS_FINANCIAL_MANAGE)
     public ResponseEntity<ApiResponse<Map<String, Object>>> getPaymentStatistics(
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate) {
@@ -249,7 +233,7 @@ public class PaymentController extends BaseApiController {
      * 지점별 결제 통계 조회 (관리자/스태프 전용).
      */
     @GetMapping("/statistics/branch/{branchId}")
-    @PreAuthorize(ROLES_MANAGE_PAYMENT)
+    @PreAuthorize(PermissionExpressionConstants.HAS_FINANCIAL_MANAGE)
     public ResponseEntity<ApiResponse<Map<String, Object>>> getBranchPaymentStatistics(
             @PathVariable Long branchId,
             @RequestParam(required = false) String startDate,
@@ -268,7 +252,7 @@ public class PaymentController extends BaseApiController {
      * 월별 결제 통계 조회 (관리자/스태프 전용).
      */
     @GetMapping("/statistics/monthly")
-    @PreAuthorize(ROLES_MANAGE_PAYMENT)
+    @PreAuthorize(PermissionExpressionConstants.HAS_FINANCIAL_MANAGE)
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getMonthlyPaymentStatistics(@RequestParam int year) {
         log.info("월별 결제 통계 조회: {}", year);
 
@@ -281,7 +265,7 @@ public class PaymentController extends BaseApiController {
      * 결제 방법별 통계 조회 (관리자/스태프 전용).
      */
     @GetMapping("/statistics/method")
-    @PreAuthorize(ROLES_MANAGE_PAYMENT)
+    @PreAuthorize(PermissionExpressionConstants.HAS_FINANCIAL_MANAGE)
     public ResponseEntity<ApiResponse<Map<String, Object>>> getPaymentMethodStatistics(
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate) {
@@ -299,7 +283,7 @@ public class PaymentController extends BaseApiController {
      * 결제 대행사별 통계 조회 (관리자/스태프 전용).
      */
     @GetMapping("/statistics/provider")
-    @PreAuthorize(ROLES_MANAGE_PAYMENT)
+    @PreAuthorize(PermissionExpressionConstants.HAS_FINANCIAL_MANAGE)
     public ResponseEntity<ApiResponse<Map<String, Object>>> getPaymentProviderStatistics(
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate) {
@@ -317,7 +301,7 @@ public class PaymentController extends BaseApiController {
      * 만료된 결제 처리 (스케줄러용, 관리자/스태프 전용).
      */
     @PostMapping("/process-expired")
-    @PreAuthorize(ROLES_MANAGE_PAYMENT)
+    @PreAuthorize(PermissionExpressionConstants.HAS_FINANCIAL_MANAGE)
     public ResponseEntity<ApiResponse<Map<String, Object>>> processExpiredPayments() {
         log.info("만료된 결제 처리 시작");
 

@@ -54,7 +54,7 @@ class PlSqlAccountingControllerServerErrorSanitizeTest {
     @BeforeEach
     void setUp() {
         sessionUtilsStatic = mockStatic(SessionUtils.class);
-        controller = new PlSqlAccountingController(plSqlAccountingService, dynamicPermissionService);
+        controller = new PlSqlAccountingController(plSqlAccountingService);
     }
 
     @AfterEach
@@ -93,15 +93,14 @@ class PlSqlAccountingControllerServerErrorSanitizeTest {
     }
 
     @Test
-    @DisplayName("반례: 미인증 → 401 그대로, 서비스 호출 없음")
-    void unauthenticated_stays401() {
-        sessionUtilsStatic.when(() -> SessionUtils.getCurrentUser(session)).thenReturn(null);
-
-        ResponseEntity<Map<String, Object>> response =
-                controller.validateIntegratedAmount(Map.of("mappingId", 1, "inputAmount", 1000), session);
-
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
-        verifyNoInteractions(plSqlAccountingService);
+    @DisplayName("클래스 @PreAuthorize = HAS_ERP_ACCESS (미인증 HTTP 는 MoneyDomainRoleMatrixMvcTest)")
+    void classDeclaresErpAccess() {
+        org.springframework.security.access.prepost.PreAuthorize pre =
+                PlSqlAccountingController.class.getAnnotation(
+                        org.springframework.security.access.prepost.PreAuthorize.class);
+        assertThat(pre).isNotNull();
+        assertThat(pre.value()).isEqualTo(
+                com.coresolution.consultation.security.PermissionExpressionConstants.HAS_ERP_ACCESS);
     }
 
     private void loginAsAdmin() {

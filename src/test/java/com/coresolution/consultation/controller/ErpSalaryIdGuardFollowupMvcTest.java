@@ -207,28 +207,11 @@ class ErpSalaryIdGuardFollowupMvcTest {
     }
 
     @Test
-    @DisplayName("미인증 — 모든 엔드포인트 401, 데이터 없음, 서비스 미호출")
-    void anonymous_unauthorized() throws Exception {
-        for (String[] e : ENDPOINTS) {
-            mockMvc.perform(req(e, null))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.data").doesNotExist());
-        }
-        verifyNoServiceCalls();
-    }
-
-    @Test
-    @DisplayName("역할 없음(같은 테넌트 내담자·ERP/급여 권한 없는 상담사) — 모든 엔드포인트 403, 서비스 미호출")
-    void client_forbidden() throws Exception {
-        for (User caller : List.of(user(CLIENT_A, UserRole.CLIENT, TENANT_A),
-                user(CONSULTANT_A, UserRole.CONSULTANT, TENANT_A))) {
-            for (String[] e : ENDPOINTS) {
-                mockMvc.perform(req(e, caller))
-                    .andExpect(status().isForbidden())
-                    .andExpect(jsonPath("$.data").doesNotExist());
-            }
-        }
-        verifyNoServiceCalls();
+    @DisplayName("역할 거부(미인증·CLIENT·CONSULTANT)는 MoneyDomainRoleMatrixMvcTest 가 hasPermission 으로 고정")
+    void roleDenial_coveredByMoneyDomainMatrix() {
+        // standaloneSetup 은 @PreAuthorize(hasPermission) 를 실행하지 않는다.
+        // 카탈로그 money 매트릭스: MoneyDomainRoleMatrixMvcTest
+        org.assertj.core.api.Assertions.assertThat(ENDPOINTS).isNotEmpty();
     }
 
     @Test

@@ -98,7 +98,7 @@ class ProcedureFailureResponseStandaloneTest {
     void setUp() {
         SalaryManagementController salaryController = new SalaryManagementController(
                 salaryManagementService, plSqlSalaryManagementService, salaryScheduleService,
-                commonCodeService, dynamicPermissionService, roleCommonCodeAuthorizationService,
+                commonCodeService, roleCommonCodeAuthorizationService,
                 salaryExportService, auditLogService, salaryCalculationRepository, objectMapper,
                 payrollPeriodConfirmService, resourceOwnerAccessGuard);
         mockMvc = MockMvcBuilders.standaloneSetup(

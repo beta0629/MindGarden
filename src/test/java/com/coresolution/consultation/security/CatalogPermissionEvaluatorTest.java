@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.coresolution.consultation.constant.ErpRestrictedPermissions;
+import com.coresolution.consultation.constant.PaymentSelfPermissions;
 import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.entity.User;
 import com.coresolution.consultation.service.DynamicPermissionService;
@@ -36,6 +37,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 class CatalogPermissionEvaluatorTest {
 
     private static final String TENANT_A = "tenant-foundation-a";
+    private static final String TENANT_B = "tenant-foundation-b";
 
     @Mock
     private DynamicPermissionService dynamicPermissionService;
@@ -58,6 +60,15 @@ class CatalogPermissionEvaluatorTest {
     @DisplayName("미인증 → false")
     void unauthenticated_false() {
         assertThat(evaluator.hasPermission(null, null, ErpRestrictedPermissions.ERP_ACCESS))
+                .isFalse();
+    }
+
+    @Test
+    @DisplayName("익명 principal → false")
+    void anonymousPrincipal_false() {
+        Authentication auth = new UsernamePasswordAuthenticationToken(
+                "anonymousUser", null, List.of());
+        assertThat(evaluator.hasPermission(auth, null, ErpRestrictedPermissions.ERP_ACCESS))
                 .isFalse();
     }
 
@@ -91,8 +102,34 @@ class CatalogPermissionEvaluatorTest {
     }
 
     @Test
-    @DisplayName("tenant 없음 → fail-closed (비-money 권한)")
-    void missingTenant_failClosed() {
+    @DisplayName("blank TenantContext + user.tenantId 있음 + ADMIN + ERP_ACCESS → false")
+    void blankContext_userTenantSet_adminErpAccess_false() {
+        TenantContextHolder.clear();
+        User admin = user(UserRole.ADMIN);
+        Authentication auth = authOf(admin);
+        assertThat(evaluator.hasPermission(auth, null, ErpRestrictedPermissions.ERP_ACCESS))
+                .isFalse();
+        verify(dynamicPermissionService, never()).hasPermission(any(User.class), any());
+    }
+
+    @Test
+    @DisplayName("TenantContext 있음 + user.tenantId blank/null + ADMIN + ERP_ACCESS → false")
+    void contextSet_userTenantBlank_adminErpAccess_false() {
+        User admin = user(UserRole.ADMIN);
+        admin.setTenantId(null);
+        Authentication auth = authOf(admin);
+        assertThat(evaluator.hasPermission(auth, null, ErpRestrictedPermissions.ERP_ACCESS))
+                .isFalse();
+
+        admin.setTenantId("   ");
+        assertThat(evaluator.hasPermission(authOf(admin), null, ErpRestrictedPermissions.ERP_ACCESS))
+                .isFalse();
+        verify(dynamicPermissionService, never()).hasPermission(any(User.class), any());
+    }
+
+    @Test
+    @DisplayName("blank context + blank user tenant + 비-money → false")
+    void blankContext_blankUserTenant_nonMoney_false() {
         TenantContextHolder.clear();
         User staff = user(UserRole.STAFF);
         staff.setTenantId(null);
@@ -128,6 +165,73 @@ class CatalogPermissionEvaluatorTest {
         admin.setCounselingEnabled(true);
         Authentication auth = authOf(admin);
         assertThat(evaluator.hasPermission(auth, null, ErpRestrictedPermissions.ERP_ACCESS))
+                .isTrue();
+    }
+
+    @Test
+    @DisplayName("User 미해결 + ROLE_ADMIN + ErpRestricted → false (authority fallback 제거)")
+    void missingUser_roleAdmin_erpRestricted_false() {
+        Authentication auth = new UsernamePasswordAuthenticationToken(
+                "admin@example.com",
+                null,
+                List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
+        assertThat(evaluator.hasPermission(auth, null, ErpRestrictedPermissions.REFUND_MANAGE))
+                .isFalse();
+        assertThat(evaluator.hasPermission(auth, null, ErpRestrictedPermissions.SALARY_MANAGE))
+                .isFalse();
+        verify(dynamicPermissionService, never()).hasPermission(any(User.class), any());
+    }
+
+    @Test
+    @DisplayName("User 미해결 + ROLE_CLIENT + ErpRestricted → false (fail-closed)")
+    void missingUser_nonAdmin_erpRestricted_false() {
+        Authentication auth = new UsernamePasswordAuthenticationToken(
+                "client@example.com",
+                null,
+                List.of(new SimpleGrantedAuthority("ROLE_CLIENT")));
+        assertThat(evaluator.hasPermission(auth, null, ErpRestrictedPermissions.REFUND_MANAGE))
+                .isFalse();
+        verify(dynamicPermissionService, never()).hasPermission(any(User.class), any());
+    }
+
+    @Test
+    @DisplayName("User 미해결 + ROLE_ADMIN + 비-money → false")
+    void missingUser_roleAdmin_nonMoney_false() {
+        Authentication auth = new UsernamePasswordAuthenticationToken(
+                "admin@example.com",
+                null,
+                List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
+        assertThat(evaluator.hasPermission(auth, null, "USER_MANAGE")).isFalse();
+        verify(dynamicPermissionService, never()).hasPermission(any(User.class), any());
+    }
+
+    @Test
+    @DisplayName("cross-tenant: TenantContext≠User.tenantId → ErpRestricted false")
+    void crossTenant_erpRestricted_false() {
+        TenantContextHolder.setTenantId(TENANT_B);
+        User admin = user(UserRole.ADMIN); // TENANT_A
+        Authentication auth = authOf(admin);
+        assertThat(evaluator.hasPermission(auth, null, ErpRestrictedPermissions.ERP_ACCESS))
+                .isFalse();
+        verify(dynamicPermissionService, never()).hasPermission(any(User.class), any());
+    }
+
+    @Test
+    @DisplayName("cross-tenant: TenantContext≠User.tenantId → PAYMENT_VIEW_OWN false")
+    void crossTenant_paymentViewOwn_false() {
+        TenantContextHolder.setTenantId(TENANT_B);
+        User client = user(UserRole.CLIENT);
+        Authentication auth = authOf(client);
+        assertThat(evaluator.hasPermission(auth, null, PaymentSelfPermissions.PAYMENT_VIEW_OWN))
+                .isFalse();
+        verify(dynamicPermissionService, never()).hasPermission(any(User.class), any());
+    }
+
+    @Test
+    @DisplayName("same-tenant ADMIN + ErpRestricted → true")
+    void sameTenant_admin_erpRestricted_true() {
+        Authentication auth = authOf(user(UserRole.ADMIN));
+        assertThat(evaluator.hasPermission(auth, null, ErpRestrictedPermissions.SALARY_MANAGE))
                 .isTrue();
     }
 

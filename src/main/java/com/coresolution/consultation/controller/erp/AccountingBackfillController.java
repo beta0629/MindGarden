@@ -11,6 +11,7 @@ import com.coresolution.core.context.TenantContextHolder;
 import com.coresolution.core.controller.BaseApiController;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import com.coresolution.consultation.security.PermissionExpressionConstants;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -27,7 +28,7 @@ import lombok.extern.slf4j.Slf4j;
 @RestController
 @RequestMapping("/api/v1/erp/accounting")
 @RequiredArgsConstructor
-@PreAuthorize("isAuthenticated()") // B8 (2026-06-14): 무가드 회귀 방지 fallback. 메서드 본문 inline ADMIN 체크는 그대로 우선 적용.
+@PreAuthorize(PermissionExpressionConstants.HAS_ERP_ACCESS)
 public class AccountingBackfillController extends BaseApiController {
 
     private final AccountingService accountingService;
@@ -44,10 +45,6 @@ public class AccountingBackfillController extends BaseApiController {
         if (currentUser == null) {
             return ResponseEntity.status(401)
                     .body(Map.of("success", false, "message", "로그인이 필요합니다.", "redirectToLogin", true));
-        }
-        if (currentUser.getRole() == null || !currentUser.getRole().isAdmin()) {
-            return ResponseEntity.status(403).body(
-                    Map.of("success", false, "message", "관리자만 실행할 수 있습니다."));
         }
 
         String tenantId = TenantContextHolder.getRequiredTenantId();
@@ -68,10 +65,6 @@ public class AccountingBackfillController extends BaseApiController {
             return ResponseEntity.status(401)
                     .body(Map.of("success", false, "message", "로그인이 필요합니다.", "redirectToLogin", true));
         }
-        if (currentUser.getRole() == null || !currentUser.getRole().isAdmin()) {
-            return ResponseEntity.status(403).body(
-                    Map.of("success", false, "message", "관리자만 실행할 수 있습니다."));
-        }
 
         String tenantId = TenantContextHolder.getRequiredTenantId();
         log.info("카드 수수료 백필 요청: tenantId={}, userId={}", tenantId, currentUser.getId());
@@ -90,10 +83,6 @@ public class AccountingBackfillController extends BaseApiController {
         if (currentUser == null) {
             return ResponseEntity.status(401)
                     .body(Map.of("success", false, "message", "로그인이 필요합니다.", "redirectToLogin", true));
-        }
-        if (currentUser.getRole() == null || !currentUser.getRole().isAdmin()) {
-            return ResponseEntity.status(403).body(
-                    Map.of("success", false, "message", "관리자만 실행할 수 있습니다."));
         }
 
         String tenantId = TenantContextHolder.getRequiredTenantId();
@@ -115,10 +104,6 @@ public class AccountingBackfillController extends BaseApiController {
         if (currentUser == null) {
             return ResponseEntity.status(401)
                     .body(Map.of("success", false, "message", "로그인이 필요합니다.", "redirectToLogin", true));
-        }
-        if (currentUser.getRole() == null || !currentUser.getRole().isAdmin()) {
-            return ResponseEntity.status(403).body(
-                    Map.of("success", false, "message", "관리자만 실행할 수 있습니다."));
         }
 
         String tenantId = TenantContextHolder.getRequiredTenantId();

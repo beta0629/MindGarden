@@ -88,33 +88,14 @@ class AccountingControllerTest {
     }
 
     @Test
-    @DisplayName("GET /entries — 비로그인 401 + 로그인 필요 메시지")
-    void getJournalEntries_noUser_returns401() {
-        try (MockedStatic<SessionUtils> sessionUtils = mockStatic(SessionUtils.class)) {
-            sessionUtils.when(() -> SessionUtils.getCurrentUser(session)).thenReturn(null);
-
-            ResponseEntity<?> response = controller.getJournalEntries(session);
-
-            assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode());
-        }
-    }
-
-    @Test
-    @DisplayName("GET /entries — 비관리자·ERP_ACCESS 미보유 시 403")
-    void getJournalEntries_noErpPermission_returns403() {
-        User nonAdmin = User.builder().build();
-        nonAdmin.setEmail("client@test");
-        nonAdmin.setRole(UserRole.CLIENT);
-        nonAdmin.setTenantId(TENANT_ID);
-
-        try (MockedStatic<SessionUtils> sessionUtils = mockStatic(SessionUtils.class)) {
-            sessionUtils.when(() -> SessionUtils.getCurrentUser(session)).thenReturn(nonAdmin);
-            when(dynamicPermissionService.hasPermission(nonAdmin, "ERP_ACCESS")).thenReturn(false);
-
-            ResponseEntity<?> response = controller.getJournalEntries(session);
-
-            assertEquals(HttpStatus.FORBIDDEN, response.getStatusCode());
-        }
+    @DisplayName("클래스 @PreAuthorize = HAS_ERP_ACCESS (미인증 401·권한 403 은 MoneyDomainRoleMatrixMvcTest)")
+    void classDeclaresErpAccess() {
+        org.springframework.security.access.prepost.PreAuthorize pre =
+                AccountingController.class.getAnnotation(
+                        org.springframework.security.access.prepost.PreAuthorize.class);
+        assertNotNull(pre);
+        assertEquals(com.coresolution.consultation.security.PermissionExpressionConstants.HAS_ERP_ACCESS,
+                pre.value());
     }
 
     @Test

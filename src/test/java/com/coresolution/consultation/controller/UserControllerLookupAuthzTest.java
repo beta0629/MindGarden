@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.dto.UserResponse;
 import com.coresolution.consultation.entity.User;
+import com.coresolution.consultation.exception.EntityNotFoundException;
 import com.coresolution.consultation.exception.UnauthorizedException;
 import com.coresolution.consultation.service.DynamicPermissionService;
 import com.coresolution.consultation.service.UserService;
@@ -123,6 +124,30 @@ class UserControllerLookupAuthzTest {
         assertThat(response.getBody().getData()).isNotNull();
         assertThat(response.getBody().getData().getEmail()).isEqualTo("client@example.com");
         assertThat(response.getBody().getData().getId()).isEqualTo(99L);
+    }
+
+    @Test
+    @DisplayName("ADMIN — 이메일 미존재 시 EntityNotFoundException (404 경로)")
+    void getByEmail_admin_missingUser_entityNotFound() {
+        User admin = userWithRole(UserRole.ADMIN);
+        sessionUtilsStatic.when(() -> SessionUtils.getCurrentUser(session)).thenReturn(admin);
+        when(userService.findByEmail("missing@example.com")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> controller.getByEmail("missing@example.com", session))
+                .isInstanceOf(EntityNotFoundException.class)
+                .hasMessageContaining("사용자를 찾을 수 없습니다");
+    }
+
+    @Test
+    @DisplayName("ADMIN — 닉네임 미존재 시 EntityNotFoundException (404 경로)")
+    void getByNickname_admin_missingUser_entityNotFound() {
+        User admin = userWithRole(UserRole.ADMIN);
+        sessionUtilsStatic.when(() -> SessionUtils.getCurrentUser(session)).thenReturn(admin);
+        when(userService.findByNickname("ghost")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> controller.getByNickname("ghost", session))
+                .isInstanceOf(EntityNotFoundException.class)
+                .hasMessageContaining("사용자를 찾을 수 없습니다");
     }
 
     @Test

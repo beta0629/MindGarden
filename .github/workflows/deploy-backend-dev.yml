@@ -64,12 +64,13 @@ on:
 # (2026-05-28 P0: SMS_API_KEY placeholder 미해결 사례). cancel-in-progress=false 로 큐잉.
 # 서비스 단위 배포 큐(공통 규칙): 같은 서버 프로그램을 건드리는 배포는 같은 그룹, cancel-in-progress=false(진행 중 배포는 끝까지).
 #   운영 Core 서버 deploy-svc-prod-core-backend / 운영 Core 화면 deploy-svc-prod-core-frontend / 운영 Trinity deploy-svc-prod-trinity-frontend
-#   개발 Core 서버 deploy-svc-dev-core-backend (deploy-backend-dev · deploy-onboarding-dev · deploy-dev 가 같은 mindgarden-dev.service 를 재시작)
+#   개발 Core 서버 deploy-svc-dev-core-backend-v2 (deploy-backend-dev · deploy-onboarding-dev · deploy-dev 가 같은 mindgarden-dev.service 를 재시작)
 # 운영 화면과 서버는 일부러 다른 그룹이다. 화면 워크플로의 set-gate 가 같은 SHA 서버 run 성공을 기다리므로
 # 같은 그룹이면 서로 기다리다 멈춘다. 화면+서버 같은 SHA 세트·서버 먼저 보장은 set-gate 가 맡는다.
 # GitHub 규칙상 같은 그룹 대기열은 1건이라, 더 새 run 이 들어오면 앞서 대기 중이던 run 은 취소된다(진행 중 run 은 유지).
+# concurrency group v2: orphaned queued run (47899819776) holds the old group deploy-svc-dev-core-backend and cannot be cancelled.
 concurrency:
-  group: deploy-svc-dev-core-backend
+  group: deploy-svc-dev-core-backend-v2
   cancel-in-progress: false
 
 jobs:
@@ -883,6 +884,96 @@ jobs:
             sudo touch /tmp/mindgarden-dev-env-pending-restart
             echo "📝 변경 마커 작성: /tmp/mindgarden-dev-env-pending-restart (통합 restart step 에서 REDIS_* 일괄 반영·검증)"
           fi
+
+    # 재시작 전 게이트: 기존 DB 상태(success=0·필수 version/column) 검사. 신규 마이그레이션은 서비스 재시작 시 적용.
+    - name: 🔢 Flyway 레포 최대 버전 산출
+      id: flyway-repo-max
+      run: |
+        set -euo pipefail
+        MIG_DIR="src/main/resources/db/migration"
+        max=""
+        if [ -d "$MIG_DIR" ]; then
+          while IFS= read -r base; do
+            [ -z "$base" ] && continue
+            if [[ "$base" =~ ^V([0-9]{8})_([0-9]+)__ ]]; then
+              ver="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}"
+              if [ -z "$max" ] || [[ "$ver" > "$max" ]]; then
+                max="$ver"
+              fi
+            fi
+          done < <(find "$MIG_DIR" -maxdepth 1 -name 'V*.sql' -printf '%f\n' 2>/dev/null | LC_ALL=C sort)
+        fi
+        if [ -z "$max" ] && [ -d "$MIG_DIR" ]; then
+          while IFS= read -r base; do
+            [ -z "$base" ] && continue
+            if [[ "$base" =~ ^V([0-9]+)__ ]]; then
+              ver="${BASH_REMATCH[1]}"
+              if [ -z "$max" ]; then
+                max="$ver"
+              elif [ "$ver" -gt "$max" ] 2>/dev/null; then
+                max="$ver"
+              fi
+            fi
+          done < <(find "$MIG_DIR" -maxdepth 1 -name 'V*.sql' -printf '%f\n' 2>/dev/null | LC_ALL=C sort)
+        fi
+        echo "repo_max=${max}" >> "$GITHUB_OUTPUT"
+        echo "Flyway repo max version: ${max:-(none)}"
+
+    # exit 1 → fail-closed (🔄 개발 서버 서비스 재시작 미실행). FLYWAY_HEALTH_FAIL_ON_DB_AHEAD 미설정(기본 off).
+    - name: 🛡️ Flyway 스키마 전환 전 게이트
+      uses: appleboy/ssh-action@c4f70287fc37c43b14b30b407224bbbc8e8c6327 # master 2026-08-16 (v1.2.5+10) 고정
+      env:
+        DEV_DB_PASSWORD: ${{ secrets.DEV_DB_PASSWORD }}
+        FLYWAY_HEALTH_REPO_MAX_VERSION: ${{ steps.flyway-repo-max.outputs.repo_max }}
+      with:
+        host: ${{ secrets.DEV_SERVER_HOST }}
+        username: ${{ secrets.DEV_SERVER_USER }}
+        key: ${{ secrets.DEV_SERVER_SSH_KEY }}
+        port: 22
+        timeout: 60s
+        command_timeout: 5m
+        envs: DEV_DB_PASSWORD,FLYWAY_HEALTH_REPO_MAX_VERSION
+        script: |
+          echo "[flyway-preswitch-gate] START env=dev unit=mindgarden-dev.service"
+          echo "ℹ️ 기존 DB 상태 검사(success=0·필수 version/column). 신규 마이그레이션은 서비스 재시작 시 적용."
+
+          DEV_ENV_FILE_PATH="${DEV_ENV_FILE:-/etc/mindgarden/dev.env}"
+          if [ -f "$DEV_ENV_FILE_PATH" ] && grep -qE '^[[:space:]]*SPRING_FLYWAY_OUT_OF_ORDER=' "$DEV_ENV_FILE_PATH"; then
+            _ooo_val="$(grep -E '^[[:space:]]*SPRING_FLYWAY_OUT_OF_ORDER=' "$DEV_ENV_FILE_PATH" | tail -1 | cut -d= -f2- | tr -d '[:space:]' | tr -d '"' | tr -d "'")"
+            echo "SPRING_FLYWAY_OUT_OF_ORDER=${_ooo_val:-}"
+          else
+            echo "SPRING_FLYWAY_OUT_OF_ORDER=(unset)"
+          fi
+
+          LOAD_DB_ENV=/var/www/mindgarden-dev/load-deploy-db-env.sh
+          FLYWAY_HEALTH_SH=/var/www/mindgarden-dev/check-flyway-schema-health.sh
+          if [ ! -f "$LOAD_DB_ENV" ]; then
+            echo "[flyway-preswitch-gate] FAIL env=dev"
+            echo "::error::load-deploy-db-env.sh 없음 ($LOAD_DB_ENV) — 전환 전 Flyway 게이트 중단"
+            exit 1
+          fi
+          if [ ! -f "$FLYWAY_HEALTH_SH" ]; then
+            echo "[flyway-preswitch-gate] FAIL env=dev"
+            echo "::error::$FLYWAY_HEALTH_SH 없음 — 전환 전 Flyway 게이트 중단 (스크립트 업로드 step 확인)"
+            exit 1
+          fi
+          export MG_DEPLOY_ENV_FILE=/etc/mindgarden/dev.env
+          export MG_DEPLOY_ENV_FILE_REQUIRED=1
+          export MG_DEPLOY_SYSTEMD_UNITS=mindgarden-dev.service
+          export MG_DEPLOY_DB_PASSWORD_FALLBACK="${DEV_DB_PASSWORD:-}"
+          # sticky remote/session DB_* must not override dev.env
+          unset DB_HOST DB_PORT DB_USERNAME DB_PASSWORD DB_NAME
+          # shellcheck disable=SC1090
+          . "$LOAD_DB_ENV"
+          echo "🔍 Flyway 스키마 전환 전 게이트 (load-deploy-db-env → check-flyway-schema-health.sh)..."
+          echo "   FLYWAY_HEALTH_REPO_MAX_VERSION=${FLYWAY_HEALTH_REPO_MAX_VERSION:-(empty)}"
+          bash "$FLYWAY_HEALTH_SH" || {
+            echo "[flyway-preswitch-gate] FAIL env=dev"
+            echo "::error::Flyway 스키마 전환 전 게이트 실패 — 서비스 재시작을 중단합니다."
+            exit 1
+          }
+          echo "[flyway-preswitch-gate] PASS env=dev"
+          echo "✅ Flyway 스키마 전환 전 게이트 통과"
 
     - name: 🔄 개발 서버 서비스 재시작
       env:

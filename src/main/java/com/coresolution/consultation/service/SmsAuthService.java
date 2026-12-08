@@ -3,6 +3,7 @@ package com.coresolution.consultation.service;
 import java.util.List;
 import java.util.Random;
 import com.coresolution.consultation.config.SmsProperties;
+import com.coresolution.consultation.constant.BatchNotificationTemplateCodes;
 import com.coresolution.consultation.dto.TenantSmsEffectiveCredentials;
 import com.coresolution.consultation.service.sms.SmsProvider;
 import com.coresolution.consultation.util.LoginIdentifierUtils;
@@ -124,7 +125,8 @@ public class SmsAuthService {
      *
      * @param phoneNumber 수신 전화번호
      * @param message     발송 본문(호출부에서 템플릿 조립 완료)
-     * @return 발송 성공 여부. 테스트 모드에서는 로그만 남기고 true
+     * @return 발송 성공 여부. 테스트 모드에서는 실발송하지 않으며
+     *         {@link BatchNotificationTemplateCodes#ERROR_CODE_SMS_TEST_MODE_NOT_SENT} 를 detail 에 남기고 false
      */
     public boolean sendNotificationMessage(String phoneNumber, String message) {
         // 진입 시점에 잔여 detail을 비운다(스레드 재사용 + caller가 미조회한 경우 대비).
@@ -139,7 +141,8 @@ public class SmsAuthService {
             String maskedPhone = PhoneLogMasking.maskForLog(phoneNumber);
             log.info("SMS 테스트 모드 알림 미발송: testMode=true phone={} bodyLength={}",
                     maskedPhone, message == null ? 0 : message.length());
-            return true;
+            LAST_ERROR_DETAIL.set(BatchNotificationTemplateCodes.ERROR_CODE_SMS_TEST_MODE_NOT_SENT);
+            return false;
         }
         return sendViaConfiguredProvider(phoneNumber, message);
     }
@@ -149,7 +152,8 @@ public class SmsAuthService {
      *
      * @param phoneNumber 수신 번호
      * @param message     발송 본문
-     * @return 발송 성공. 테스트 모드에서는 발송 없이 true
+     * @return 발송 성공. 테스트 모드에서는 실발송하지 않으며
+     *         {@link BatchNotificationTemplateCodes#ERROR_CODE_SMS_TEST_MODE_NOT_SENT} 를 detail 에 남기고 false
      */
     public boolean sendConfidentialNotificationMessage(String phoneNumber, String message) {
         LAST_ERROR_DETAIL.remove();
@@ -159,10 +163,11 @@ public class SmsAuthService {
             return false;
         }
         if (smsProperties.isTestMode()) {
-            log.info("SMS 테스트 모드 비밀 알림: testMode=true phone={}, bodyLength={}",
+            log.info("SMS 테스트 모드 비밀 알림 미발송: testMode=true phone={}, bodyLength={}",
                     PhoneLogMasking.maskForLog(phoneNumber),
                     message == null ? 0 : message.length());
-            return true;
+            LAST_ERROR_DETAIL.set(BatchNotificationTemplateCodes.ERROR_CODE_SMS_TEST_MODE_NOT_SENT);
+            return false;
         }
         return sendViaConfiguredProvider(phoneNumber, message);
     }

@@ -6,6 +6,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -88,6 +89,24 @@ public class Domain2ProbeControllers {
         @GetMapping
         @PreAuthorize(PermissionExpressionConstants.HAS_SYSTEM_CONFIGURATION)
         ResponseEntity<Map<String, Object>> list() {
+            return ok();
+        }
+
+        @PatchMapping("/cfg-1/test-mode")
+        @PreAuthorize(PermissionExpressionConstants.HAS_OPS_SYSTEM_CONFIG)
+        ResponseEntity<Map<String, Object>> patchTestMode() {
+            return ok();
+        }
+
+        @PatchMapping("/cfg-1/webhook-secret")
+        @PreAuthorize(PermissionExpressionConstants.HAS_OPS_SYSTEM_CONFIG)
+        ResponseEntity<Map<String, Object>> patchWebhookSecret() {
+            return ok();
+        }
+
+        @GetMapping("/active/portone-client-config")
+        @PreAuthorize(PermissionExpressionConstants.HAS_OPS_SYSTEM_CONFIG)
+        ResponseEntity<Map<String, Object>> portoneClientConfig() {
             return ok();
         }
     }

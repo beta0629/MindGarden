@@ -26,6 +26,7 @@ import com.coresolution.consultation.entity.User;
 import com.coresolution.consultation.exception.SmsOtpVerificationFailedException;
 import com.coresolution.consultation.repository.UserAddressRepository;
 import com.coresolution.consultation.repository.UserRepository;
+import com.coresolution.consultation.repository.UserSocialAccountRepository;
 import com.coresolution.consultation.service.AuditLogService;
 import com.coresolution.consultation.service.ClientProfilePhoneVerificationService;
 import com.coresolution.consultation.service.ProfileImageStorageService;
@@ -74,6 +75,8 @@ class MyPageServiceImplPhoneChangeTest {
     @Mock
     private UserRepository userRepository;
     @Mock
+    private UserSocialAccountRepository userSocialAccountRepository;
+    @Mock
     private UserService userService;
     @Mock
     private PersonalDataEncryptionUtil encryptionUtil;
@@ -97,7 +100,7 @@ class MyPageServiceImplPhoneChangeTest {
     void setTenant() {
         TenantContextHolder.setTenantId(TENANT);
         // getMyPageInfo() 가 changePhone 종료 직전에 호출되므로 비-비즈니스 후속 호출들도 nullsafe 응답을 준비.
-        lenient().when(userRepository.findProfileImageInfoByUserId(eq(TENANT), eq(USER_ID)))
+        lenient().when(userSocialAccountRepository.findByTenantIdAndUserIdAndIsDeletedFalse(eq(TENANT), eq(USER_ID)))
                 .thenReturn(Collections.emptyList());
         lenient().when(userAddressRepository.findByUserIdAndIsPrimaryTrueAndIsDeletedFalse(eq(USER_ID)))
                 .thenReturn(Optional.empty());

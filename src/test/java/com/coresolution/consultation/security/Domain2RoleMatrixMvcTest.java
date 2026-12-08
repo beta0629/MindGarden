@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import java.util.List;
@@ -88,6 +89,12 @@ class Domain2RoleMatrixMvcTest {
                         get("/api/v1/tenant/common-codes/groups"))),
                 Arguments.of(Named.of("PG config GET",
                         get("/api/v1/tenants/tenant-domain2/pg-configurations"))),
+                Arguments.of(Named.of("PG test-mode PATCH",
+                        patch("/api/v1/tenants/tenant-domain2/pg-configurations/cfg-1/test-mode"))),
+                Arguments.of(Named.of("PG webhook-secret PATCH",
+                        patch("/api/v1/tenants/tenant-domain2/pg-configurations/cfg-1/webhook-secret"))),
+                Arguments.of(Named.of("PG portone-client-config GET",
+                        get("/api/v1/tenants/tenant-domain2/pg-configurations/active/portone-client-config"))),
                 Arguments.of(Named.of("SMS settings GET",
                         get("/api/v1/admin/tenant-sms-settings"))),
                 Arguments.of(Named.of("Permission group grant",

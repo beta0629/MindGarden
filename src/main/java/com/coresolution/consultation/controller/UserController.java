@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import com.coresolution.consultation.dto.UserResponse;
 import com.coresolution.consultation.entity.User;
+import com.coresolution.consultation.exception.EntityNotFoundException;
 import com.coresolution.consultation.exception.UnauthorizedException;
 import com.coresolution.consultation.security.PermissionExpressionConstants;
 import com.coresolution.consultation.service.DynamicPermissionService;
@@ -71,7 +72,7 @@ public class UserController extends BaseApiController {
             @PathVariable String email, HttpSession session) {
         requireUserManage(session);
         User user = userService.findByEmail(email)
-                .orElseThrow(() -> new RuntimeException("사용자를 찾을 수 없습니다."));
+                .orElseThrow(() -> new EntityNotFoundException("사용자를 찾을 수 없습니다."));
         return success(UserResponse.from(user));
     }
     
@@ -87,7 +88,7 @@ public class UserController extends BaseApiController {
             @PathVariable String nickname, HttpSession session) {
         requireUserManage(session);
         User user = userService.findByNickname(nickname)
-                .orElseThrow(() -> new RuntimeException("사용자를 찾을 수 없습니다."));
+                .orElseThrow(() -> new EntityNotFoundException("사용자를 찾을 수 없습니다."));
         return success(UserResponse.from(user));
     }
     
@@ -103,7 +104,7 @@ public class UserController extends BaseApiController {
             @PathVariable String phone, HttpSession session) {
         requireUserManage(session);
         User user = userService.findByPhone(phone)
-                .orElseThrow(() -> new RuntimeException("사용자를 찾을 수 없습니다."));
+                .orElseThrow(() -> new EntityNotFoundException("사용자를 찾을 수 없습니다."));
         return success(UserResponse.from(user));
     }
     

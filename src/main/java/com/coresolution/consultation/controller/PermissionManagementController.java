@@ -4,6 +4,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import com.coresolution.consultation.constant.AdminOnlyCatalogPermissions;
 import com.coresolution.consultation.constant.ErpRestrictedPermissions;
 import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.entity.Permission;
@@ -317,12 +318,13 @@ public class PermissionManagementController extends BaseApiController {
 
         UserRole targetRole = UserRole.fromString(roleName);
         if (targetRole != null && targetRole.isStaff()) {
-            List<String> erpCodes = permissionCodes.stream()
-                    .filter(ErpRestrictedPermissions::isErpRestricted)
+            List<String> restrictedCodes = permissionCodes.stream()
+                    .filter(code -> ErpRestrictedPermissions.isErpRestricted(code)
+                            || AdminOnlyCatalogPermissions.isAdminOnlyRestricted(code))
                     .toList();
-            if (!erpCodes.isEmpty()) {
+            if (!restrictedCodes.isEmpty()) {
                 throw new org.springframework.security.access.AccessDeniedException(
-                        "STAFF 역할에는 운영재무(ErpRestricted) 권한을 부여할 수 없습니다: " + erpCodes);
+                        "STAFF 역할에는 운영재무·ADMIN 전용 권한을 부여할 수 없습니다: " + restrictedCodes);
             }
         }
         

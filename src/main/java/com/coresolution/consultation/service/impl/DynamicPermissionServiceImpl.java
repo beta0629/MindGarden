@@ -6,6 +6,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import com.coresolution.consultation.constant.AdminOnlyCatalogPermissions;
 import com.coresolution.consultation.constant.ErpRestrictedPermissions;
 import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.entity.Permission;
@@ -54,9 +55,11 @@ public class DynamicPermissionServiceImpl implements DynamicPermissionService {
                     user.getUserId(), permissionCode);
             return true;
         }
-        // STAFF: 운영재무(ErpRestricted)는 DB 시드와 무관 fail-closed. 그 외는 role_permissions SSOT.
-        if (user.getRole().isStaff() && ErpRestrictedPermissions.isErpRestricted(permissionCode)) {
-            log.debug("STAFF ERP 권한 fail-closed: userId={}, permission={}",
+        // STAFF: 운영재무·ADMIN-only 는 DB 시드와 무관 fail-closed. 그 외는 role_permissions SSOT.
+        if (user.getRole().isStaff()
+                && (ErpRestrictedPermissions.isErpRestricted(permissionCode)
+                || AdminOnlyCatalogPermissions.isAdminOnlyRestricted(permissionCode))) {
+            log.debug("STAFF ADMIN-only/ERP 권한 fail-closed: userId={}, permission={}",
                     user.getUserId(), permissionCode);
             return false;
         }
@@ -90,10 +93,11 @@ public class DynamicPermissionServiceImpl implements DynamicPermissionService {
                         permissionCode);
                 return true;
             }
-            // STAFF: 운영재무는 DB 우회 없이 fail-closed. 그 외는 role_permissions 조회.
+            // STAFF: 운영재무·ADMIN-only 는 DB 우회 없이 fail-closed. 그 외는 role_permissions 조회.
             if (UserRole.STAFF.name().equals(roleName)
-                    && ErpRestrictedPermissions.isErpRestricted(permissionCode)) {
-                log.debug("STAFF 역할명 ERP 권한 fail-closed: permission={}", permissionCode);
+                    && (ErpRestrictedPermissions.isErpRestricted(permissionCode)
+                    || AdminOnlyCatalogPermissions.isAdminOnlyRestricted(permissionCode))) {
+                log.debug("STAFF 역할명 ADMIN-only/ERP 권한 fail-closed: permission={}", permissionCode);
                 return false;
             }
 
@@ -803,15 +807,17 @@ public class DynamicPermissionServiceImpl implements DynamicPermissionService {
                 return false;
             }
 
-            // STAFF 에 운영재무(ErpRestricted) 코드 쓰기 차단 (컨트롤러 가드와 이중 방어)
+            // STAFF 에 운영재무·ADMIN-only 코드 쓰기 차단 (컨트롤러 가드와 이중 방어)
             if (UserRole.STAFF.name().equalsIgnoreCase(roleName) && permissionCodes != null) {
-                List<String> erpCodes = permissionCodes.stream()
-                        .filter(ErpRestrictedPermissions::isErpRestricted)
+                List<String> restrictedCodes = permissionCodes.stream()
+                        .filter(code -> ErpRestrictedPermissions.isErpRestricted(code)
+                                || AdminOnlyCatalogPermissions.isAdminOnlyRestricted(code))
                         .toList();
-                if (!erpCodes.isEmpty()) {
-                    log.warn("setRolePermissions 거부: STAFF 에 ErpRestricted 부여 시도 codes={}", erpCodes);
+                if (!restrictedCodes.isEmpty()) {
+                    log.warn("setRolePermissions 거부: STAFF 에 ADMIN-only/ErpRestricted 부여 시도 codes={}",
+                            restrictedCodes);
                     throw new org.springframework.security.access.AccessDeniedException(
-                            "STAFF 역할에는 운영재무(ErpRestricted) 권한을 부여할 수 없습니다.");
+                            "STAFF 역할에는 운영재무·ADMIN 전용 권한을 부여할 수 없습니다.");
                 }
             }
 

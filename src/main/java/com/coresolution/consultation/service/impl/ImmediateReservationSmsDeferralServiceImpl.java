@@ -1,7 +1,9 @@
 package com.coresolution.consultation.service.impl;
 
 import java.time.Clock;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -246,6 +248,20 @@ public class ImmediateReservationSmsDeferralServiceImpl
                 return true;
             }
 
+            // SINGLE 은 D2/LATE 와 달리 dispatch 단 past-start 가드가 없어 processOne 에서 차단한다.
+            // SENT 로 올리지 않도록 디스패치 전에 스킵한다.
+            if (BatchNotificationTemplateCodes.RESERVATION_IMMEDIATE_SINGLE.equals(pending.getTemplateCode())
+                    && isScheduleSlotStarted(schedule)) {
+                log.info(
+                        "즉시 SMS 지연 skip({}): tenantId={}, scheduleId={}, templateCode={}",
+                        BatchNotificationTemplateCodes.ERROR_CODE_SCHEDULE_SLOT_PAST,
+                        tenantId,
+                        pending.getScheduleId(),
+                        pending.getTemplateCode());
+                mark(pending, ImmediateReservationSmsPendingStatus.SKIPPED_SLOT_PAST);
+                return true;
+            }
+
             BatchNotificationDispatchService.DispatchOutcome outcome =
                     dispatchByTemplateCode(pending.getTemplateCode(), pending.getScheduleId());
             if (outcome != null
@@ -286,5 +302,25 @@ public class ImmediateReservationSmsDeferralServiceImpl
         pending.setStatus(status);
         pending.setProcessedAt(LocalDateTime.now(clock));
         pendingRepository.save(pending);
+    }
+
+    /**
+     * 일정 시작 일시가 현재(주입 Clock) 이전·동일인지.
+     * {@code BatchNotificationDispatchServiceImpl#isScheduleSlotStarted} 와 동일 의미.
+     *
+     * @param schedule 일정
+     * @return 이미 시작(또는 과거)이면 {@code true}. 일자가 없으면 판정하지 않고 {@code false}
+     */
+    private boolean isScheduleSlotStarted(Schedule schedule) {
+        LocalDate date = schedule.getDate();
+        if (date == null) {
+            return false;
+        }
+        LocalDateTime now = LocalDateTime.now(clock);
+        LocalTime startTime = schedule.getStartTime();
+        if (startTime == null) {
+            return date.isBefore(now.toLocalDate());
+        }
+        return !LocalDateTime.of(date, startTime).isAfter(now);
     }
 }

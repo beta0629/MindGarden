@@ -9,6 +9,7 @@ import com.coresolution.consultation.entity.User;
 import com.coresolution.consultation.repository.UserRepository;
 import com.coresolution.consultation.service.CommonCodeService;
 import com.coresolution.consultation.service.ConsultationMessageService;
+import com.coresolution.consultation.service.ConsultantTitleResolver;
 import com.coresolution.consultation.service.MappingSettlementNotificationHelper;
 import com.coresolution.consultation.service.MappingSettlementScenario;
 import com.coresolution.consultation.service.MobilePushDispatchService;
@@ -17,6 +18,7 @@ import com.coresolution.consultation.util.MobilePushMessageFormatter;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /**
@@ -37,6 +39,10 @@ public class MappingSettlementNotificationHelperImpl implements MappingSettlemen
     private final CommonCodeService commonCodeService;
     private final NotificationService notificationService;
     private final UserRepository userRepository;
+
+    /** 상담사 직함 — 생성자 DI 호환을 위해 선택 필드 주입. */
+    @Autowired(required = false)
+    private ConsultantTitleResolver consultantTitleResolver;
 
     @Override
     public void notifyAfterMappingSettlement(
@@ -103,8 +109,27 @@ public class MappingSettlementNotificationHelperImpl implements MappingSettlemen
         }
         long amount = resolvePaymentAmountLong(mapping);
         String packageName = resolvePackageName(mapping);
-        String consultantName = resolveConsultantDisplayName(mapping, tenantId);
-        notificationService.sendPaymentCompleted(client, amount, packageName, consultantName);
+        User consultant = mapping.getConsultant() != null && mapping.getConsultant().getId() != null
+                ? findUserByTenant(tenantId, mapping.getConsultant().getId()).orElse(null)
+                : null;
+        String consultantName = consultant != null && consultant.getName() != null && !consultant.getName().isBlank()
+                ? consultant.getName()
+                : FALLBACK_CONSULTANT_NAME;
+        String consultantTitle = resolveConsultantTitleLabel(tenantId, consultant);
+        notificationService.sendPaymentCompleted(client, amount, packageName, consultantName, consultantTitle);
+    }
+
+    private String resolveConsultantTitleLabel(String tenantId, User consultant) {
+        if (consultantTitleResolver == null || consultant == null) {
+            return "";
+        }
+        try {
+            String title = consultantTitleResolver.resolveTitleLabel(tenantId, consultant);
+            return title != null ? title : "";
+        } catch (Exception e) {
+            log.warn("매칭 정산 알림: 상담사 직함 해석 실패 consultantId={}", consultant.getId(), e);
+            return "";
+        }
     }
 
     private Optional<User> findUserByTenant(String tenantId, Long userId) {
@@ -119,15 +144,6 @@ public class MappingSettlementNotificationHelperImpl implements MappingSettlemen
                 ? mapping.getPaymentAmount()
                 : mapping.getPackagePrice();
         return amount != null && amount > 0 ? amount : 0L;
-    }
-
-    private String resolveConsultantDisplayName(ConsultantClientMapping mapping, String tenantId) {
-        if (mapping.getConsultant() == null || mapping.getConsultant().getId() == null) {
-            return FALLBACK_CONSULTANT_NAME;
-        }
-        return findUserByTenant(tenantId, mapping.getConsultant().getId())
-                .map(u -> u.getName() != null && !u.getName().isBlank() ? u.getName() : FALLBACK_CONSULTANT_NAME)
-                .orElse(FALLBACK_CONSULTANT_NAME);
     }
 
     private void sendInAppMessages(

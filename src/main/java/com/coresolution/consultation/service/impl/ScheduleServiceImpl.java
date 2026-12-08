@@ -192,6 +192,13 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
     private ReservationReminderRescheduleService reservationReminderRescheduleService;
 
     /**
+     * 상담사 직함(전문가 유형) 라벨 — SMS slash 표시용.
+     * 생성자 인자를 늘리면 기존 {@code @InjectMocks} 단위 테스트가 깨지므로 필드 주입한다.
+     */
+    @Autowired(required = false)
+    private com.coresolution.consultation.service.ConsultantTitleResolver consultantTitleResolver;
+
+    /**
      * 내담자 타임라인({@code client_event}) 실시간 기록.
      * 생성자 인자를 늘리면 기존 {@code @InjectMocks} 단위 테스트가 깨지므로 필드 주입한다.
      * 빈이 없으면 기록을 건너뛴다(단위 테스트). 운영에서는 필수 빈이다.
@@ -2171,6 +2178,7 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
     private Runnable buildScheduleConfirmedExternalCalls(Schedule schedule) {
         User client = null;
         String consultantName = "";
+        String consultantTitle = "";
         String dateStr = "";
         String timeStr = "";
         String tenantId = TenantContextHolder.getTenantId();
@@ -2184,7 +2192,9 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
                 log.warn("예약 확정 알림: 내담자 User 미조회 scheduleId={}, clientId={}",
                         schedule.getId(), schedule.getClientId());
             } else {
-                consultantName = resolveConsultantDisplayNameForAlimTalk(schedule);
+                ConsultantNameTitle consultant = resolveConsultantForExternalNotification(schedule);
+                consultantName = consultant.name();
+                consultantTitle = consultant.title();
                 dateStr = schedule.getDate() != null ? schedule.getDate().toString() : "";
                 if (schedule.getStartTime() != null && schedule.getEndTime() != null) {
                     timeStr = schedule.getStartTime() + "-" + schedule.getEndTime();
@@ -2195,6 +2205,7 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         }
         User notificationClient = client;
         String notificationConsultantName = consultantName;
+        String notificationConsultantTitle = consultantTitle;
         String notificationDate = dateStr;
         String notificationTime = timeStr;
         Long actorUserId = SessionUtils.getCurrentUserId();
@@ -2212,6 +2223,7 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
                         notificationService.sendConsultationConfirmed(
                                 notificationClient,
                                 notificationConsultantName,
+                                notificationConsultantTitle,
                                 notificationDate,
                                 notificationTime);
                     } catch (Exception e) {
@@ -2250,7 +2262,7 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
                     schedule.getId(), schedule.getClientId());
                 return;
             }
-            String consultantName = resolveConsultantDisplayNameForAlimTalk(schedule);
+            ConsultantNameTitle consultant = resolveConsultantForExternalNotification(schedule);
             String dateStr = schedule.getDate() != null ? schedule.getDate().toString() : "";
             String timeStr;
             if (schedule.getStartTime() != null && schedule.getEndTime() != null) {
@@ -2261,29 +2273,64 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
                 timeStr = "";
             }
             // 제품 정책: 인앱·이메일 등 기존 안내와 병행될 수 있음(채널 단일화는 §1 정책 확정 후).
-            notificationService.sendConsultationConfirmed(client, consultantName, dateStr, timeStr);
+            notificationService.sendConsultationConfirmed(
+                client, consultant.name(), consultant.title(), dateStr, timeStr);
         } catch (Exception e) {
             log.warn("예약 확정 알림 발송 실패(본 처리 롤백 없음): scheduleId={}, {}", schedule.getId(), e.getMessage());
         }
     }
     
     private String resolveConsultantDisplayNameForAlimTalk(Schedule schedule) {
+        return resolveConsultantForExternalNotification(schedule).name();
+    }
+
+    /**
+     * 예약 확정 외부 알림용 상담사 이름·직함.
+     *
+     * @param schedule 일정
+     * @return 이름(알림톡용)·직함(SMS slash용)
+     */
+    private ConsultantNameTitle resolveConsultantForExternalNotification(Schedule schedule) {
         if (schedule.getConsultantId() == null) {
-            return "상담사";
+            return ConsultantNameTitle.fallback();
         }
         try {
-            User consultant = findUserByTenantContext(schedule.getTenantId(), schedule.getConsultantId()).orElse(null);
+            User consultant = findUserByTenantContext(schedule.getTenantId(), schedule.getConsultantId())
+                .orElse(null);
             if (consultant == null) {
-                return "상담사";
+                return ConsultantNameTitle.fallback();
             }
+            String name;
             Map<String, String> decrypted = userPersonalDataCacheService.getDecryptedUserData(consultant);
             if (decrypted != null && decrypted.get("name") != null && !decrypted.get("name").isEmpty()) {
-                return decrypted.get("name");
+                name = decrypted.get("name");
+            } else {
+                name = consultant.getName() != null ? consultant.getName() : "상담사";
             }
-            return consultant.getName() != null ? consultant.getName() : "상담사";
+            return new ConsultantNameTitle(name, resolveConsultantTitleLabel(consultant));
         } catch (Exception e) {
             log.warn("예약 확정 알림: 상담사명 조회 실패 scheduleId={}", schedule.getId(), e);
-            return "상담사";
+            return ConsultantNameTitle.fallback();
+        }
+    }
+
+    private String resolveConsultantTitleLabel(User consultant) {
+        if (consultantTitleResolver == null || consultant == null) {
+            return "";
+        }
+        try {
+            String title = consultantTitleResolver.resolveTitleLabel(
+                TenantContextHolder.getTenantId(), consultant);
+            return title != null ? title : "";
+        } catch (Exception e) {
+            log.warn("예약 확정 알림: 상담사 직함 해석 실패 consultantId={}", consultant.getId(), e);
+            return "";
+        }
+    }
+
+    private record ConsultantNameTitle(String name, String title) {
+        static ConsultantNameTitle fallback() {
+            return new ConsultantNameTitle("상담사", "");
         }
     }
 

@@ -30,6 +30,7 @@ import com.coresolution.consultation.service.AdminService;
 import com.coresolution.consultation.service.CommonCodeService;
 import com.coresolution.consultation.service.ConsultationMessageService;
 import com.coresolution.consultation.service.MobilePushDispatchService;
+import com.coresolution.consultation.service.ConsultantTitleResolver;
 import com.coresolution.consultation.service.NotificationService;
 import com.coresolution.consultation.service.erp.financial.FinancialTransactionService;
 import com.coresolution.consultation.service.ClientShopCheckoutService;
@@ -104,6 +105,12 @@ public class PaymentServiceImpl extends BaseTenantEntityServiceImpl<Payment, Lon
      */
     @Autowired(required = false)
     private ClientEventWriteSupport clientEventWriteSupport;
+
+    /**
+     * 상담사 직함 라벨 — SMS slash 표시용. 생성자 DI 호환 유지용 필드 주입.
+     */
+    @Autowired(required = false)
+    private ConsultantTitleResolver consultantTitleResolver;
     
     public PaymentServiceImpl(
             PaymentRepository paymentRepository,
@@ -616,8 +623,27 @@ public class PaymentServiceImpl extends BaseTenantEntityServiceImpl<Payment, Lon
         String packageName = payment.getDescription() != null && !payment.getDescription().isBlank()
                 ? payment.getDescription()
                 : FALLBACK_PACKAGE_NAME;
-        String consultantName = resolveRecipientDisplayName(tenantId, payment.getRecipientId());
-        notificationService.sendPaymentCompleted(payer, amount, packageName, consultantName);
+        User recipient = payment.getRecipientId() == null
+                ? null
+                : userRepository.findByTenantIdAndId(tenantId, payment.getRecipientId()).orElse(null);
+        String consultantName = recipient != null && recipient.getName() != null && !recipient.getName().isBlank()
+                ? recipient.getName()
+                : FALLBACK_CONSULTANT_NAME;
+        String consultantTitle = resolveConsultantTitleLabel(tenantId, recipient);
+        notificationService.sendPaymentCompleted(payer, amount, packageName, consultantName, consultantTitle);
+    }
+
+    private String resolveConsultantTitleLabel(String tenantId, User consultant) {
+        if (consultantTitleResolver == null || consultant == null) {
+            return "";
+        }
+        try {
+            String title = consultantTitleResolver.resolveTitleLabel(tenantId, consultant);
+            return title != null ? title : "";
+        } catch (Exception e) {
+            log.warn("결제 완료 알림: 상담사 직함 해석 실패 recipientId={}", consultant.getId(), e);
+            return "";
+        }
     }
 
     private String resolveRecipientDisplayName(String tenantId, Long recipientId) {

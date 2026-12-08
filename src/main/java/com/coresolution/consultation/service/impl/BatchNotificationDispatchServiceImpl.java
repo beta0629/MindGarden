@@ -31,8 +31,10 @@ import com.coresolution.consultation.repository.UserPrivacyConsentRepository;
 import com.coresolution.consultation.repository.UserRepository;
 import com.coresolution.consultation.service.BatchNotificationDispatchService;
 import com.coresolution.consultation.service.CommonCodeService;
+import com.coresolution.consultation.service.ConsultantTitleResolver;
 import com.coresolution.consultation.service.ScheduleMappingContextResolver;
 import com.coresolution.consultation.service.SmsTemplateService;
+import com.coresolution.consultation.util.ConsultantTitleFormatter;
 import com.coresolution.consultation.util.PersonalDataEncryptionUtil;
 import com.coresolution.consultation.util.PhoneLogMasking;
 import com.coresolution.consultation.util.ReservationSmsBusinessHours;
@@ -95,6 +97,7 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
     private final TenantRepository tenantRepository;
     private final SmsTemplateService smsTemplateService;
     private final CommonCodeService commonCodeService;
+    private final ConsultantTitleResolver consultantTitleResolver;
     private final Clock reservationSmsClock;
     private final ScheduleChangeNotificationPendingRepository scheduleChangeHistoryRepository;
 
@@ -114,6 +117,7 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
      * @param tenantRepository                테넌트 (merchant legal businessLandline SSOT)
      * @param smsTemplateService              SMS 템플릿
      * @param commonCodeService               공통코드 (회기 라이프사이클 임계값)
+     * @param consultantTitleResolver         상담사 직함(전문가 유형) 라벨 해석
      * @param scheduleChangeHistoryRepository 일정 변경 이력 (슬롯 미기록 발송 로그의 발송 당시 슬롯 추정)
      */
     @Autowired
@@ -131,6 +135,7 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
             TenantRepository tenantRepository,
             SmsTemplateService smsTemplateService,
             CommonCodeService commonCodeService,
+            ConsultantTitleResolver consultantTitleResolver,
             ScheduleChangeNotificationPendingRepository scheduleChangeHistoryRepository) {
         this(
                 scheduleRepository,
@@ -146,6 +151,7 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
                 tenantRepository,
                 smsTemplateService,
                 commonCodeService,
+                consultantTitleResolver,
                 Clock.system(ReservationSmsBusinessHours.ZONE_SEOUL),
                 scheduleChangeHistoryRepository);
     }
@@ -195,7 +201,9 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
                 tenantRepository,
                 smsTemplateService,
                 commonCodeService,
-                Clock.system(ReservationSmsBusinessHours.ZONE_SEOUL));
+                /* consultantTitleResolver */ null,
+                Clock.system(ReservationSmsBusinessHours.ZONE_SEOUL),
+                /* scheduleChangeHistoryRepository */ null);
     }
 
     /**
@@ -232,6 +240,7 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
                 tenantRepository,
                 smsTemplateService,
                 commonCodeService,
+                /* consultantTitleResolver */ null,
                 reservationSmsClock,
                 /* scheduleChangeHistoryRepository */ null);
     }
@@ -258,6 +267,49 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
             CommonCodeService commonCodeService,
             Clock reservationSmsClock,
             ScheduleChangeNotificationPendingRepository scheduleChangeHistoryRepository) {
+        this(
+                scheduleRepository,
+                mappingRepository,
+                userRepository,
+                userPrivacyConsentRepository,
+                sendLogRepository,
+                sendLogger,
+                dispatchHelper,
+                templateMappingResolver,
+                encryptionUtil,
+                properties,
+                tenantRepository,
+                smsTemplateService,
+                commonCodeService,
+                /* consultantTitleResolver */ null,
+                reservationSmsClock,
+                scheduleChangeHistoryRepository);
+    }
+
+    /**
+     * 전체 의존성 주입 생성자.
+     *
+     * @param consultantTitleResolver         상담사 직함 해석 ({@code null} 이면 직함 생략)
+     * @param reservationSmsClock             당일 윈도우 판정용 시계
+     * @param scheduleChangeHistoryRepository 일정 변경 이력 ({@code null} 이면 이력 추정 생략)
+     */
+    BatchNotificationDispatchServiceImpl(
+            ScheduleRepository scheduleRepository,
+            ConsultantClientMappingRepository mappingRepository,
+            UserRepository userRepository,
+            UserPrivacyConsentRepository userPrivacyConsentRepository,
+            NotificationBatchSendLogRepository sendLogRepository,
+            NotificationBatchSendLogger sendLogger,
+            NotificationDispatchHelper dispatchHelper,
+            AlimtalkTemplateMappingResolver templateMappingResolver,
+            PersonalDataEncryptionUtil encryptionUtil,
+            BatchNotificationProperties properties,
+            TenantRepository tenantRepository,
+            SmsTemplateService smsTemplateService,
+            CommonCodeService commonCodeService,
+            ConsultantTitleResolver consultantTitleResolver,
+            Clock reservationSmsClock,
+            ScheduleChangeNotificationPendingRepository scheduleChangeHistoryRepository) {
         this.scheduleRepository = scheduleRepository;
         this.mappingRepository = mappingRepository;
         this.userRepository = userRepository;
@@ -271,6 +323,7 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
         this.tenantRepository = tenantRepository;
         this.smsTemplateService = smsTemplateService;
         this.commonCodeService = commonCodeService;
+        this.consultantTitleResolver = consultantTitleResolver;
         this.reservationSmsClock = reservationSmsClock;
         this.scheduleChangeHistoryRepository = scheduleChangeHistoryRepository;
     }
@@ -1212,7 +1265,8 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
     }
 
     /**
-     * 변수 추출 공통 — clientName/consultantName. null/blank 시 fallback 적용.
+     * 변수 추출 공통 — clientName/consultantName/consultantTitle/consultantSlashDisplay.
+     * null/blank 시 fallback 적용. 직함은 테넌트 공통코드에서 해석하며 없으면 빈 문자열.
      *
      * @param client     내담자
      * @param consultant 상담사
@@ -1223,10 +1277,35 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
         params.put(BatchNotificationTemplateCodes.VAR_CLIENT_NAME,
             orFallback(decryptSafely(client.getName()),
                 BatchNotificationTemplateCodes.FALLBACK_CLIENT_NAME));
-        params.put(BatchNotificationTemplateCodes.VAR_CONSULTANT_NAME,
-            orFallback(decryptSafely(consultant.getName()),
-                BatchNotificationTemplateCodes.FALLBACK_CONSULTANT_NAME));
+        String consultantName = orFallback(decryptSafely(consultant.getName()),
+            BatchNotificationTemplateCodes.FALLBACK_CONSULTANT_NAME);
+        params.put(BatchNotificationTemplateCodes.VAR_CONSULTANT_NAME, consultantName);
+        String consultantTitle = resolveConsultantTitle(consultant);
+        params.put(BatchNotificationTemplateCodes.VAR_CONSULTANT_TITLE, consultantTitle);
+        params.put(BatchNotificationTemplateCodes.VAR_CONSULTANT_SLASH_DISPLAY,
+            ConsultantTitleFormatter.formatSlashDisplay(consultantName, consultantTitle));
         return params;
+    }
+
+    /**
+     * 상담사 직함 라벨 — 테넌트 컨텍스트 + User. 해석기 미주입·실패 시 빈 문자열.
+     *
+     * @param consultant 상담사
+     * @return 직함 라벨 (never null)
+     */
+    private String resolveConsultantTitle(User consultant) {
+        if (consultantTitleResolver == null || consultant == null) {
+            return "";
+        }
+        try {
+            String title = consultantTitleResolver.resolveTitleLabel(
+                TenantContextHolder.getTenantId(), consultant);
+            return title != null ? title : "";
+        } catch (Exception e) {
+            log.warn("상담사 직함 해석 실패: consultantId={}, error={}",
+                consultant.getId(), e.getMessage());
+            return "";
+        }
     }
 
     /**
@@ -1270,11 +1349,9 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
      * @return SMS 본문
      */
     private String buildSmsBodyClientWelcome(Map<String, String> params) {
-        Map<String, String> vars = new HashMap<>(params != null ? params : new HashMap<>());
+        Map<String, String> vars = ensureFallbackConsultantName(params);
         vars.computeIfAbsent(BatchNotificationTemplateCodes.VAR_CLIENT_NAME,
             k -> BatchNotificationTemplateCodes.FALLBACK_CLIENT_NAME);
-        vars.computeIfAbsent(BatchNotificationTemplateCodes.VAR_CONSULTANT_NAME,
-            k -> BatchNotificationTemplateCodes.FALLBACK_CONSULTANT_NAME);
         vars.computeIfAbsent(BatchNotificationTemplateCodes.VAR_CONTACT_PHONE,
             k -> BatchNotificationTemplateCodes.FALLBACK_CONTACT_PHONE);
         return renderSmsBody(BatchNotificationTemplateCodes.CLIENT_WELCOME_FIRST, vars);
@@ -1368,21 +1445,23 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
         Map<String, String> safe = vars != null ? vars : new HashMap<>();
         String consultant = safe.getOrDefault(BatchNotificationTemplateCodes.VAR_CONSULTANT_NAME,
             BatchNotificationTemplateCodes.FALLBACK_CONSULTANT_NAME);
+        String slashDisplay = resolveSlashDisplayForFallback(safe, consultant);
         String scheduleDate = safe.getOrDefault(BatchNotificationTemplateCodes.VAR_SCHEDULE_DATE, "");
         String scheduleTime = safe.getOrDefault(BatchNotificationTemplateCodes.VAR_SCHEDULE_TIME, "");
         if (BatchNotificationTemplateCodes.RESERVATION_REMINDER_D2.equals(templateCode)) {
-            return String.format("%s %s 상담 예약 안내입니다. (%s 상담사) 변경/취소 시 미리 연락 부탁드립니다.",
-                scheduleDate, scheduleTime, consultant);
+            return String.format("%s %s 상담 예약 안내입니다. (%s) 변경/취소 시 미리 연락 부탁드립니다.",
+                scheduleDate, scheduleTime, slashDisplay);
         }
         if (BatchNotificationTemplateCodes.RESERVATION_IMMEDIATE_SINGLE.equals(templateCode)) {
-            return String.format("상담 예약 확정: %s %s (%s 상담사). 편안하게 오시기 바랍니다.",
-                scheduleDate, scheduleTime, consultant);
+            return String.format("상담 예약 확정: %s %s (%s). 편안하게 오시기 바랍니다.",
+                scheduleDate, scheduleTime, slashDisplay);
         }
         if (BatchNotificationTemplateCodes.RESERVATION_IMMEDIATE_LATE.equals(templateCode)) {
-            return String.format("상담 예약 확정: %s %s (%s 상담사). 예약일이 임박하니 일정 확인 부탁드립니다.",
-                scheduleDate, scheduleTime, consultant);
+            return String.format("상담 예약 확정: %s %s (%s). 예약일이 임박하니 일정 확인 부탁드립니다.",
+                scheduleDate, scheduleTime, slashDisplay);
         }
         if (BatchNotificationTemplateCodes.SESSION_ENDING_SOON.equals(templateCode)) {
+            // 운영 오버라이드 유지 — 직함 슬래시 표기 전환 대상에서 명시 제외.
             String remaining = safe.getOrDefault(BatchNotificationTemplateCodes.VAR_REMAINING_SESSIONS, "");
             return String.format("패키지 마지막 %s회기가 남았습니다. (%s 상담사) 좋은 마무리 되시길 바랍니다.",
                 remaining, consultant);
@@ -1399,24 +1478,45 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
                 BatchNotificationTemplateCodes.FALLBACK_CLIENT_NAME);
             String contact = safe.getOrDefault(BatchNotificationTemplateCodes.VAR_CONTACT_PHONE,
                 BatchNotificationTemplateCodes.FALLBACK_CONTACT_PHONE);
-            return String.format("%s님, 마인드가든에 오신 것을 환영합니다. %s 상담사와 함께 시작합니다. 문의: %s",
-                client, consultant, contact);
+            return String.format("%s님, 마인드가든에 오신 것을 환영합니다. %s와 함께 시작합니다. 문의: %s",
+                client, slashDisplay, contact);
         }
         if (BatchNotificationTemplateCodes.INITIAL_GUIDE_OFFLINE.equals(templateCode)) {
-            return String.format("첫 상담: %s %s (%s 상담사). 15분 전 도착 권장, 변경 시 24h 전 연락 부탁드립니다.",
-                scheduleDate, scheduleTime, consultant);
+            return String.format("첫 상담: %s %s (%s). 15분 전 도착 권장, 변경 시 24h 전 연락 부탁드립니다.",
+                scheduleDate, scheduleTime, slashDisplay);
         }
         if (BatchNotificationTemplateCodes.INITIAL_GUIDE_ONLINE.equals(templateCode)) {
-            return String.format("첫 상담: %s %s (%s 상담사). 10분 전 접속 권장, 화상 링크는 알림톡을 참고해 주세요.",
-                scheduleDate, scheduleTime, consultant);
+            return String.format("첫 상담: %s %s (%s). 10분 전 접속 권장, 화상 링크는 알림톡을 참고해 주세요.",
+                scheduleDate, scheduleTime, slashDisplay);
         }
         return "";
+    }
+
+    /**
+     * static fallback 용 slash 표시 — 변수에 있으면 사용, 없으면 이름만으로 조합.
+     *
+     * @param safe       변수 맵
+     * @param consultant 이름 fallback
+     * @return slash 표시 문자열
+     */
+    private String resolveSlashDisplayForFallback(Map<String, String> safe, String consultant) {
+        String existing = safe.get(BatchNotificationTemplateCodes.VAR_CONSULTANT_SLASH_DISPLAY);
+        if (existing != null && !existing.isBlank()) {
+            return existing;
+        }
+        String title = safe.getOrDefault(BatchNotificationTemplateCodes.VAR_CONSULTANT_TITLE, "");
+        return ConsultantTitleFormatter.formatSlashDisplay(consultant, title);
     }
 
     private Map<String, String> ensureFallbackConsultantName(Map<String, String> params) {
         Map<String, String> vars = new HashMap<>(params != null ? params : new HashMap<>());
         vars.computeIfAbsent(BatchNotificationTemplateCodes.VAR_CONSULTANT_NAME,
             k -> BatchNotificationTemplateCodes.FALLBACK_CONSULTANT_NAME);
+        vars.computeIfAbsent(BatchNotificationTemplateCodes.VAR_CONSULTANT_TITLE, k -> "");
+        vars.computeIfAbsent(BatchNotificationTemplateCodes.VAR_CONSULTANT_SLASH_DISPLAY,
+            k -> ConsultantTitleFormatter.formatSlashDisplay(
+                vars.get(BatchNotificationTemplateCodes.VAR_CONSULTANT_NAME),
+                vars.get(BatchNotificationTemplateCodes.VAR_CONSULTANT_TITLE)));
         return vars;
     }
 

@@ -77,9 +77,9 @@ class BatchNotificationDispatchWelcomeAndGuideTest {
     private static final String CONSULTANT_NAME = "김상담";
     private static final String LANDLINE = "032-111-2222";
     private static final String WELCOME_DEFAULT_BODY =
-        "{{clientName}}님 환영합니다. {{consultantName}} 상담사와 시작합니다. 문의: {{contactPhone}}";
+        "{{clientName}}님 환영합니다. {{consultantSlashDisplay}}와 시작합니다. 문의: {{contactPhone}}";
     private static final String WELCOME_WITH_SCHEDULE_BODY =
-        "{{clientName}}님 환영합니다. 첫 상담 {{scheduleDate}} {{scheduleTime}} ({{consultantName}} 상담사)";
+        "{{clientName}}님 환영합니다. 첫 상담 {{scheduleDate}} {{scheduleTime}} ({{consultantSlashDisplay}})";
 
     @Mock private ScheduleRepository scheduleRepository;
     @Mock private ConsultantClientMappingRepository mappingRepository;
@@ -153,7 +153,7 @@ class BatchNotificationDispatchWelcomeAndGuideTest {
         ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
         verify(dispatchHelper).dispatchSms(eq(PHONE), body.capture());
         assertThat(body.getValue()).isEqualTo(
-            CLIENT_NAME + "님 환영합니다. " + CONSULTANT_NAME + " 상담사와 시작합니다. 문의: " + LANDLINE);
+            CLIENT_NAME + "님 환영합니다. " + CONSULTANT_NAME + "와 시작합니다. 문의: " + LANDLINE);
     }
 
     @Test
@@ -238,7 +238,7 @@ class BatchNotificationDispatchWelcomeAndGuideTest {
         ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
         verify(dispatchHelper).dispatchSms(eq(PHONE), body.capture());
         assertThat(body.getValue()).isEqualTo(
-            CLIENT_NAME + "님 환영합니다. 첫 상담 2026-12-20 14:30 (" + CONSULTANT_NAME + " 상담사)");
+            CLIENT_NAME + "님 환영합니다. 첫 상담 2026-12-20 14:30 (" + CONSULTANT_NAME + ")");
     }
 
     @Test
@@ -322,7 +322,7 @@ class BatchNotificationDispatchWelcomeAndGuideTest {
         givenInitialGuideSchedule(buildSchedule(date, LocalTime.of(14, 30)));
         when(smsTemplateService.renderForType(eq("INITIAL_GUIDE_OFFLINE"), anyString(), anyMap(), any()))
             .thenAnswer(inv -> Optional.of(SmsTemplateRenderer.renderNamed(
-                "첫 상담: {{scheduleDate}} {{scheduleTime}} ({{consultantName}} 상담사)",
+                "첫 상담: {{scheduleDate}} {{scheduleTime}} ({{consultantSlashDisplay}})",
                 inv.<Map<String, String>>getArgument(2))));
 
         DispatchOutcome outcome = service.dispatchInitialGuide(SCHEDULE_ID);
@@ -331,7 +331,7 @@ class BatchNotificationDispatchWelcomeAndGuideTest {
         ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
         verify(dispatchHelper).dispatchSms(eq(PHONE), body.capture());
         assertThat(body.getValue())
-            .isEqualTo("첫 상담: " + date + " 14:30 (" + CONSULTANT_NAME + " 상담사)");
+            .isEqualTo("첫 상담: " + date + " 14:30 (" + CONSULTANT_NAME + ")");
     }
 
     // ------------------------------------------------------------------ 정적 fallback

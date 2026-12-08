@@ -31,6 +31,7 @@ import com.coresolution.consultation.repository.QualityEvaluationRepository;
 import com.coresolution.consultation.repository.ReviewRepository;
 import com.coresolution.consultation.repository.UserRepository;
 import com.coresolution.consultation.service.ConsultationService;
+import com.coresolution.consultation.service.ConsultantTitleResolver;
 import com.coresolution.consultation.service.EmailService;
 import com.coresolution.consultation.service.ImmediateReservationSmsDeferralService;
 import com.coresolution.consultation.service.MobilePushDispatchService;
@@ -115,6 +116,9 @@ public class ConsultationServiceImpl extends BaseTenantEntityServiceImpl<Consult
     
     @Autowired
     private UserPersonalDataCacheService userPersonalDataCacheService;
+
+    @Autowired(required = false)
+    private ConsultantTitleResolver consultantTitleResolver;
 
     /**
      * 패치 7.3: 상담 완료 시 회기 차감 보정용. lazy lookup 대신 표준 주입.
@@ -2082,28 +2086,57 @@ public class ConsultationServiceImpl extends BaseTenantEntityServiceImpl<Consult
     }
     
     private String resolveConsultantDisplayNameForAlimTalk(String tenantId, Long consultantId) {
+        return resolveConsultantNameAndTitle(tenantId, consultantId).name();
+    }
+
+    private record ConsultantNameTitle(String name, String title) {
+        static ConsultantNameTitle fallback() {
+            return new ConsultantNameTitle(
+                ConsultationServiceUserFacingMessages.DEFAULT_CONSULTANT_DISPLAY_NAME, "");
+        }
+    }
+
+    private ConsultantNameTitle resolveConsultantNameAndTitle(String tenantId, Long consultantId) {
         if (consultantId == null || tenantId == null || tenantId.isEmpty()) {
-            return ConsultationServiceUserFacingMessages.DEFAULT_CONSULTANT_DISPLAY_NAME;
+            return ConsultantNameTitle.fallback();
         }
         try {
             Optional<Consultant> consultantOpt = consultantRepository.findByTenantIdAndId(tenantId, consultantId);
             if (consultantOpt.isEmpty()) {
-                return ConsultationServiceUserFacingMessages.DEFAULT_CONSULTANT_DISPLAY_NAME;
+                return ConsultantNameTitle.fallback();
             }
             Consultant consultant = consultantOpt.get();
+            String name = ConsultationServiceUserFacingMessages.DEFAULT_CONSULTANT_DISPLAY_NAME;
             try {
                 Map<String, String> decrypted = userPersonalDataCacheService.getDecryptedUserData(consultant);
                 if (decrypted != null && decrypted.get("name") != null && !decrypted.get("name").isEmpty()) {
-                    return decrypted.get("name");
+                    name = decrypted.get("name");
+                } else if (consultant.getName() != null) {
+                    name = consultant.getName();
                 }
             } catch (Exception e) {
                 log.warn("상담사명 복호화 실패: consultantId={}, {}", consultantId, e.getMessage());
+                if (consultant.getName() != null) {
+                    name = consultant.getName();
+                }
             }
-            return consultant.getName() != null ? consultant.getName()
-                : ConsultationServiceUserFacingMessages.DEFAULT_CONSULTANT_DISPLAY_NAME;
+            return new ConsultantNameTitle(name, resolveConsultantTitleLabel(tenantId, consultant));
         } catch (Exception e) {
             log.warn("상담사 표시명 조회 실패: consultantId={}", consultantId, e);
-            return ConsultationServiceUserFacingMessages.DEFAULT_CONSULTANT_DISPLAY_NAME;
+            return ConsultantNameTitle.fallback();
+        }
+    }
+
+    private String resolveConsultantTitleLabel(String tenantId, User consultant) {
+        if (consultantTitleResolver == null || consultant == null) {
+            return "";
+        }
+        try {
+            String title = consultantTitleResolver.resolveTitleLabel(tenantId, consultant);
+            return title != null ? title : "";
+        } catch (Exception e) {
+            log.warn("상담사 직함 해석 실패: consultantId={}", consultant.getId(), e);
+            return "";
         }
     }
     
@@ -2125,11 +2158,12 @@ public class ConsultationServiceImpl extends BaseTenantEntityServiceImpl<Consult
                     consultationId, consultation.getClientId());
                 return;
             }
-            String consultantName = resolveConsultantDisplayNameForAlimTalk(tenantId, consultation.getConsultantId());
+            ConsultantNameTitle consultant = resolveConsultantNameAndTitle(tenantId, consultation.getConsultantId());
             String dateStr = consultation.getConsultationDate() != null ? consultation.getConsultationDate().toString() : "";
             String timeStr = consultation.getStartTime() != null ? consultation.getStartTime().toString() : "";
             // 제품 정책: 예약 확정 시 이메일 템플릿과 알림톡/SMS 폴백을 병행할 수 있음(§1 수신 동의·채널 정책 확정 후 조정).
-            notificationService.sendConsultationConfirmed(client, consultantName, dateStr, timeStr);
+            notificationService.sendConsultationConfirmed(
+                client, consultant.name(), consultant.title(), dateStr, timeStr);
         } catch (Exception e) {
             log.warn("상담 확정 알림 발송 실패(본 처리 롤백 없음): consultationId={}, {}", consultationId, e.getMessage());
         }
@@ -2262,9 +2296,9 @@ public class ConsultationServiceImpl extends BaseTenantEntityServiceImpl<Consult
             if (client == null) {
                 return;
             }
-            String consultantName = resolveConsultantDisplayNameForAlimTalk(tenantId, consultation.getConsultantId());
+            ConsultantNameTitle consultant = resolveConsultantNameAndTitle(tenantId, consultation.getConsultantId());
             String slot = formatConsultationSlotForAlimTalk(consultation.getConsultationDate(), consultation.getStartTime());
-            notificationService.sendConsultationCancelled(client, consultantName, slot);
+            notificationService.sendConsultationCancelled(client, consultant.name(), consultant.title(), slot);
         } catch (Exception e) {
             log.warn("상담 취소 알림 발송 실패(본 처리 롤백 없음): consultationId={}, {}",
                 consultation.getId(), e.getMessage());

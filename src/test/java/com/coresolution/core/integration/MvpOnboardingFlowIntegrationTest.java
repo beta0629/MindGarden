@@ -116,9 +116,8 @@ class MvpOnboardingFlowIntegrationTest {
         assertThat(features.get("consultation")).isEqualTo(true);
         assertThat(features.get("academy")).isEqualTo(false);
         
-        // Step 5: 관리자 계정 생성 확인
-        List<User> admins = userRepository.findAllByEmail(testEmail).stream()
-            .filter(u -> testTenantId.equals(u.getTenantId()))
+        // Step 5: 관리자 계정 생성 확인 (tenant-scoped)
+        List<User> admins = userRepository.findAllByTenantIdAndEmail(testTenantId, testEmail).stream()
             .filter(u -> u.getRole() == UserRole.ADMIN)
             .filter(u -> u.getIsDeleted() == null || !u.getIsDeleted())
             .toList();
@@ -201,9 +200,8 @@ class MvpOnboardingFlowIntegrationTest {
         assertThat(features.get("consultation")).isEqualTo(false);
         assertThat(features.get("academy")).isEqualTo(true);
         
-        // Step 5: 관리자 계정 생성 확인
-        List<User> admins = userRepository.findAllByEmail(academyEmail).stream()
-            .filter(u -> academyTenantId.equals(u.getTenantId()))
+        // Step 5: 관리자 계정 생성 확인 (tenant-scoped)
+        List<User> admins = userRepository.findAllByTenantIdAndEmail(academyTenantId, academyEmail).stream()
             .filter(u -> u.getRole() == UserRole.ADMIN)
             .toList();
         

@@ -23,8 +23,10 @@ import com.coresolution.consultation.repository.ConsultantClientMappingRepositor
 import com.coresolution.consultation.repository.ConsultationRepository;
 import com.coresolution.consultation.repository.UserRepository;
 import com.coresolution.consultation.service.AdminService;
+import com.coresolution.core.context.TenantContextHolder;
 import com.coresolution.core.security.PasswordService;
 import com.coresolution.core.util.StatusCodeHelper;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -58,6 +60,7 @@ class TestDataControllerLocalOnlyTest {
     private static final String SEED_ADMIN_EMAIL = "admin@mindgarden.com";
     private static final String SEED_CONSULTANT_EMAIL = "consultant1@mindgarden.com";
     private static final String SEED_CLIENT_EMAIL = "client1@example.com";
+    private static final String LOCAL_TENANT_ID = "tenant-local-seed";
 
     @Mock private AdminService adminService;
     @Mock private UserRepository userRepository;
@@ -71,6 +74,11 @@ class TestDataControllerLocalOnlyTest {
     @InjectMocks
     private TestDataController testDataController;
 
+    @AfterEach
+    void clearTenant() {
+        TenantContextHolder.clear();
+    }
+
     @Test
     @DisplayName("non-local — createTestData 는 403 이고 repository/passwordService 미호출")
     void createTestData_nonLocal_returns403_withoutSideEffects() {
@@ -80,7 +88,7 @@ class TestDataControllerLocalOnlyTest {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         verify(userRepository, never()).save(any(User.class));
-        verify(userRepository, never()).findAllByEmail(anyString());
+        verify(userRepository, never()).findByEmailAndTenantId(anyString(), anyString());
         verify(passwordService, never()).encodeSecret(anyString());
         verify(passwordService, never()).encodePassword(anyString());
         verify(adminService, never()).registerConsultant(any());
@@ -100,7 +108,7 @@ class TestDataControllerLocalOnlyTest {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         verify(adminService, never()).registerConsultant(any());
-        verify(userRepository, never()).findAllByEmail(anyString());
+        verify(userRepository, never()).findByEmailAndTenantId(anyString(), anyString());
         verify(passwordService, never()).encodeSecret(anyString());
     }
 
@@ -108,13 +116,16 @@ class TestDataControllerLocalOnlyTest {
     @DisplayName("local + 기존 seed email — createTestData 가 비밀번호를 덮어쓰지 않음")
     void createTestData_local_reusesExistingUsers_withoutPasswordOverwrite() {
         when(environment.acceptsProfiles("local")).thenReturn(true);
+        TenantContextHolder.setTenantId(LOCAL_TENANT_ID);
 
         User existingAdmin = userEntity(1L, SEED_ADMIN_EMAIL, UserRole.ADMIN, "EXISTING_ADMIN_HASH");
         User existingConsultant = userEntity(2L, SEED_CONSULTANT_EMAIL, UserRole.CONSULTANT, "EXISTING_CONSULTANT_HASH");
         Client existingClient = clientEntity(3L, SEED_CLIENT_EMAIL, "이내담");
 
-        when(userRepository.findAllByEmail(SEED_ADMIN_EMAIL)).thenReturn(List.of(existingAdmin));
-        when(userRepository.findAllByEmail(SEED_CONSULTANT_EMAIL)).thenReturn(List.of(existingConsultant));
+        when(userRepository.findByEmailAndTenantId(SEED_ADMIN_EMAIL, LOCAL_TENANT_ID))
+                .thenReturn(Optional.of(existingAdmin));
+        when(userRepository.findByEmailAndTenantId(SEED_CONSULTANT_EMAIL, LOCAL_TENANT_ID))
+                .thenReturn(Optional.of(existingConsultant));
         when(clientRepository.findByEmailAndIsDeletedFalse(SEED_CLIENT_EMAIL))
                 .thenReturn(Optional.of(existingClient));
         // getStatusCode 결과는 null 이어도 status 문자열은 "ACTIVE" 로 고정됨

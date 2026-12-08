@@ -24,6 +24,7 @@ import com.coresolution.consultation.repository.ConsultationRepository;
 import com.coresolution.consultation.repository.UserRepository;
 import com.coresolution.consultation.service.AdminService;
 import com.coresolution.consultation.util.EmailLogMasking;
+import com.coresolution.core.context.TenantContextHolder;
 import com.coresolution.core.security.PasswordService;
 import com.coresolution.core.util.StatusCodeHelper;
 import org.springframework.context.annotation.Profile;
@@ -90,17 +91,19 @@ public class TestDataController {
     }
 
     /**
-     * 이메일로 기존 사용자가 있으면 첫 번째를 반환한다 (비밀번호 변경 없음).
+     * 현재 테넌트 스코프에서 이메일로 기존 사용자를 조회한다 (비밀번호 변경 없음).
+     * tenant context 없으면 전역 스캔하지 않고 empty (신규 생성 경로).
      *
      * @param email 조회 이메일
      * @return 기존 사용자 Optional
      */
     private Optional<User> findExistingUserByEmail(String email) {
-        List<User> users = userRepository.findAllByEmail(email);
-        if (users == null || users.isEmpty()) {
+        String tenantId = TenantContextHolder.getTenantId();
+        if (tenantId == null || tenantId.isBlank()) {
+            log.debug("local seed: tenant context 없음 — 이메일 전역 스캔 없이 신규 경로");
             return Optional.empty();
         }
-        return Optional.of(users.get(0));
+        return userRepository.findByEmailAndTenantId(email, tenantId);
     }
 
     /**

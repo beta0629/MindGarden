@@ -1,6 +1,7 @@
 package com.coresolution.consultation.security;
 
 import java.io.Serializable;
+import com.coresolution.consultation.constant.AdminOnlyCatalogPermissions;
 import com.coresolution.consultation.constant.ErpRestrictedPermissions;
 import com.coresolution.consultation.entity.User;
 import com.coresolution.consultation.service.DynamicPermissionService;
@@ -16,16 +17,17 @@ import lombok.extern.slf4j.Slf4j;
  * 카탈로그 권한 코드 기반 {@link PermissionEvaluator}.
  *
  * <p>{@code @PreAuthorize("hasPermission(null, 'ERP_ACCESS')")} 형태로 권한 코드 문자열을
- * 전달한다. 운영재무({@link ErpRestrictedPermissions})는 ADMIN 전용이며, 그 외는
+ * 전달한다. 운영재무({@link ErpRestrictedPermissions})·ADMIN-only
+ * ({@link AdminOnlyCatalogPermissions})는 ADMIN 전용이며, 그 외는
  * {@link DynamicPermissionService} 의 테넌트 스코프 조회에 위임한다.</p>
  *
  * <p>Fail-closed: 미인증·익명·User 미해결·테넌트 스코프 불일치(아래)는 모두 false.
  * ROLE_ADMIN authority fallback 은 두지 않는다 — 테스트는 User 를 details 에 주입한다.</p>
  *
- * <p><strong>테넌트 스코프 (모든 카탈로그 권한 코드, ErpRestricted 포함)</strong>:
+ * <p><strong>테넌트 스코프 (모든 카탈로그 권한 코드, ErpRestricted/AdminOnly 포함)</strong>:
  * {@link TenantContextHolder} tenantId 와 {@code user.tenantId} 가 둘 다 non-blank 이고
  * 서로 같을 때만 계속 진행한다. 어느 한쪽이 blank/missing 이거나 서로 다르면 DENY.
- * ErpRestricted ADMIN 단락보다 먼저 적용한다.</p>
+ * ADMIN 단락보다 먼저 적용한다.</p>
  *
  * <p><strong>플랫폼/시스템 예외 없음</strong>: Ops({@code ROLE_OPS} · {@code /api/v1/ops/**})는
  * 본 evaluator 를 쓰지 않으며, 여기에 플랫폼 우회(blank tenant 허용·ROLE_OPS bypass)를
@@ -87,9 +89,10 @@ public class CatalogPermissionEvaluator implements PermissionEvaluator {
             return false;
         }
 
-        if (ErpRestrictedPermissions.isErpRestricted(permissionCode)) {
+        if (ErpRestrictedPermissions.isErpRestricted(permissionCode)
+                || AdminOnlyCatalogPermissions.isAdminOnlyRestricted(permissionCode)) {
             boolean allowed = AdminRoleUtils.isAdmin(user);
-            log.debug("운영재무 권한 판정: permission={}, admin={}, allowed={}",
+            log.debug("ADMIN-only 카탈로그 권한 판정: permission={}, admin={}, allowed={}",
                     permissionCode, allowed, allowed);
             return allowed;
         }

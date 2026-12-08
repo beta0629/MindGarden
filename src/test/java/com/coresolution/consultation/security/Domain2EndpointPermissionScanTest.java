@@ -18,7 +18,7 @@ import org.springframework.web.method.HandlerMethod;
 /**
  * Domain-2(권한·사용자·테넌트 설정) 경로 한정 권한 선언 스캔.
  *
- * <p>NONE=0 필수. HARDCODED_ROLE 은 의도적 OPS·인증전용(portone-client-config)만 허용.</p>
+ * <p>NONE=0 · HARDCODED_ROLE=0 필수 (OPS_SYSTEM_CONFIG hasPermission 전환 후).</p>
  *
  * @author MindGarden
  * @since 2026-12-08
@@ -57,13 +57,6 @@ class Domain2EndpointPermissionScanTest {
             "/api/v1/users"
     );
 
-    /** 의도적 HARDCODED_ROLE (플랫폼 OPS / 공개 클라이언트 설정). */
-    private static final Set<String> ALLOWED_HARDCODED_PATH_MARKERS = Set.of(
-            "/test-mode",
-            "/webhook-secret",
-            "/active/portone-client-config"
-    );
-
     /** Domain-2 마이그레이션 대상 컨트롤러 (경로 충돌 시 AdminController 등 제외). */
     private static final Set<String> DOMAIN2_CONTROLLER_SIMPLE_NAMES = Set.of(
             "MenuPermissionController",
@@ -86,8 +79,8 @@ class Domain2EndpointPermissionScanTest {
     );
 
     @Test
-    @DisplayName("domain2 경로 핸들러는 DECLARED (OPS·portone 만 HARDCODED 허용, NONE=0)")
-    void domain2Handlers_areDeclaredOrDocumentedHardcoded() throws Exception {
+    @DisplayName("domain2 경로 핸들러는 DECLARED 만 (NONE=0, HARDCODED_ROLE=0)")
+    void domain2Handlers_areDeclared_hardcodedRoleZero() throws Exception {
         Map<String, HandlerMethod> all = EndpointPermissionDeclarationReportTest.collectAllHandlers();
         Map<String, HandlerMethod> domain2 = new TreeMap<>();
         for (Map.Entry<String, HandlerMethod> e : all.entrySet()) {
@@ -106,7 +99,6 @@ class Domain2EndpointPermissionScanTest {
             byClass.put(d, new ArrayList<>());
         }
 
-        List<String> unexpectedHardcoded = new ArrayList<>();
         for (Map.Entry<String, HandlerMethod> e : domain2.entrySet()) {
             EndpointPermissionDeclaration decl =
                     EndpointPermissionDeclarationReportTest.classify(e.getValue());
@@ -114,11 +106,6 @@ class Domain2EndpointPermissionScanTest {
                     + "#" + e.getValue().getMethod().getName();
             String line = e.getKey() + " :: " + handler + " => " + decl.name();
             byClass.get(decl).add(line);
-
-            if (decl == EndpointPermissionDeclaration.HARDCODED_ROLE
-                    && !isAllowedHardcoded(e.getKey())) {
-                unexpectedHardcoded.add(line);
-            }
         }
 
         int declared = byClass.get(EndpointPermissionDeclaration.DECLARED).size();
@@ -131,8 +118,6 @@ class Domain2EndpointPermissionScanTest {
                 + "\nHARDCODED_ROLE=" + hardcoded
                 + "\nNONE=" + none
                 + "\nTOTAL_DOMAIN2=" + domain2.size()
-                + "\nALLOWED_HARDCODED_ROLE=" + (hardcoded - unexpectedHardcoded.size())
-                + "\nUNEXPECTED_HARDCODED_ROLE=" + unexpectedHardcoded.size()
                 + "\n";
         System.out.println(counts);
         Files.createDirectories(COUNTS_OUT.getParent());
@@ -148,11 +133,6 @@ class Domain2EndpointPermissionScanTest {
             }
             report.append('\n');
         }
-        if (!byClass.get(EndpointPermissionDeclaration.HARDCODED_ROLE).isEmpty()) {
-            report.append("## DOCUMENTED_HARDCODED_ROLE\n");
-            report.append("OPS-only: PATCH .../test-mode, PATCH .../webhook-secret\n");
-            report.append("Authenticated client config: GET .../active/portone-client-config\n\n");
-        }
         Files.createDirectories(REPORT_OUT.getParent());
         Files.writeString(REPORT_OUT, report.toString(), StandardCharsets.UTF_8);
 
@@ -160,21 +140,10 @@ class Domain2EndpointPermissionScanTest {
                 .as("domain2 NONE 잔여\n" + String.join("\n",
                         byClass.get(EndpointPermissionDeclaration.NONE)))
                 .isEmpty();
-        assertThat(unexpectedHardcoded)
-                .as("domain2 비허용 HARDCODED_ROLE\n" + String.join("\n", unexpectedHardcoded))
-                .isEmpty();
-    }
-
-    private static boolean isAllowedHardcoded(String handlerKey) {
-        String path = handlerKey.contains(" ")
-                ? handlerKey.substring(handlerKey.indexOf(' ') + 1)
-                : handlerKey;
-        for (String marker : ALLOWED_HARDCODED_PATH_MARKERS) {
-            if (path.contains(marker)) {
-                return true;
-            }
-        }
-        return false;
+        assertThat(hardcoded)
+                .as("domain2 HARDCODED_ROLE 잔여\n" + String.join("\n",
+                        byClass.get(EndpointPermissionDeclaration.HARDCODED_ROLE)))
+                .isEqualTo(0);
     }
 
     private static boolean isDomain2Path(String path) {

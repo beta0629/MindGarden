@@ -1,6 +1,7 @@
 package com.coresolution.consultation.security;
 
 import com.coresolution.consultation.constant.AdminCatalogPermissions;
+import com.coresolution.consultation.constant.AdminOnlyCatalogPermissions;
 import com.coresolution.consultation.constant.ErpRestrictedPermissions;
 import com.coresolution.consultation.constant.PaymentSelfPermissions;
 import com.coresolution.consultation.constant.SalarySelfPermissions;
@@ -54,6 +55,13 @@ public final class PermissionExpressionConstants {
     /** 플랫폼 OPS 전용 (의도적 HARDCODED_ROLE — CatalogPermissionEvaluator 미사용). */
     public static final String HAS_OPS_AUTHORITY =
             "hasAuthority('" + SecurityRoleConstants.ROLE_OPS + "')";
+
+    /**
+     * OPS 시스템 설정(PG test-mode·webhook-secret·portone-client-config) —
+     * ADMIN 전용. STAFF/CONSULTANT/CLIENT 는 DB 부여와 무관 거부.
+     */
+    public static final String HAS_OPS_SYSTEM_CONFIG =
+            "hasPermission(null, '" + AdminOnlyCatalogPermissions.OPS_SYSTEM_CONFIG + "')";
 
     /** 통합 재무 조회 */
     public static final String HAS_INTEGRATED_FINANCE_VIEW =

@@ -18,7 +18,6 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
@@ -33,16 +32,15 @@ import java.util.List;
  * <p>Domain-2:
  * <ul>
  *   <li>CRUD·조회·연결테스트 — catalog {@code SYSTEM_CONFIGURATION} (ADMIN 단락).</li>
- *   <li>{@code PATCH /{configId}/test-mode}, {@code PATCH /{configId}/webhook-secret} —
- *       플랫폼 {@code ROLE_OPS} 전용 (의도적 HARDCODED_ROLE). ADMIN 은 본문에서 403.</li>
- *   <li>{@code GET /active/portone-client-config} — 시크릿 미포함, 인증 사용자 허용
- *       ({@code isAuthenticated}, 의도적 HARDCODED_ROLE).</li>
+ *   <li>{@code PATCH /{configId}/test-mode}, {@code PATCH /{configId}/webhook-secret},
+ *       {@code GET /active/portone-client-config} — catalog {@code OPS_SYSTEM_CONFIG}
+ *       (ADMIN-only, DB 부여 미참조).</li>
  * </ul>
  * 
  * @author CoreSolution
- * @version 3.1.0
+ * @version 3.2.0
  * @since 2025-01-XX
- * @updated 2026-12-08 - Domain-2 SYSTEM_CONFIGURATION / OPS 분리
+ * @updated 2026-12-08 - Domain-2 OPS_SYSTEM_CONFIG (HARDCODED_ROLE 제거)
  */
 @Slf4j
 @RestController
@@ -50,14 +48,6 @@ import java.util.List;
 @RequiredArgsConstructor
 @Tag(name = "테넌트 PG 설정", description = "테넌트 포털 PG 설정 관리 API")
 public class TenantPgConfigurationController extends BaseApiController {
-
-    /** P0 보안(2026-10-03): testMode 변경 차단 메시지. */
-    static final String MSG_PG_TEST_MODE_OPS_ONLY =
-            "PG 테스트 모드는 운영자 전용입니다. 테넌트 관리자 경로에서는 변경할 수 없습니다.";
-
-    /** P0 보안(2026-10-03): 웹훅 시크릿 변경 차단 메시지. */
-    static final String MSG_PG_WEBHOOK_SECRET_OPS_ONLY =
-            "PG 웹훅 시크릿은 운영자 전용입니다. 테넌트 관리자 경로에서는 변경할 수 없습니다.";
 
     private final TenantPgConfigurationService pgConfigurationService;
     private final TenantAccessControlService accessControlService;
@@ -194,36 +184,32 @@ public class TenantPgConfigurationController extends BaseApiController {
     }
 
     /**
-     * PG 설정 테스트 모드 변경 — ROLE_OPS 전용. ROLE_ADMIN 은 403.
-     *
-     * <p>testMode 는 실결제/테스트 결제를 가르는 스위치이므로 센터 ADMIN 은 변경할 수 없다.
-     * OPS HQ 는 테넌트 경로 또는 ops alias 로 변경한다.
+     * PG 설정 테스트 모드 변경 — catalog {@code OPS_SYSTEM_CONFIG} (ADMIN 전용).
      *
      * @param tenantId 테넌트 ID
      * @param configId PG 설정 ID
      * @param request  testMode 요청
-     * @return 변경된 PG 설정 (OPS) 또는 403 (ADMIN)
+     * @return 변경된 PG 설정
      */
     @Operation(
-            summary = "PG 테스트 모드 변경 (OPS 전용)",
-            description = "ROLE_OPS 만 testMode 를 변경할 수 있습니다. ROLE_ADMIN 은 403."
+            summary = "PG 테스트 모드 변경 (ADMIN)",
+            description = "OPS_SYSTEM_CONFIG(ADMIN) 만 testMode 를 변경할 수 있습니다."
     )
     @ApiResponses(value = {
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "변경 성공",
                     content = @Content(schema = @Schema(implementation = TenantPgConfigurationResponse.class))),
-            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403", description = "ADMIN/비OPS 거부")
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403", description = "권한 없음")
     })
     @PatchMapping("/{configId}/test-mode")
-    @PreAuthorize(PermissionExpressionConstants.HAS_OPS_AUTHORITY)
+    @PreAuthorize(PermissionExpressionConstants.HAS_OPS_SYSTEM_CONFIG)
     public ResponseEntity<ApiResponse<TenantPgConfigurationResponse>> patchTestMode(
             @Parameter(description = "테넌트 ID", required = true) @PathVariable String tenantId,
             @Parameter(description = "PG 설정 ID", required = true) @PathVariable String configId,
             @Valid @RequestBody PgConfigurationTestModePatchRequest request) {
 
-        denyAdminAllowOpsOnly(MSG_PG_TEST_MODE_OPS_ONLY);
         accessControlService.validateTenantAccess(tenantId);
 
-        log.info("PG 테스트 모드 변경(OPS): tenantId={}, configId={}, testMode={}",
+        log.info("PG 테스트 모드 변경: tenantId={}, configId={}, testMode={}",
                 tenantId, configId, request.getTestMode());
         TenantPgConfigurationResponse response =
                 pgConfigurationService.patchTestMode(tenantId, configId, request.getTestMode());
@@ -231,55 +217,40 @@ public class TenantPgConfigurationController extends BaseApiController {
     }
 
     /**
-     * PG 설정 포트원 웹훅 시크릿 변경 — ROLE_OPS 전용. ROLE_ADMIN 은 403.
+     * PG 설정 포트원 웹훅 시크릿 변경 — catalog {@code OPS_SYSTEM_CONFIG} (ADMIN 전용).
      *
-     * <p>웹훅 시크릿은 결제 통지 위조를 막는 공유 비밀이므로 센터 ADMIN 은 교체할 수 없다.
-     * 응답·로그에 평문 시크릿을 남기지 않는다.
+     * <p>응답·로그에 평문 시크릿을 남기지 않는다 ({@code secretLength} 만 기록).</p>
      *
      * @param tenantId 테넌트 ID
      * @param configId PG 설정 ID
      * @param request  시크릿 요청
-     * @return 변경된 PG 설정 (OPS) 또는 403 (ADMIN)
+     * @return 변경된 PG 설정
      */
     @Operation(
-            summary = "PG 웹훅 시크릿 변경 (OPS 전용)",
-            description = "ROLE_OPS 만 웹훅 시크릿을 변경할 수 있습니다. ROLE_ADMIN 은 403. 평문 시크릿은 응답에 포함되지 않습니다."
+            summary = "PG 웹훅 시크릿 변경 (ADMIN)",
+            description = "OPS_SYSTEM_CONFIG(ADMIN) 만 웹훅 시크릿을 변경할 수 있습니다. 평문 시크릿은 응답에 포함되지 않습니다."
     )
     @ApiResponses(value = {
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "변경 성공",
                     content = @Content(schema = @Schema(implementation = TenantPgConfigurationResponse.class))),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "시크릿 형식 오류"),
-            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403", description = "ADMIN/비OPS 거부")
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403", description = "권한 없음")
     })
     @PatchMapping("/{configId}/webhook-secret")
-    @PreAuthorize(PermissionExpressionConstants.HAS_OPS_AUTHORITY)
+    @PreAuthorize(PermissionExpressionConstants.HAS_OPS_SYSTEM_CONFIG)
     public ResponseEntity<ApiResponse<TenantPgConfigurationResponse>> patchWebhookSecret(
             @Parameter(description = "테넌트 ID", required = true) @PathVariable String tenantId,
             @Parameter(description = "PG 설정 ID", required = true) @PathVariable String configId,
             @Valid @RequestBody PgConfigurationWebhookSecretPatchRequest request) {
 
-        denyAdminAllowOpsOnly(MSG_PG_WEBHOOK_SECRET_OPS_ONLY);
         accessControlService.validateTenantAccess(tenantId);
 
         int secretLength = request.getWebhookSecret() != null ? request.getWebhookSecret().trim().length() : 0;
-        log.info("PG 웹훅 시크릿 변경(OPS): tenantId={}, configId={}, secretLength={}",
+        log.info("PG 웹훅 시크릿 변경: tenantId={}, configId={}, secretLength={}",
                 tenantId, configId, secretLength);
         TenantPgConfigurationResponse response =
                 pgConfigurationService.patchWebhookSecret(tenantId, configId, request.getWebhookSecret());
         return updated("PG 웹훅 시크릿이 변경되었습니다.", response);
-    }
-
-    /**
-     * 테넌트 경로의 ops-only 엔드포인트에서 ROLE_ADMIN 을 거부한다.
-     * (addFilters=false IT 에서도 메서드 본문이 ADMIN 403 을 보장한다.)
-     *
-     * @param message AccessDeniedException 메시지
-     */
-    private void denyAdminAllowOpsOnly(String message) {
-        if (!accessControlService.hasOpsRole()) {
-            log.warn("PG ops-only 엔드포인트 거부(ADMIN/비OPS): message={}", message);
-            throw new AccessDeniedException(message);
-        }
     }
     
     /**
@@ -339,12 +310,13 @@ public class TenantPgConfigurationController extends BaseApiController {
     }
 
     /**
-     * 포트원 V2 브라우저 SDK 용 공개 클라이언트 설정(시크릿 미포함).
+     * 포트원 V2 브라우저 SDK 용 클라이언트 설정(시크릿 미포함) —
+     * catalog {@code OPS_SYSTEM_CONFIG} (ADMIN 전용).
      * ACTIVE+APPROVED IAMPORT 설정의 storeId·channelKey(testMode 해석)·testMode 만 반환한다.
      */
     @Operation(
-            summary = "포트원 클라이언트 설정 조회",
-            description = "브라우저 requestPayment 에 필요한 storeId·channelKey 를 반환합니다. API Secret/웹훅 시크릿은 포함하지 않습니다."
+            summary = "포트원 클라이언트 설정 조회 (ADMIN)",
+            description = "OPS_SYSTEM_CONFIG(ADMIN) 만 조회. 브라우저 requestPayment 에 필요한 storeId·channelKey 를 반환합니다. API Secret/웹훅 시크릿은 포함하지 않습니다."
     )
     @ApiResponses(value = {
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "조회 성공",
@@ -353,7 +325,7 @@ public class TenantPgConfigurationController extends BaseApiController {
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403", description = "권한 없음")
     })
     @GetMapping("/active/portone-client-config")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize(PermissionExpressionConstants.HAS_OPS_SYSTEM_CONFIG)
     public ResponseEntity<ApiResponse<PortOneClientConfigResponse>> getActivePortOneClientConfig(
             @Parameter(description = "테넌트 ID", required = true) @PathVariable String tenantId) {
 

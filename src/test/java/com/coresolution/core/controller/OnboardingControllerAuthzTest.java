@@ -6,21 +6,22 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
-import com.coresolution.consultation.config.MindgardenSecurityProperties;
-import com.coresolution.consultation.repository.UserRepository;
-import com.coresolution.consultation.util.OAuth2DomainUtil;
 import com.coresolution.core.controller.dto.OnboardingDecisionRequest;
 import com.coresolution.core.controller.dto.OnboardingUpdateRequest;
+import com.coresolution.core.controller.ops.OpsOnboardingController;
 import com.coresolution.core.domain.onboarding.OnboardingStatus;
-import com.coresolution.core.security.CaptchaVerifier;
 import com.coresolution.core.service.OnboardingService;
+import com.coresolution.consultation.repository.UserRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.validation.Validation;
+import jakarta.validation.Validator;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.access.AccessDeniedException;
@@ -28,20 +29,17 @@ import org.springframework.security.authentication.AuthenticationCredentialsNotF
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.test.util.ReflectionTestUtils;
-
-import java.util.List;
 
 /**
- * OnboardingController 민감 엔드포인트 fail-closed 권한 가드 단위 테스트.
+ * OpsOnboardingController 민감 엔드포인트 fail-closed 권한 가드 단위 테스트.
  *
- * <p>P0: URI prefix 분기 제거 후 양 매핑 모두 {@code requireOps()} 가 적용되는지 검증.</p>
+ * <p>공개 prefix 분리 후 OPS 전용 컨트롤러의 {@code requireOps()} 를 검증한다.</p>
  *
  * @author CoreSolution
  * @since 2026-09-08
  */
 @ExtendWith(MockitoExtension.class)
-@DisplayName("OnboardingController — 민감 API OPS fail-closed")
+@DisplayName("OpsOnboardingController — 민감 API OPS fail-closed")
 class OnboardingControllerAuthzTest {
 
     @Mock
@@ -53,26 +51,14 @@ class OnboardingControllerAuthzTest {
     @Mock
     private ObjectMapper objectMapper;
 
-    @Mock
-    private CaptchaVerifier captchaVerifier;
-
-    @Mock
-    private MindgardenSecurityProperties mindgardenSecurityProperties;
-
-    @InjectMocks
-    private OnboardingController onboardingController;
+    private OpsOnboardingController opsOnboardingController;
 
     @BeforeEach
     void setUp() {
         SecurityContextHolder.clearContext();
-        OAuth2DomainUtil oauth2DomainUtil = new OAuth2DomainUtil();
-        ReflectionTestUtils.setField(oauth2DomainUtil, "mainDomainsConfig",
-                "core-solution.co.kr,dev.core-solution.co.kr");
-        ReflectionTestUtils.setField(oauth2DomainUtil, "subdomainPatternsConfig",
-                "^dev\\.core-solution\\.co\\.kr$,.*\\.dev\\.core-solution\\.co\\.kr,.*\\.core-solution\\.co\\.kr");
-        ReflectionTestUtils.setField(oauth2DomainUtil, "removeRegexPattern", true);
-        oauth2DomainUtil.init();
-        ReflectionTestUtils.setField(onboardingController, "oauth2DomainUtil", oauth2DomainUtil);
+        Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
+        opsOnboardingController = new OpsOnboardingController(
+                onboardingService, userRepository, objectMapper, validator);
     }
 
     @AfterEach
@@ -86,7 +72,7 @@ class OnboardingControllerAuthzTest {
         OnboardingDecisionRequest payload =
                 new OnboardingDecisionRequest(OnboardingStatus.APPROVED, "actor-1", "note");
 
-        assertThatThrownBy(() -> onboardingController.decide(1L, payload))
+        assertThatThrownBy(() -> opsOnboardingController.decide(1L, payload))
                 .isInstanceOf(AuthenticationCredentialsNotFoundException.class);
 
         verifyNoInteractions(onboardingService);
@@ -95,7 +81,7 @@ class OnboardingControllerAuthzTest {
     @Test
     @DisplayName("미인증 getPendingRequests → AuthenticationCredentialsNotFoundException")
     void getPendingRequests_unauthenticated_throws() {
-        assertThatThrownBy(() -> onboardingController.getPendingRequests())
+        assertThatThrownBy(() -> opsOnboardingController.getPendingRequests())
                 .isInstanceOf(AuthenticationCredentialsNotFoundException.class);
 
         verifyNoInteractions(onboardingService);
@@ -104,7 +90,7 @@ class OnboardingControllerAuthzTest {
     @Test
     @DisplayName("미인증 getRequest → AuthenticationCredentialsNotFoundException")
     void getRequest_unauthenticated_throws() {
-        assertThatThrownBy(() -> onboardingController.getRequest(99L))
+        assertThatThrownBy(() -> opsOnboardingController.getRequest(99L))
                 .isInstanceOf(AuthenticationCredentialsNotFoundException.class);
 
         verify(onboardingService, never()).getById(99L);
@@ -122,7 +108,7 @@ class OnboardingControllerAuthzTest {
         OnboardingDecisionRequest payload =
                 new OnboardingDecisionRequest(OnboardingStatus.REJECTED, "actor-1", "no");
 
-        assertThatThrownBy(() -> onboardingController.decide(1L, payload))
+        assertThatThrownBy(() -> opsOnboardingController.decide(1L, payload))
                 .isInstanceOf(AccessDeniedException.class);
 
         verifyNoInteractions(onboardingService);
@@ -134,7 +120,7 @@ class OnboardingControllerAuthzTest {
         OnboardingUpdateRequest payload =
                 new OnboardingUpdateRequest("changed-name-must-not-persist", null, null, null, null);
 
-        assertThatThrownBy(() -> onboardingController.update(910_001L, payload))
+        assertThatThrownBy(() -> opsOnboardingController.update(910_001L, payload))
                 .isInstanceOf(AuthenticationCredentialsNotFoundException.class);
 
         verify(onboardingService, never()).update(any(), any(), any(), any(), any(), any());
@@ -143,8 +129,38 @@ class OnboardingControllerAuthzTest {
     @Test
     @DisplayName("미인증 retryApproval → AuthenticationCredentialsNotFoundException")
     void retryApproval_unauthenticated_throws() {
-        assertThatThrownBy(() -> onboardingController.retryApproval(1L, null))
+        assertThatThrownBy(() -> opsOnboardingController.retryApproval(1L, null))
                 .isInstanceOf(AuthenticationCredentialsNotFoundException.class);
+
+        verifyNoInteractions(onboardingService);
+    }
+
+    @Test
+    @DisplayName("ROLE_ADMIN 만으로는 retry-initialization 거부 (바디 없어도 서비스 미호출)")
+    void retryInitialization_adminWithoutOps_throwsAccessDenied() {
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(
+                        "admin-user",
+                        "n/a",
+                        List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))));
+
+        assertThatThrownBy(() -> opsOnboardingController.retryInitialization(1L, null))
+                .isInstanceOf(AccessDeniedException.class);
+
+        verifyNoInteractions(onboardingService);
+    }
+
+    @Test
+    @DisplayName("ROLE_ADMIN 만으로는 retry-initialization 거부 (empty map)")
+    void retryInitialization_adminEmptyBody_throwsAccessDenied() {
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(
+                        "admin-user",
+                        "n/a",
+                        List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))));
+
+        assertThatThrownBy(() -> opsOnboardingController.retryInitialization(1L, Map.of()))
+                .isInstanceOf(AccessDeniedException.class);
 
         verifyNoInteractions(onboardingService);
     }

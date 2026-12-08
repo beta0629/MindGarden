@@ -194,54 +194,56 @@ class SecurityConfigAnyRequestAuthenticatedRegressionIntegrationTest {
     }
 
     @Test
-    @DisplayName("민감 온보딩 GET /api/v1/onboarding/requests/pending 미인증 → 401 (SecurityConfig authenticated)")
-    void onboardingSensitivePending_withoutAuth_isUnauthorizedOrForbidden() throws Exception {
+    @DisplayName("삭제된 공개 OPS alias GET /api/v1/onboarding/requests/pending → 404 (핸들러 미매핑)")
+    void onboardingPublicOpsAliasPending_withoutAuth_isNotFound() throws Exception {
         int status = mockMvc.perform(get("/api/v1/onboarding/requests/pending"))
                 .andReturn().getResponse().getStatus();
 
         assertThat(status)
-                .as("P0: 민감 온보딩 pending 은 SecurityConfig authenticated 매처로 미인증 시 401 이어야 합니다.")
-                .isEqualTo(401);
+                .as("P0: 공개 prefix OPS alias 는 제거되어 404 이어야 합니다.")
+                .isEqualTo(404);
     }
 
     @Test
-    @DisplayName("민감 온보딩 GET /api/v1/onboarding/requests (list) 미인증 → 401")
-    void onboardingSensitiveList_withoutAuth_isUnauthorized() throws Exception {
+    @DisplayName("삭제된 공개 OPS alias GET /api/v1/onboarding/requests (list) → 404/405 (GET 핸들러 없음)")
+    void onboardingPublicOpsAliasList_withoutAuth_isNotFound() throws Exception {
         int status = mockMvc.perform(get("/api/v1/onboarding/requests"))
                 .andReturn().getResponse().getStatus();
 
+        // POST /requests 만 공개 매핑되어 GET 은 405(Method Not Allowed) 또는 404.
         assertThat(status)
-                .as("P0: GET /api/v1/onboarding/requests (exact list) 는 authenticated 이어야 합니다.")
-                .isEqualTo(401);
+                .as("P0: GET /api/v1/onboarding/requests list OPS alias 는 없어야 합니다.")
+                .isIn(404, 405);
     }
 
     @Test
-    @DisplayName("민감 온보딩 GET /api/v1/onboarding/requests/{numericId} 미인증 → 401")
-    void onboardingSensitiveGetById_withoutAuth_isUnauthorized() throws Exception {
+    @DisplayName("삭제된 공개 OPS alias GET /api/v1/onboarding/requests/{numericId} → 404")
+    void onboardingPublicOpsAliasGetById_withoutAuth_isNotFound() throws Exception {
         int status = mockMvc.perform(get("/api/v1/onboarding/requests/1"))
                 .andReturn().getResponse().getStatus();
 
         assertThat(status)
-                .as("P0: GET /api/v1/onboarding/requests/{id:\\d+} 는 authenticated 이어야 합니다.")
-                .isEqualTo(401);
+                .as("P0: GET /api/v1/onboarding/requests/{id} OPS alias 는 제거되어 404 이어야 합니다.")
+                .isEqualTo(404);
     }
 
     @Test
-    @DisplayName("민감 온보딩 PUT /api/v1/onboarding/requests/{numericId} 미인증 → 401")
-    void onboardingSensitivePutById_withoutAuth_isUnauthorized() throws Exception {
+    @DisplayName("삭제된 공개 OPS alias PUT → 4xx (핸들러 없음 또는 CSRF fail-closed, 200 금지)")
+    void onboardingPublicOpsAliasPutById_withoutAuth_isClientError() throws Exception {
         int status = mockMvc.perform(put("/api/v1/onboarding/requests/1")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"tenantName\":\"probe\"}"))
                 .andReturn().getResponse().getStatus();
 
+        // 핸들러 미매핑(404) 또는 CSRF AccessDenied→EntryPoint(401). 성공(2xx) 금지.
         assertThat(status)
-                .as("P0: PUT /api/v1/onboarding/requests/{id:\\d+} 는 authenticated 이어야 합니다.")
-                .isEqualTo(401);
+                .as("P0: PUT 공개 OPS alias 는 성공하면 안 됩니다.")
+                .isIn(401, 403, 404);
     }
 
     @Test
-    @DisplayName("민감 온보딩 POST /api/v1/onboarding/requests/{id}/decision 미인증 → 401")
-    void onboardingSensitiveDecision_withoutAuth_isUnauthorizedOrForbidden() throws Exception {
+    @DisplayName("삭제된 공개 OPS alias POST decision → 4xx (핸들러 없음 또는 CSRF fail-closed)")
+    void onboardingPublicOpsAliasDecision_withoutAuth_isClientError() throws Exception {
         int status = mockMvc.perform(
                         org.springframework.test.web.servlet.request.MockMvcRequestBuilders
                                 .post("/api/v1/onboarding/requests/1/decision")
@@ -250,8 +252,8 @@ class SecurityConfigAnyRequestAuthenticatedRegressionIntegrationTest {
                 .andReturn().getResponse().getStatus();
 
         assertThat(status)
-                .as("P0: 민감 온보딩 decision 은 SecurityConfig authenticated 매처로 미인증 시 401 이어야 합니다.")
-                .isEqualTo(401);
+                .as("P0: 공개 prefix decision alias 는 성공하면 안 됩니다.")
+                .isIn(401, 403, 404);
     }
 
     @Test

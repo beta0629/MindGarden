@@ -54,7 +54,7 @@ public final class AdminServiceUserFacingMessages {
             "테넌트는 필수입니다. MappingID=%d";
 
     public static final String MSG_TENANT_REQUIRED_ERP_MAPPING_SYNC_FMT =
-            "테넌트는 필수입니다. ERP 매핑 정보 동기화를 수행할 수 없습니다. MappingID=%d";
+            "테넌트는 필수입니다. ERP 배정 정보 동기화를 수행할 수 없습니다. MappingID=%d";
 
     public static final String MSG_REQUEST_BODY_MISSING = "요청 본문이 없습니다.";
 
@@ -81,7 +81,7 @@ public final class AdminServiceUserFacingMessages {
     public static final String MSG_CANNOT_DELETE_NON_CONSULTANT = "상담사가 아닌 사용자는 삭제할 수 없습니다.";
 
     public static final String MSG_CONSULTANT_ACTIVE_MAPPINGS_TRANSFER_FMT =
-            "상담사에게 %d 개의 활성 매칭이 있습니다. 먼저 다른 상담사로 이전 처리해주세요.";
+            "상담사에게 %d 개의 활성 배정이 있습니다. 먼저 다른 상담사로 이전 처리해주세요.";
 
     public static final String MSG_CONSULTANT_FUTURE_SCHEDULES_TRANSFER_FMT =
             "상담사에게 %d 개의 예정된 스케줄이 있습니다. 먼저 다른 상담사로 이전 처리해주세요.";
@@ -122,11 +122,11 @@ public final class AdminServiceUserFacingMessages {
     public static final String MSG_CANNOT_DELETE_NON_CLIENT = "내담자가 아닌 사용자는 삭제할 수 없습니다.";
 
     public static final String MSG_CLIENT_ACTIVE_MAPPINGS_REMAINING_SESSIONS_FMT =
-            "내담자에게 %d 개의 활성 매칭에서 총 %d 회기가 남아있습니다. "
+            "내담자에게 %d 개의 활성 배정에서 총 %d 회기가 남아있습니다. "
                     + "회기 소진 또는 환불 처리 후 삭제해주세요.";
 
     public static final String MSG_CLIENT_PENDING_PAYMENT_MAPPINGS_FMT =
-            "내담자에게 %d 개의 결제 대기 중인 매칭이 있습니다. 결제 처리 완료 후 삭제해주세요.";
+            "내담자에게 %d 개의 결제 대기 중인 배정이 있습니다. 결제 처리 완료 후 삭제해주세요.";
 
     public static final String MSG_CLIENT_ALREADY_DELETED_BY_ADMIN =
             "이미 삭제 대기(어드민 강제 종료) 상태입니다.";
@@ -140,23 +140,23 @@ public final class AdminServiceUserFacingMessages {
 
     public static final String MSG_NOT_CLIENT_USER = "내담자가 아닌 사용자입니다.";
 
-    public static final String MSG_MAPPING_ALREADY_TERMINATED = "이미 종료된 매칭입니다.";
+    public static final String MSG_MAPPING_ALREADY_TERMINATED = "이미 종료된 배정입니다.";
 
     /** 일괄 결제 확인·취소 — mappingIds 누락·빈 목록 */
-    public static final String MSG_BULK_MAPPING_IDS_REQUIRED = "처리할 매칭을 하나 이상 선택해 주세요.";
+    public static final String MSG_BULK_MAPPING_IDS_REQUIRED = "처리할 배정을 하나 이상 선택해 주세요.";
 
     /** 일괄 결제 확인·취소 — 숫자가 아닌·0 이하·범위를 넘는 id */
-    public static final String MSG_BULK_MAPPING_IDS_INVALID = "매칭 ID 형식이 올바르지 않습니다.";
+    public static final String MSG_BULK_MAPPING_IDS_INVALID = "배정 ID 형식이 올바르지 않습니다.";
 
     /** 일괄 결제 확인·취소 — 한 번에 처리할 수 있는 개수 초과 (인자: 최대 개수) */
     public static final String MSG_BULK_MAPPING_IDS_TOO_MANY_FMT = "한 번에 최대 %d건까지 처리할 수 있습니다.";
 
     /** 일괄 결제 취소 — 쇼핑 주문(PG) 결제 매칭은 주문 환불 화면에서만 */
     public static final String MSG_BULK_CANCEL_SHOP_ORDER_REFUND_REQUIRED =
-            "쇼핑 주문으로 결제된 매칭이 포함되어 있습니다. 주문 환불에서 처리해 주세요.";
+            "쇼핑 주문으로 결제된 배정이 포함되어 있습니다. 주문 환불에서 처리해 주세요.";
 
     /** 일괄 결제 확인 — 결제 대기가 아닌 매칭 포함 */
-    public static final String MSG_BULK_CONFIRM_NOT_PENDING_PAYMENT = "결제 대기 상태가 아닌 매칭이 포함되어 있습니다.";
+    public static final String MSG_BULK_CONFIRM_NOT_PENDING_PAYMENT = "결제 대기 상태가 아닌 배정이 포함되어 있습니다.";
 
     /** 일괄 결제 확인 — 결제 수단 누락 */
     public static final String MSG_BULK_CONFIRM_PAYMENT_METHOD_REQUIRED = "결제 수단을 선택해 주세요.";
@@ -166,19 +166,19 @@ public final class AdminServiceUserFacingMessages {
 
     /** 일괄 결제 확인(2건 이상) — 금액이 선택한 매칭 패키지 금액 합계와 다르거나 패키지 금액이 없는 매칭 포함 */
     public static final String MSG_BULK_CONFIRM_AMOUNT_MISMATCH =
-            "여러 매칭을 함께 확인할 때는 결제 금액이 선택한 매칭 패키지 금액 합계와 같아야 합니다.";
+            "여러 배정을 함께 확인할 때는 결제 금액이 선택한 배정 패키지 금액 합계와 같아야 합니다.";
 
     /** 일괄 처리 — 일부 매칭만 처리됨(처리된 매칭은 반영 유지, 실패 매칭은 롤백) */
     public static final String MSG_BULK_MAPPING_PARTIAL_FAILURE =
-            "일부 매칭을 처리하지 못했습니다. 처리된 매칭은 반영되었으니 매칭별 결과를 확인해 주세요.";
+            "일부 배정을 처리하지 못했습니다. 처리된 배정은 반영되었으니 배정별 결과를 확인해 주세요.";
 
     /** 일괄 처리 — 이번 요청으로 처리된 매칭이 없음(모든 매칭 실패, 변경 없음) */
     public static final String MSG_BULK_MAPPING_ALL_FAILED =
-            "선택한 매칭을 처리하지 못했습니다. 변경된 내용은 없으니 매칭별 결과를 확인해 주세요.";
+            "선택한 배정을 처리하지 못했습니다. 변경된 내용은 없으니 배정별 결과를 확인해 주세요.";
 
     /** 일괄 처리 매칭별 결과 — 원인을 안내할 수 없는 처리 실패(그 매칭 변경은 롤백) */
     public static final String MSG_BULK_MAPPING_ITEM_FAILED =
-            "이 매칭은 처리하지 못해 변경 없이 그대로 두었습니다. 잠시 후 다시 시도해 주세요.";
+            "이 배정은 처리하지 못해 변경 없이 그대로 두었습니다. 잠시 후 다시 시도해 주세요.";
 
     /** 환불 전표 기록 실패 — 기관 세율 공통코드 미설정 (매칭 변경 롤백). */
     public static final String MSG_REFUND_LEDGER_TAX_RATE_NOT_CONFIGURED =
@@ -190,11 +190,11 @@ public final class AdminServiceUserFacingMessages {
 
     /** 입금 확인 수입 전표 또는 매칭 패키지 ERP 동기화 실패 — 매칭 변경 없음(롤백). */
     public static final String MSG_MAPPING_ERP_SYNC_FAILED =
-            "재무(ERP) 거래를 기록하지 못해 처리를 취소했습니다. 매칭은 바뀌지 않았습니다. 잠시 후 다시 시도해 주세요.";
+            "재무(ERP) 거래를 기록하지 못해 처리를 취소했습니다. 배정은 바뀌지 않았습니다. 잠시 후 다시 시도해 주세요.";
 
     /** 입금 확인된 쇼핑·타기관 연계·추가 패키지 매칭의 금액·회기 변경 — ERP 동기화 경로 없음. */
     public static final String MSG_MAPPING_ERP_SYNC_UNSUPPORTED =
-            "입금 확인된 이 매칭은 여기서 금액·회기를 바꾸면 재무(ERP) 거래와 맞출 수 없어 처리하지 않았습니다. 환불 또는 추가 패키지로 처리해 주세요.";
+            "입금 확인된 이 배정은 여기서 금액·회기를 바꾸면 재무(ERP) 거래와 맞출 수 없어 처리하지 않았습니다. 환불 또는 추가 패키지로 처리해 주세요.";
 
     /**
      * 옵션 B v2.0 멱등성 가드 (Q6 Carbon Copy, 2026-05-28).
@@ -204,7 +204,7 @@ public final class AdminServiceUserFacingMessages {
      * 사용자에게 노출되는 토스트/응답 메시지.</p>
      */
     public static final String MSG_MAPPING_ALREADY_PROCESSED =
-            "이미 처리 중입니다. 새 매칭 카드로 확인하세요.";
+            "이미 처리 중입니다. 새 배정 카드로 확인하세요.";
 
     /**
      * 원샷 결제+활성화 — 공통코드 PAYMENT_METHOD 에 없는 결제 방식.
@@ -222,7 +222,7 @@ public final class AdminServiceUserFacingMessages {
             "환불 가능 금액이 없습니다. 결제액 %,d원 중 %,d원이 이미 환불되었습니다.";
 
     public static final String MSG_TRANSFER_CONSULTANT_ACTIVE_MAPPING_ONLY =
-            "활성 상태의 매칭만 상담사를 변경할 수 있습니다.";
+            "활성 상태의 배정만 상담사를 변경할 수 있습니다.";
 
     public static final String MSG_REFUND_SESSIONS_EXCEED_REMAINING_FMT =
             "환불 요청 회기수(%d)가 남은 회기수(%d)보다 많습니다.";
@@ -241,9 +241,9 @@ public final class AdminServiceUserFacingMessages {
     public static final String MSG_USERS_TENANT_ID_EMPTY_CLIENT_SAVE_ABORT =
             "users.tenant_id가 비어 있어 clients 저장을 중단합니다.";
 
-    public static final String MSG_MAPPING_NOT_FOUND_WITH_ID_FMT = "매칭을 찾을 수 없습니다: %d";
+    public static final String MSG_MAPPING_NOT_FOUND_WITH_ID_FMT = "배정을 찾을 수 없습니다: %d";
 
-    public static final String MSG_MAPPING_NOT_FOUND = "매칭을 찾을 수 없습니다.";
+    public static final String MSG_MAPPING_NOT_FOUND = "배정을 찾을 수 없습니다.";
 
     public static final String MSG_CONSULTANT_NOT_FOUND = "상담사를 찾을 수 없습니다.";
 
@@ -255,7 +255,7 @@ public final class AdminServiceUserFacingMessages {
 
     public static final String MSG_CLIENT_NOT_FOUND = "내담자를 찾을 수 없습니다.";
 
-    public static final String MSG_EXISTING_MAPPING_NOT_FOUND = "기존 매칭을 찾을 수 없습니다.";
+    public static final String MSG_EXISTING_MAPPING_NOT_FOUND = "기존 배정을 찾을 수 없습니다.";
 
     public static final String MSG_NEW_CONSULTANT_NOT_FOUND = "새 상담사를 찾을 수 없습니다.";
 
@@ -263,7 +263,7 @@ public final class AdminServiceUserFacingMessages {
      * 동일 매핑 in-place 상담사 변경 시, 대상 상담사·내담자 쌍에 이미 ACTIVE 매칭이 있는 경우.
      */
     public static final String MSG_MAPPING_CONSULTANT_TARGET_CONFLICT =
-            "선택한 상담사와 해당 내담자의 활성 매칭이 이미 있습니다. 다른 상담사를 선택해 주세요.";
+            "선택한 상담사와 해당 내담자의 활성 배정이 이미 있습니다. 다른 상담사를 선택해 주세요.";
 
     /** EntityNotFoundException 등에서 사용하는 엔티티 유형 표시명(상담사) */
     public static final String ENTITY_LABEL_CONSULTANT = "상담사";
@@ -292,11 +292,11 @@ public final class AdminServiceUserFacingMessages {
 
     /** Path B 쇼핑 환불 ERP — tenantId 필수 */
     public static final String MSG_TENANT_ID_REQUIRED_SHOP_MAPPING_REFUND =
-            "테넌트 ID는 필수입니다. (쇼핑 주문 매핑 환불 ERP)";
+            "테넌트 ID는 필수입니다. (쇼핑 주문 배정 환불 ERP)";
 
     /** Path B 쇼핑 환불 ERP — mappingId 필수 */
     public static final String MSG_MAPPING_ID_REQUIRED_SHOP_REFUND =
-            "매핑 ID는 필수입니다. (쇼핑 주문 환불 ERP)";
+            "배정 ID는 필수입니다. (쇼핑 주문 환불 ERP)";
 
     /**
      * Path B 쇼핑 환불 ERP — posted INCOME 없이 EXPENSE 생성 금지 (fail-closed).
@@ -310,7 +310,7 @@ public final class AdminServiceUserFacingMessages {
      * 인자: tenantId, mappingId
      */
     public static final String MSG_SHOP_REFUND_AMOUNT_REQUIRED_FMT =
-            "쇼핑 환불 ERP 반대전표 금액이 없습니다(posted INCOME·매핑 금액 없음): tenantId=%s, mappingId=%s";
+            "쇼핑 환불 ERP 반대전표 금액이 없습니다(posted INCOME·배정 금액 없음): tenantId=%s, mappingId=%s";
 
     /**
      * Path B 쇼핑 환불 ERP — 주문 라인 titleSnapshot·회기 스냅샷 없이 EXPENSE 적요 산출 금지 (fail-closed).
@@ -328,7 +328,7 @@ public final class AdminServiceUserFacingMessages {
      * 인자: tenantId, mappingId
      */
     public static final String MSG_SHOP_INCOME_UNIQUE_SLOTS_FULL_FMT =
-            "Path B PAID ERP: 매핑 INCOME·ADDITIONAL 슬롯이 이미 사용 중이라 "
+            "Path B PAID ERP: 배정 INCOME·ADDITIONAL 슬롯이 이미 사용 중이라 "
                     + "현재 주문 입금 INCOME을 기표할 수 없습니다: tenantId=%s, mappingId=%s";
 
     /**
@@ -371,7 +371,7 @@ public final class AdminServiceUserFacingMessages {
     public static final String MSG_CONSULTANT_DELETE_NEED_TRANSFER_INTRO =
             "다음 사유로 인해 다른 상담사로 이전이 필요합니다:\n";
 
-    public static final String MSG_BULLET_CONSULTANT_ACTIVE_MAPPINGS_FMT = "• 활성 매칭: %d개\n";
+    public static final String MSG_BULLET_CONSULTANT_ACTIVE_MAPPINGS_FMT = "• 활성 배정: %d개\n";
 
     public static final String MSG_BULLET_CONSULTANT_TODAY_SCHEDULE_FMT = "• 오늘 스케줄: %d개\n";
 
@@ -400,7 +400,7 @@ public final class AdminServiceUserFacingMessages {
             "스케줄 자동 완료 처리에 실패했습니다. 잠시 후 다시 시도해 주세요.";
 
     public static final String MSG_DUPLICATE_MAPPING_MERGE_SUCCESS_FMT =
-            "중복 매칭 통합 완료: %d개 그룹 통합, %d개 매칭 종료";
+            "중복 배정 통합 완료: %d개 그룹 통합, %d개 배정 종료";
 
     public static final String MSG_VACATION_STATS_QUERY_FAILED_FMT = "휴가 통계 조회에 실패했습니다: %s";
 
@@ -493,11 +493,11 @@ public final class AdminServiceUserFacingMessages {
     /** UpdateMappingInfo p_updated_by — 수정자 이름이 없을 때. */
     public static final String ERP_MAPPING_PROCEDURE_ACTOR_FALLBACK = "System";
 
-    public static final String NOTES_DUPLICATE_MAPPING_MERGE_TERMINATED = "중복 매칭 통합으로 종료됨";
+    public static final String NOTES_DUPLICATE_MAPPING_MERGE_TERMINATED = "중복 배정 통합으로 종료됨";
 
     /** 신규 매칭 생성 시 기존 매칭 자동 종료로 매칭 notes에 append되는 문구 */
     public static final String NOTES_AUTO_TERMINATED_ON_NEW_MAPPING =
-            "새로운 매칭 생성으로 인한 자동 종료 - 회기 자동 소진";
+            "새로운 배정 생성으로 인한 자동 종료 - 회기 자동 소진";
 
     /**
      * 추가 패키지 결제용 매칭 notes 마커 (ERP 분기·병합 파서가 동일 문자열을 사용).
@@ -537,20 +537,20 @@ public final class AdminServiceUserFacingMessages {
      * 추가 패키지 확정 시 notes에서 타깃 ACTIVE ID를 파싱할 수 없을 때.
      */
     public static final String MSG_ADDITIONAL_MAPPING_TARGET_ID_MISSING =
-            "추가 매칭 notes에 타깃 활성 매칭 ID(activeMappingId)가 없습니다. 관리자에게 문의하세요.";
+            "추가 배정 notes에 타깃 활성 배정 ID(activeMappingId)가 없습니다. 관리자에게 문의하세요.";
 
     /**
      * 추가 패키지 확정 시 타깃 ACTIVE가 없거나 ACTIVE가 아닐 때 (인자: 타깃 매핑 ID).
      */
     public static final String MSG_ADDITIONAL_MAPPING_TARGET_ACTIVE_MISSING_FMT =
-            "추가 패키지를 합산할 활성 매칭을 찾을 수 없습니다 (매칭 #%d). "
-                    + "이중 활성 매칭을 막기 위해 신규 활성화를 중단했습니다.";
+            "추가 패키지를 합산할 활성 배정을 찾을 수 없습니다 (배정 #%d). "
+                    + "이중 활성 배정을 막기 위해 신규 활성화를 중단했습니다.";
 
     /**
      * 추가 패키지 타깃이 동일 상담사·내담자가 아닐 때.
      */
     public static final String MSG_ADDITIONAL_MAPPING_TARGET_PAIR_MISMATCH =
-            "추가 패키지 타깃 활성 매칭의 상담사·내담자가 일치하지 않습니다.";
+            "추가 패키지 타깃 활성 배정의 상담사·내담자가 일치하지 않습니다.";
 
     /** 추가 패키지 행의 totalSessions가 1 미만일 때. */
     public static final String MSG_ADDITIONAL_MAPPING_SESSIONS_INVALID =
@@ -632,7 +632,7 @@ public final class AdminServiceUserFacingMessages {
      * REFUND_AUTO_CANCEL 과 구분되도록 별도 prefix/코드를 사용한다(환불 거래·회기 보호 트리거 없음).</p>
      */
     public static final String SCHEDULE_NOTES_PREFIX_PENDING_PAYMENT_CANCEL =
-            "[PENDING_PAYMENT_CANCEL 결제 대기 매칭 취소로 인한 가예약 자동 취소] ";
+            "[PENDING_PAYMENT_CANCEL 결제 대기 배정 취소로 인한 가예약 자동 취소] ";
 
     /** R4 — 결제 대기(PENDING_PAYMENT) 매칭 관리자 취소 시 audit 사유 코드. */
     public static final String PENDING_PAYMENT_CANCEL_REASON_CODE = "PENDING_PAYMENT_CANCEL";
@@ -642,7 +642,7 @@ public final class AdminServiceUserFacingMessages {
      * 매핑 terminate/환불과 무관.
      */
     public static final String SCHEDULE_NOTES_PREFIX_DESYNC_CLEANUP =
-            "[DESYNC_CLEANUP 종료 매칭 잔여 일정 정리] ";
+            "[DESYNC_CLEANUP 종료 배정 잔여 일정 정리] ";
 
     /** desync-cleanup audit 사유 코드. */
     public static final String DESYNC_CLEANUP_REASON_CODE = "DESYNC_CLEANUP";
@@ -668,13 +668,13 @@ public final class AdminServiceUserFacingMessages {
     public static final String MSG_STATUS_CLOSE_REASON_REQUIRED = "종료 사유를 입력해 주세요.";
 
     /** 상태-only 종료 성공 메시지. */
-    public static final String MSG_STATUS_CLOSE_SUCCESS = "매칭이 종료 처리되었습니다.";
+    public static final String MSG_STATUS_CLOSE_SUCCESS = "배정이 종료 처리되었습니다.";
 
     /**
      * R4 — 결제 대기 매칭 관리자 취소 매핑 notes 한 줄 (인자: 일시, 사유, 취소된 가예약 수).
      */
     public static final String NOTES_PENDING_PAYMENT_CANCEL_LINE_FMT =
-            "[%s PENDING_PAYMENT 매칭 취소] %s (취소 가예약 %d건)";
+            "[%s PENDING_PAYMENT 배정 취소] %s (취소 가예약 %d건)";
 
     /**
      * 일정 CANCELLED 전이 시 연결된 매칭 동기 취소 audit 사유 코드.
@@ -698,6 +698,7 @@ public final class AdminServiceUserFacingMessages {
      * 일정 취소 → 매칭 동기 취소 notes 본문 마커.
      * rem&gt;0 잔여 매칭 복구 판정에 사용한다.
      */
+    /** 기존 notes 파서 계약 — 문자열 변경 금지(과거 매칭 표기 유지). */
     public static final String NOTES_SCHEDULE_CANCEL_LINKED_MAPPING_MARKER =
             "일정 취소로 매칭 동기 취소";
 
@@ -747,11 +748,11 @@ public final class AdminServiceUserFacingMessages {
      * 회계/ERP 용어 금지. 1인 클리닉 카피.
      */
     public static final String MSG_PENDING_PACKAGE_STATUS_NOT_ALLOWED =
-            "결제 대기 매칭만 패키지를 변경할 수 있습니다.";
+            "결제 대기 배정만 패키지를 변경할 수 있습니다.";
 
     /** 가계약 패키지 변경 — paymentStatus 가 PENDING 이 아닐 때. */
     public static final String MSG_PENDING_PACKAGE_PAYMENT_STATUS_NOT_ALLOWED =
-            "아직 결제가 진행되지 않은 매칭만 패키지를 변경할 수 있습니다.";
+            "아직 결제가 진행되지 않은 배정만 패키지를 변경할 수 있습니다.";
 
     /** 가계약 패키지 변경 — 요청 본문 누락. */
     public static final String MSG_PENDING_PACKAGE_REQUEST_REQUIRED =
@@ -768,7 +769,7 @@ public final class AdminServiceUserFacingMessages {
      * @since 2026-10-14
      */
     public static final String MSG_MAPPING_CREATE_DUPLICATE_WINDOW =
-            "짧은 시간 내 동일 상품으로 매칭이 이미 생성되었습니다. 잠시 후 다시 시도해 주세요.";
+            "짧은 시간 내 동일 상품으로 배정이 이미 생성되었습니다. 잠시 후 다시 시도해 주세요.";
 
     /**
      * ACTIVE 잔여 회기가 있는 상담사·내담자 쌍에 SAME_DAY_CARD(당일 카드) 매칭 생성을 막을 때.
@@ -794,7 +795,7 @@ public final class AdminServiceUserFacingMessages {
     /** 이름 등을 알 수 없을 때 (환불·통계 응답 등) */
     public static final String DISPLAY_NAME_UNKNOWN = "알 수 없음";
 
-    public static final String MSG_REFUND_MATCHING_INFO_MISSING = "매칭 정보 없음";
+    public static final String MSG_REFUND_MATCHING_INFO_MISSING = "배정 정보 없음";
 
     /** 통계 등에서 기간 미지정 시 레이블 */
     public static final String STATS_PERIOD_LABEL_ALL = "전체";

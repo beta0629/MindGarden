@@ -234,7 +234,7 @@ class PrfAuthzCleanupMvcTest {
     @DisplayName("onboarding decision — ADMIN 빈 바디 → 403 (400 아님)")
     @WithMockUser(roles = "ADMIN")
     void onboardingDecision_admin_403() throws Exception {
-        mockMvc.perform(post("/api/v1/onboarding/requests/{id}/decision", 99L)
+        mockMvc.perform(post("/api/v1/ops/onboarding/requests/{id}/decision", 99L)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
                 .andExpect(status().isForbidden());
@@ -243,6 +243,105 @@ class PrfAuthzCleanupMvcTest {
                 any(),
                 any(),
                 any());
+    }
+
+    @Test
+    @DisplayName("retry-initialization — ADMIN 바디 없이 → 403 (400 아님)")
+    @WithMockUser(roles = "ADMIN")
+    void retryInitialization_admin_emptyBody_403() throws Exception {
+        mockMvc.perform(post("/api/v1/ops/onboarding/requests/{id}/retry-initialization", 99L)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isForbidden());
+        verify(onboardingService, never()).retryInitializationTask(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("retry-initialization — STAFF → 403")
+    @WithMockUser(roles = "STAFF")
+    void retryInitialization_staff_403() throws Exception {
+        mockMvc.perform(post("/api/v1/ops/onboarding/requests/{id}/retry-initialization", 99L)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isForbidden());
+        verify(onboardingService, never()).retryInitializationTask(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("retry-initialization — CONSULTANT → 403")
+    @WithMockUser(roles = "CONSULTANT")
+    void retryInitialization_consultant_403() throws Exception {
+        mockMvc.perform(post("/api/v1/ops/onboarding/requests/{id}/retry-initialization", 99L)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("retry-initialization — CLIENT → 403")
+    @WithMockUser(roles = "CLIENT")
+    void retryInitialization_client_403() throws Exception {
+        mockMvc.perform(post("/api/v1/ops/onboarding/requests/{id}/retry-initialization", 99L)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("공개 alias decision/retry-initialization → 404 (미매핑)")
+    @WithMockUser(roles = "ADMIN")
+    void publicOnboardingOpsAlias_unmapped_404() throws Exception {
+        mockMvc.perform(post("/api/v1/onboarding/requests/{id}/decision", 99L)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(post("/api/v1/onboarding/requests/{id}/retry-initialization", 99L)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(put("/api/v1/onboarding/requests/{id}", 99L)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"tenantName\":\"x\"}"))
+                .andExpect(status().isNotFound());
+        verify(onboardingService, never()).decide(any(), any(), any(), any());
+        verify(onboardingService, never()).retryInitializationTask(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("OPS — 가짜 onboarding id retry/retry-initialization → 404")
+    @WithMockUser(authorities = "ROLE_OPS")
+    void ops_fakeOnboardingId_retry_404() throws Exception {
+        doThrow(new EntityNotFoundException("온보딩 요청을 찾을 수 없습니다: 999001"))
+                .when(onboardingService).retryApproval(eq(999_001L), any(), any());
+        doThrow(new EntityNotFoundException("온보딩 요청을 찾을 수 없습니다: 999001"))
+                .when(onboardingService)
+                .retryInitializationTask(eq(999_001L), eq("commonCodes"), any());
+
+        mockMvc.perform(post("/api/v1/ops/onboarding/requests/{id}/retry", 999_001L)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(post("/api/v1/ops/onboarding/requests/{id}/retry-initialization", 999_001L)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"taskType\":\"commonCodes\"}"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("OPS — 가짜 PG configId test-connection → 404")
+    @WithMockUser(authorities = "ROLE_OPS")
+    void ops_fakePgConfig_testConnection_404() throws Exception {
+        doThrow(new EntityNotFoundException("PG 설정을 찾을 수 없습니다: fake-cfg"))
+                .when(pgConfigurationService).testConnection(eq(TENANT), eq("fake-cfg"));
+
+        mockMvc.perform(post("/api/v1/tenants/{t}/pg-configurations/{c}/test-connection", TENANT, "fake-cfg")
+                        .header("X-Tenant-Id", TENANT))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("카피 상수 — MSG_MAPPING_NOT_FOUND 는 배정 문구")
+    void mappingNotFoundCopy_usesAssignmentWording() {
+        org.assertj.core.api.Assertions.assertThat(AdminServiceUserFacingMessages.MSG_MAPPING_NOT_FOUND)
+                .isEqualTo("배정을 찾을 수 없습니다.");
+        org.assertj.core.api.Assertions.assertThat(
+                        String.format(AdminServiceUserFacingMessages.MSG_MAPPING_NOT_FOUND_WITH_ID_FMT, 1L))
+                .isEqualTo("배정을 찾을 수 없습니다: 1");
     }
 
     @Test
@@ -312,7 +411,7 @@ class PrfAuthzCleanupMvcTest {
     @DisplayName("ROLE_CLIENT_EVENT_BACKFILL — onboarding decision 403 (OPS 가드, 401 아님)")
     @WithMockUser(authorities = SecurityRoleConstants.ROLE_CLIENT_EVENT_BACKFILL)
     void backfillAuthority_onboardingDecision_403() throws Exception {
-        mockMvc.perform(post("/api/v1/onboarding/requests/{id}/decision", 99L)
+        mockMvc.perform(post("/api/v1/ops/onboarding/requests/{id}/decision", 99L)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
                 .andExpect(status().isForbidden());

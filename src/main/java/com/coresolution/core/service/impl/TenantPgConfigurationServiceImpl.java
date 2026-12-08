@@ -685,7 +685,7 @@ public class TenantPgConfigurationServiceImpl implements TenantPgConfigurationSe
         
         TenantPgConfiguration configuration = configurationRepository
                 .findByConfigIdAndIsDeletedFalse(configId)
-                .orElseThrow(() -> new IllegalArgumentException("PG 설정을 찾을 수 없습니다: " + configId));
+                .orElseThrow(() -> new EntityNotFoundException("PG 설정을 찾을 수 없습니다: " + configId));
         
         accessControlService.validateConfigurationAccess(configuration, tenantId);
         
@@ -698,7 +698,7 @@ public class TenantPgConfigurationServiceImpl implements TenantPgConfigurationSe
         
         TenantPgConfiguration configuration = configurationRepository
                 .findByConfigIdAndIsDeletedFalse(configId)
-                .orElseThrow(() -> new IllegalArgumentException("PG 설정을 찾을 수 없습니다: " + configId));
+                .orElseThrow(() -> new EntityNotFoundException("PG 설정을 찾을 수 없습니다: " + configId));
 
         if (configuration.hasPendingRequest()) {
             return testConnectionWithPendingCredentials(configuration);

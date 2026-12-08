@@ -67,7 +67,7 @@ import jakarta.servlet.http.HttpSession;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
-@PublicEndpoint(reason = "OAuth2 social login callbacks; SecurityConfig permitAll /api/v1/auth/** /api/auth/**")
+@PublicEndpoint(reason = "Kakao/Naver/Google OAuth 콘솔 redirect_uri 콜백 /api/v1/auth/** · /api/auth/**")
 @Slf4j
 @RestController
 @RequestMapping({"/api/v1/auth", "/api/auth"}) // 표준화 2025-12-05: 레거시 경로도 지원 (OAuth 콜백 호환성)

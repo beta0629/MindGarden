@@ -20,7 +20,7 @@ import java.util.Map;
  * @version 1.0.0
  * @since 2025-01-XX
  */
-@PublicEndpoint(reason = "Passkey auth under /api/v1/auth/passkey; SecurityConfig permitAll")
+@PublicEndpoint(reason = "비로그인 Passkey 등록·인증 챌린지 /api/v1/auth/passkey/**")
 @Slf4j
 @RestController
 @RequestMapping("/api/v1/auth/passkey") // 표준화 2025-12-05: 레거시 경로 제거

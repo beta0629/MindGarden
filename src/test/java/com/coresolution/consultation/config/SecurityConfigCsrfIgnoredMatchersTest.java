@@ -38,4 +38,13 @@ class SecurityConfigCsrfIgnoredMatchersTest {
     void authLogin_remainsCsrfIgnored() {
         assertThat(isCsrfIgnored("POST", "/api/v1/auth/login")).isTrue();
     }
+
+    @Test
+    @DisplayName("PortOne V2 웹훅 POST 만 CSRF 면제 — GET·기타 webhooks 하위는 면제 아님")
+    void portOneV2Webhook_csrfIgnoreIsNarrow() {
+        assertThat(isCsrfIgnored("POST", "/api/v1/payments/webhooks/portone/v2")).isTrue();
+        assertThat(isCsrfIgnored("GET", "/api/v1/payments/webhooks/portone/v2")).isFalse();
+        assertThat(isCsrfIgnored("POST", "/api/v1/payments/webhooks/other")).isFalse();
+        assertThat(isCsrfIgnored("POST", "/api/v1/payments/webhooks")).isFalse();
+    }
 }

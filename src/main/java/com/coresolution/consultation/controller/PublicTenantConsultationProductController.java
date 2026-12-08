@@ -23,7 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
  * @author MindGarden
  * @since 2026-11-11
  */
-@PublicEndpoint(reason = "Public tenant consultation products; SecurityConfig GET /api/v1/public/tenants/**")
+@PublicEndpoint(reason = "센터 홈페이지 비로그인 상담상품·문의 GET /api/v1/public/tenants/**")
 @Slf4j
 @RestController
 @RequestMapping("/api/v1/public/tenants")

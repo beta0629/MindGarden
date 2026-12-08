@@ -41,7 +41,7 @@ import org.springframework.web.bind.annotation.RestController;
  * @author MindGarden
  * @since 2026-11-23
  */
-@PublicEndpoint(reason = "SCT public invite/OTP flow; SecurityConfig permitAll /api/v1/public/sct/**")
+@PublicEndpoint(reason = "SCT 초대 링크·OTP 공개 플로우 /api/v1/public/sct/**")
 @Slf4j
 @RestController
 @RequestMapping("/api/v1/public/sct")

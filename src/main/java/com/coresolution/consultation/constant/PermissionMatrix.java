@@ -17,14 +17,8 @@ import java.util.Map;
  * 
  * <h3>마이그레이션 가이드:</h3>
  * <ul>
- *   <li>{@code PermissionMatrix.hasMenuAccess(role, menuGroup)} 
- *       → {@code dynamicPermissionService.hasMenuGroupAccess(roleName, menuGroup)}</li>
- *   <li>{@code PermissionMatrix.hasApiAccess(role, apiPath)} 
- *       → {@code dynamicPermissionService.hasApiAccess(roleName, apiPath)}</li>
- *   <li>{@code PermissionMatrix.hasFeature(role, feature)} 
- *       → {@code dynamicPermissionService.hasPermission(roleName, feature)}</li>
- *   <li>{@code PermissionMatrix.getRolePermissions(role)} 
- *       → {@code dynamicPermissionService.getRolePermissions(roleName)}</li>
+ *   <li>메뉴·기능·API 정적 맵 대신 {@code dynamicPermissionService.hasPermission(roleName, permissionCode)}</li>
+ *   <li>역할 권한 목록은 {@code dynamicPermissionService.getRolePermissions(roleName)}</li>
  * </ul>
  * 
  * <p><b>변경 사항:</b> Phase 3.4에서 모든 권한 정보가 데이터베이스로 마이그레이션되었습니다.

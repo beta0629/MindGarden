@@ -42,6 +42,10 @@ class PublicApiPathPolicyTest {
         assertThat(PublicApiPathPolicy.isPublicApi("/api/v1/timeline")).isFalse();
         assertThat(PublicApiPathPolicy.isStrictHostPath(SystemTimeConstants.API_PATH)).isFalse();
         assertThat(PublicApiPathPolicy.isPublicApi("/api/v1/admin/users")).isFalse();
+        assertThat(PublicApiPathPolicy.isPublicApi("/api/v1/payments/webhooks/portone/v2")).isTrue();
+        assertThat(PublicApiPathPolicy.isPublicApi("/api/v1/payments/webhooks/other")).isFalse();
+        assertThat(PublicApiPathPolicy.isPublicApi("/api/v1/ops/plans/active")).isTrue();
+        assertThat(PublicApiPathPolicy.isPublicApi("/api/v1/ops/auth/login")).isTrue();
     }
 
     @Test

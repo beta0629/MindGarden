@@ -57,7 +57,7 @@ public class PricingPlanOpsController extends BaseApiController {
      * GET /api/v1/ops/plans/active
      * 공개 엔드포인트 - 입점사가 온보딩 신청 시 요금제 선택을 위해 필요
      */
-    @PublicEndpoint(reason = "Onboarding plan catalog; SecurityConfig permitAll for active/code/id")
+    @PublicEndpoint(reason = "비로그인 Trinity 온보딩 요금제 카탈로그 GET /api/v1/ops/plans/active")
     @GetMapping("/active")
     public ResponseEntity<ApiResponse<List<PricingPlan>>> getActivePlans() {
         log.debug("활성화된 요금제 목록 조회");
@@ -70,7 +70,7 @@ public class PricingPlanOpsController extends BaseApiController {
      * GET /api/v1/ops/plans/code/{planCode}
      * 공개 엔드포인트 - 입점사가 온보딩 신청 시 요금제 조회를 위해 필요
      */
-    @PublicEndpoint(reason = "Onboarding plan catalog; SecurityConfig permitAll for active/code/id")
+    @PublicEndpoint(reason = "비로그인 Trinity 온보딩 요금제 코드 조회 GET /api/v1/ops/plans/code/{planCode}")
     @GetMapping("/code/{planCode}")
     public ResponseEntity<ApiResponse<PricingPlan>> getPlanByCode(@PathVariable String planCode) {
         log.debug("요금제 조회: planCode={}", planCode);
@@ -84,7 +84,7 @@ public class PricingPlanOpsController extends BaseApiController {
      * GET /api/v1/ops/plans/{planId}
      * 공개 엔드포인트 - 입점사가 온보딩 신청 시 요금제 조회를 위해 필요
      */
-    @PublicEndpoint(reason = "Onboarding plan catalog; SecurityConfig permitAll for active/code/id")
+    @PublicEndpoint(reason = "비로그인 Trinity 온보딩 요금제 ID 조회 GET /api/v1/ops/plans/{planId}")
     @GetMapping("/{planId}")
     public ResponseEntity<ApiResponse<PricingPlan>> getPlanById(@PathVariable String planId) {
         log.debug("요금제 조회: planId={}", planId);

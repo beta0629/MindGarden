@@ -30,7 +30,7 @@ import org.springframework.web.bind.annotation.RestController;
  * @author CoreSolution
  * @since 2026-09-10
  */
-@PublicEndpoint(reason = "Public legal HTML for crawlers /legal/**; SecurityConfig permitAll")
+@PublicEndpoint(reason = "크롤러·PG용 공개 법적 HTML GET /legal/**")
 @Slf4j
 @RestController
 @RequiredArgsConstructor

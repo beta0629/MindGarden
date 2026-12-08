@@ -189,6 +189,9 @@ public class DynamicPermissionServiceImpl implements DynamicPermissionService {
     @CacheEvict(value = {"userPermissions", "userPermissionsList", "rolePermissions"},
             allEntries = true)
     public boolean grantPermission(String roleName, String permissionCode, String grantedBy) {
+        // STAFF 쓰기 가드: 운영재무·ADMIN-only 는 부여 거부 (회수는 revokePermission 에서 허용)
+        rejectStaffRestrictedGrant(roleName, permissionCode);
+
         try {
             log.info("권한 부여: 역할={}, 권한={}, 부여자={}", roleName, permissionCode, grantedBy);
 
@@ -199,10 +202,8 @@ public class DynamicPermissionServiceImpl implements DynamicPermissionService {
             }
 
             String tenantId = PermissionCacheKeySupport.currentTenantId();
-            if (tenantId == null) {
-                log.warn("권한 부여 거부: TenantContext 없음 role={}, permission={}",
-                        roleName, permissionCode);
-                return false;
+            if (tenantId == null || tenantId.isBlank()) {
+                throw new IllegalStateException("tenantId는 필수입니다.");
             }
 
             var existing = rolePermissionRepository
@@ -230,12 +231,48 @@ public class DynamicPermissionServiceImpl implements DynamicPermissionService {
             log.info("권한 부여 성공: tenant={}, 역할={}, 권한={}", tenantId, roleName, permissionCode);
             return true;
 
+        } catch (org.springframework.security.access.AccessDeniedException
+                | IllegalStateException
+                | IllegalArgumentException e) {
+            throw e;
         } catch (Exception e) {
             log.error("권한 부여 중 오류 발생: 역할={}, 권한={}", roleName, permissionCode, e);
             return false;
         }
     }
 
+    /**
+     * STAFF 에 ErpRestricted/AdminOnly 권한 부여를 거부한다.
+     *
+     * <p>회수({@link #revokePermission})는 오부여 정리를 위해 동일 코드도 허용한다.</p>
+     *
+     * @param roleName 역할명
+     * @param permissionCode 권한 코드
+     * @throws org.springframework.security.access.AccessDeniedException STAFF+제한 코드 부여 시
+     */
+    private void rejectStaffRestrictedGrant(String roleName, String permissionCode) {
+        if (roleName == null || permissionCode == null) {
+            return;
+        }
+        if (!UserRole.STAFF.name().equalsIgnoreCase(roleName)) {
+            return;
+        }
+        if (ErpRestrictedPermissions.isErpRestricted(permissionCode)
+                || AdminOnlyCatalogPermissions.isAdminOnlyRestricted(permissionCode)) {
+            log.warn("grantPermission 거부: STAFF 에 ADMIN-only/ErpRestricted 부여 시도 code={}",
+                    permissionCode);
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "STAFF 역할에는 운영재무·ADMIN 전용 권한을 부여할 수 없습니다.");
+        }
+    }
+
+    /**
+     * 테넌트 오버라이드 권한 회수.
+     *
+     * <p>STAFF 에 대한 ErpRestricted/AdminOnly 코드 회수는 허용한다(오부여 정리).
+     * 베이스라인({@code tenant_id IS NULL}) 행은 수정·삭제하지 않으며,
+     * 테넌트 inactive 오버라이드만 기록한다.</p>
+     */
     @Override
     @Transactional
     @CacheEvict(value = {"userPermissions", "userPermissionsList", "rolePermissions"},
@@ -245,10 +282,8 @@ public class DynamicPermissionServiceImpl implements DynamicPermissionService {
             log.info("권한 회수: 역할={}, 권한={}", roleName, permissionCode);
 
             String tenantId = PermissionCacheKeySupport.currentTenantId();
-            if (tenantId == null) {
-                log.warn("권한 회수 거부: TenantContext 없음 role={}, permission={}",
-                        roleName, permissionCode);
-                return false;
+            if (tenantId == null || tenantId.isBlank()) {
+                throw new IllegalStateException("tenantId는 필수입니다.");
             }
 
             RolePermission rolePermission = rolePermissionRepository
@@ -276,6 +311,8 @@ public class DynamicPermissionServiceImpl implements DynamicPermissionService {
             log.info("권한 회수 성공: tenant={}, 역할={}, 권한={}", tenantId, roleName, permissionCode);
             return true;
 
+        } catch (IllegalStateException | IllegalArgumentException e) {
+            throw e;
         } catch (Exception e) {
             log.error("권한 회수 중 오류 발생: 역할={}, 권한={}", roleName, permissionCode, e);
             return false;
@@ -873,6 +910,10 @@ public class DynamicPermissionServiceImpl implements DynamicPermissionService {
 
             return successCount > 0;
 
+        } catch (org.springframework.security.access.AccessDeniedException
+                | IllegalStateException
+                | IllegalArgumentException e) {
+            throw e;
         } catch (Exception e) {
             log.error("❌ 역할별 권한 설정 실패: 역할={}", roleName, e);
             return false;

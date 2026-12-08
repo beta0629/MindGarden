@@ -98,7 +98,11 @@ class Domain2RoleMatrixMvcTest {
                 Arguments.of(Named.of("SMS settings GET",
                         get("/api/v1/admin/tenant-sms-settings"))),
                 Arguments.of(Named.of("Permission group grant",
-                        post("/api/v1/permissions/groups/grant")))
+                        post("/api/v1/permissions/groups/grant"))),
+                Arguments.of(Named.of("STAFF permission grant",
+                        post("/api/v1/permissions/staff/grant"))),
+                Arguments.of(Named.of("STAFF permission revoke",
+                        post("/api/v1/permissions/staff/revoke")))
         );
     }
 

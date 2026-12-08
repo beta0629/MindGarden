@@ -150,4 +150,24 @@ public class Domain2ProbeControllers {
             return ok();
         }
     }
+
+    @RestController
+    @RequestMapping("/api/v1/permissions")
+    @PreAuthorize(PermissionExpressionConstants.HAS_PERMISSION_MANAGEMENT)
+    static class PermissionCatalogReadProbe {
+        @GetMapping("/codes")
+        ResponseEntity<Map<String, Object>> codes() {
+            return ok();
+        }
+
+        @GetMapping("/role/STAFF")
+        ResponseEntity<Map<String, Object>> roleStaff() {
+            return ok();
+        }
+
+        @PostMapping("/role-permissions")
+        ResponseEntity<Map<String, Object>> setRolePermissions() {
+            return ok();
+        }
+    }
 }

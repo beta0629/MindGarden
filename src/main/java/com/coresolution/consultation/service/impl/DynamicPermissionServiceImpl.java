@@ -319,6 +319,40 @@ public class DynamicPermissionServiceImpl implements DynamicPermissionService {
         }
     }
 
+    /**
+     * 테넌트 오버라이드가 있을 때만 회수. 없으면 false — inactive 행을 만들지 않음.
+     *
+     * <p>베이스라인({@code tenant_id IS NULL})은 수정하지 않는다.</p>
+     */
+    @Override
+    @Transactional
+    @CacheEvict(value = {"userPermissions", "userPermissionsList", "rolePermissions"},
+            allEntries = true)
+    public boolean revokePermissionIfPresent(String roleName, String permissionCode) {
+        log.info("권한 회수(존재 시만): 역할={}, 권한={}", roleName, permissionCode);
+
+        String tenantId = PermissionCacheKeySupport.currentTenantId();
+        if (tenantId == null || tenantId.isBlank()) {
+            throw new IllegalStateException("tenantId는 필수입니다.");
+        }
+
+        RolePermission rolePermission = rolePermissionRepository
+                .findByTenantIdAndRoleNameAndPermissionCode(tenantId, roleName, permissionCode)
+                .orElse(null);
+
+        if (rolePermission == null) {
+            log.info("회수 대상 테넌트 오버라이드 없음: tenant={}, 역할={}, 권한={}",
+                    tenantId, roleName, permissionCode);
+            return false;
+        }
+
+        rolePermission.setIsActive(false);
+        rolePermissionRepository.save(rolePermission);
+        log.info("권한 회수 성공(존재 시만): tenant={}, 역할={}, 권한={}",
+                tenantId, roleName, permissionCode);
+        return true;
+    }
+
     @Override
     @Cacheable(value = "permissionExists", key = "#permissionCode")
     public boolean permissionExists(String permissionCode) {

@@ -95,6 +95,60 @@ class DynamicPermissionServiceImplStaffGrantGuardTest {
     }
 
     @Test
+    @DisplayName("STAFF + PERMISSION_MANAGEMENT 부여 → AccessDeniedException")
+    void grant_staff_permissionManagement_denied() {
+        TenantContextHolder.setTenantId(TENANT_A);
+
+        assertThatThrownBy(() ->
+                service.grantPermission("STAFF",
+                        AdminOnlyCatalogPermissions.PERMISSION_MANAGEMENT, "1"))
+                .isInstanceOf(AccessDeniedException.class);
+
+        verify(rolePermissionRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("STAFF + USER_ROLE_MANAGEMENT 부여 → AccessDeniedException")
+    void grant_staff_userRoleManagement_denied() {
+        TenantContextHolder.setTenantId(TENANT_A);
+
+        assertThatThrownBy(() ->
+                service.grantPermission("STAFF",
+                        AdminOnlyCatalogPermissions.USER_ROLE_MANAGEMENT, "1"))
+                .isInstanceOf(AccessDeniedException.class);
+
+        verify(rolePermissionRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("revokePermissionIfPresent — 오버라이드 없음 → false · DB 미저장")
+    void revokeIfPresent_missing_returnsFalse_noSave() {
+        TenantContextHolder.setTenantId(TENANT_A);
+        when(rolePermissionRepository.findByTenantIdAndRoleNameAndPermissionCode(
+                        eq(TENANT_A), eq("STAFF"), eq(GRANTABLE)))
+                .thenReturn(Optional.empty());
+
+        assertThat(service.revokePermissionIfPresent("STAFF", GRANTABLE)).isFalse();
+        verify(rolePermissionRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("revokePermissionIfPresent — 오버라이드 있음 → 비활성 저장")
+    void revokeIfPresent_existing_deactivates() {
+        TenantContextHolder.setTenantId(TENANT_A);
+        when(rolePermissionRepository.findByTenantIdAndRoleNameAndPermissionCode(
+                        eq(TENANT_A), eq("STAFF"), eq(GRANTABLE)))
+                .thenReturn(Optional.of(RolePermission.grant(TENANT_A, "STAFF", GRANTABLE, "1")));
+        when(rolePermissionRepository.save(any(RolePermission.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        assertThat(service.revokePermissionIfPresent("STAFF", GRANTABLE)).isTrue();
+        ArgumentCaptor<RolePermission> captor = ArgumentCaptor.forClass(RolePermission.class);
+        verify(rolePermissionRepository).save(captor.capture());
+        assertThat(captor.getValue().getIsActive()).isFalse();
+    }
+
+    @Test
     @DisplayName("STAFF + USER_MANAGE 부여 → tenant 오버라이드 저장, 판정 true")
     void grant_staff_grantable_persistsTenantOverride() {
         TenantContextHolder.setTenantId(TENANT_A);

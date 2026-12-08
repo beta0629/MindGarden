@@ -9,7 +9,14 @@ import java.util.Set;
  * <p>테넌트 스코프 매칭 후 {@code CatalogPermissionEvaluator} 가
  * {@link com.coresolution.consultation.util.AdminRoleUtils#isAdmin} 만으로 판정한다.
  * STAFF/CONSULTANT/CLIENT 는 DB 부여와 무관 fail-closed.
- * {@link ErpRestrictedPermissions} 와 동일 패턴이나 운영재무가 아닌 관리·OPS 시스템 설정용.</p>
+ * {@link ErpRestrictedPermissions} 와 동일 패턴이나 운영재무가 아닌
+ * <strong>관리·OPS·권한관리</strong> 분류용.</p>
+ *
+ * <p><strong>권한관리 계열 (AdminOnly)</strong>:
+ * {@link #PERMISSION_MANAGEMENT}, {@link #USER_ROLE_MANAGEMENT} —
+ * STAFF 가 DB 시드로 해당 코드를 받아도 쓰기 API·evaluator 모두 거부.
+ * STAFF 부여 차단은 {@code ErpRestrictedPermissions.isErpRestricted
+ * || AdminOnlyCatalogPermissions.isAdminOnlyRestricted} 중앙 가드만 사용한다.</p>
  *
  * @author MindGarden
  * @since 2026-12-08
@@ -22,9 +29,23 @@ public final class AdminOnlyCatalogPermissions {
      */
     public static final String OPS_SYSTEM_CONFIG = "OPS_SYSTEM_CONFIG";
 
+    /**
+     * 권한·메뉴 권한·권한 그룹 관리 — AdminOnly / 권한관리 분류.
+     * 문자열 SSOT: {@link AdminCatalogPermissions#PERMISSION_MANAGEMENT}.
+     */
+    public static final String PERMISSION_MANAGEMENT = AdminCatalogPermissions.PERMISSION_MANAGEMENT;
+
+    /**
+     * 테넌트 역할·사용자 역할 할당 관리 — AdminOnly / 권한관리 분류.
+     * 문자열 SSOT: {@link AdminCatalogPermissions#USER_ROLE_MANAGEMENT}.
+     */
+    public static final String USER_ROLE_MANAGEMENT = AdminCatalogPermissions.USER_ROLE_MANAGEMENT;
+
     /** ADMIN 전용 — DB 부여와 무관 fail-closed 대상 코드 집합 */
     public static final Set<String> CODES = Set.of(
-            OPS_SYSTEM_CONFIG
+            OPS_SYSTEM_CONFIG,
+            PERMISSION_MANAGEMENT,
+            USER_ROLE_MANAGEMENT
     );
 
     private AdminOnlyCatalogPermissions() {

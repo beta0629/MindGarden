@@ -270,6 +270,29 @@ class CatalogPermissionEvaluatorTest {
         verify(dynamicPermissionService, never()).hasPermission(any(User.class), any());
     }
 
+    @Test
+    @DisplayName("STAFF + PERMISSION_MANAGEMENT → false even if DPS would grant (권한관리 AdminOnly)")
+    void staff_permissionManagement_false_ignoresDpsGrant() {
+        User staff = user(UserRole.STAFF);
+        Authentication auth = authOf(staff);
+        assertThat(evaluator.hasPermission(auth, null,
+                AdminOnlyCatalogPermissions.PERMISSION_MANAGEMENT)).isFalse();
+        assertThat(evaluator.hasPermission(auth, null,
+                AdminOnlyCatalogPermissions.USER_ROLE_MANAGEMENT)).isFalse();
+        verify(dynamicPermissionService, never()).hasPermission(any(User.class), any());
+    }
+
+    @Test
+    @DisplayName("ADMIN + PERMISSION_MANAGEMENT/USER_ROLE_MANAGEMENT → true (DPS 미호출)")
+    void admin_permissionManagement_true_withoutDps() {
+        Authentication auth = authOf(user(UserRole.ADMIN));
+        assertThat(evaluator.hasPermission(auth, null,
+                AdminOnlyCatalogPermissions.PERMISSION_MANAGEMENT)).isTrue();
+        assertThat(evaluator.hasPermission(auth, null,
+                AdminOnlyCatalogPermissions.USER_ROLE_MANAGEMENT)).isTrue();
+        verify(dynamicPermissionService, never()).hasPermission(any(User.class), any());
+    }
+
     private static User user(UserRole role) {
         User user = new User();
         user.setUserId("catalog-eval-" + role.name().toLowerCase());

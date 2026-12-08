@@ -82,7 +82,7 @@ class TenantStaffPermissionGrantRevokeMvcTest {
                 .thenAnswer(inv -> AdminRoleUtils.isAdmin(inv.getArgument(0, User.class)));
 
         lenient().when(dynamicPermissionService.permissionExists(anyString())).thenReturn(true);
-        lenient().when(dynamicPermissionService.revokePermission(eq("STAFF"), anyString()))
+        lenient().when(dynamicPermissionService.revokePermissionIfPresent(eq("STAFF"), anyString()))
                 .thenReturn(true);
 
         // 실 DPS 와 동일: STAFF + ErpRestricted/AdminOnly 부여 → AccessDeniedException
@@ -142,7 +142,7 @@ class TenantStaffPermissionGrantRevokeMvcTest {
                 .andReturn();
 
         assertThat(result.getResponse().getStatus()).isEqualTo(200);
-        verify(dynamicPermissionService).revokePermission(eq("STAFF"), eq(GRANTABLE));
+        verify(dynamicPermissionService).revokePermissionIfPresent(eq("STAFF"), eq(GRANTABLE));
         verify(dynamicPermissionService).clearPermissionCache();
 
         ArgumentCaptor<AuditLog> auditCaptor = ArgumentCaptor.forClass(AuditLog.class);
@@ -225,6 +225,39 @@ class TenantStaffPermissionGrantRevokeMvcTest {
     }
 
     @Test
+    @DisplayName("ADMIN grant PERMISSION_MANAGEMENT → 403 + GRANT_DENIED audit")
+    void admin_grant_permissionManagement_returns403() throws Exception {
+        authenticate(UserRole.ADMIN, TENANT_A);
+
+        MvcResult result = mockMvc.perform(post(GRANT_PATH)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"permissionCode\":\""
+                                + AdminOnlyCatalogPermissions.PERMISSION_MANAGEMENT + "\"}"))
+                .andReturn();
+
+        assertThat(result.getResponse().getStatus()).isEqualTo(403);
+        ArgumentCaptor<AuditLog> auditCaptor = ArgumentCaptor.forClass(AuditLog.class);
+        verify(auditLogService).record(auditCaptor.capture());
+        assertThat(auditCaptor.getValue().getMetadataJson()).contains("GRANT_DENIED");
+        assertThat(auditCaptor.getValue().getMetadataJson())
+                .contains(AdminOnlyCatalogPermissions.PERMISSION_MANAGEMENT);
+    }
+
+    @Test
+    @DisplayName("ADMIN grant USER_ROLE_MANAGEMENT → 403")
+    void admin_grant_userRoleManagement_returns403() throws Exception {
+        authenticate(UserRole.ADMIN, TENANT_A);
+
+        MvcResult result = mockMvc.perform(post(GRANT_PATH)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"permissionCode\":\""
+                                + AdminOnlyCatalogPermissions.USER_ROLE_MANAGEMENT + "\"}"))
+                .andReturn();
+
+        assertThat(result.getResponse().getStatus()).isEqualTo(403);
+    }
+
+    @Test
     @DisplayName("ADMIN revoke ERP_ACCESS(오부여 정리) → 200")
     void admin_revoke_restrictedOverride_returns200() throws Exception {
         authenticate(UserRole.ADMIN, TENANT_A);
@@ -237,7 +270,26 @@ class TenantStaffPermissionGrantRevokeMvcTest {
 
         assertThat(result.getResponse().getStatus()).isEqualTo(200);
         verify(dynamicPermissionService)
-                .revokePermission(eq("STAFF"), eq(ErpRestrictedPermissions.ERP_ACCESS));
+                .revokePermissionIfPresent(eq("STAFF"), eq(ErpRestrictedPermissions.ERP_ACCESS));
+    }
+
+    @Test
+    @DisplayName("ADMIN revoke 없는 코드 → 404 · revokePermission(미싱 insert) 미호출")
+    void admin_revoke_missing_returns404_noInsert() throws Exception {
+        authenticate(UserRole.ADMIN, TENANT_A);
+        org.mockito.Mockito.when(dynamicPermissionService
+                        .revokePermissionIfPresent(eq("STAFF"), eq("MISSING_CODE")))
+                .thenReturn(false);
+
+        MvcResult result = mockMvc.perform(post(REVOKE_PATH)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"permissionCode\":\"MISSING_CODE\"}"))
+                .andReturn();
+
+        assertThat(result.getResponse().getStatus()).isEqualTo(404);
+        verify(dynamicPermissionService, never())
+                .revokePermission(anyString(), anyString());
+        verify(dynamicPermissionService, never()).clearPermissionCache();
     }
 
     @Test

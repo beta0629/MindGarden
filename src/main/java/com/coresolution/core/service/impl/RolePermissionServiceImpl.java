@@ -1,5 +1,7 @@
 package com.coresolution.core.service.impl;
 
+import com.coresolution.consultation.constant.AdminOnlyCatalogPermissions;
+import com.coresolution.consultation.constant.ErpRestrictedPermissions;
 import com.coresolution.consultation.exception.EntityNotFoundException;
 import com.coresolution.core.domain.RolePermission;
 import com.coresolution.core.domain.TenantRole;
@@ -14,6 +16,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -64,6 +67,7 @@ public class RolePermissionServiceImpl implements RolePermissionService {
 
         accessControlService.validateTenantAccess(tenantId);
         requireRoleInTenant(tenantId, tenantRoleId);
+        rejectRestrictedPermissionCode(request.getPermissionCode());
 
         // 중복 확인
         if (permissionRepository.existsByTenantRoleIdAndPermissionCode(tenantRoleId, request.getPermissionCode())) {
@@ -98,9 +102,10 @@ public class RolePermissionServiceImpl implements RolePermissionService {
 
         RolePermission permission = requirePermissionInTenant(tenantId, permissionId);
 
-        // 권한 코드 변경 시 중복 확인
+        // 권한 코드 변경 시 제한·중복 확인
         if (request.getPermissionCode() != null
             && !request.getPermissionCode().equals(permission.getPermissionCode())) {
+            rejectRestrictedPermissionCode(request.getPermissionCode());
             if (permissionRepository.existsByTenantRoleIdAndPermissionCode(
                 permission.getTenantRoleId(), request.getPermissionCode())) {
                 throw new RuntimeException("이미 존재하는 권한 코드입니다: " + request.getPermissionCode());
@@ -139,6 +144,24 @@ public class RolePermissionServiceImpl implements RolePermissionService {
         permissionRepository.delete(permission);
 
         log.info("권한 삭제 완료: permissionId={}", permissionId);
+    }
+
+    /**
+     * ErpRestricted / AdminOnly 코드는 테넌트 역할에 부여·변경할 수 없다 (권한 상승 차단).
+     *
+     * @param permissionCode 권한 코드
+     * @throws AccessDeniedException 제한 코드인 경우
+     */
+    private void rejectRestrictedPermissionCode(String permissionCode) {
+        if (permissionCode == null) {
+            return;
+        }
+        if (ErpRestrictedPermissions.isErpRestricted(permissionCode)
+                || AdminOnlyCatalogPermissions.isAdminOnlyRestricted(permissionCode)) {
+            log.warn("테넌트 역할 권한 쓰기 거부: ErpRestricted/AdminOnly code={}", permissionCode);
+            throw new AccessDeniedException(
+                    "운영재무·ADMIN 전용 권한은 테넌트 역할에 부여할 수 없습니다.");
+        }
     }
 
     /**

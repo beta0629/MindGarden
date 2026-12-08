@@ -5,6 +5,7 @@ import com.coresolution.core.dto.UserRoleAssignmentRequest;
 import com.coresolution.core.dto.UserRoleAssignmentResponse;
 import com.coresolution.core.service.UserRoleAssignmentService;
 import com.coresolution.consultation.security.PermissionExpressionConstants;
+import com.coresolution.consultation.util.AdminRoleUtils;
 import com.coresolution.consultation.utils.SessionUtils;
 import com.coresolution.consultation.entity.User;
 import com.coresolution.consultation.exception.EntityNotFoundException;
@@ -12,6 +13,7 @@ import jakarta.servlet.http.HttpSession;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
@@ -61,8 +63,8 @@ public class UserRoleAssignmentController extends BaseApiController {
         log.info("🔧 역할 할당 요청: userId={}, tenantId={}, tenantRoleId={}", 
                 userId, request.getTenantId(), request.getTenantRoleId());
         
-        User currentUser = SessionUtils.getCurrentUser(session);
-        String assignedBy = currentUser != null && currentUser.getId() != null
+        User currentUser = requireAdminWriter(session);
+        String assignedBy = currentUser.getId() != null
                 ? currentUser.getId().toString()
                 : "system";
         
@@ -83,8 +85,8 @@ public class UserRoleAssignmentController extends BaseApiController {
             HttpSession session) {
         log.info("🗑️ 역할 해제 요청: userId={}, assignmentId={}", userId, assignmentId);
         
-        User currentUser = SessionUtils.getCurrentUser(session);
-        String revokedBy = currentUser != null && currentUser.getId() != null
+        User currentUser = requireAdminWriter(session);
+        String revokedBy = currentUser.getId() != null
                 ? currentUser.getId().toString()
                 : "system";
         
@@ -92,6 +94,21 @@ public class UserRoleAssignmentController extends BaseApiController {
         log.info("✅ 역할 해제 완료: userId={}, assignmentId={}", userId, assignmentId);
         
         return deleted("역할이 해제되었습니다.");
+    }
+
+    /**
+     * 쓰기 API ADMIN fail-closed (PreAuthorize AdminOnly + 이중 가드).
+     *
+     * @param session HTTP 세션
+     * @return 관리자 사용자
+     * @throws AccessDeniedException 미인증·비관리자
+     */
+    private static User requireAdminWriter(HttpSession session) {
+        User currentUser = SessionUtils.getCurrentUser(session);
+        if (!AdminRoleUtils.isAdmin(currentUser)) {
+            throw new AccessDeniedException("관리자만 사용자 역할을 변경할 수 있습니다.");
+        }
+        return currentUser;
     }
     
     /**

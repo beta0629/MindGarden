@@ -131,6 +131,23 @@ class AdminEmptyCatalogLockoutTest {
         }
 
         @Test
+        @DisplayName("STAFF + PERMISSION_MANAGEMENT/USER_ROLE_MANAGEMENT + DPS stub true → false")
+        void staff_permissionManagement_false_evenIfDpsWouldGrant() {
+            User staff = user(UserRole.STAFF);
+            lenient().when(dynamicPermissionService.hasPermission(staff,
+                    AdminOnlyCatalogPermissions.PERMISSION_MANAGEMENT)).thenReturn(true);
+            lenient().when(dynamicPermissionService.hasPermission(staff,
+                    AdminOnlyCatalogPermissions.USER_ROLE_MANAGEMENT)).thenReturn(true);
+
+            Authentication auth = authOf(staff);
+            assertThat(evaluator.hasPermission(auth, null,
+                    AdminOnlyCatalogPermissions.PERMISSION_MANAGEMENT)).isFalse();
+            assertThat(evaluator.hasPermission(auth, null,
+                    AdminOnlyCatalogPermissions.USER_ROLE_MANAGEMENT)).isFalse();
+            verify(dynamicPermissionService, never()).hasPermission(any(User.class), any());
+        }
+
+        @Test
         @DisplayName("STAFF + PAYMENT_VIEW_OWN + DPS false → false")
         void staff_paymentViewOwn_falseWhenDpsFalse() {
             User staff = user(UserRole.STAFF);

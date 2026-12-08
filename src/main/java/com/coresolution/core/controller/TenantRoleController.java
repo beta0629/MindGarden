@@ -5,6 +5,7 @@ import com.coresolution.core.dto.TenantRoleRequest;
 import com.coresolution.core.dto.TenantRoleResponse;
 import com.coresolution.core.service.TenantRoleService;
 import com.coresolution.consultation.security.PermissionExpressionConstants;
+import com.coresolution.consultation.util.AdminRoleUtils;
 import com.coresolution.consultation.utils.SessionUtils;
 import com.coresolution.consultation.entity.User;
 import com.coresolution.consultation.exception.EntityNotFoundException;
@@ -12,6 +13,7 @@ import jakarta.servlet.http.HttpSession;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
@@ -77,8 +79,8 @@ public class TenantRoleController extends BaseApiController {
             HttpSession session) {
         log.info("🔧 역할 생성 요청: tenantId={}, name={}", tenantId, request.getNameKo());
         
-        User currentUser = SessionUtils.getCurrentUser(session);
-        String createdBy = currentUser != null && currentUser.getId() != null
+        User currentUser = requireAdminWriter(session);
+        String createdBy = currentUser.getId() != null
                 ? currentUser.getId().toString()
                 : "system";
         
@@ -98,8 +100,8 @@ public class TenantRoleController extends BaseApiController {
             HttpSession session) {
         log.info("🔧 템플릿 기반 역할 생성 요청: tenantId={}, roleTemplateId={}", tenantId, roleTemplateId);
         
-        User currentUser = SessionUtils.getCurrentUser(session);
-        String createdBy = currentUser != null && currentUser.getId() != null
+        User currentUser = requireAdminWriter(session);
+        String createdBy = currentUser.getId() != null
                 ? currentUser.getId().toString()
                 : "system";
         
@@ -120,8 +122,8 @@ public class TenantRoleController extends BaseApiController {
             HttpSession session) {
         log.info("🔧 역할 수정 요청: tenantId={}, tenantRoleId={}", tenantId, tenantRoleId);
         
-        User currentUser = SessionUtils.getCurrentUser(session);
-        String updatedBy = currentUser != null && currentUser.getId() != null
+        User currentUser = requireAdminWriter(session);
+        String updatedBy = currentUser.getId() != null
                 ? currentUser.getId().toString()
                 : "system";
         
@@ -141,8 +143,8 @@ public class TenantRoleController extends BaseApiController {
             HttpSession session) {
         log.info("🗑️ 역할 삭제 요청: tenantId={}, tenantRoleId={}", tenantId, tenantRoleId);
         
-        User currentUser = SessionUtils.getCurrentUser(session);
-        String deletedBy = currentUser != null && currentUser.getId() != null
+        User currentUser = requireAdminWriter(session);
+        String deletedBy = currentUser.getId() != null
                 ? currentUser.getId().toString()
                 : "system";
         
@@ -150,6 +152,21 @@ public class TenantRoleController extends BaseApiController {
         log.info("✅ 역할 삭제 완료: tenantId={}, tenantRoleId={}", tenantId, tenantRoleId);
         
         return deleted("역할이 삭제되었습니다.");
+    }
+
+    /**
+     * 쓰기 API ADMIN fail-closed (PreAuthorize AdminOnly + 이중 가드).
+     *
+     * @param session HTTP 세션
+     * @return 관리자 사용자
+     * @throws AccessDeniedException 미인증·비관리자
+     */
+    private static User requireAdminWriter(HttpSession session) {
+        User currentUser = SessionUtils.getCurrentUser(session);
+        if (!AdminRoleUtils.isAdmin(currentUser)) {
+            throw new AccessDeniedException("관리자만 역할을 변경할 수 있습니다.");
+        }
+        return currentUser;
     }
 }
 

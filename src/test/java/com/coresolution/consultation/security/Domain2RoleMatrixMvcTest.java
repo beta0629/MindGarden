@@ -102,7 +102,13 @@ class Domain2RoleMatrixMvcTest {
                 Arguments.of(Named.of("STAFF permission grant",
                         post("/api/v1/permissions/staff/grant"))),
                 Arguments.of(Named.of("STAFF permission revoke",
-                        post("/api/v1/permissions/staff/revoke")))
+                        post("/api/v1/permissions/staff/revoke"))),
+                Arguments.of(Named.of("Permission codes",
+                        get("/api/v1/permissions/codes"))),
+                Arguments.of(Named.of("Role STAFF permissions",
+                        get("/api/v1/permissions/role/STAFF"))),
+                Arguments.of(Named.of("setRolePermissions",
+                        post("/api/v1/permissions/role-permissions")))
         );
     }
 

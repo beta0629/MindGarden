@@ -152,3 +152,5 @@
 **/RoleDomainEntityNotFoundMvcTest.java
 # 2026-12-08 PR D — /legal/terms Accept: application/json 500 → 406
 **/PublicLegalTermsContentNegotiationMvcTest.java
+# 2026-12-08 PR D — 인천 SESSION_ENDING_SOON slash-display (V20261208_104)
+**/TenantIncheonSessionEndingSoonSlashDisplayMigrationSmokeTest.java

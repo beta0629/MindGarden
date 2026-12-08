@@ -18,7 +18,8 @@ import org.springframework.web.method.HandlerMethod;
 /**
  * Domain-2(권한·사용자·테넌트 설정) 경로 한정 권한 선언 스캔.
  *
- * <p>NONE=0 · HARDCODED_ROLE=0 필수 (OPS_SYSTEM_CONFIG hasPermission 전환 후).</p>
+ * <p>NONE=0 · HARDCODED_ROLE=0 필수 (OPS_SYSTEM_CONFIG hasPermission 전환 후).
+ * 서비스 강제 핸들러({@link #SERVICE_ENFORCED_HANDLERS})는 별도 집계.</p>
  *
  * @author MindGarden
  * @since 2026-12-08
@@ -80,6 +81,17 @@ class Domain2EndpointPermissionScanTest {
             "AdminTenantKakaoAlimtalkSettingsController"
     );
 
+    /**
+     * 컨트롤러는 {@code isAuthenticated()} 로 로그인만 강제하고 ADMIN 판정을 서비스가 수행하는 핸들러.
+     * 비관리자 403 도 서비스에서 거부 감사(GRANT_DENIED/REVOKE_DENIED)를 남겨야 하므로
+     * {@code hasPermission} 선언 대신 서비스 fail-closed 로 보호한다
+     * ({@code TenantStaffPermissionGrantRevokeMvcTest} 가 역할별 403·감사를 고정).
+     */
+    private static final Set<String> SERVICE_ENFORCED_HANDLERS = Set.of(
+            "TenantStaffPermissionController#grant",
+            "TenantStaffPermissionController#revoke"
+    );
+
     @Test
     @DisplayName("domain2 경로 핸들러는 DECLARED 만 (NONE=0, HARDCODED_ROLE=0)")
     void domain2Handlers_areDeclared_hardcodedRoleZero() throws Exception {
@@ -101,14 +113,25 @@ class Domain2EndpointPermissionScanTest {
             byClass.put(d, new ArrayList<>());
         }
 
+        List<String> serviceEnforced = new ArrayList<>();
         for (Map.Entry<String, HandlerMethod> e : domain2.entrySet()) {
             EndpointPermissionDeclaration decl =
                     EndpointPermissionDeclarationReportTest.classify(e.getValue());
             String handler = e.getValue().getMethod().getDeclaringClass().getSimpleName()
                     + "#" + e.getValue().getMethod().getName();
+            if (SERVICE_ENFORCED_HANDLERS.contains(handler)) {
+                assertThat(decl)
+                        .as("서비스 강제 핸들러는 인증 선언(isAuthenticated) 필수: " + handler)
+                        .isEqualTo(EndpointPermissionDeclaration.HARDCODED_ROLE);
+                serviceEnforced.add(e.getKey() + " :: " + handler + " => SERVICE_ENFORCED");
+                continue;
+            }
             String line = e.getKey() + " :: " + handler + " => " + decl.name();
             byClass.get(decl).add(line);
         }
+        assertThat(serviceEnforced)
+                .as("서비스 강제 허용 목록은 실제 핸들러와 일치해야 함")
+                .hasSize(SERVICE_ENFORCED_HANDLERS.size());
 
         int declared = byClass.get(EndpointPermissionDeclaration.DECLARED).size();
         int pub = byClass.get(EndpointPermissionDeclaration.PUBLIC).size();
@@ -119,6 +142,7 @@ class Domain2EndpointPermissionScanTest {
                 + "\nPUBLIC=" + pub
                 + "\nHARDCODED_ROLE=" + hardcoded
                 + "\nNONE=" + none
+                + "\nSERVICE_ENFORCED=" + serviceEnforced.size()
                 + "\nTOTAL_DOMAIN2=" + domain2.size()
                 + "\n";
         System.out.println(counts);
@@ -134,6 +158,10 @@ class Domain2EndpointPermissionScanTest {
                 report.append(line).append('\n');
             }
             report.append('\n');
+        }
+        report.append("## SERVICE_ENFORCED\n");
+        for (String line : serviceEnforced) {
+            report.append(line).append('\n');
         }
         Files.createDirectories(REPORT_OUT.getParent());
         Files.writeString(REPORT_OUT, report.toString(), StandardCharsets.UTF_8);

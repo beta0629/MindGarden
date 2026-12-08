@@ -354,7 +354,8 @@ public class DynamicPermissionServiceImpl implements DynamicPermissionService {
     }
 
     @Override
-    @Cacheable(value = "permissionExists", key = "#permissionCode")
+    // false(미존재·조회 오류)는 캐시하지 않는다 — 시드 직후·일시 장애가 계속 400 으로 굳지 않도록
+    @Cacheable(value = "permissionExists", key = "#permissionCode", unless = "#result == false")
     public boolean permissionExists(String permissionCode) {
         try {
             log.debug("권한 존재 확인: 권한={}", permissionCode);

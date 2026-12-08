@@ -144,3 +144,7 @@
 **/TenantPermissionManagementRbacMvcTest.java
 **/TenantPermissionManagementUnauthenticatedMvcTest.java
 **/RolePermissionServiceImplCrossTenantTest.java
+
+# 2026-12-08 PR D — 비관리자 STAFF grant/revoke 거부 감사·제한 코드 가드 순서·permissionExists 음성 캐시 금지
+**/TenantStaffPermissionServiceImplRestrictedGuardOrderTest.java
+**/DynamicPermissionServiceImplPermissionExistsCacheTest.java

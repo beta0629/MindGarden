@@ -2,7 +2,9 @@ package com.coresolution.consultation.service.impl;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import com.coresolution.consultation.constant.AdminOnlyCatalogPermissions;
 import com.coresolution.consultation.constant.AuditAction;
+import com.coresolution.consultation.constant.ErpRestrictedPermissions;
 import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.entity.AuditLog;
 import com.coresolution.consultation.entity.User;
@@ -44,6 +46,9 @@ public class TenantStaffPermissionServiceImpl implements TenantStaffPermissionSe
     private static final String ACTION_REVOKE = "REVOKE";
     private static final String ACTION_GRANT_DENIED = "GRANT_DENIED";
     private static final String ACTION_REVOKE_DENIED = "REVOKE_DENIED";
+    private static final String MSG_ADMIN_ONLY = "관리자만 STAFF 권한을 부여·회수할 수 있습니다.";
+    private static final String MSG_STAFF_RESTRICTED =
+            "STAFF 역할에는 운영재무·ADMIN 전용 권한을 부여할 수 없습니다.";
 
     /** 감사 metadata 전용 — PII/시크릿 없는 단순 Map 직렬화 */
     private static final ObjectMapper METADATA_MAPPER = new ObjectMapper();
@@ -61,7 +66,14 @@ public class TenantStaffPermissionServiceImpl implements TenantStaffPermissionSe
         if (!AdminRoleUtils.isAdmin(actor)) {
             recordDenialAudit(actor, normalizedTenant, code,
                     AuditAction.PERMISSION_GRANT, ACTION_GRANT_DENIED);
-            throw new AccessDeniedException("관리자만 STAFF 권한을 부여·회수할 수 있습니다.");
+            throw new AccessDeniedException(MSG_ADMIN_ONLY);
+        }
+
+        // 카탈로그에 시드된 제한 코드(예: OPS_SYSTEM_CONFIG)도 400 이 아닌 403 이 되도록 존재 검사보다 먼저 판정
+        if (isStaffRestricted(code)) {
+            recordDenialAudit(actor, normalizedTenant, code,
+                    AuditAction.PERMISSION_GRANT, ACTION_GRANT_DENIED);
+            throw new AccessDeniedException(MSG_STAFF_RESTRICTED);
         }
 
         if (!dynamicPermissionService.permissionExists(code)) {
@@ -100,7 +112,7 @@ public class TenantStaffPermissionServiceImpl implements TenantStaffPermissionSe
         if (!AdminRoleUtils.isAdmin(actor)) {
             recordDenialAudit(actor, normalizedTenant, code,
                     AuditAction.PERMISSION_REVOKE, ACTION_REVOKE_DENIED);
-            throw new AccessDeniedException("관리자만 STAFF 권한을 부여·회수할 수 있습니다.");
+            throw new AccessDeniedException(MSG_ADMIN_ONLY);
         }
 
         String previousTenantId = TenantContextHolder.peekTenantId();
@@ -143,17 +155,31 @@ public class TenantStaffPermissionServiceImpl implements TenantStaffPermissionSe
         auditLogService.record(entry);
     }
 
+    private static boolean isStaffRestricted(String permissionCode) {
+        return ErpRestrictedPermissions.isErpRestricted(permissionCode)
+                || AdminOnlyCatalogPermissions.isAdminOnlyRestricted(permissionCode);
+    }
+
     /**
      * 거부(403) 감사 — {@code REQUIRES_NEW} 로 요청 실패와 무관하게 커밋.
+     *
+     * <p>감사 저장이 실패해도 예외를 삼키고 호출부가 {@link AccessDeniedException} 을 던지게 둔다
+     * (감사 장애가 500 이나 권한 상승으로 바뀌지 않도록 fail-closed).</p>
      */
     private void recordDenialAudit(User actor, String tenantId, String permissionCode,
             AuditAction action, String actionLabel) {
-        TransactionTemplate template = new TransactionTemplate(transactionManager);
-        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-        template.executeWithoutResult(status -> {
-            AuditLog entry = buildAuditEntry(actor, tenantId, permissionCode, action, actionLabel);
-            auditLogService.record(entry);
-        });
+        try {
+            TransactionTemplate template = new TransactionTemplate(transactionManager);
+            template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            template.executeWithoutResult(status -> {
+                AuditLog entry = buildAuditEntry(actor, tenantId, permissionCode, action, actionLabel);
+                auditLogService.record(entry);
+            });
+        } catch (RuntimeException e) {
+            log.error("STAFF 권한 거부 감사 기록 실패(요청은 403 유지): tenant={}, code={}, action={}, "
+                    + "actorUserId={}, error={}", tenantId, permissionCode, actionLabel,
+                    actor != null ? actor.getId() : null, e.getClass().getSimpleName());
+        }
     }
 
     private AuditLog buildAuditEntry(User actor, String tenantId, String permissionCode,

@@ -37,7 +37,9 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 /**
  * Domain-2 역할×엔드포인트 MockMvc 매트릭스.
  *
- * <p>미인증 401 · CLIENT/CONSULTANT/STAFF 403 · ADMIN 비(401/403).</p>
+ * <p>미인증 401 · CLIENT/CONSULTANT/STAFF 403 · ADMIN 비(401/403).
+ * STAFF 단일 권한 grant/revoke 는 서비스 강제(거부 감사)라 실 컨트롤러로
+ * {@code TenantStaffPermissionGrantRevokeMvcTest} 에서 검증한다.</p>
  *
  * @author MindGarden
  * @since 2026-12-08
@@ -99,10 +101,6 @@ class Domain2RoleMatrixMvcTest {
                         get("/api/v1/admin/tenant-sms-settings"))),
                 Arguments.of(Named.of("Permission group grant",
                         post("/api/v1/permissions/groups/grant"))),
-                Arguments.of(Named.of("STAFF permission grant",
-                        post("/api/v1/permissions/staff/grant"))),
-                Arguments.of(Named.of("STAFF permission revoke",
-                        post("/api/v1/permissions/staff/revoke"))),
                 Arguments.of(Named.of("Permission codes",
                         get("/api/v1/permissions/codes"))),
                 Arguments.of(Named.of("Role STAFF permissions",

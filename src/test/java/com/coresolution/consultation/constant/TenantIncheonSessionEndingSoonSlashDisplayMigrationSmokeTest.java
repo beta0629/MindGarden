@@ -96,12 +96,20 @@ class TenantIncheonSessionEndingSoonSlashDisplayMigrationSmokeTest {
             .isEqualTo("{{consultantSlashDisplay}}님과 일정이 취소되었습니다.");
         assertThat(apply(pairs, "({{consultantSlashDisplay}} 선생님)"))
             .isEqualTo("({{consultantSlashDisplay}})");
+        assertThat(apply(pairs, "{{consultantSlashDisplay}} 선생님과 상담이 확정되었습니다."))
+            .isEqualTo("{{consultantSlashDisplay}}님과 상담이 확정되었습니다.");
+        assertThat(apply(pairs, "{{consultantName}}선생님께 문의"))
+            .isEqualTo("{{consultantSlashDisplay}}님께 문의");
 
         for (String body : List.of(
                 "담당선생님과 상의", "상담 선생님 안내", "상담선생님 안내", "선생님과 함께",
-                "{{consultantName}}선생님", "{{consultantSlashDisplay}}선생님")) {
+                "{{consultantName}}선생님", "{{consultantSlashDisplay}}선생님",
+                "{{consultantName}} 상담선생님과 일정", "{{consultantSlashDisplay}}선생님과 일정")) {
             String out = apply(pairs, body);
             assertThat(out).as(body).doesNotContain("선생님");
+            assertThat(out).as("조사 직결 금지: " + body)
+                .doesNotContain("{{consultantSlashDisplay}}과")
+                .doesNotContain("{{consultantSlashDisplay}}께");
             assertThat(apply(pairs, out)).as("재적용 멱등: " + body).isEqualTo(out);
         }
     }

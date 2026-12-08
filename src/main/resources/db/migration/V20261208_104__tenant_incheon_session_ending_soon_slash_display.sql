@@ -17,6 +17,8 @@
 --     조사를 붙이지 않는다. 102 와 동일하게 와/과 회피를 위해 `님과` 고정 사용.
 --       `담당 선생님과 상의하여` → `{{consultantSlashDisplay}}님과 상의하여`
 --   • 이름 결합형은 102·103 규칙과 같게 `{{consultantSlashDisplay}}` (님 없이) 로 정리.
+--     단, 바로 뒤에 과/께 가 오면 `{{consultantSlashDisplay}}님과`/`님께` (조사 직결 금지).
+--     먼저 이름 결합형을 `{{consultantSlashDisplay}} 선생님` 으로 정규화한 뒤 조사별로 치환한다.
 --   • 라벨 `상담선생님:` 은 103 과 같게 `담당:`.
 --   • 나머지 단독 「선생님」 은 `{{consultantSlashDisplay}}님` 으로 정리해 11키 전체
 --     「선생님」 리터럴 0 을 보장한다.
@@ -63,21 +65,21 @@ SET code_label =
     REPLACE(                                                           -- 10) 담당선생님
     REPLACE(                                                           --  9) 담당 선생님
     REPLACE(                                                           --  8) 라벨 상담선생님:
-    REPLACE(                                                           --  7) slash 뒤 선생님(공백 없음)
-    REPLACE(                                                           --  6) slash 뒤 선생님
-    REPLACE(                                                           --  5) 이름 뒤 선생님(공백 없음)
-    REPLACE(                                                           --  4) 이름 뒤 선생님
-    REPLACE(                                                           --  3) 이름 뒤 상담선생님
-    REPLACE(                                                           --  2) 담당 선생님께
-    REPLACE(                                                           --  1) 이름 뒤 상담선생님과
+    REPLACE(                                                           --  7) slash 선생님 → slash
+    REPLACE(                                                           --  6) slash 선생님께 → 님께
+    REPLACE(                                                           --  5) slash 선생님과 → 님과
+    REPLACE(                                                           --  4) 정규화: slash선생님
+    REPLACE(                                                           --  3) 정규화: 이름선생님
+    REPLACE(                                                           --  2) 정규화: 이름 선생님
+    REPLACE(                                                           --  1) 정규화: 이름 상담선생님
         code_label,
-        '{{consultantName}} 상담선생님과', '{{consultantSlashDisplay}}님과'),
-        '담당 선생님께', '{{consultantSlashDisplay}}님께'),
-        '{{consultantName}} 상담선생님', '{{consultantSlashDisplay}}'),
-        '{{consultantName}} 선생님', '{{consultantSlashDisplay}}'),
-        '{{consultantName}}선생님', '{{consultantSlashDisplay}}'),
+        '{{consultantName}} 상담선생님', '{{consultantSlashDisplay}} 선생님'),
+        '{{consultantName}} 선생님', '{{consultantSlashDisplay}} 선생님'),
+        '{{consultantName}}선생님', '{{consultantSlashDisplay}} 선생님'),
+        '{{consultantSlashDisplay}}선생님', '{{consultantSlashDisplay}} 선생님'),
+        '{{consultantSlashDisplay}} 선생님과', '{{consultantSlashDisplay}}님과'),
+        '{{consultantSlashDisplay}} 선생님께', '{{consultantSlashDisplay}}님께'),
         '{{consultantSlashDisplay}} 선생님', '{{consultantSlashDisplay}}'),
-        '{{consultantSlashDisplay}}선생님', '{{consultantSlashDisplay}}'),
         '상담선생님:', '담당:'),
         '담당 선생님', '{{consultantSlashDisplay}}님'),
         '담당선생님', '{{consultantSlashDisplay}}님'),

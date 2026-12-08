@@ -48,23 +48,22 @@ class SmsTemplateServiceImplTenantVariablesTest {
     @Test
     @DisplayName("테넌트 variables 에 consultantSlashDisplay 있으면 DTO 에 반영")
     void listForAdmin_prefersTenantVariables() {
-        CommonCode global = CommonCode.builder()
-                .codeGroup(GROUP)
-                .codeValue(KEY)
-                .koreanName("회기 종료 임박")
-                .codeLabel("글로벌 {{clientName}}")
-                .extraData("{\"variables\":[\"clientName\"],\"category\":\"SCHEDULE\"}")
-                .isActive(true)
-                .build();
-        CommonCode tenant = CommonCode.builder()
-                .tenantId(TENANT)
-                .codeGroup(GROUP)
-                .codeValue(KEY)
-                .codeLabel("테넌트 {{consultantSlashDisplay}}님과")
-                .extraData("{\"variables\":[\"consultantSlashDisplay\",\"clientName\"]}")
-                .isActive(true)
-                .isDeleted(false)
-                .build();
+        CommonCode global = new CommonCode();
+        global.setCodeGroup(GROUP);
+        global.setCodeValue(KEY);
+        global.setKoreanName("회기 종료 임박");
+        global.setCodeLabel("글로벌 {{clientName}}");
+        global.setExtraData("{\"variables\":[\"clientName\"],\"category\":\"SCHEDULE\"}");
+        global.setIsActive(true);
+
+        CommonCode tenant = new CommonCode();
+        tenant.setTenantId(TENANT);
+        tenant.setCodeGroup(GROUP);
+        tenant.setCodeValue(KEY);
+        tenant.setCodeLabel("테넌트 {{consultantSlashDisplay}}님과");
+        tenant.setExtraData("{\"variables\":[\"consultantSlashDisplay\",\"clientName\"]}");
+        tenant.setIsActive(true);
+        tenant.setIsDeleted(false);
 
         when(commonCodeRepository.findCoreCodesByGroup(eq(GROUP))).thenReturn(List.of(global));
         when(commonCodeRepository.findTenantCodesByGroup(eq(TENANT), eq(GROUP)))

@@ -477,7 +477,7 @@ public class SecurityConfig {
      *
      * @return CSRF 검사에서 제외할 요청 매처
      */
-    static RequestMatcher[] csrfIgnoredRequestMatchers() {
+    public static RequestMatcher[] csrfIgnoredRequestMatchers() {
         return new RequestMatcher[] {
             new BearerTokenAuthCsrfMatcher(),
             new AntPathRequestMatcher("/api/auth/**"),

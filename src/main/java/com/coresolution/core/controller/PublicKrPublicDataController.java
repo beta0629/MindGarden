@@ -1,5 +1,6 @@
 package com.coresolution.core.controller;
 
+import com.coresolution.consultation.security.PublicEndpoint;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -23,6 +24,7 @@ import lombok.RequiredArgsConstructor;
  * @author CoreSolution
  * @since 2026-10-05
  */
+@PublicEndpoint(reason = "Onboarding public KR open-data proxy; SecurityConfig permitAll")
 @RestController
 @RequestMapping("/api/v1/public/kr-public-data")
 @RequiredArgsConstructor

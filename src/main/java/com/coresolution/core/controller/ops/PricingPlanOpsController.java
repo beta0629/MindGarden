@@ -1,5 +1,6 @@
 package com.coresolution.core.controller.ops;
 
+import com.coresolution.consultation.security.PublicEndpoint;
 import com.coresolution.core.controller.BaseApiController;
 import com.coresolution.core.controller.dto.ops.PricingPlanCreateRequest;
 import com.coresolution.core.controller.dto.ops.PricingPlanUpdateRequest;
@@ -56,6 +57,7 @@ public class PricingPlanOpsController extends BaseApiController {
      * GET /api/v1/ops/plans/active
      * 공개 엔드포인트 - 입점사가 온보딩 신청 시 요금제 선택을 위해 필요
      */
+    @PublicEndpoint(reason = "Onboarding plan catalog; SecurityConfig permitAll for active/code/id")
     @GetMapping("/active")
     public ResponseEntity<ApiResponse<List<PricingPlan>>> getActivePlans() {
         log.debug("활성화된 요금제 목록 조회");
@@ -68,6 +70,7 @@ public class PricingPlanOpsController extends BaseApiController {
      * GET /api/v1/ops/plans/code/{planCode}
      * 공개 엔드포인트 - 입점사가 온보딩 신청 시 요금제 조회를 위해 필요
      */
+    @PublicEndpoint(reason = "Onboarding plan catalog; SecurityConfig permitAll for active/code/id")
     @GetMapping("/code/{planCode}")
     public ResponseEntity<ApiResponse<PricingPlan>> getPlanByCode(@PathVariable String planCode) {
         log.debug("요금제 조회: planCode={}", planCode);
@@ -81,6 +84,7 @@ public class PricingPlanOpsController extends BaseApiController {
      * GET /api/v1/ops/plans/{planId}
      * 공개 엔드포인트 - 입점사가 온보딩 신청 시 요금제 조회를 위해 필요
      */
+    @PublicEndpoint(reason = "Onboarding plan catalog; SecurityConfig permitAll for active/code/id")
     @GetMapping("/{planId}")
     public ResponseEntity<ApiResponse<PricingPlan>> getPlanById(@PathVariable String planId) {
         log.debug("요금제 조회: planId={}", planId);

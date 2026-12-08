@@ -1,5 +1,6 @@
 package com.coresolution.consultation.controller;
 
+import com.coresolution.consultation.security.PublicEndpoint;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -66,6 +67,7 @@ import jakarta.servlet.http.HttpSession;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
+@PublicEndpoint(reason = "OAuth2 social login callbacks; SecurityConfig permitAll /api/v1/auth/** /api/auth/**")
 @Slf4j
 @RestController
 @RequestMapping({"/api/v1/auth", "/api/auth"}) // 표준화 2025-12-05: 레거시 경로도 지원 (OAuth 콜백 호환성)

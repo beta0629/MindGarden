@@ -1,5 +1,6 @@
 package com.coresolution.core.controller;
 
+import com.coresolution.consultation.security.PublicEndpoint;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -105,6 +106,7 @@ public class FileController {
      * <p>저장·서빙 base-dir 은 {@link ShopCatalogSkuThumbnailService} 와 동일
      * ({@code mindgarden.upload.shop-catalog-thumbnail.base-dir}).</p>
      */
+    @PublicEndpoint(reason = "Public shop catalog thumbnails; SecurityConfig GET permitAll")
     @GetMapping("/shop-catalog-thumbnails/{fileName}")
     @Operation(summary = "카탈로그 썸네일 조회", description = "업로드된 SKU 썸네일 이미지를 조회합니다")
     public ResponseEntity<Resource> getShopCatalogThumbnail(

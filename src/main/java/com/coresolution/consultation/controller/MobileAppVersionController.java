@@ -1,5 +1,6 @@
 package com.coresolution.consultation.controller;
 
+import com.coresolution.consultation.security.PublicEndpoint;
 import com.coresolution.consultation.dto.mobileversion.MobileAppVersionCheckResponse;
 import com.coresolution.consultation.service.MobileAppVersionService;
 import com.coresolution.core.controller.BaseApiController;
@@ -18,6 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
  * @author MindGarden
  * @since 2026-05-18
  */
+@PublicEndpoint(reason = "Mobile app version check before login; SecurityConfig permitAll")
 @RestController
 @RequestMapping("/api/v1/mobile/app-version")
 @CrossOrigin(origins = "*")

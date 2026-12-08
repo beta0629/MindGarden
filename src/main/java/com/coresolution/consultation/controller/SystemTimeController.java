@@ -1,5 +1,6 @@
 package com.coresolution.consultation.controller;
 
+import com.coresolution.consultation.security.PublicEndpoint;
 import java.time.Clock;
 
 import org.springframework.http.CacheControl;
@@ -23,6 +24,7 @@ import lombok.extern.slf4j.Slf4j;
  * @author CoreSolution
  * @since 2026-10-14
  */
+@PublicEndpoint(reason = "Server time for clients; SecurityConfig GET permitAll")
 @Slf4j
 @RestController
 @RequestMapping(SystemTimeConstants.API_PATH)

@@ -1,5 +1,6 @@
 package com.coresolution.consultation.controller;
 
+import com.coresolution.consultation.security.PublicEndpoint;
 import java.util.List;
 import java.util.Map;
 import java.util.LinkedHashSet;
@@ -47,6 +48,7 @@ import lombok.extern.slf4j.Slf4j;
  * @since 2025-01-17
  */
 @Slf4j
+@PublicEndpoint(reason = "Whitelist common-code GET groups only via PublicCommonCodeRequestMatcher; writes authenticated")
 @RestController
 @RequestMapping("/api/v1/common-codes") // 표준화 2025-12-05: 레거시 경로 제거
 @RequiredArgsConstructor

@@ -1,5 +1,6 @@
 package com.coresolution.core.controller;
 
+import com.coresolution.consultation.security.PublicEndpoint;
 import com.coresolution.core.controller.BaseApiController;
 import com.coresolution.core.dto.ApiResponse;
 import com.coresolution.consultation.service.JwtService;
@@ -24,6 +25,7 @@ import java.util.Map;
  * @version 2.0.0
  * @since 2025-01-XX
  */
+@PublicEndpoint(reason = "Ops portal login; SecurityConfig permitAll /api/v1/ops/auth/**")
 @Slf4j
 @RestController
 @RequestMapping("/api/v1/ops/auth")  // Ops Portal 전용 경로로 변경 (충돌 방지)

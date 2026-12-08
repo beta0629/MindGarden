@@ -9,10 +9,12 @@ import static org.mockito.Mockito.when;
 
 import com.coresolution.consultation.constant.AdminOnlyCatalogPermissions;
 import com.coresolution.consultation.constant.ErpRestrictedPermissions;
+import com.coresolution.consultation.constant.OpsExclusiveCatalogPermissions;
 import com.coresolution.consultation.constant.PaymentSelfPermissions;
 import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.entity.User;
 import com.coresolution.consultation.service.DynamicPermissionService;
+import com.coresolution.core.constants.SecurityRoleConstants;
 import com.coresolution.core.context.TenantContextHolder;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
@@ -237,10 +239,19 @@ class CatalogPermissionEvaluatorTest {
     }
 
     @Test
-    @DisplayName("ADMIN + OPS_SYSTEM_CONFIG → true (DPS 미호출)")
-    void admin_opsSystemConfig_true_withoutDps() {
+    @DisplayName("ADMIN(no ROLE_OPS) + OPS_SYSTEM_CONFIG → false (OpsExclusive · isAdmin 아님)")
+    void admin_opsSystemConfig_false_withoutOpsAuthority() {
         Authentication auth = authOf(user(UserRole.ADMIN));
-        assertThat(evaluator.hasPermission(auth, null, AdminOnlyCatalogPermissions.OPS_SYSTEM_CONFIG))
+        assertThat(evaluator.hasPermission(auth, null, OpsExclusiveCatalogPermissions.OPS_SYSTEM_CONFIG))
+                .isFalse();
+        verify(dynamicPermissionService, never()).hasPermission(any(User.class), any());
+    }
+
+    @Test
+    @DisplayName("ROLE_OPS + OPS_SYSTEM_CONFIG → true (DPS 미호출)")
+    void ops_opsSystemConfig_true_withoutDps() {
+        Authentication auth = authOps(user(UserRole.ADMIN));
+        assertThat(evaluator.hasPermission(auth, null, OpsExclusiveCatalogPermissions.OPS_SYSTEM_CONFIG))
                 .isTrue();
         verify(dynamicPermissionService, never()).hasPermission(any(User.class), any());
     }
@@ -250,11 +261,9 @@ class CatalogPermissionEvaluatorTest {
     void staff_opsSystemConfig_false_ignoresDpsGrant() {
         User staff = user(UserRole.STAFF);
         Authentication auth = authOf(staff);
-        // AdminOnly 단락이 DPS 위임 전에 DENY — DPS stub 이 있어도 호출되지 않음
-        assertThat(evaluator.hasPermission(auth, null, AdminOnlyCatalogPermissions.OPS_SYSTEM_CONFIG))
+        assertThat(evaluator.hasPermission(auth, null, OpsExclusiveCatalogPermissions.OPS_SYSTEM_CONFIG))
                 .isFalse();
         verify(dynamicPermissionService, never()).hasPermission(any(User.class), any());
-        // 동일 Staff 로 비-AdminOnly 권한은 DPS 위임됨을 대조 증명
         when(dynamicPermissionService.hasPermission(eq(staff), eq("MAPPING_MANAGE"))).thenReturn(true);
         assertThat(evaluator.hasPermission(auth, null, "MAPPING_MANAGE")).isTrue();
         verify(dynamicPermissionService).hasPermission(staff, "MAPPING_MANAGE");
@@ -264,9 +273,9 @@ class CatalogPermissionEvaluatorTest {
     @DisplayName("CLIENT/CONSULTANT + OPS_SYSTEM_CONFIG → false")
     void nonAdmin_opsSystemConfig_false() {
         assertThat(evaluator.hasPermission(authOf(user(UserRole.CLIENT)), null,
-                AdminOnlyCatalogPermissions.OPS_SYSTEM_CONFIG)).isFalse();
+                OpsExclusiveCatalogPermissions.OPS_SYSTEM_CONFIG)).isFalse();
         assertThat(evaluator.hasPermission(authOf(user(UserRole.CONSULTANT)), null,
-                AdminOnlyCatalogPermissions.OPS_SYSTEM_CONFIG)).isFalse();
+                OpsExclusiveCatalogPermissions.OPS_SYSTEM_CONFIG)).isFalse();
         verify(dynamicPermissionService, never()).hasPermission(any(User.class), any());
     }
 
@@ -309,6 +318,15 @@ class CatalogPermissionEvaluatorTest {
                 user.getEmail(),
                 null,
                 List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole().name())));
+        token.setDetails(user);
+        return token;
+    }
+
+    private static Authentication authOps(User user) {
+        UsernamePasswordAuthenticationToken token = new UsernamePasswordAuthenticationToken(
+                user.getEmail(),
+                null,
+                List.of(new SimpleGrantedAuthority(SecurityRoleConstants.ROLE_OPS)));
         token.setDetails(user);
         return token;
     }

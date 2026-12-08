@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import java.util.Optional;
 import com.coresolution.consultation.constant.AdminOnlyCatalogPermissions;
+import com.coresolution.consultation.constant.OpsExclusiveCatalogPermissions;
 import com.coresolution.consultation.constant.ErpRestrictedPermissions;
 import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.entity.RolePermission;
@@ -88,7 +89,20 @@ class DynamicPermissionServiceImplStaffGrantGuardTest {
 
         assertThatThrownBy(() ->
                 service.grantPermission("STAFF",
-                        AdminOnlyCatalogPermissions.OPS_SYSTEM_CONFIG, "1"))
+                        OpsExclusiveCatalogPermissions.OPS_SYSTEM_CONFIG, "1"))
+                .isInstanceOf(AccessDeniedException.class);
+
+        verify(rolePermissionRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("ADMIN 역할에도 OPS_SYSTEM_CONFIG 부여 → AccessDeniedException (OpsExclusive)")
+    void grant_admin_opsSystemConfig_denied() {
+        TenantContextHolder.setTenantId(TENANT_A);
+
+        assertThatThrownBy(() ->
+                service.grantPermission("ADMIN",
+                        OpsExclusiveCatalogPermissions.OPS_SYSTEM_CONFIG, "1"))
                 .isInstanceOf(AccessDeniedException.class);
 
         verify(rolePermissionRepository, never()).save(any());

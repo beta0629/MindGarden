@@ -4,6 +4,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import com.coresolution.consultation.constant.AdminOnlyCatalogPermissions;
+import com.coresolution.consultation.constant.OpsExclusiveCatalogPermissions;
 import com.coresolution.consultation.constant.AuditAction;
 import com.coresolution.consultation.constant.ErpRestrictedPermissions;
 import com.coresolution.consultation.constant.UserRole;
@@ -167,7 +168,8 @@ public class TenantStaffPermissionServiceImpl implements TenantStaffPermissionSe
 
     private static boolean isStaffRestricted(String permissionCode) {
         return ErpRestrictedPermissions.isErpRestricted(permissionCode)
-                || AdminOnlyCatalogPermissions.isAdminOnlyRestricted(permissionCode);
+                || AdminOnlyCatalogPermissions.isAdminOnlyRestricted(permissionCode)
+                || OpsExclusiveCatalogPermissions.isOpsExclusive(permissionCode);
     }
 
     /**

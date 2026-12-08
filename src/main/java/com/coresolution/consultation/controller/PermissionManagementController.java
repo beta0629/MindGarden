@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import com.coresolution.consultation.constant.AdminOnlyCatalogPermissions;
 import com.coresolution.consultation.constant.ErpRestrictedPermissions;
+import com.coresolution.consultation.constant.OpsExclusiveCatalogPermissions;
 import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.entity.Permission;
 import com.coresolution.consultation.entity.User;
@@ -315,6 +316,14 @@ public class PermissionManagementController extends BaseApiController {
         
         if (roleName == null || permissionCodes == null) {
             throw new RuntimeException("roleName과 permissionCodes가 필요합니다.");
+        }
+
+        List<String> opsExclusiveCodes = permissionCodes.stream()
+                .filter(OpsExclusiveCatalogPermissions::isOpsExclusive)
+                .toList();
+        if (!opsExclusiveCodes.isEmpty()) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "플랫폼 OPS 전용 권한은 테넌트 역할에 부여할 수 없습니다: " + opsExclusiveCodes);
         }
 
         UserRole targetRole = UserRole.fromString(roleName);

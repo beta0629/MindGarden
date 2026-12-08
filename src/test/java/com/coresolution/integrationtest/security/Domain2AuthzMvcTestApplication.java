@@ -4,6 +4,7 @@ import com.coresolution.consultation.config.MethodSecurityPermissionConfig;
 import com.coresolution.consultation.exception.GlobalExceptionHandler;
 import com.coresolution.consultation.security.CatalogPermissionEvaluator;
 import com.coresolution.consultation.service.DynamicPermissionService;
+import com.coresolution.core.security.PlatformOpsAuthority;
 import mindgarden.security.domain2probe.Domain2ProbeControllers;
 import org.mockito.Mockito;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
@@ -42,6 +43,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 @Import({
         MethodSecurityPermissionConfig.class,
         CatalogPermissionEvaluator.class,
+        PlatformOpsAuthority.class,
         Domain2ProbeControllers.class,
         GlobalExceptionHandler.class,
         Domain2AuthzMvcTestApplication.UnauthenticatedAs401Advice.class

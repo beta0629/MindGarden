@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.stream.Stream;
 import com.coresolution.consultation.constant.AdminCatalogPermissions;
 import com.coresolution.consultation.constant.AdminOnlyCatalogPermissions;
+import com.coresolution.consultation.constant.OpsExclusiveCatalogPermissions;
 import com.coresolution.consultation.constant.AuditAction;
 import com.coresolution.consultation.constant.ErpRestrictedPermissions;
 import com.coresolution.consultation.constant.UserRole;
@@ -93,10 +94,11 @@ class TenantStaffPermissionGrantRevokeMvcTest {
         // 실 DPS 와 동일: STAFF + ErpRestricted/AdminOnly 부여 → AccessDeniedException
         doAnswer(inv -> {
             String code = inv.getArgument(1);
-            if (ErpRestrictedPermissions.isErpRestricted(code)
+            if (OpsExclusiveCatalogPermissions.isOpsExclusive(code)
+                    || ErpRestrictedPermissions.isErpRestricted(code)
                     || AdminOnlyCatalogPermissions.isAdminOnlyRestricted(code)) {
                 throw new AccessDeniedException(
-                        "관리자가 아닌 역할에는 운영재무·ADMIN 전용 권한을 부여할 수 없습니다.");
+                        "관리자가 아닌 역할에는 운영재무·ADMIN·OPS 전용 권한을 부여할 수 없습니다.");
             }
             return true;
         }).when(dynamicPermissionService).grantPermission(eq("STAFF"), anyString(), anyString());
@@ -251,13 +253,13 @@ class TenantStaffPermissionGrantRevokeMvcTest {
 
         // 존재검사가 먼저면 400 이 나는 조건 — 가드가 우선이면 403
         org.mockito.Mockito.when(dynamicPermissionService
-                        .permissionExists(AdminOnlyCatalogPermissions.OPS_SYSTEM_CONFIG))
+                        .permissionExists(OpsExclusiveCatalogPermissions.OPS_SYSTEM_CONFIG))
                 .thenReturn(false);
 
         MvcResult result = mockMvc.perform(post(GRANT_PATH)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"permissionCode\":\""
-                                + AdminOnlyCatalogPermissions.OPS_SYSTEM_CONFIG + "\"}"))
+                                + OpsExclusiveCatalogPermissions.OPS_SYSTEM_CONFIG + "\"}"))
                 .andReturn();
 
         assertThat(result.getResponse().getStatus()).isEqualTo(403);
@@ -269,7 +271,7 @@ class TenantStaffPermissionGrantRevokeMvcTest {
         assertThat(auditCaptor.getValue().getAction()).isEqualTo(AuditAction.PERMISSION_GRANT);
         assertThat(auditCaptor.getValue().getMetadataJson())
                 .contains("\"action\":\"GRANT_DENIED\"")
-                .contains(AdminOnlyCatalogPermissions.OPS_SYSTEM_CONFIG);
+                .contains(OpsExclusiveCatalogPermissions.OPS_SYSTEM_CONFIG);
     }
 
     @Test

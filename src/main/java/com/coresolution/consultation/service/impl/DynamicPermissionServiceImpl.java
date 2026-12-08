@@ -9,6 +9,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import com.coresolution.consultation.constant.AdminOnlyCatalogPermissions;
+import com.coresolution.consultation.constant.OpsExclusiveCatalogPermissions;
 import com.coresolution.consultation.constant.ErpRestrictedPermissions;
 import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.entity.Permission;
@@ -21,6 +22,7 @@ import com.coresolution.consultation.security.PermissionCacheKeySupport;
 import com.coresolution.consultation.service.DynamicPermissionService;
 import com.coresolution.consultation.util.AdminRoleUtils;
 import com.coresolution.core.context.TenantContextHolder;
+import com.coresolution.core.util.OpsPermissionUtils;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
@@ -51,6 +53,13 @@ public class DynamicPermissionServiceImpl implements DynamicPermissionService {
             return false;
         }
 
+        // OpsExclusive 는 센터 ADMIN isAdmin 단락 금지 — ROLE_OPS(SecurityContext) 만
+        if (OpsExclusiveCatalogPermissions.isOpsExclusive(permissionCode)) {
+            boolean ops = OpsPermissionUtils.hasOpsAuthority();
+            log.debug("OpsExclusive 권한 판정(DPS): userId={}, permission={}, ops={}",
+                    user.getUserId(), permissionCode, ops);
+            return ops;
+        }
         // PermissionCheckUtils와 동일: ADMIN은 동적 role_permissions 없이 허용 (메뉴/LNB·API 정합)
         if (AdminRoleUtils.isAdmin(user)) {
             log.debug("ADMIN 자동 권한 허용 (PermissionCheckUtils 정합): userId={}, permission={}",
@@ -90,6 +99,12 @@ public class DynamicPermissionServiceImpl implements DynamicPermissionService {
         try {
             log.debug("권한 체크 시작: 역할={}, 권한={}", roleName, permissionCode);
 
+            if (OpsExclusiveCatalogPermissions.isOpsExclusive(permissionCode)) {
+                boolean ops = OpsPermissionUtils.hasOpsAuthority();
+                log.debug("OpsExclusive 권한 판정(DPS roleName): role={}, permission={}, ops={}",
+                        roleName, permissionCode, ops);
+                return ops;
+            }
             if (UserRole.ADMIN.name().equals(roleName)) {
                 log.debug("ADMIN 역할명 자동 권한 허용 (PermissionCheckUtils 정합): permission={}",
                         permissionCode);
@@ -255,6 +270,12 @@ public class DynamicPermissionServiceImpl implements DynamicPermissionService {
     private void rejectStaffRestrictedGrant(String roleName, String permissionCode) {
         if (roleName == null || permissionCode == null) {
             return;
+        }
+        if (OpsExclusiveCatalogPermissions.isOpsExclusive(permissionCode)) {
+            log.warn("grantPermission 거부: OpsExclusive 코드 부여 차단 role={}, code={}",
+                    roleName, permissionCode);
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "플랫폼 OPS 전용 권한은 테넌트 역할에 부여할 수 없습니다.");
         }
         if (UserRole.ADMIN.name().equalsIgnoreCase(roleName)) {
             return;
@@ -826,6 +847,17 @@ public class DynamicPermissionServiceImpl implements DynamicPermissionService {
                 return false;
             }
 
+            if (permissionCodes != null) {
+                List<String> opsExclusiveCodes = permissionCodes.stream()
+                        .filter(OpsExclusiveCatalogPermissions::isOpsExclusive)
+                        .toList();
+                if (!opsExclusiveCodes.isEmpty()) {
+                    log.warn("setRolePermissions 거부: OpsExclusive 부여 차단 role={}, codes={}",
+                            roleName, opsExclusiveCodes);
+                    throw new org.springframework.security.access.AccessDeniedException(
+                            "플랫폼 OPS 전용 권한은 테넌트 역할에 부여할 수 없습니다.");
+                }
+            }
             // 비관리자에 운영재무·ADMIN-only 코드 쓰기 차단 (컨트롤러 가드와 이중 방어)
             if (!UserRole.ADMIN.name().equalsIgnoreCase(roleName) && permissionCodes != null) {
                 List<String> restrictedCodes = permissionCodes.stream()

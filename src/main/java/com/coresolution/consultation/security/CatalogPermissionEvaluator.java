@@ -3,10 +3,12 @@ package com.coresolution.consultation.security;
 import java.io.Serializable;
 import com.coresolution.consultation.constant.AdminOnlyCatalogPermissions;
 import com.coresolution.consultation.constant.ErpRestrictedPermissions;
+import com.coresolution.consultation.constant.OpsExclusiveCatalogPermissions;
 import com.coresolution.consultation.entity.User;
 import com.coresolution.consultation.service.DynamicPermissionService;
 import com.coresolution.consultation.util.AdminRoleUtils;
 import com.coresolution.core.context.TenantContextHolder;
+import com.coresolution.core.util.OpsPermissionUtils;
 import org.springframework.security.access.PermissionEvaluator;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;
@@ -17,21 +19,21 @@ import lombok.extern.slf4j.Slf4j;
  * 카탈로그 권한 코드 기반 {@link PermissionEvaluator}.
  *
  * <p>{@code @PreAuthorize("hasPermission(null, 'ERP_ACCESS')")} 형태로 권한 코드 문자열을
- * 전달한다. 운영재무({@link ErpRestrictedPermissions})·ADMIN-only
- * ({@link AdminOnlyCatalogPermissions})는 ADMIN 전용이며, 그 외는
- * {@link DynamicPermissionService} 의 테넌트 스코프 조회에 위임한다.</p>
+ * 전달한다. 판정 순서: OpsExclusive({@link OpsExclusiveCatalogPermissions}) →
+ * ROLE_OPS only · AdminOnly({@link AdminOnlyCatalogPermissions}) → isAdmin ·
+ * ErpRestricted({@link ErpRestrictedPermissions}) → isAdmin · 그 외
+ * {@link DynamicPermissionService}.</p>
  *
  * <p>Fail-closed: 미인증·익명·User 미해결·테넌트 스코프 불일치(아래)는 모두 false.
  * ROLE_ADMIN authority fallback 은 두지 않는다 — 테스트는 User 를 details 에 주입한다.</p>
  *
- * <p><strong>테넌트 스코프 (모든 카탈로그 권한 코드, ErpRestricted/AdminOnly 포함)</strong>:
+ * <p><strong>테넌트 스코프 (모든 카탈로그 권한 코드, OpsExclusive/ErpRestricted/AdminOnly 포함)</strong>:
  * {@link TenantContextHolder} tenantId 와 {@code user.tenantId} 가 둘 다 non-blank 이고
  * 서로 같을 때만 계속 진행한다. 어느 한쪽이 blank/missing 이거나 서로 다르면 DENY.
- * ADMIN 단락보다 먼저 적용한다.</p>
+ * OPS/ADMIN 단락보다 먼저 적용한다.</p>
  *
- * <p><strong>플랫폼/시스템 예외 없음</strong>: Ops({@code ROLE_OPS} · {@code /api/v1/ops/**})는
- * 본 evaluator 를 쓰지 않으며, 여기에 플랫폼 우회(blank tenant 허용·ROLE_OPS bypass)를
- * 두지 않는다. blank tenant 는 절대 허용하지 않는다.</p>
+ * <p>blank tenant 플랫폼 우회는 두지 않는다. OpsExclusive 는 isAdmin 이 아니라
+ * {@link OpsPermissionUtils#hasOpsAuthority(Authentication)} 만 본다.</p>
  *
  * @author MindGarden
  * @since 2026-12-08
@@ -89,10 +91,23 @@ public class CatalogPermissionEvaluator implements PermissionEvaluator {
             return false;
         }
 
-        if (ErpRestrictedPermissions.isErpRestricted(permissionCode)
-                || AdminOnlyCatalogPermissions.isAdminOnlyRestricted(permissionCode)) {
+        if (OpsExclusiveCatalogPermissions.isOpsExclusive(permissionCode)) {
+            boolean allowed = OpsPermissionUtils.hasOpsAuthority(authentication);
+            log.debug("OpsExclusive 카탈로그 권한 판정: permission={}, ops={}, allowed={}",
+                    permissionCode, allowed, allowed);
+            return allowed;
+        }
+
+        if (AdminOnlyCatalogPermissions.isAdminOnlyRestricted(permissionCode)) {
             boolean allowed = AdminRoleUtils.isAdmin(user);
             log.debug("ADMIN-only 카탈로그 권한 판정: permission={}, admin={}, allowed={}",
+                    permissionCode, allowed, allowed);
+            return allowed;
+        }
+
+        if (ErpRestrictedPermissions.isErpRestricted(permissionCode)) {
+            boolean allowed = AdminRoleUtils.isAdmin(user);
+            log.debug("ErpRestricted 카탈로그 권한 판정: permission={}, admin={}, allowed={}",
                     permissionCode, allowed, allowed);
             return allowed;
         }

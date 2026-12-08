@@ -10,25 +10,23 @@ import java.util.Set;
  * {@link com.coresolution.consultation.util.AdminRoleUtils#isAdmin} 만으로 판정한다.
  * STAFF/CONSULTANT/CLIENT 등 비관리자는 DB 부여와 무관 fail-closed.
  * {@link ErpRestrictedPermissions} 와 동일 패턴이나 운영재무가 아닌
- * <strong>관리·OPS·권한관리·시스템설정</strong> 분류용.</p>
+ * <strong>관리·권한관리·시스템설정</strong> 분류용.</p>
  *
  * <p><strong>권한관리·시스템 계열 (AdminOnly)</strong>:
  * {@link #PERMISSION_MANAGEMENT}, {@link #USER_ROLE_MANAGEMENT},
  * {@link #USER_MANAGE}, {@link #SYSTEM_CONFIGURATION}, {@link #SYSTEM_NOTIFICATION_MANAGE} —
  * 비관리자가 DB 시드로 해당 코드를 받아도 쓰기 API·evaluator 모두 거부.
  * 부여 차단은 {@code ErpRestrictedPermissions.isErpRestricted
- * || AdminOnlyCatalogPermissions.isAdminOnlyRestricted} 중앙 가드만 사용한다.</p>
+ * || AdminOnlyCatalogPermissions.isAdminOnlyRestricted
+ * || OpsExclusiveCatalogPermissions.isOpsExclusive} 중앙 가드만 사용한다.</p>
+ *
+ * <p>{@code OPS_SYSTEM_CONFIG} 는 {@link OpsExclusiveCatalogPermissions} 로 이동했다
+ * (센터 ADMIN isAdmin 단락 금지 · 플랫폼 ROLE_OPS 전용).</p>
  *
  * @author MindGarden
  * @since 2026-12-08
  */
 public final class AdminOnlyCatalogPermissions {
-
-    /**
-     * PG 테스트모드·웹훅 시크릿·포트원 클라이언트 설정 등 OPS 시스템 설정.
-     * Domain-2 tenant PG 경로 게이트.
-     */
-    public static final String OPS_SYSTEM_CONFIG = "OPS_SYSTEM_CONFIG";
 
     /**
      * 권한·메뉴 권한·권한 그룹 관리 — AdminOnly / 권한관리 분류.
@@ -61,9 +59,8 @@ public final class AdminOnlyCatalogPermissions {
     public static final String SYSTEM_NOTIFICATION_MANAGE =
             AdminCatalogPermissions.SYSTEM_NOTIFICATION_MANAGE;
 
-    /** ADMIN 전용 — DB 부여와 무관 fail-closed 대상 코드 집합 */
+    /** ADMIN 전용 — DB 부여와 무관 fail-closed 대상 코드 집합 (OPS_SYSTEM_CONFIG 제외) */
     public static final Set<String> CODES = Set.of(
-            OPS_SYSTEM_CONFIG,
             PERMISSION_MANAGEMENT,
             USER_ROLE_MANAGEMENT,
             USER_MANAGE,

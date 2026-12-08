@@ -18,8 +18,9 @@ import org.springframework.web.method.HandlerMethod;
 /**
  * Domain-2(권한·사용자·테넌트 설정) 경로 한정 권한 선언 스캔.
  *
- * <p>NONE=0 · HARDCODED_ROLE=0 필수 (OPS_SYSTEM_CONFIG hasPermission 전환 후).
- * 서비스 강제 핸들러({@link #SERVICE_ENFORCED_HANDLERS})는 별도 집계.</p>
+ * <p>NONE=0 · HARDCODED_ROLE=0 필수 (카탈로그 hasPermission DECLARED).
+ * PG 민감 PATCH 는 {@code @platformOps.check()} 의도적 HARDCODED_ROLE
+ * ({@link #OPS_ONLY_HARDCODED_HANDLERS}). 서비스 강제 핸들러는 별도 집계.</p>
  *
  * @author MindGarden
  * @since 2026-12-08
@@ -93,8 +94,8 @@ class Domain2EndpointPermissionScanTest {
     );
 
     /**
-     * PG 민감 PATCH — {@code PG_SENSITIVE_MUTATION_PREAUTHORIZE}(=ROLE_OPS) 의도적 HARDCODED_ROLE.
-     * 센터 ADMIN 카탈로그와 분리된 플랫폼 OPS 전용 정책.
+     * PG 민감 PATCH — {@code PG_SENSITIVE_MUTATION_PREAUTHORIZE}(={@code @platformOps.check()})
+     * 의도적 HARDCODED_ROLE. 센터 ADMIN 카탈로그와 분리된 플랫폼 OPS 전용 정책.
      */
     private static final Set<String> OPS_ONLY_HARDCODED_HANDLERS = Set.of(
             "TenantPgConfigurationController#patchTestMode",

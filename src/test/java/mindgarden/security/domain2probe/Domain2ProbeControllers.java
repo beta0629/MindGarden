@@ -2,6 +2,7 @@ package mindgarden.security.domain2probe;
 
 import java.util.Map;
 import com.coresolution.consultation.security.PermissionExpressionConstants;
+import com.coresolution.core.util.OpsPermissionUtils;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -105,8 +106,34 @@ public class Domain2ProbeControllers {
         }
 
         @GetMapping("/active/portone-client-config")
-        @PreAuthorize(PermissionExpressionConstants.HAS_OPS_SYSTEM_CONFIG)
+        @PreAuthorize(PermissionExpressionConstants.HAS_SYSTEM_CONFIGURATION)
         ResponseEntity<Map<String, Object>> portoneClientConfig() {
+            return ok();
+        }
+    }
+
+    /**
+     * 온보딩 OPS 변경 — 실 컨트롤러와 같이 {@link OpsPermissionUtils#requireOps()} fail-closed.
+     */
+    @RestController
+    @RequestMapping("/api/v1/ops/onboarding")
+    static class OpsOnboardingProbe {
+        @PutMapping("/requests/req-1")
+        ResponseEntity<Map<String, Object>> putRequest() {
+            OpsPermissionUtils.requireOps();
+            return ok();
+        }
+    }
+
+    /**
+     * 플랫폼 요금제 — 실 {@code PricingPlanOpsController} 와 동일 requireOps.
+     */
+    @RestController
+    @RequestMapping("/api/v1/ops/plans")
+    static class PricingPlanOpsProbe {
+        @GetMapping
+        ResponseEntity<Map<String, Object>> list() {
+            OpsPermissionUtils.requireOps();
             return ok();
         }
     }

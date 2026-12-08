@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import java.util.List;
 import com.coresolution.consultation.constant.AdminOnlyCatalogPermissions;
 import com.coresolution.consultation.constant.ErpRestrictedPermissions;
+import com.coresolution.consultation.constant.OpsExclusiveCatalogPermissions;
 import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.entity.User;
 import com.coresolution.consultation.service.DynamicPermissionService;
@@ -80,6 +81,21 @@ class PermissionManagementRolePermissionsForbiddenMvcTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"roleName\":\"STAFF\",\"permissionCodes\":[\""
                                 + ErpRestrictedPermissions.ERP_ACCESS + "\"]}"))
+                .andReturn();
+
+        assertThat(result.getResponse().getStatus()).isEqualTo(403);
+        verify(dynamicPermissionService, never()).setRolePermissions(anyString(), any());
+    }
+
+    @Test
+    @DisplayName("ADMIN setRolePermissions ADMIN+OPS_SYSTEM_CONFIG → 403 (OpsExclusive 전역 거부)")
+    void admin_setAdmin_opsSystemConfig_forbidden() throws Exception {
+        authenticate(UserRole.ADMIN);
+
+        MvcResult result = mockMvc.perform(post(PATH)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"roleName\":\"ADMIN\",\"permissionCodes\":[\""
+                                + OpsExclusiveCatalogPermissions.OPS_SYSTEM_CONFIG + "\"]}"))
                 .andReturn();
 
         assertThat(result.getResponse().getStatus()).isEqualTo(403);

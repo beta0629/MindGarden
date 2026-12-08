@@ -91,15 +91,6 @@ class DynamicPermissionServiceImplSetRolePermissionsBaselineRevokeTest {
                 .findFirst();
         assertThat(inactive).isPresent();
 
-        // merge 시뮬레이션: 테넌트 오버라이드 inactive 가 베이스라인을 덮음
-        when(rolePermissionRepository.findBaselineByRoleNameAndIsActiveTrue(ROLE))
-                .thenReturn(List.of(baseline));
-        when(rolePermissionRepository.findByTenantIdAndRoleName(eq(TENANT), eq(ROLE)))
-                .thenReturn(List.of(
-                        RolePermission.grant(TENANT, ROLE, REQUESTED_CODE, "system"),
-                        inactive.get()));
-
-        // getRolePermissions 경로는 merge 를 사용 — hasPermission(role, code) 로 검증
         when(rolePermissionRepository.findByTenantIdAndRoleNameAndPermissionCode(
                         TENANT, ROLE, BASELINE_CODE))
                 .thenReturn(Optional.of(inactive.get()));

@@ -1,7 +1,7 @@
 package com.coresolution.consultation.config.security;
 
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -17,7 +17,6 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.stereotype.Component;
 import org.springframework.test.context.ContextConfiguration;
@@ -25,11 +24,8 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.junit.jupiter.SpringExtension;
 import org.springframework.test.context.web.WebAppConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
@@ -74,17 +70,9 @@ class DevCsrfEnforcementMvcTest {
     }
 
     @Test
-    @DisplayName("보호 경로 POST with X-XSRF-TOKEN → 200")
+    @DisplayName("보호 경로 POST with CSRF → 200")
     void protectedPost_withValidCsrf_ok() throws Exception {
-        MvcResult issue = mockMvc.perform(get("/test-dev-csrf/mutation"))
-                .andExpect(status().isOk())
-                .andReturn();
-        CsrfToken token = (CsrfToken) issue.getRequest().getAttribute(CsrfToken.class.getName());
-
-        mockMvc.perform(post("/test-dev-csrf/mutation")
-                        .session((org.springframework.mock.web.MockHttpSession) issue.getRequest().getSession())
-                        .header(token.getHeaderName(), token.getToken())
-                        .cookie(new jakarta.servlet.http.Cookie("XSRF-TOKEN", token.getToken())))
+        mockMvc.perform(post("/test-dev-csrf/mutation").with(csrf()))
                 .andExpect(status().isOk());
     }
 
@@ -117,11 +105,6 @@ class DevCsrfEnforcementMvcTest {
     @RestController
     @ConditionalOnProperty(name = ENABLED_PROPERTY, havingValue = "true")
     static class TestMutationController {
-
-        @GetMapping("/test-dev-csrf/mutation")
-        String issue() {
-            return "issued";
-        }
 
         @PostMapping("/test-dev-csrf/mutation")
         String mutate() {

@@ -58,11 +58,10 @@ public class TenantStaffPermissionServiceImpl implements TenantStaffPermissionSe
     private static final ObjectMapper METADATA_MAPPER = new ObjectMapper();
 
     /**
-     * 거부 감사 in-memory rate-limit / 중복 억제.
+     * 거부 감사 in-memory rate-limit / 중복 억제 (빈 인스턴스 스코프).
      * 키: {@code userId|permissionCode|actionLabel} → 마지막 기록 epoch ms.
      */
-    private static final ConcurrentHashMap<String, Long> DENIAL_AUDIT_LAST_WRITTEN =
-            new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, Long> denialAuditLastWritten = new ConcurrentHashMap<>();
 
     private final DynamicPermissionService dynamicPermissionService;
     private final AuditLogService auditLogService;
@@ -181,7 +180,7 @@ public class TenantStaffPermissionServiceImpl implements TenantStaffPermissionSe
             AuditAction action, String actionLabel) {
         String suppressKey = denialAuditSuppressKey(actor, permissionCode, actionLabel);
         long now = System.currentTimeMillis();
-        Long previous = DENIAL_AUDIT_LAST_WRITTEN.get(suppressKey);
+        Long previous = denialAuditLastWritten.get(suppressKey);
         if (previous != null && (now - previous) < DENIAL_AUDIT_SUPPRESS_WINDOW_MS) {
             log.debug("STAFF 권한 거부 감사 중복 억제(요청은 403 유지): key={}, ageMs={}",
                     suppressKey, now - previous);
@@ -194,7 +193,7 @@ public class TenantStaffPermissionServiceImpl implements TenantStaffPermissionSe
                 AuditLog entry = buildAuditEntry(actor, tenantId, permissionCode, action, actionLabel);
                 auditLogService.record(entry);
             });
-            DENIAL_AUDIT_LAST_WRITTEN.put(suppressKey, now);
+            denialAuditLastWritten.put(suppressKey, now);
         } catch (RuntimeException e) {
             log.error("STAFF 권한 거부 감사 기록 실패(요청은 403 유지): tenant={}, code={}, action={}, "
                     + "actorUserId={}, error={}", tenantId, permissionCode, actionLabel,

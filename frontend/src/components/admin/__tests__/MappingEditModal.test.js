@@ -27,6 +27,13 @@ jest.mock('../../../utils/notification', () => ({
   }
 }));
 
+jest.mock('../../../utils/csrfTokenManager', () => ({
+  __esModule: true,
+  default: {
+    put: jest.fn()
+  }
+}));
+
 jest.mock('../../../utils/commonCodeApi', () => ({
   __esModule: true,
   getTenantCodes: jest.fn().mockResolvedValue([
@@ -80,6 +87,7 @@ jest.mock('../../erp/common/erpMgButtonProps', () => ({
 }));
 
 import MappingEditModal from '../MappingEditModal';
+import csrfTokenManager from '../../../utils/csrfTokenManager';
 
 describe('MappingEditModal — 회기 0 검증', () => {
   const mappingFixture = {
@@ -94,6 +102,9 @@ describe('MappingEditModal — 회기 0 검증', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    csrfTokenManager.put.mockResolvedValue({
+      json: async () => ({ success: true, message: 'ok' })
+    });
     global.fetch = jest.fn().mockResolvedValue({
       json: async () => ({ success: true, message: 'ok' })
     });
@@ -123,10 +134,9 @@ describe('MappingEditModal — 회기 0 검증', () => {
       fireEvent.click(screen.getByText('수정 완료'));
     });
 
-    await waitFor(() => expect(global.fetch).toHaveBeenCalled());
-    const [, fetchOpts] = global.fetch.mock.calls[0];
-    const body = JSON.parse(fetchOpts.body);
-    expect(body.totalSessions).toBe(0);
-    expect(body.packagePrice).toBe(50000);
+    await waitFor(() => expect(csrfTokenManager.put).toHaveBeenCalled());
+    const payload = csrfTokenManager.put.mock.calls[0][1];
+    expect(payload.totalSessions).toBe(0);
+    expect(payload.packagePrice).toBe(50000);
   });
 });

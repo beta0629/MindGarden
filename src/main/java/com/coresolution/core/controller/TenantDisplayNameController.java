@@ -1,5 +1,6 @@
 package com.coresolution.core.controller;
 
+import com.coresolution.consultation.security.PermissionExpressionConstants;
 import com.coresolution.core.dto.ApiResponse;
 import com.coresolution.core.dto.TenantNameUpdateRequest;
 import com.coresolution.core.dto.TenantNameUpdateResponse;
@@ -31,7 +32,8 @@ import org.springframework.web.bind.annotation.RestController;
  *   <li>Request body: JSON {@code { "name": "새 테넌트명" }} ({@link TenantNameUpdateRequest})</li>
  *   <li>성공 시 200, 본문 {@link ApiResponse}{@code <}{@link TenantNameUpdateResponse}{@code >}
  *       및 메시지 "테넌트명이 변경되었습니다."</li>
- *   <li>권한: 테넌트 관리자({@code ADMIN}) 또는 운영({@code OPS}), {@link TenantAccessControlService#validateTenantAccess(String)} 통과</li>
+ *   <li>권한: {@code SYSTEM_CONFIGURATION} 또는 플랫폼 {@code ROLE_OPS},
+ *       {@link TenantAccessControlService#validateTenantAccess(String)} 통과</li>
  *   <li>{@code branding_json.companyName} 동기화는 본 API 범위에 포함하지 않음</li>
  * </ul>
  *
@@ -42,7 +44,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1/tenants/{tenantId}/name")
 @RequiredArgsConstructor
-@PreAuthorize("isAuthenticated()")
 @Tag(name = "테넌트 표시명", description = "테넌트명(tenants.name) 변경 API")
 public class TenantDisplayNameController extends BaseApiController {
 
@@ -57,7 +58,7 @@ public class TenantDisplayNameController extends BaseApiController {
      * @return 갱신된 테넌트 스냅샷
      */
     @PutMapping
-    @PreAuthorize("hasRole('ADMIN') or hasRole('OPS')")
+    @PreAuthorize(PermissionExpressionConstants.HAS_SYSTEM_CONFIGURATION_OR_OPS)
     @Operation(
             summary = "테넌트명 변경",
             description = "tenants.name을 갱신하고, branding_json.companyName(한글 회사명)과 동기화합니다."

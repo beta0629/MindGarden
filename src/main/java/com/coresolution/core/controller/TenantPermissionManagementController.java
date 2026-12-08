@@ -1,11 +1,11 @@
 package com.coresolution.core.controller;
 
-import com.coresolution.core.constants.SecurityRoleConstants;
 import com.coresolution.core.controller.BaseApiController;
 import com.coresolution.core.dto.ApiResponse;
 import com.coresolution.core.dto.RolePermissionRequest;
 import com.coresolution.core.dto.RolePermissionResponse;
 import com.coresolution.core.service.RolePermissionService;
+import com.coresolution.consultation.security.PermissionExpressionConstants;
 import com.coresolution.consultation.utils.SessionUtils;
 import com.coresolution.consultation.entity.User;
 import com.coresolution.core.context.TenantContextHolder;
@@ -28,8 +28,11 @@ import org.springframework.web.bind.annotation.RestController;
  * 테넌트별 권한 관리 컨트롤러
  * 테넌트 관리자가 역할별 권한을 동적으로 관리
  *
- * <p>P1 보안: 조회·쓰기 모두 {@code ROLE_ADMIN} 전용. 그 외 역할은 fail-closed(403).
- * 테넌트 격리는 서비스 {@code validateTenantAccess} 가 유지한다.
+ * 표준화 완료: BaseApiController 상속, ApiResponse 사용, GlobalExceptionHandler에 위임
+ *
+ * <p>Domain-2: catalog {@code PERMISSION_MANAGEMENT} (hasPermission). ADMIN 은
+ * evaluator/DPS 단락으로 시드 없이 허용. 테넌트 격리는 서비스
+ * {@code validateTenantAccess} 가 유지한다.</p>
  *
  * @author CoreSolution
  * @version 2.1.0
@@ -39,6 +42,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1/tenant/roles/{tenantRoleId}/permissions")
 @RequiredArgsConstructor
+@PreAuthorize(PermissionExpressionConstants.HAS_PERMISSION_MANAGEMENT)
 public class TenantPermissionManagementController extends BaseApiController {
 
     private final RolePermissionService permissionService;
@@ -51,7 +55,6 @@ public class TenantPermissionManagementController extends BaseApiController {
      * @return 권한 목록
      */
     @GetMapping
-    @PreAuthorize("hasAuthority('" + SecurityRoleConstants.ROLE_ADMIN + "')")
     public ResponseEntity<ApiResponse<List<RolePermissionResponse>>> getPermissions(
             @PathVariable String tenantRoleId, HttpSession session) {
         String tenantId = TenantContextHolder.getTenantId();
@@ -72,7 +75,6 @@ public class TenantPermissionManagementController extends BaseApiController {
      * @return 추가된 권한
      */
     @PostMapping
-    @PreAuthorize("hasAuthority('" + SecurityRoleConstants.ROLE_ADMIN + "')")
     public ResponseEntity<ApiResponse<RolePermissionResponse>> addPermission(
             @PathVariable String tenantRoleId,
             @RequestBody RolePermissionRequest request,
@@ -102,7 +104,6 @@ public class TenantPermissionManagementController extends BaseApiController {
      * @return 수정된 권한
      */
     @PutMapping("/{permissionId}")
-    @PreAuthorize("hasAuthority('" + SecurityRoleConstants.ROLE_ADMIN + "')")
     public ResponseEntity<ApiResponse<RolePermissionResponse>> updatePermission(
             @PathVariable String tenantRoleId,
             @PathVariable Long permissionId,
@@ -132,7 +133,6 @@ public class TenantPermissionManagementController extends BaseApiController {
      * @return 삭제 결과
      */
     @DeleteMapping("/{permissionId}")
-    @PreAuthorize("hasAuthority('" + SecurityRoleConstants.ROLE_ADMIN + "')")
     public ResponseEntity<ApiResponse<Void>> removePermission(
             @PathVariable String tenantRoleId,
             @PathVariable Long permissionId,
@@ -151,4 +151,3 @@ public class TenantPermissionManagementController extends BaseApiController {
         return deleted("권한이 삭제되었습니다.");
     }
 }
-

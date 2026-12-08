@@ -4,16 +4,19 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import com.coresolution.consultation.constant.ErpRestrictedPermissions;
 import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.entity.Permission;
 import com.coresolution.consultation.entity.User;
 import com.coresolution.consultation.repository.PermissionRepository;
+import com.coresolution.consultation.security.PermissionExpressionConstants;
 import com.coresolution.consultation.service.DynamicPermissionService;
 import com.coresolution.consultation.util.EmailLogMasking;
 import com.coresolution.consultation.utils.SessionUtils;
 import com.coresolution.core.controller.BaseApiController;
 import com.coresolution.core.dto.ApiResponse;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -109,6 +112,7 @@ public class PermissionManagementController extends BaseApiController {
      * 특정 역할의 권한 목록 조회
      */
     @GetMapping("/role/{roleName}")
+    @PreAuthorize(PermissionExpressionConstants.HAS_PERMISSION_MANAGEMENT)
     public ResponseEntity<ApiResponse<Map<String, Object>>> getRolePermissions(@PathVariable String roleName) {
         log.info("🔍 역할 권한 조회: roleName={}", roleName);
         UserRole role = UserRole.fromString(roleName);
@@ -144,6 +148,7 @@ public class PermissionManagementController extends BaseApiController {
      * 특정 권한을 가진 역할 목록 조회
      */
     @GetMapping("/permission/{permissionCode}/roles")
+    @PreAuthorize(PermissionExpressionConstants.HAS_PERMISSION_MANAGEMENT)
     public ResponseEntity<ApiResponse<Map<String, Object>>> getRolesWithPermission(@PathVariable String permissionCode) {
         List<UserRole> roles = dynamicPermissionService.getRolesWithPermission(permissionCode);
         
@@ -159,6 +164,7 @@ public class PermissionManagementController extends BaseApiController {
      * 권한 체크 테스트
      */
     @PostMapping("/check")
+    @PreAuthorize(PermissionExpressionConstants.HAS_PERMISSION_MANAGEMENT)
     public ResponseEntity<ApiResponse<Map<String, Object>>> checkPermission(@RequestBody Map<String, String> request) {
         String roleName = request.get("role");
         String permissionCode = request.get("permission");
@@ -182,6 +188,7 @@ public class PermissionManagementController extends BaseApiController {
      * 모든 권한 코드 목록 조회
      */
     @GetMapping("/codes")
+    @PreAuthorize(PermissionExpressionConstants.HAS_PERMISSION_MANAGEMENT)
     public ResponseEntity<ApiResponse<Map<String, Object>>> getAllPermissionCodes() {
         // 모든 권한 코드를 하드코딩 대신 동적으로 조회할 수 있도록 구현
         Map<String, Object> permissionCodes = Map.of(
@@ -204,6 +211,7 @@ public class PermissionManagementController extends BaseApiController {
      * 사용자 역할에 따라 관리 가능한 권한만 조회
      */
     @GetMapping("/manageable")
+    @PreAuthorize(PermissionExpressionConstants.HAS_PERMISSION_MANAGEMENT)
     public ResponseEntity<ApiResponse<Map<String, Object>>> getManageablePermissions(HttpSession session) {
         log.info("🔍 관리 가능한 권한 조회 시작");
         
@@ -279,6 +287,7 @@ public class PermissionManagementController extends BaseApiController {
      * 역할별 권한 설정
      */
     @PostMapping("/role-permissions")
+    @PreAuthorize(PermissionExpressionConstants.HAS_PERMISSION_MANAGEMENT)
     public ResponseEntity<ApiResponse<Map<String, Object>>> setRolePermissions(@RequestBody Map<String, Object> request, HttpSession session) {
         User currentUser = SessionUtils.getCurrentUser(session);
         if (currentUser == null) {
@@ -305,9 +314,20 @@ public class PermissionManagementController extends BaseApiController {
         if (roleName == null || permissionCodes == null) {
             throw new RuntimeException("roleName과 permissionCodes가 필요합니다.");
         }
+
+        UserRole targetRole = UserRole.fromString(roleName);
+        if (targetRole != null && targetRole.isStaff()) {
+            List<String> erpCodes = permissionCodes.stream()
+                    .filter(ErpRestrictedPermissions::isErpRestricted)
+                    .toList();
+            if (!erpCodes.isEmpty()) {
+                throw new org.springframework.security.access.AccessDeniedException(
+                        "STAFF 역할에는 운영재무(ErpRestricted) 권한을 부여할 수 없습니다: " + erpCodes);
+            }
+        }
         
         // 역할 계층 구조에 따른 권한 변경 제한 (표준화 2025-12-05: 표준 역할만 사용)
-        UserRole roleNameEnum = UserRole.fromString(roleName);
+        UserRole roleNameEnum = targetRole;
         boolean canManageRole = false;
         
         // 자신의 역할에 대한 권한 변경은 항상 허용
@@ -318,8 +338,11 @@ public class PermissionManagementController extends BaseApiController {
         // 표준 관리자 역할은 다른 표준 관리자 역할과 일반 역할(CONSULTANT, CLIENT) 관리 가능
         // 표준화 2025-12-05: 레거시 역할 제거, 표준 관리자 역할만 사용
         else if (currentUserRole.isAdmin()) {
-            // 표준 관리자는 다른 표준 관리자 역할, 상담사, 내담자 역할 관리 가능
-            if (roleNameEnum.isAdmin() || roleNameEnum == UserRole.CONSULTANT || roleNameEnum == UserRole.CLIENT) {
+            // 표준 관리자는 다른 표준 관리자 역할, 상담사, 내담자, 사무원 역할 관리 가능
+            if (roleNameEnum != null && (roleNameEnum.isAdmin()
+                    || roleNameEnum == UserRole.CONSULTANT
+                    || roleNameEnum == UserRole.CLIENT
+                    || roleNameEnum.isStaff())) {
                 canManageRole = true;
             }
         }

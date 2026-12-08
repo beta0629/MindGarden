@@ -7,6 +7,7 @@ import com.coresolution.core.dto.TenantRoleResponse;
 import com.coresolution.core.service.TenantRoleService;
 import com.coresolution.core.domain.RoleTemplate;
 import com.coresolution.core.repository.RoleTemplateRepository;
+import com.coresolution.consultation.security.PermissionExpressionConstants;
 import com.coresolution.consultation.utils.SessionUtils;
 import com.coresolution.consultation.entity.User;
 import com.coresolution.core.context.TenantContextHolder;
@@ -15,6 +16,7 @@ import jakarta.servlet.http.HttpSession;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -36,6 +38,7 @@ import java.util.stream.Collectors;
 @RestController
 @RequestMapping("/api/v1/tenant/roles")
 @RequiredArgsConstructor
+@PreAuthorize(PermissionExpressionConstants.HAS_USER_ROLE_MANAGEMENT)
 public class TenantRoleManagementController extends BaseApiController {
     
     private final TenantRoleService tenantRoleService;

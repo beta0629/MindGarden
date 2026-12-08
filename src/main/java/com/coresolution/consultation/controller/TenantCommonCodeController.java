@@ -5,6 +5,7 @@ import com.coresolution.consultation.dto.CommonCodeResponse;
 import com.coresolution.consultation.dto.CommonCodeUpdateRequest;
 import com.coresolution.consultation.entity.CodeGroupMetadata;
 import com.coresolution.consultation.exception.CommonCodeInUseException;
+import com.coresolution.consultation.security.PermissionExpressionConstants;
 import com.coresolution.consultation.service.TenantCommonCodeService;
 import com.coresolution.consultation.utils.SessionUtils;
 import com.coresolution.core.context.TenantContextHolder;
@@ -17,6 +18,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -38,6 +40,7 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/v1/tenant/common-codes")
 @RequiredArgsConstructor
+@PreAuthorize(PermissionExpressionConstants.HAS_SYSTEM_CONFIGURATION)
 @Tag(name = "Tenant Common Code", description = "테넌트 공통코드 관리 API (관리자 전용)")
 public class TenantCommonCodeController {
 

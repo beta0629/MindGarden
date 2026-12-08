@@ -17,6 +17,7 @@ import com.coresolution.consultation.service.UserProfileService;
 import com.coresolution.consultation.util.EmailLogMasking;
 import com.coresolution.consultation.util.PersonalDataEncryptionUtil;
 import com.coresolution.core.security.PasswordService;
+import com.coresolution.consultation.security.PermissionExpressionConstants;
 import com.coresolution.consultation.util.PermissionCheckUtils;
 import com.coresolution.consultation.utils.SessionUtils;
 import jakarta.servlet.http.HttpSession;
@@ -38,6 +39,9 @@ import lombok.extern.slf4j.Slf4j;
 
 /**
  * 관리자용 유저 관리 컨트롤러
+ *
+ * <p>메서드 시큐리티는 {@code USER_MANAGE} 카탈로그. STAFF 가 DB 로 USER_MANAGE 를 가져도
+ * {@link #requireAdminAccess} 가 isAdmin fail-closed 로 ADMIN 전용을 유지한다.</p>
  * 
  * @author MindGarden
  * @version 1.0.0
@@ -47,7 +51,7 @@ import lombok.extern.slf4j.Slf4j;
 @RestController
 @RequestMapping("/api/v1/admin/user-management") // 표준화 2025-12-05: 레거시 경로 제거
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('ADMIN')") // P0 fail-closed: 사용자 관리 API는 ADMIN 전용 (STAFF ROLE_ADMIN 상승 회귀 차단)
+@PreAuthorize(PermissionExpressionConstants.HAS_USER_MANAGE)
 public class AdminUserController {
     
     private final UserProfileService userProfileService;

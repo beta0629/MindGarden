@@ -97,7 +97,7 @@ class MappingSettlementNotificationHelperImplTest {
                 eq(null),
                 eq(expectedMetadata(PersonalNotificationMetadata.KIND_PAYMENT_CONFIRMED)));
         verify(notificationService).sendPaymentCompleted(
-                eq(clientUser()), eq(500_000L), eq("10회 패키지"), eq("김상담"));
+                eq(clientUser()), eq(500_000L), eq("10회 패키지"), eq("김상담"), eq(""));
     }
 
     @Test
@@ -137,7 +137,7 @@ class MappingSettlementNotificationHelperImplTest {
                 eq(null),
                 eq(expectedMetadata(PersonalNotificationMetadata.KIND_DEPOSIT_CONFIRMED)));
         verify(notificationService).sendPaymentCompleted(
-                eq(clientUser()), eq(500_000L), eq("10회 패키지"), eq("김상담"));
+                eq(clientUser()), eq(500_000L), eq("10회 패키지"), eq("김상담"), eq(""));
     }
 
     @Test
@@ -186,7 +186,7 @@ class MappingSettlementNotificationHelperImplTest {
                 any(),
                 any(),
                 eq(expectedMetadata(PersonalNotificationMetadata.KIND_MAPPING_APPROVED)));
-        verify(notificationService, never()).sendPaymentCompleted(any(), any(Long.class), any(), any());
+        verify(notificationService, never()).sendPaymentCompleted(any(), any(Long.class), any(), any(), any());
     }
 
     @Test
@@ -204,7 +204,7 @@ class MappingSettlementNotificationHelperImplTest {
                 any(), any(), any(), any(), any(), any(), any(), any(), any());
         verify(mobilePushDispatchService, never()).dispatchMappingSettlement(
                 any(), any(), any(), any(), any(Boolean.class), any(), any(), any(), any(), any(), any());
-        verify(notificationService, never()).sendPaymentCompleted(any(), any(Long.class), any(), any());
+        verify(notificationService, never()).sendPaymentCompleted(any(), any(Long.class), any(), any(), any());
     }
 
     private static boolean productLabelBody(String body) {

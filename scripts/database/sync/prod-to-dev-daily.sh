@@ -67,7 +67,7 @@ apply_dev_be_restart_defaults() {
   CURL_BIN="${CURL_BIN:-curl}"
   # 동기화 진행 marker (deploy-backend-dev 가 재시작 전 폴링). 없으면 LOG_DIR 하위로 폴백.
   SYNC_INPROGRESS_MARKER="${SYNC_INPROGRESS_MARKER:-/var/run/mindgarden/prod-to-dev-sync.inprogress}"
-  # 운영 DB 스키마명 금지 목록(공백 구분). DEV_DB_NAME 이 여기 있거나 PROD_DB_NAME 과 같으면 die.
+  # 운영 유사 스키마명 금지 목록(공백 구분). 정규화 후 호스트가 같을 때만 DEV_DB_NAME 이 여기 있으면 die.
   FORBIDDEN_PROD_LIKE_DB_NAMES="${FORBIDDEN_PROD_LIKE_DB_NAMES:-mind_garden}"
 }
 
@@ -172,26 +172,59 @@ wait_dev_be_health_ok() {
   die "dev BE health timeout (${DEV_BE_HEALTH_TIMEOUT_SEC}s) last_status=${status} url=$DEV_BE_HEALTH_URL log=${LOG_FILE:-unset}"
 }
 
-# 개발 대상이 운영 호스트·스키마와 같거나, DEV_DB_NAME 이 운영명/금지 목록이면 중단.
-dev_target_is_production() {
-  [[ "${DEV_MYSQL_HOST:-}" == "${PROD_MYSQL_HOST:-}" && "${DEV_DB_NAME:-}" == "${PROD_DB_NAME:-}" ]]
+# 로컬 문자열만 정규화(trim whitespace + lowercase). DNS/네트워크 lookup 금지.
+# @param $1 원본 호스트 문자열
+# @return 0 정규화 성공(stdout에 결과). 실패 시 non-zero(fail-closed).
+normalize_mysql_host() {
+  local host="${1-}"
+  # leading/trailing whitespace trim (순수 bash, 외부 명령·해석 없음)
+  host="${host#"${host%%[![:space:]]*}"}" || return 1
+  host="${host%"${host##*[![:space:]]}"}" || return 1
+  # bash 4+ lowercase
+  host="${host,,}" || return 1
+  printf '%s' "$host" || return 1
+  return 0
 }
 
+# 개발 대상이 운영과 동일한지(정규화 호스트 + DB명). 호스트 비어 있으면 false.
+dev_target_is_production() {
+  local dev_host prod_host
+  [[ -n "${DEV_MYSQL_HOST:-}" && -n "${PROD_MYSQL_HOST:-}" ]] || return 1
+  dev_host="$(normalize_mysql_host "$DEV_MYSQL_HOST")" || return 1
+  prod_host="$(normalize_mysql_host "$PROD_MYSQL_HOST")" || return 1
+  [[ -n "$dev_host" && -n "$prod_host" ]] || return 1
+  [[ "$dev_host" == "$prod_host" && "${DEV_DB_NAME:-}" == "${PROD_DB_NAME:-}" ]]
+}
+
+# 개발 대상 안전성: 빈 호스트·정규화 실패·(동일 호스트+동일 스키마)·(동일 호스트+금지 스키마명) 거부.
+# 호스트가 다르면 스키마명이 운영/금지 목록과 같아도 통과. 호스트·DB명·비번·해시는 메시지에 넣지 않음.
 assert_dev_target_safe() {
-  local name
-  if dev_target_is_production; then
+  local name dev_host prod_host
+  if [[ -z "${DEV_MYSQL_HOST:-}" || -z "${PROD_MYSQL_HOST:-}" ]]; then
+    die "DEV_MYSQL_HOST 또는 PROD_MYSQL_HOST 가 비어 있습니다. 작업을 거부합니다."
+  fi
+  if ! dev_host="$(normalize_mysql_host "$DEV_MYSQL_HOST")"; then
+    die "MySQL 호스트 정규화에 실패했습니다. 작업을 거부합니다."
+  fi
+  if ! prod_host="$(normalize_mysql_host "$PROD_MYSQL_HOST")"; then
+    die "MySQL 호스트 정규화에 실패했습니다. 작업을 거부합니다."
+  fi
+  if [[ -z "$dev_host" || -z "$prod_host" ]]; then
+    die "DEV_MYSQL_HOST 또는 PROD_MYSQL_HOST 가 비어 있습니다. 작업을 거부합니다."
+  fi
+  if [[ "$dev_host" == "$prod_host" && "${DEV_DB_NAME:-}" == "${PROD_DB_NAME:-}" ]]; then
     die "개발 DB 호스트·스키마가 운영과 같습니다. 복사·DROP·프로시저 재배포·픽스처를 하지 않습니다."
   fi
-  if [[ -n "${PROD_DB_NAME:-}" && "${DEV_DB_NAME:-}" == "${PROD_DB_NAME}" ]]; then
-    die "DEV_DB_NAME(${DEV_DB_NAME}) 이 PROD_DB_NAME 과 동일합니다. 운영 DB 대상 작업을 거부합니다."
+  # 금지 스키마명은 호스트가 같을 때만 적용 (다른 호스트의 .dev 동명 스키마는 허용)
+  if [[ "$dev_host" == "$prod_host" ]]; then
+    # shellcheck disable=SC2086
+    for name in ${FORBIDDEN_PROD_LIKE_DB_NAMES:-mind_garden}; do
+      [[ -n "$name" ]] || continue
+      if [[ "${DEV_DB_NAME:-}" == "$name" ]]; then
+        die "DEV_DB_NAME 이 운영 금지 목록에 있습니다. 작업을 거부합니다."
+      fi
+    done
   fi
-  # shellcheck disable=SC2086
-  for name in ${FORBIDDEN_PROD_LIKE_DB_NAMES:-mind_garden}; do
-    [[ -n "$name" ]] || continue
-    if [[ "${DEV_DB_NAME:-}" == "$name" ]]; then
-      die "DEV_DB_NAME=${DEV_DB_NAME} 은 운영 금지 목록(${FORBIDDEN_PROD_LIKE_DB_NAMES})에 있습니다. 작업을 거부합니다."
-    fi
-  done
 }
 
 # 동기화 in-progress marker 생성. /var/run 실패 시 LOG_DIR 폴백.

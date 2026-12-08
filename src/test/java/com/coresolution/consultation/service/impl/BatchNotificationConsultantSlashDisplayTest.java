@@ -138,7 +138,13 @@ class BatchNotificationConsultantSlashDisplayTest {
 
         String welcome = ReflectionTestUtils.invokeMethod(service, "staticFallbackSmsBody",
             BatchNotificationTemplateCodes.CLIENT_WELCOME_FIRST, vars);
-        assertThat(welcome).contains("김상담/원장와").doesNotContain("김상담 상담사");
+        assertThat(welcome)
+            .contains("김상담님과")
+            .doesNotContain("김상담/원장와")
+            .doesNotContain("원장와")
+            .doesNotContain("원장과")
+            .doesNotContain("김상담 상담사")
+            .isEqualTo("홍길동님, 마인드가든에 오신 것을 환영합니다. 김상담님과 함께 시작합니다. 문의: 032-111-2222");
 
         String ending = ReflectionTestUtils.invokeMethod(service, "staticFallbackSmsBody",
             BatchNotificationTemplateCodes.SESSION_ENDING_SOON, vars);

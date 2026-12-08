@@ -9,7 +9,8 @@
 -- 정책:
 --   • 글로벌(tenant_id IS NULL) SMS_TEMPLATE 행만 UPDATE.
 --   • SESSION_ENDING_SOON 본문은 운영 오버라이드 유지 — 변경하지 않는다.
---   • 멱등: 구 패턴(` 상담사`)이 남아 있는 행만 갱신.
+--   • CLIENT_WELCOME_FIRST 는 와/과를 slash-display 뒤에 붙이지 않고 `{{consultantName}}님과` 사용.
+--   • 멱등: 구 패턴(` 상담사` / welcome 중간 `{{consultantSlashDisplay}}와`)이 남아 있는 행만 갱신.
 -- =============================================================================
 
 -- B1) RESERVATION_REMINDER_D2
@@ -78,13 +79,23 @@ WHERE tenant_id IS NULL
   AND code_value = 'RESERVATION_IMMEDIATE_LATE'
   AND code_label LIKE '%{{consultantName}} 상담사%';
 
--- B6) CLIENT_WELCOME_FIRST — `{{consultantName}} 상담사와` → `{{consultantSlashDisplay}}와`
+-- B6) CLIENT_WELCOME_FIRST — 조사(와/과)는 직함·slash 뒤에 붙이지 않음.
+--     seed: `{{consultantName}} 상담사와` / 중간: `{{consultantSlashDisplay}}와`
+--     → `{{consultantName}}님과` (님+과 고정). title vars 는 extra_data 에 유지.
 UPDATE common_codes
-SET code_label = REPLACE(
-        code_label,
-        '{{consultantName}} 상담사',
-        '{{consultantSlashDisplay}}'
-    ),
+SET code_label = CASE
+        WHEN code_label LIKE '%{{consultantName}} 상담사와%' THEN REPLACE(
+            code_label,
+            '{{consultantName}} 상담사와',
+            '{{consultantName}}님과'
+        )
+        WHEN code_label LIKE '%{{consultantSlashDisplay}}와%' THEN REPLACE(
+            code_label,
+            '{{consultantSlashDisplay}}와',
+            '{{consultantName}}님과'
+        )
+        ELSE code_label
+    END,
     extra_data = JSON_MERGE_PATCH(
         COALESCE(extra_data, JSON_OBJECT()),
         JSON_OBJECT(
@@ -98,7 +109,10 @@ SET code_label = REPLACE(
 WHERE tenant_id IS NULL
   AND code_group = 'SMS_TEMPLATE'
   AND code_value = 'CLIENT_WELCOME_FIRST'
-  AND code_label LIKE '%{{consultantName}} 상담사%';
+  AND (
+      code_label LIKE '%{{consultantName}} 상담사와%'
+      OR code_label LIKE '%{{consultantSlashDisplay}}와%'
+  );
 
 -- B7) INITIAL_GUIDE_OFFLINE
 UPDATE common_codes

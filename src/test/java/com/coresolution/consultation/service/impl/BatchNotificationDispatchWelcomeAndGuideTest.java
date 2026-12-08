@@ -77,7 +77,7 @@ class BatchNotificationDispatchWelcomeAndGuideTest {
     private static final String CONSULTANT_NAME = "김상담";
     private static final String LANDLINE = "032-111-2222";
     private static final String WELCOME_DEFAULT_BODY =
-        "{{clientName}}님 환영합니다. {{consultantSlashDisplay}}와 시작합니다. 문의: {{contactPhone}}";
+        "{{clientName}}님 환영합니다. {{consultantName}}님과 시작합니다. 문의: {{contactPhone}}";
     private static final String WELCOME_WITH_SCHEDULE_BODY =
         "{{clientName}}님 환영합니다. 첫 상담 {{scheduleDate}} {{scheduleTime}} ({{consultantSlashDisplay}})";
 
@@ -153,7 +153,7 @@ class BatchNotificationDispatchWelcomeAndGuideTest {
         ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
         verify(dispatchHelper).dispatchSms(eq(PHONE), body.capture());
         assertThat(body.getValue()).isEqualTo(
-            CLIENT_NAME + "님 환영합니다. " + CONSULTANT_NAME + "와 시작합니다. 문의: " + LANDLINE);
+            CLIENT_NAME + "님 환영합니다. " + CONSULTANT_NAME + "님과 시작합니다. 문의: " + LANDLINE);
     }
 
     @Test

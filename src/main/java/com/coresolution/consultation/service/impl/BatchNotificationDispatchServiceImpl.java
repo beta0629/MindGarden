@@ -1474,12 +1474,13 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
             return null;
         }
         if (BatchNotificationTemplateCodes.CLIENT_WELCOME_FIRST.equals(templateCode)) {
+            // 조사(와/과)는 slashDisplay(이름/직함) 뒤에 붙이지 않는다 — 님+과 고정.
             String client = safe.getOrDefault(BatchNotificationTemplateCodes.VAR_CLIENT_NAME,
                 BatchNotificationTemplateCodes.FALLBACK_CLIENT_NAME);
             String contact = safe.getOrDefault(BatchNotificationTemplateCodes.VAR_CONTACT_PHONE,
                 BatchNotificationTemplateCodes.FALLBACK_CONTACT_PHONE);
-            return String.format("%s님, 마인드가든에 오신 것을 환영합니다. %s와 함께 시작합니다. 문의: %s",
-                client, slashDisplay, contact);
+            return String.format("%s님, 마인드가든에 오신 것을 환영합니다. %s님과 함께 시작합니다. 문의: %s",
+                client, consultant, contact);
         }
         if (BatchNotificationTemplateCodes.INITIAL_GUIDE_OFFLINE.equals(templateCode)) {
             return String.format("첫 상담: %s %s (%s). 15분 전 도착 권장, 변경 시 24h 전 연락 부탁드립니다.",

@@ -19,12 +19,14 @@ import com.coresolution.consultation.entity.User;
 import com.coresolution.consultation.repository.ConsultantClientMappingRepository;
 import com.coresolution.consultation.repository.ScheduleRepository;
 import com.coresolution.consultation.service.AdminMappingCleanupService;
+import com.coresolution.consultation.service.ConsultantTitleResolver;
 import com.coresolution.consultation.service.NotificationService;
 import com.coresolution.consultation.util.PersonalDataEncryptionUtil;
 import com.coresolution.core.context.TenantContextHolder;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.hibernate.Hibernate;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -78,6 +80,10 @@ public class AdminMappingCleanupServiceImpl implements AdminMappingCleanupServic
     private final NotificationService notificationService;
     private final PlatformTransactionManager transactionManager;
     private final PersonalDataEncryptionUtil encryptionUtil;
+
+    /** 상담사 직함 — 생성자 DI 호환을 위해 선택 필드 주입. */
+    @Autowired(required = false)
+    private ConsultantTitleResolver consultantTitleResolver;
 
     @Override
     public PendingPaymentDirtyMappingPage getDirtyPendingPaymentMappings(long ageHours, int page, int size) {
@@ -292,9 +298,12 @@ public class AdminMappingCleanupServiceImpl implements AdminMappingCleanupServic
                 log.info("[R4] 내담자 통지 skip: mappingId={}, reason=NO_CANCELLED_SCHEDULE", mapping.getId());
                 return false;
             }
-            String consultantName = resolveConsultantDisplayName(mapping.getConsultant());
+            User consultant = mapping.getConsultant();
+            String consultantName = resolveConsultantDisplayName(consultant);
+            String consultantTitle = resolveConsultantTitleLabel(consultant);
             String slot = formatSlot(firstCancelled.get());
-            return notificationService.sendConsultationCancelled(client, consultantName, slot);
+            return notificationService.sendConsultationCancelled(
+                client, consultantName, consultantTitle, slot);
         } catch (RuntimeException ex) {
             log.warn("⚠️ [R4] 내담자 통지 실패: mappingId={}, error={}", mapping.getId(), ex.getMessage());
             return false;
@@ -314,6 +323,20 @@ public class AdminMappingCleanupServiceImpl implements AdminMappingCleanupServic
             log.warn("⚠️ [R4] 상담사명 복호화 실패: consultantId={}", consultant.getId());
         }
         return BatchNotificationTemplateCodes.FALLBACK_CONSULTANT_NAME;
+    }
+
+    private String resolveConsultantTitleLabel(User consultant) {
+        if (consultantTitleResolver == null || consultant == null) {
+            return "";
+        }
+        try {
+            String title = consultantTitleResolver.resolveTitleLabel(
+                TenantContextHolder.getTenantId(), consultant);
+            return title != null ? title : "";
+        } catch (RuntimeException ex) {
+            log.warn("⚠️ [R4] 상담사 직함 해석 실패: consultantId={}", consultant.getId());
+            return "";
+        }
     }
 
     private String formatSlot(Schedule schedule) {

@@ -20,13 +20,15 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 /**
- * 테넌트 역할 관리 컨트롤러
+ * 테넌트 역할 관리 컨트롤러 (path-tenant 변형).
  * 역할 동적 관리 API (생성/수정/삭제)
- * 
- * 표준화 완료: BaseApiController 상속, ApiResponse 사용, GlobalExceptionHandler에 위임
- * 
+ *
+ * <p>Domain-2 / P1: 클래스 {@code HAS_USER_ROLE_MANAGEMENT} (hasPermission, AdminOnly).
+ * 쓰기 API는 {@link #requireAdminWriter} / {@link AdminRoleUtils#isAdmin} 이중 가드(fail-closed).
+ * {@link TenantRoleManagementController} 와 동일 정책.
+ *
  * @author CoreSolution
- * @version 2.0.0
+ * @version 2.1.0
  * @since 2025-01-XX
  */
 @Slf4j
@@ -169,4 +171,3 @@ public class TenantRoleController extends BaseApiController {
         return currentUser;
     }
 }
-

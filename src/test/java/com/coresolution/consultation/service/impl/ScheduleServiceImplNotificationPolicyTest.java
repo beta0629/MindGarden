@@ -119,7 +119,7 @@ class ScheduleServiceImplNotificationPolicyTest {
         scheduleService.finalizeTentativeSchedulesAfterDepositConfirmed(inputMapping());
 
         verify(notificationService, never()).sendConsultationConfirmed(
-                any(User.class), anyString(), anyString(), anyString());
+                any(User.class), anyString(), anyString(), anyString(), anyString());
         verify(batchNotificationDispatchService, never()).dispatchInitialGuide(anyLong());
         verify(mobilePushDispatchService, never()).dispatchBookingConfirmed(
                 anyString(), any(Schedule.class), any());
@@ -134,7 +134,7 @@ class ScheduleServiceImplNotificationPolicyTest {
         scheduleService.finalizeTentativeSchedulesAfterDepositConfirmed(inputMapping());
 
         verify(notificationService, never()).sendConsultationConfirmed(
-                any(User.class), anyString(), anyString(), anyString());
+                any(User.class), anyString(), anyString(), anyString(), anyString());
         verify(batchNotificationDispatchService, never()).dispatchInitialGuide(anyLong());
         verify(mobilePushDispatchService, never()).dispatchBookingConfirmed(
                 anyString(), any(Schedule.class), any());
@@ -149,7 +149,7 @@ class ScheduleServiceImplNotificationPolicyTest {
         scheduleService.finalizeTentativeSchedulesAfterDepositConfirmed(inputMapping());
 
         verify(notificationService, times(1)).sendConsultationConfirmed(
-                eq(client), eq("김상담"), eq("2026-12-10"), eq("10:00-10:50"));
+                eq(client), eq("김상담"), eq(""), eq("2026-12-10"), eq("10:00-10:50"));
         verify(batchNotificationDispatchService, times(1)).dispatchInitialGuide(SCHEDULE_ID);
         verify(mobilePushDispatchService, times(1)).dispatchBookingConfirmed(
                 eq(TENANT_ID), any(Schedule.class), any());

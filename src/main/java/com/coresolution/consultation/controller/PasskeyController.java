@@ -1,5 +1,6 @@
 package com.coresolution.consultation.controller;
 
+import com.coresolution.consultation.security.PublicEndpoint;
 import com.coresolution.consultation.service.PasskeyService;
 import com.coresolution.consultation.service.support.ClientPathAccessGuard;
 import jakarta.servlet.http.HttpSession;
@@ -19,6 +20,7 @@ import java.util.Map;
  * @version 1.0.0
  * @since 2025-01-XX
  */
+@PublicEndpoint(reason = "Passkey auth under /api/v1/auth/passkey; SecurityConfig permitAll")
 @Slf4j
 @RestController
 @RequestMapping("/api/v1/auth/passkey") // 표준화 2025-12-05: 레거시 경로 제거

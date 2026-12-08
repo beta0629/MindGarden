@@ -100,7 +100,8 @@ class ScheduleConfirmNotificationOutsideTxIntegrationTest {
                     entityManagerBound,
                     awaitActiveConnectionsReleased()));
             return true;
-        }).when(notificationService).sendConsultationConfirmed(any(), anyString(), anyString(), anyString());
+        }).when(notificationService).sendConsultationConfirmed(
+                any(), anyString(), anyString(), anyString(), anyString());
     }
 
     @AfterEach

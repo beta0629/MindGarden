@@ -164,6 +164,7 @@ class ScheduleServiceImplConfirmScheduleAlimTalkTest {
         verify(notificationService).sendConsultationConfirmed(
             eq(clientUser),
             eq("이상담"),
+            eq(""),
             eq("2026-12-10"),
             eq("10:00-11:00"));
         verify(mobilePushDispatchService).dispatchBookingConfirmed(
@@ -197,7 +198,7 @@ class ScheduleServiceImplConfirmScheduleAlimTalkTest {
 
         assertThat(result.schedule().getStatus()).isEqualTo(ScheduleStatus.CONFIRMED);
         assertThat(result.transitioned()).isTrue();
-        verify(notificationService, never()).sendConsultationConfirmed(any(), any(), any(), any());
+        verify(notificationService, never()).sendConsultationConfirmed(any(), any(), any(), any(), any());
         verify(mobilePushDispatchService).dispatchBookingConfirmed(
                 eq(TENANT_ID), any(Schedule.class), isNull());
     }
@@ -218,7 +219,7 @@ class ScheduleServiceImplConfirmScheduleAlimTalkTest {
 
         scheduleService.confirmSchedule(SCHEDULE_ID, "메모", null);
 
-        verify(notificationService, never()).sendConsultationConfirmed(any(), any(), any(), any());
+        verify(notificationService, never()).sendConsultationConfirmed(any(), any(), any(), any(), any());
     }
 
     @Test
@@ -247,7 +248,7 @@ class ScheduleServiceImplConfirmScheduleAlimTalkTest {
         org.mockito.Mockito.doAnswer(inv -> {
             events.add("notify");
             return true;
-        }).when(notificationService).sendConsultationConfirmed(any(), any(), any(), any());
+        }).when(notificationService).sendConsultationConfirmed(any(), any(), any(), any(), any());
 
         DeferredExternalCalls.run(() -> {
             scheduleService.confirmSchedule(SCHEDULE_ID, "관리자 확인", null);

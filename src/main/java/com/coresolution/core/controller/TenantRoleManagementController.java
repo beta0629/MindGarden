@@ -29,11 +29,13 @@ import java.util.stream.Collectors;
 /**
  * 테넌트별 역할 관리 컨트롤러
  * 테넌트 관리자가 자신의 테넌트에서 역할을 동적으로 관리
- * 
- * 표준화 완료: BaseApiController 상속, ApiResponse 사용, GlobalExceptionHandler에 위임
- * 
+ *
+ * <p>Domain-2 / P1: 클래스 {@code HAS_USER_ROLE_MANAGEMENT} (hasPermission, AdminOnly).
+ * 쓰기 API는 {@link #requireAdminWriter} / {@link AdminRoleUtils#isAdmin} 이중 가드(fail-closed).
+ * 테넌트 격리는 서비스 {@code validateTenantAccess} 가 유지한다.
+ *
  * @author CoreSolution
- * @version 2.0.0
+ * @version 2.1.0
  * @since 2025-01-XX
  */
 @Slf4j
@@ -210,4 +212,3 @@ public class TenantRoleManagementController extends BaseApiController {
         return currentUser;
     }
 }
-

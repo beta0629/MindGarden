@@ -14,6 +14,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import com.coresolution.consultation.constant.BatchNotificationTemplateCodes;
 import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.dto.TestAlimtalkRequest;
 import com.coresolution.consultation.dto.TestNotificationAlimtalkTemplate;
@@ -469,7 +470,13 @@ public class AdminTestNotificationServiceImpl implements AdminTestNotificationSe
                     errorMessage = "fallback to SMS success";
                 } else {
                     String smsDetail = dispatchHelper.consumeSmsDetailSafely();
-                    if (smsDetail != null && !smsDetail.isBlank()) {
+                    if (BatchNotificationTemplateCodes.ERROR_CODE_SMS_TEST_MODE_NOT_SENT.equals(smsDetail)) {
+                        // 테스트 모드 미발송 — 재시도/실실패 알림 대상 아님
+                        errorCode = BatchNotificationTemplateCodes.ERROR_CODE_SMS_TEST_MODE_NOT_SENT;
+                        errorMessage = NotificationDispatchHelper.truncate(
+                            (errorMessage != null ? errorMessage : "")
+                                + " | fallback SMS test mode not sent");
+                    } else if (smsDetail != null && !smsDetail.isBlank()) {
                         errorMessage = NotificationDispatchHelper.truncate(
                             (errorMessage != null ? errorMessage : "")
                                 + " | fallback SMS failed: " + smsDetail);

@@ -1,5 +1,6 @@
 package com.coresolution.consultation.controller;
 
+import com.coresolution.consultation.security.PublicEndpoint;
 import com.coresolution.consultation.dto.auth.ApplePhoneSendRequest;
 import com.coresolution.consultation.dto.auth.ApplePhoneSendResponse;
 import com.coresolution.consultation.dto.auth.ApplePhoneVerifyRequest;
@@ -37,6 +38,7 @@ import lombok.extern.slf4j.Slf4j;
  * @author MindGarden
  * @since 2026-06-07
  */
+@PublicEndpoint(reason = "Apple SIWA under /api/v1/auth/**; SecurityConfig permitAll")
 @Slf4j
 @RestController
 @RequestMapping("/api/v1/auth/oauth/apple")

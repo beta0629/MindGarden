@@ -148,7 +148,7 @@ class ScheduleServiceImplUpdateScheduleChangedNotificationTest {
                 eq(previousDate),
                 eq(LocalTime.of(10, 0)));
         verify(notificationService, never())
-                .sendScheduleChanged(any(), any(), any(), any());
+                .sendScheduleChanged(any(), any(), any(), any(), any());
         verify(notificationBatchSendLogRepository, never())
                 .deleteByTenantIdAndTargetTypeAndTargetIdAndTemplateCodeIn(
                         any(), any(), any(), any());
@@ -180,7 +180,7 @@ class ScheduleServiceImplUpdateScheduleChangedNotificationTest {
         verify(scheduleChangeNotificationDebounceService, never())
                 .enqueueScheduleChanged(any(), any(), any(), any());
         verify(notificationService, never())
-                .sendScheduleChanged(any(), any(), any(), any());
+                .sendScheduleChanged(any(), any(), any(), any(), any());
         verify(notificationBatchSendLogRepository, never())
                 .deleteByTenantIdAndTargetTypeAndTargetIdAndTemplateCodeIn(
                         any(), any(), any(), any());
@@ -303,7 +303,7 @@ class ScheduleServiceImplUpdateScheduleChangedNotificationTest {
         verify(batchNotificationDispatchService, never()).dispatchReservationImmediateLate(any());
         verify(batchNotificationDispatchService, never()).dispatchReservationImmediateSingle(any());
         verify(notificationService, never())
-                .sendScheduleChanged(any(), any(), any(), any());
+                .sendScheduleChanged(any(), any(), any(), any(), any());
         verify(immediateReservationSmsDeferralService)
                 .cancelPendingReservationReminders(
                         eq(TENANT_ID),
@@ -360,7 +360,7 @@ class ScheduleServiceImplUpdateScheduleChangedNotificationTest {
         verify(immediateReservationSmsDeferralService, never())
                 .cancelPendingReservationReminders(any(), any(), any());
         verify(notificationService, never())
-                .sendScheduleChanged(any(), any(), any(), any());
+                .sendScheduleChanged(any(), any(), any(), any(), any());
         verify(batchNotificationDispatchService, never()).dispatchReservationReminderD2(any());
         verify(batchNotificationDispatchService, never()).dispatchReservationImmediateLate(any());
     }
@@ -389,7 +389,7 @@ class ScheduleServiceImplUpdateScheduleChangedNotificationTest {
         verify(immediateReservationSmsDeferralService, never())
                 .cancelPendingReservationReminders(any(), any(), any());
         verify(notificationService, never())
-                .sendScheduleChanged(any(), any(), any(), any());
+                .sendScheduleChanged(any(), any(), any(), any(), any());
         verify(batchNotificationDispatchService, never()).dispatchReservationReminderD2(any());
         verify(batchNotificationDispatchService, never()).dispatchReservationImmediateLate(any());
     }

@@ -1,5 +1,6 @@
 package com.coresolution.core.controller;
 
+import com.coresolution.consultation.security.PublicEndpoint;
 import com.coresolution.consultation.service.PublicConsultationPackageService;
 import com.coresolution.consultation.service.PublicCounselingServiceGuideService;
 import com.coresolution.consultation.util.PublicCounselingServiceGuideHtml;
@@ -29,6 +30,7 @@ import org.springframework.web.bind.annotation.RestController;
  * @author CoreSolution
  * @since 2026-09-10
  */
+@PublicEndpoint(reason = "Public legal HTML for crawlers /legal/**; SecurityConfig permitAll")
 @Slf4j
 @RestController
 @RequiredArgsConstructor

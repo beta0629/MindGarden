@@ -501,6 +501,7 @@ public final class AdminServiceUserFacingMessages {
 
     /**
      * 추가 패키지 결제용 매칭 notes 마커 (ERP 분기·병합 파서가 동일 문자열을 사용).
+     * <p>PR-I: 파서 계약·레거시 notes 호환을 위해 「매칭」 표기 유지(배정 카피와 분리).</p>
      */
     public static final String NOTES_ADDITIONAL_MAPPING_MARKER = "[추가 매칭]";
 
@@ -695,15 +696,20 @@ public final class AdminServiceUserFacingMessages {
             "[SCHEDULE_CANCEL_LINKED_MAPPING 일정 취소로 연결된 점유 일정 자동 취소] ";
 
     /**
-     * 일정 취소 → 매칭 동기 취소 notes 본문 마커.
-     * rem&gt;0 잔여 매칭 복구 판정에 사용한다.
+     * 일정 취소 → 배정 동기 취소 notes 본문 마커.
+     * rem&gt;0 잔여 배정 복구 판정에 사용한다.
      */
-    /** 기존 notes 파서 계약 — 문자열 변경 금지(과거 매칭 표기 유지). */
     public static final String NOTES_SCHEDULE_CANCEL_LINKED_MAPPING_MARKER =
+            "일정 취소로 배정 동기 취소";
+
+    /**
+     * 레거시 notes 마커(「매칭」). DB에 옛 문자열이 남은 행 복구용 — 신규 기록에는 쓰지 않는다.
+     */
+    public static final String NOTES_SCHEDULE_CANCEL_LINKED_MAPPING_MARKER_LEGACY =
             "일정 취소로 매칭 동기 취소";
 
     /**
-     * 일정 CANCELLED → 매칭 동기 취소 매핑 notes 한 줄
+     * 일정 CANCELLED → 배정 동기 취소 매핑 notes 한 줄
      * (인자: 일시, scheduleId, 추가 취소 일정 수).
      *
      * @author MindGarden

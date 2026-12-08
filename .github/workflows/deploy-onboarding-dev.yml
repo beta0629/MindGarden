@@ -43,7 +43,7 @@ on:
 # 같은 그룹이면 서로 기다리다 멈춘다. 화면+서버 같은 SHA 세트·서버 먼저 보장은 set-gate 가 맡는다.
 # GitHub 규칙상 같은 그룹 대기열은 1건이라, 더 새 run 이 들어오면 앞서 대기 중이던 run 은 취소된다(진행 중 run 은 유지).
 concurrency:
-  group: deploy-svc-dev-core-backend
+  group: deploy-svc-dev-core-backend-v2
   cancel-in-progress: false
 
 jobs:

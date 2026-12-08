@@ -8,14 +8,15 @@ import java.util.Set;
  *
  * <p>테넌트 스코프 매칭 후 {@code CatalogPermissionEvaluator} 가
  * {@link com.coresolution.consultation.util.AdminRoleUtils#isAdmin} 만으로 판정한다.
- * STAFF/CONSULTANT/CLIENT 는 DB 부여와 무관 fail-closed.
+ * STAFF/CONSULTANT/CLIENT 등 비관리자는 DB 부여와 무관 fail-closed.
  * {@link ErpRestrictedPermissions} 와 동일 패턴이나 운영재무가 아닌
- * <strong>관리·OPS·권한관리</strong> 분류용.</p>
+ * <strong>관리·OPS·권한관리·시스템설정</strong> 분류용.</p>
  *
- * <p><strong>권한관리 계열 (AdminOnly)</strong>:
- * {@link #PERMISSION_MANAGEMENT}, {@link #USER_ROLE_MANAGEMENT} —
- * STAFF 가 DB 시드로 해당 코드를 받아도 쓰기 API·evaluator 모두 거부.
- * STAFF 부여 차단은 {@code ErpRestrictedPermissions.isErpRestricted
+ * <p><strong>권한관리·시스템 계열 (AdminOnly)</strong>:
+ * {@link #PERMISSION_MANAGEMENT}, {@link #USER_ROLE_MANAGEMENT},
+ * {@link #USER_MANAGE}, {@link #SYSTEM_CONFIGURATION}, {@link #SYSTEM_NOTIFICATION_MANAGE} —
+ * 비관리자가 DB 시드로 해당 코드를 받아도 쓰기 API·evaluator 모두 거부.
+ * 부여 차단은 {@code ErpRestrictedPermissions.isErpRestricted
  * || AdminOnlyCatalogPermissions.isAdminOnlyRestricted} 중앙 가드만 사용한다.</p>
  *
  * @author MindGarden
@@ -41,11 +42,33 @@ public final class AdminOnlyCatalogPermissions {
      */
     public static final String USER_ROLE_MANAGEMENT = AdminCatalogPermissions.USER_ROLE_MANAGEMENT;
 
+    /**
+     * 사용자 관리 — AdminOnly.
+     * 문자열 SSOT: {@link AdminCatalogPermissions#USER_MANAGE}.
+     */
+    public static final String USER_MANAGE = AdminCatalogPermissions.USER_MANAGE;
+
+    /**
+     * 시스템·공통코드·PG·표시명·사업자 설정 — AdminOnly.
+     * 문자열 SSOT: {@link AdminCatalogPermissions#SYSTEM_CONFIGURATION}.
+     */
+    public static final String SYSTEM_CONFIGURATION = AdminCatalogPermissions.SYSTEM_CONFIGURATION;
+
+    /**
+     * 테넌트 알림(SMS·알림톡) 설정 — AdminOnly.
+     * 문자열 SSOT: {@link AdminCatalogPermissions#SYSTEM_NOTIFICATION_MANAGE}.
+     */
+    public static final String SYSTEM_NOTIFICATION_MANAGE =
+            AdminCatalogPermissions.SYSTEM_NOTIFICATION_MANAGE;
+
     /** ADMIN 전용 — DB 부여와 무관 fail-closed 대상 코드 집합 */
     public static final Set<String> CODES = Set.of(
             OPS_SYSTEM_CONFIG,
             PERMISSION_MANAGEMENT,
-            USER_ROLE_MANAGEMENT
+            USER_ROLE_MANAGEMENT,
+            USER_MANAGE,
+            SYSTEM_CONFIGURATION,
+            SYSTEM_NOTIFICATION_MANAGE
     );
 
     private AdminOnlyCatalogPermissions() {

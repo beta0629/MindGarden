@@ -141,14 +141,14 @@ class CatalogPermissionEvaluatorTest {
     }
 
     @Test
-    @DisplayName("비-money 권한은 DynamicPermissionService 위임")
-    void nonMoney_delegatesToDynamicPermissionService() {
+    @DisplayName("비-AdminOnly·비-Erp 권한은 DynamicPermissionService 위임")
+    void nonRestricted_delegatesToDynamicPermissionService() {
         User staff = user(UserRole.STAFF);
-        when(dynamicPermissionService.hasPermission(eq(staff), eq("USER_MANAGE"))).thenReturn(true);
+        when(dynamicPermissionService.hasPermission(eq(staff), eq("MAPPING_MANAGE"))).thenReturn(true);
 
         Authentication auth = authOf(staff);
-        assertThat(evaluator.hasPermission(auth, null, "USER_MANAGE")).isTrue();
-        verify(dynamicPermissionService).hasPermission(staff, "USER_MANAGE");
+        assertThat(evaluator.hasPermission(auth, null, "MAPPING_MANAGE")).isTrue();
+        verify(dynamicPermissionService).hasPermission(staff, "MAPPING_MANAGE");
     }
 
     @Test
@@ -255,9 +255,9 @@ class CatalogPermissionEvaluatorTest {
                 .isFalse();
         verify(dynamicPermissionService, never()).hasPermission(any(User.class), any());
         // 동일 Staff 로 비-AdminOnly 권한은 DPS 위임됨을 대조 증명
-        when(dynamicPermissionService.hasPermission(eq(staff), eq("USER_MANAGE"))).thenReturn(true);
-        assertThat(evaluator.hasPermission(auth, null, "USER_MANAGE")).isTrue();
-        verify(dynamicPermissionService).hasPermission(staff, "USER_MANAGE");
+        when(dynamicPermissionService.hasPermission(eq(staff), eq("MAPPING_MANAGE"))).thenReturn(true);
+        assertThat(evaluator.hasPermission(auth, null, "MAPPING_MANAGE")).isTrue();
+        verify(dynamicPermissionService).hasPermission(staff, "MAPPING_MANAGE");
     }
 
     @Test

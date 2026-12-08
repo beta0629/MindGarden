@@ -114,19 +114,19 @@ public class PermissionCheckUtils {
         }
         
         // 3. ADMIN 역할은 모든 권한 자동 부여 (테넌트 시스템)
-        // STAFF: 자동 부여 없음 — USER_MANAGE 등도 DB role_permissions(동적 권한) SSOT.
-        // 운영재무·ADMIN-only 는 STAFF에 대해 DB와 무관 fail-closed.
+        // 비관리자: 자동 부여 없음 — USER_MANAGE 등도 DB role_permissions(동적 권한) SSOT.
+        // 운영재무·ADMIN-only 는 비관리자에 대해 DB와 무관 fail-closed.
         boolean isAdmin = com.coresolution.consultation.util.AdminRoleUtils.isAdmin(currentUser);
         if (isAdmin) {
             log.info("✅ ADMIN 역할 자동 권한 부여: 사용자={}, 역할={}, 권한={}",
                     EmailLogMasking.maskForLog(currentUser.getEmail()), currentUser.getRole(), permissionCode);
             return null; // 권한 체크 성공
         }
-        if (currentUser.getRole() != null && currentUser.getRole().isStaff()
+        if (currentUser.getRole() != null && !currentUser.getRole().isAdmin()
                 && (ErpRestrictedPermissions.isErpRestricted(permissionCode)
                 || AdminOnlyCatalogPermissions.isAdminOnlyRestricted(permissionCode))) {
-            log.warn("❌ STAFF ADMIN-only/ERP 권한 fail-closed: 사용자={}, 권한={}",
-                    EmailLogMasking.maskForLog(currentUser.getEmail()), permissionCode);
+            log.warn("❌ 비관리자 ADMIN-only/ERP 권한 fail-closed: 사용자={}, 역할={}, 권한={}",
+                    EmailLogMasking.maskForLog(currentUser.getEmail()), currentUser.getRole(), permissionCode);
             return ResponseEntity.status(403).body(Map.of(
                 "success", false,
                 "message", getPermissionErrorMessage(permissionCode)

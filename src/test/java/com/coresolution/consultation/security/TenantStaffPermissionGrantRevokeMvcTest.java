@@ -65,7 +65,7 @@ class TenantStaffPermissionGrantRevokeMvcTest {
     private static final String TENANT_B = "tenant-staff-perm-b";
     private static final String GRANT_PATH = "/api/v1/permissions/staff/grant";
     private static final String REVOKE_PATH = "/api/v1/permissions/staff/revoke";
-    private static final String GRANTABLE = AdminCatalogPermissions.USER_MANAGE;
+    private static final String GRANTABLE = "MAPPING_MANAGE";
 
     @Autowired
     private MockMvc mockMvc;
@@ -96,7 +96,7 @@ class TenantStaffPermissionGrantRevokeMvcTest {
             if (ErpRestrictedPermissions.isErpRestricted(code)
                     || AdminOnlyCatalogPermissions.isAdminOnlyRestricted(code)) {
                 throw new AccessDeniedException(
-                        "STAFF 역할에는 운영재무·ADMIN 전용 권한을 부여할 수 없습니다.");
+                        "관리자가 아닌 역할에는 운영재무·ADMIN 전용 권한을 부여할 수 없습니다.");
             }
             return true;
         }).when(dynamicPermissionService).grantPermission(eq("STAFF"), anyString(), anyString());

@@ -127,7 +127,7 @@ class PermissionManagementRolePermissionsForbiddenMvcTest {
         // 컨트롤러 가드 통과용 일반 코드 — DPS 가드 stub 으로 403
         MvcResult result = mockMvc.perform(post(PATH)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"roleName\":\"STAFF\",\"permissionCodes\":[\"USER_MANAGE\"]}"))
+                        .content("{\"roleName\":\"STAFF\",\"permissionCodes\":[\"MAPPING_MANAGE\"]}"))
                 .andReturn();
 
         assertThat(result.getResponse().getStatus()).isEqualTo(403);

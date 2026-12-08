@@ -7,7 +7,6 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.coresolution.consultation.constant.AdminCatalogPermissions;
 import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.entity.AuditLog;
 import com.coresolution.consultation.entity.User;
@@ -37,7 +36,7 @@ import org.springframework.transaction.support.DefaultTransactionStatus;
 class TenantStaffPermissionServiceImplAuditFailClosedTest {
 
     private static final String TENANT = "tenant-audit-fail";
-    private static final String CODE = AdminCatalogPermissions.USER_MANAGE;
+    private static final String CODE = "MAPPING_MANAGE";
 
     @Mock
     private DynamicPermissionService dynamicPermissionService;

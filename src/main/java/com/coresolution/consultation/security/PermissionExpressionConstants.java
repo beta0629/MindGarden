@@ -57,11 +57,20 @@ public final class PermissionExpressionConstants {
             "hasAuthority('" + SecurityRoleConstants.ROLE_OPS + "')";
 
     /**
-     * OPS 시스템 설정(PG test-mode·webhook-secret·portone-client-config) —
+     * OPS 시스템 설정(PG portone-client-config 등 catalog) —
      * ADMIN 전용. STAFF/CONSULTANT/CLIENT 는 DB 부여와 무관 거부.
      */
     public static final String HAS_OPS_SYSTEM_CONFIG =
             "hasPermission(null, '" + AdminOnlyCatalogPermissions.OPS_SYSTEM_CONFIG + "')";
+
+    /**
+     * PG 민감 변경(test-mode·webhook-secret) PreAuthorize 정책 스위치.
+     *
+     * <p>기본: {@link #HAS_OPS_AUTHORITY} (플랫폼 ROLE_OPS 만).
+     * 센터 ADMIN 허용으로 되돌리려면 이 상수만 {@link #HAS_OPS_SYSTEM_CONFIG} 로 바꾸면
+     * 두 PATCH 엔드포인트가 함께 전환된다. CSRF ignore·permitAll 은 변경하지 않는다.</p>
+     */
+    public static final String PG_SENSITIVE_MUTATION_PREAUTHORIZE = HAS_OPS_AUTHORITY;
 
     /** 통합 재무 조회 */
     public static final String HAS_INTEGRATED_FINANCE_VIEW =

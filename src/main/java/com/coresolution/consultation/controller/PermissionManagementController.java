@@ -318,14 +318,14 @@ public class PermissionManagementController extends BaseApiController {
         }
 
         UserRole targetRole = UserRole.fromString(roleName);
-        if (targetRole != null && targetRole.isStaff()) {
+        if (targetRole != null && !targetRole.isAdmin()) {
             List<String> restrictedCodes = permissionCodes.stream()
                     .filter(code -> ErpRestrictedPermissions.isErpRestricted(code)
                             || AdminOnlyCatalogPermissions.isAdminOnlyRestricted(code))
                     .toList();
             if (!restrictedCodes.isEmpty()) {
                 throw new org.springframework.security.access.AccessDeniedException(
-                        "STAFF 역할에는 운영재무·ADMIN 전용 권한을 부여할 수 없습니다: " + restrictedCodes);
+                        "관리자가 아닌 역할에는 운영재무·ADMIN 전용 권한을 부여할 수 없습니다: " + restrictedCodes);
             }
         }
         

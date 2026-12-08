@@ -94,17 +94,10 @@ class DynamicPermissionServiceImplStaffEqualityTest {
     }
 
     @Test
-    @DisplayName("STAFF + USER_MANAGE 미부여 → false")
-    void staffUserManage_falseWithoutDbGrant() {
-        stubStaffPermission("USER_MANAGE", false);
-        assertThat(service.hasPermission(staff(), "USER_MANAGE")).isFalse();
-    }
-
-    @Test
-    @DisplayName("STAFF + USER_MANAGE DB 부여 → true")
-    void staffUserManage_trueWithDbGrant() {
+    @DisplayName("STAFF + USER_MANAGE — AdminOnly fail-closed (DB 부여 무시)")
+    void staffUserManage_adminOnlyFailClosed() {
         stubStaffPermission("USER_MANAGE", true);
-        assertThat(service.hasPermission(staff(), "USER_MANAGE")).isTrue();
+        assertThat(service.hasPermission(staff(), "USER_MANAGE")).isFalse();
     }
 
     @Test

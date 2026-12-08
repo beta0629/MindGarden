@@ -1461,10 +1461,9 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
                 scheduleDate, scheduleTime, slashDisplay);
         }
         if (BatchNotificationTemplateCodes.SESSION_ENDING_SOON.equals(templateCode)) {
-            // 운영 오버라이드 유지 — 직함 슬래시 표기 전환 대상에서 명시 제외.
             String remaining = safe.getOrDefault(BatchNotificationTemplateCodes.VAR_REMAINING_SESSIONS, "");
-            return String.format("패키지 마지막 %s회기가 남았습니다. (%s 상담사) 좋은 마무리 되시길 바랍니다.",
-                remaining, consultant);
+            return String.format("패키지 마지막 %s회기가 남았습니다. (%s) 좋은 마무리 되시길 바랍니다.",
+                remaining, slashDisplay);
         }
         if (BatchNotificationTemplateCodes.SESSION_RENEW_PROMPT.equals(templateCode)) {
             // 마케팅 문자는 실제 수신거부 번호가 필요하다. 코드에 임의 번호를 두지 않으므로

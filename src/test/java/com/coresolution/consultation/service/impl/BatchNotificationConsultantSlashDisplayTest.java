@@ -121,7 +121,7 @@ class BatchNotificationConsultantSlashDisplayTest {
     }
 
     @Test
-    @DisplayName("static fallback: 직함 있으면 slash, 상담사 접미사 없음 (SESSION_ENDING_SOON 제외)")
+    @DisplayName("static fallback: 직함 있으면 slash, 상담사 접미사 없음 (SESSION_ENDING_SOON 포함)")
     void staticFallback_withTitle_usesSlashDisplay() {
         Map<String, String> vars = new HashMap<>();
         vars.put(BatchNotificationTemplateCodes.VAR_CONSULTANT_NAME, "김상담");
@@ -131,6 +131,7 @@ class BatchNotificationConsultantSlashDisplayTest {
         vars.put(BatchNotificationTemplateCodes.VAR_SCHEDULE_TIME, "14:30");
         vars.put(BatchNotificationTemplateCodes.VAR_CLIENT_NAME, "홍길동");
         vars.put(BatchNotificationTemplateCodes.VAR_CONTACT_PHONE, "032-111-2222");
+        vars.put(BatchNotificationTemplateCodes.VAR_REMAINING_SESSIONS, "1");
 
         String d2 = ReflectionTestUtils.invokeMethod(service, "staticFallbackSmsBody",
             BatchNotificationTemplateCodes.RESERVATION_REMINDER_D2, vars);
@@ -148,7 +149,10 @@ class BatchNotificationConsultantSlashDisplayTest {
 
         String ending = ReflectionTestUtils.invokeMethod(service, "staticFallbackSmsBody",
             BatchNotificationTemplateCodes.SESSION_ENDING_SOON, vars);
-        assertThat(ending).contains("(김상담 상담사)");
+        assertThat(ending)
+            .contains("(김상담/원장)")
+            .doesNotContain("상담사")
+            .isEqualTo("패키지 마지막 1회기가 남았습니다. (김상담/원장) 좋은 마무리 되시길 바랍니다.");
     }
 
     @Test

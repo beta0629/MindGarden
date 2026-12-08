@@ -27,7 +27,7 @@ class TenantIncheonSmsSlashDisplayMigrationSmokeTest {
         Pattern.CASE_INSENSITIVE);
 
     @Test
-    @DisplayName("V20261208_102 — 인천 7키 REPLACE·멱등 LIKE·SESSION_ENDING_SOON 미대상")
+    @DisplayName("V20261208_102 — 인천 11키 REPLACE·멱등 LIKE·SESSION_ENDING_SOON 포함")
     void tenantIncheonSlashDisplayMigrationPresent() throws Exception {
         assertThat(Files.exists(MIGRATION_PATH)).isTrue();
         String sql = Files.readString(MIGRATION_PATH);
@@ -39,24 +39,35 @@ class TenantIncheonSmsSlashDisplayMigrationSmokeTest {
         assertThat(sql).contains("'{{consultantName}}/원장'");
         assertThat(sql).contains("'{{consultantSlashDisplay}}'");
         assertThat(sql).contains("'{{consultantName}} 상담사'");
+        assertThat(sql).contains("'{{consultantName}} 선생님'");
+        assertThat(sql).contains("'({{consultantName}} 선생님)'");
+        assertThat(sql).contains("'({{consultantSlashDisplay}})'");
+        assertThat(sql).contains("'{{consultantName}} 상담선생님과'");
+        assertThat(sql).contains("'{{consultantSlashDisplay}}님과'");
 
+        // Group A
         assertThat(sql).contains("code_value = 'CONSULTATION_CONFIRMED'");
         assertThat(sql).contains("code_value = 'RESERVATION_REMINDER_D2'");
         assertThat(sql).contains("code_value = 'RESERVATION_IMMEDIATE_SINGLE'");
         assertThat(sql).contains("code_value = 'RESERVATION_IMMEDIATE_LATE'");
         assertThat(sql).contains("code_value = 'INITIAL_GUIDE_OFFLINE'");
+        // Group B
         assertThat(sql).contains("code_value = 'PAYMENT_COMPLETED'");
         assertThat(sql).contains("code_value = 'INITIAL_GUIDE_ONLINE'");
+        // Group C
+        assertThat(sql).contains("code_value = 'CONSULTATION_REMINDER'");
+        assertThat(sql).contains("code_value = 'SCHEDULE_CHANGED'");
+        assertThat(SESSION_ENDING_SOON_WHERE.matcher(sql).find())
+            .as("SESSION_ENDING_SOON must appear as a code_value WHERE target")
+            .isTrue();
+        assertThat(sql).contains("code_value = 'CONSULTATION_CANCELLED'");
 
         assertThat(sql).contains("LIKE '%{{consultantName}}/원장%'");
         assertThat(sql).contains("LIKE '%{{consultantName}} 상담사%'");
+        assertThat(sql).contains("LIKE '%{{consultantName}} 선생님%'");
+        assertThat(sql).contains("LIKE '%({{consultantName}} 선생님)%'");
+        assertThat(sql).contains("LIKE '%{{consultantName}} 상담선생님과%'");
         assertThat(sql).containsIgnoringCase("멱등");
-
-        assertThat(SESSION_ENDING_SOON_WHERE.matcher(sql).find())
-            .as("SESSION_ENDING_SOON must not appear as a code_value WHERE target")
-            .isFalse();
-        assertThat(sql).containsIgnoringCase("SESSION_ENDING_SOON");
-        assertThat(sql).containsIgnoringCase("Left unchanged");
 
         // 주석의 "INSERT 없음" 문구는 허용 — 실제 INSERT 문만 금지
         assertThat(sql).doesNotContainPattern("(?im)^\\s*INSERT\\b");

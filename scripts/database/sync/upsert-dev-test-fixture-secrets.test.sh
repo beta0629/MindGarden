@@ -53,10 +53,11 @@ EOF
 chmod +x "$BIN/ssh"
 
 # 테스트용 bcrypt 형태 값 (실제 비밀 아님). 출력에 본문이 없어야 함.
-H_ADMIN='$2a$10$abcdefghijklmnopqrstuuADMINHASH000000000000000000000'
-H_STAFF='$2b$10$abcdefghijklmnopqrstuuSTAFFHASH000000000000000000000'
-H_CONS='$2y$10$abcdefghijklmnopqrstuuCONSULTHASH0000000000000000000'
-H_CLIENT='$2a$10$abcdefghijklmnopqrstuuCLIENTHASH00000000000000000000'
+# $2a$12$ — source+set -u 에서 $2 전개(unbound) 재현용 (실제 비밀 아님)
+H_ADMIN='$2a$12$abcdefghijklmnopqrstuuADMINHASH000000000000000000000'
+H_STAFF='$2b$12$abcdefghijklmnopqrstuuSTAFFHASH000000000000000000000'
+H_CONS='$2y$12$abcdefghijklmnopqrstuuCONSULTHASH0000000000000000000'
+H_CLIENT='$2a$12$abcdefghijklmnopqrstuuCLIENTHASH00000000000000000000'
 
 export PATH="$BIN:$PATH"
 export SSH_BIN="$BIN/ssh"
@@ -142,6 +143,17 @@ for k in DEV_TEST_ADMIN_PW_HASH DEV_TEST_STAFF_PW_HASH DEV_TEST_CONSULTANT_PW_HA
     fail_msg "${k} 미기록"
   fi
 done
+# 작은따옴표 형식 KEY='…' 만 허용
+sq_ok=1
+for k in DEV_TEST_ADMIN_PW_HASH DEV_TEST_STAFF_PW_HASH DEV_TEST_CONSULTANT_PW_HASH DEV_TEST_CLIENT_PW_HASH; do
+  if ! grep -qE "^${k}='[^']*'$" "$ENV_FILE"; then
+    sq_ok=0
+    fail_msg "${k} 작은따옴표 형식 아님: $(grep -E "^${k}=" "$ENV_FILE" | sed -E "s/=.*/=***/")"
+  fi
+done
+if [[ "$sq_ok" -eq 1 ]]; then
+  ok "env 기록 형식 KEY='…' (작은따옴표)"
+fi
 perm="$(stat -c '%a' "$ENV_FILE" 2>/dev/null || stat -f '%OLp' "$ENV_FILE")"
 if [[ "$perm" == "600" ]]; then
   ok "env mode 600"
@@ -152,6 +164,22 @@ if [[ -f "$WORK/captured/remote.1.sh" ]] || ls "$WORK/captured"/remote.*.sh >/de
   ok "mock ssh 원격 스크립트 캡처"
 else
   fail_msg "원격 스크립트 미캡처"
+fi
+
+# --- 3b) source + set -u 통과 ($2a$12$ unbound 없음) ---
+set +e
+source_out="$(bash -c 'set -euo pipefail; source "$1"; echo OK' _ "$ENV_FILE" 2>&1)"
+source_rc=$?
+set -e
+if [[ "$source_rc" -eq 0 ]] && [[ "$source_out" == "OK" ]]; then
+  ok "source+set -u 통과 (\$2a\$12\$ unbound 없음)"
+else
+  fail_msg "source+set -u 실패 rc=$source_rc out=$source_out"
+fi
+if printf '%s\n' "$source_out" | grep -qE '\$2[aby]\$'; then
+  fail_msg "source 검증 출력에 bcrypt 본문 노출"
+else
+  ok "source 검증 출력 — bcrypt 본문 없음"
 fi
 
 # --- 4) 멱등 upsert (두 번째 no-op) ---
@@ -231,6 +259,112 @@ else
   fail_msg "PROD_SERVER_HOST 가드 실패 rc=$rc out=$out"
 fi
 unset PROD_SERVER_HOST
+
+# --- 9) 잘못된 형식(큰따옴표·무따옴표) → 작은따옴표로 교정 ---
+rm -f "$WORK/captured"/remote.*.sh
+{
+  printf 'OTHER_KEY="keep-me"\n'
+  # 큰따옴표 / 무따옴표 — 값 일치해도 형식 교정 대상
+  printf 'DEV_TEST_ADMIN_PW_HASH="%s"\n' "$H_ADMIN"
+  printf 'DEV_TEST_STAFF_PW_HASH=%s\n' "$H_STAFF"
+  printf "DEV_TEST_CONSULTANT_PW_HASH='%s'\n" "$H_CONS"
+  printf 'DEV_TEST_CLIENT_PW_HASH="%s"\n' "$H_CLIENT"
+} >"$ENV_FILE"
+chmod 600 "$ENV_FILE"
+export DEV_TEST_ADMIN_PW_HASH="$H_ADMIN"
+export DEV_TEST_STAFF_PW_HASH="$H_STAFF"
+export DEV_TEST_CONSULTANT_PW_HASH="$H_CONS"
+export DEV_TEST_CLIENT_PW_HASH="$H_CLIENT"
+set +e
+out="$(bash "$SCRIPT" 2>&1)"
+rc=$?
+set -e
+if [[ "$rc" -eq 0 ]]; then
+  ok "잘못된 quoting 교정 upsert exit 0"
+else
+  fail_msg "quoting 교정 실패 rc=$rc out=$out"
+fi
+if grep -q 'OTHER_KEY="keep-me"' "$ENV_FILE"; then
+  ok "quoting 교정 — OTHER_KEY 보존"
+else
+  fail_msg "quoting 교정 중 OTHER_KEY 유실"
+fi
+# 큰따옴표·무따옴표 잔존 금지 / 작은따옴표만
+if grep -qE '^DEV_TEST_(ADMIN|STAFF|CONSULTANT|CLIENT)_PW_HASH="' "$ENV_FILE"; then
+  fail_msg "큰따옴표 라인 잔존"
+else
+  ok "큰따옴표 라인 제거됨"
+fi
+if grep -qE '^DEV_TEST_STAFF_PW_HASH=\$' "$ENV_FILE"; then
+  fail_msg "무따옴표 STAFF 라인 잔존"
+else
+  ok "무따옴표 STAFF 라인 교정됨"
+fi
+fmt_ok=1
+for k in DEV_TEST_ADMIN_PW_HASH DEV_TEST_STAFF_PW_HASH DEV_TEST_CONSULTANT_PW_HASH DEV_TEST_CLIENT_PW_HASH; do
+  if ! grep -qxF "${k}='${!k}'" "$ENV_FILE"; then
+    fmt_ok=0
+    fail_msg "${k} 교정 후 KEY='VALUE' 불일치"
+  fi
+done
+if [[ "$fmt_ok" -eq 1 ]]; then
+  ok "교정 후 네 키 모두 KEY='VALUE'"
+fi
+if printf '%s\n' "$out" | grep -qE '\$2[aby]\$'; then
+  fail_msg "quoting 교정 출력에 bcrypt 본문 노출"
+else
+  ok "quoting 교정 출력 — bcrypt 본문 없음"
+fi
+set +e
+source_out="$(bash -c 'set -euo pipefail; source "$1"; echo OK' _ "$ENV_FILE" 2>&1)"
+source_rc=$?
+set -e
+if [[ "$source_rc" -eq 0 ]] && [[ "$source_out" == "OK" ]]; then
+  ok "교정 후 source+set -u 통과"
+else
+  fail_msg "교정 후 source 실패 rc=$source_rc"
+fi
+
+# --- 10) source 검증 실패 시 스크립트 fail (mock ssh 경로) ---
+rm -f "$WORK/captured"/remote.*.sh
+{
+  # set -u 에서 unbound 를 유발하는 라인 (다른 키 보존 경로로 남음)
+  printf 'BROKEN_UNBOUND=$this_var_must_not_exist_for_fixture_test\n'
+  printf 'OTHER_KEY="keep-me"\n'
+} >"$ENV_FILE"
+chmod 600 "$ENV_FILE"
+set +e
+out="$(bash "$SCRIPT" 2>&1)"
+rc=$?
+set -e
+if [[ "$rc" -ne 0 ]] && printf '%s\n' "$out" | grep -qi 'source 검증 FAIL'; then
+  ok "source 검증 실패 → 스크립트 fail"
+else
+  fail_msg "source 검증 실패 미감지 rc=$rc out=$out"
+fi
+if printf '%s\n' "$out" | grep -qE '\$2[aby]\$'; then
+  fail_msg "source-fail 경로 출력에 bcrypt 본문 노출"
+else
+  ok "source-fail 경로 — bcrypt 본문 없음"
+fi
+
+# --- 11) 값에 작은따옴표 포함 → 거부 ---
+export DEV_TEST_ADMIN_PW_HASH="\$2a\$12\$abc'def"
+set +e
+out="$(bash "$SCRIPT" 2>&1)"
+rc=$?
+set -e
+if [[ "$rc" -ne 0 ]] && printf '%s\n' "$out" | grep -qi '작은따옴표'; then
+  ok "작은따옴표 포함 값 → 거부"
+else
+  fail_msg "작은따옴표 거부 실패 rc=$rc out=$out"
+fi
+if printf '%s\n' "$out" | grep -qE "abc'def|\\\$2a\\\$"; then
+  fail_msg "작은따옴표 거부 경로에 값 본문 노출"
+else
+  ok "작은따옴표 거부 — 값 본문 미출력"
+fi
+export DEV_TEST_ADMIN_PW_HASH="$H_ADMIN"
 
 if [[ "$fail" -eq 0 ]]; then
   echo "PASS upsert-dev-test-fixture-secrets"

@@ -316,12 +316,12 @@ public class SecurityConfig {
                     .accessDeniedHandler(customAccessDeniedHandler())
                 );
         } else {
-            // 개발 환경: 편의성 우선 (운영 환경과 분리)
+            // 개발 환경: 운영과 동일한 CSRF 정책 (ignore 목록만 공유, 면제 확대 금지)
             http
-                // CSRF 비활성화 (개발 편의성).
-                // 별칭 호스트(tenant.host-aliases) 로그인 POST 는 CORS origin 허용이 게이트이며
-                // CSRF 검사가 아니다. 운영 프로필 CSRF 정책은 변경하지 않는다.
-                .csrf(csrf -> csrf.disable())
+                .csrf(csrf -> csrf
+                    .csrfTokenRepository(csrfTokenRepository())
+                    .ignoringRequestMatchers(csrfIgnoredRequestMatchers())
+                )
                 
                 // 세션 관리 활성화 (매칭 생성 등을 위해)
                 .sessionManagement(session -> session

@@ -11,7 +11,8 @@ import {
   CONSULTATION_LOG_SERVER_DRAFT_API_PATH
 } from '../constants/consultationLogAutosaveConstants';
 import { apiDelete, apiGet, apiPut } from './ajax';
-import { getDefaultApiHeaders } from './apiHeaders';
+import { getDefaultApiHeadersWithCsrf } from './apiHeaders';
+import csrfTokenManager from './csrfTokenManager';
 
 /**
  * @param {*} v
@@ -275,11 +276,12 @@ export async function flushConsultationLogDraftWithKeepalive({
   }
   const query = buildConsultationLogDraftQuery(cid, consId);
   try {
+    const csrfToken = await csrfTokenManager.getToken();
     const response = await fetch(`${CONSULTATION_LOG_SERVER_DRAFT_API_PATH}?${query}`, {
       method: 'PUT',
       credentials: 'include',
       keepalive: true,
-      headers: getDefaultApiHeaders(),
+      headers: getDefaultApiHeadersWithCsrf(csrfToken),
       body: JSON.stringify(body)
     });
     return { ok: response.ok };

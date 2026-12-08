@@ -365,13 +365,9 @@ const VacationManagementModal = ({
 
         setLoading(true);
         try {
-            const response = await fetch(`${API_BASE_URL}/api/consultant/${selectedConsultantId}/vacation/${date}`, {
-                method: 'DELETE',
-                headers: {
-                    'Content-Type': 'application/json'
-                },
-                credentials: 'include'
-            });
+            const response = await csrfTokenManager.delete(
+                `/api/consultant/${selectedConsultantId}/vacation/${date}`
+            );
 
             const result = await response.json();
             

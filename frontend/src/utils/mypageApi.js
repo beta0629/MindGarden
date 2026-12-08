@@ -9,6 +9,7 @@ import {
   mergeDualRoleProfileResponses
 } from './mypageProfilePayload';
 import StandardizedApi from './standardizedApi';
+import csrfTokenManager from './csrfTokenManager';
 import i18n from '../i18n';
 
 /**
@@ -73,14 +74,7 @@ const mypageApi = {
   // 마이페이지 정보 업데이트
   updateMyPageInfo: async(updateData) => {
     try {
-      const response = await fetch(`${API_BASE_URL}${MYPAGE_API.UPDATE_INFO}`, {
-        method: 'PUT',
-        credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(updateData)
-      });
+      const response = await csrfTokenManager.put(MYPAGE_API.UPDATE_INFO, updateData);
 
       if (!response.ok) {
         throw new Error(`HTTP error! status: ${response.status}`);
@@ -110,14 +104,7 @@ const mypageApi = {
   // 프로필 이미지 업로드
   uploadProfileImage: async(base64Image) => {
     try {
-      const response = await fetch(`${API_BASE_URL}${MYPAGE_API.UPLOAD_IMAGE}`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(base64Image)
-      });
+      const response = await csrfTokenManager.post(MYPAGE_API.UPLOAD_IMAGE, base64Image);
 
       if (!response.ok) {
         throw new Error(`HTTP error! status: ${response.status}`);

@@ -6,6 +6,7 @@ import {
   normalizeKoreanMobileDigits
 } from '../../utils/koreanMobilePhone';
 import StandardizedApi from '../../utils/standardizedApi';
+import csrfTokenManager from '../../utils/csrfTokenManager';
 import {
   API_BASE_URL,
   API_ERROR_MESSAGES,
@@ -278,14 +279,10 @@ const SocialSignupModal = ({
 
       let response;
       if (socialUser.isAcademySignup && socialUser.tenantId) {
-        const academySignupResponse = await fetch(
-          `${API_BASE_URL}/api/v1/academy/registration/social-signup?tenantId=${socialUser.tenantId}`,
+        const academySignupResponse = await csrfTokenManager.fetchWithCsrf(
+          `/api/v1/academy/registration/social-signup?tenantId=${socialUser.tenantId}`,
           {
             method: 'POST',
-            credentials: 'include',
-            headers: {
-              'Content-Type': 'application/json'
-            },
             body: JSON.stringify(signupData)
           }
         );

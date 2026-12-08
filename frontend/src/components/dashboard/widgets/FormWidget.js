@@ -20,6 +20,7 @@ import SafeText from '../../common/SafeText';
 import { buildErpMgButtonClassName, ERP_MG_BUTTON_LOADING_TEXT } from '../../erp/common/erpMgButtonProps';
 import MGButton from '../../common/MGButton';
 import { toDisplayString } from '../../../utils/safeDisplay';
+import csrfTokenManager from '../../../utils/csrfTokenManager';
 import { useTranslation } from 'react-i18next';
 
 const FormWidget = ({ widget, user }) => {
@@ -53,14 +54,7 @@ const FormWidget = ({ widget, user }) => {
     setSubmitResult(null);
 
     try {
-      const response = await fetch(submitUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        credentials: 'include',
-        body: JSON.stringify(formData)
-      });
+      const response = await csrfTokenManager.post(submitUrl, formData);
 
       if (response.ok) {
         const result = await response.json();

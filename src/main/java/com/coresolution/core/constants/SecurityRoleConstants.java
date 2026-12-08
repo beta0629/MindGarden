@@ -22,6 +22,12 @@ public final class SecurityRoleConstants {
     /** Ops Portal 운영자 역할 */
     public static final String ROLE_OPS = "ROLE_OPS";
 
+    /**
+     * {@code client_event} 백필 공유 시크릿 전용 권한 (.dev).
+     * ROLE_OPS 와 분리 — 백필 토큰으로 OPS 경로를 가장하지 않는다.
+     */
+    public static final String ROLE_CLIENT_EVENT_BACKFILL = "ROLE_CLIENT_EVENT_BACKFILL";
+
     /** 사내 운영 직원 역할 (Phase 1b 정정: STAFF 자동 ADMIN/OPS 부여 제거) */
     public static final String ROLE_STAFF = "ROLE_STAFF";
 

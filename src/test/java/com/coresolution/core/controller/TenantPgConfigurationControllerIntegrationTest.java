@@ -181,7 +181,7 @@ class TenantPgConfigurationControllerIntegrationTest {
     
     @Test
     @DisplayName("PG 설정 생성 - 성공")
-    @WithMockAdminSecurityContext(tenantId = "test-tenant-id")
+    @WithMockUser(authorities = {"ROLE_OPS"})
     void testCreateConfiguration_Success() throws Exception {
         // Given
         TenantPgConfigurationRequest request = TenantPgConfigurationRequest.builder()
@@ -207,7 +207,7 @@ class TenantPgConfigurationControllerIntegrationTest {
     
     @Test
     @DisplayName("PG 설정 생성 - 필수 필드 누락(서비스 검증, DTO @NotBlank 없음)")
-    @WithMockAdminSecurityContext(tenantId = "test-tenant-id")
+    @WithMockUser(authorities = {"ROLE_OPS"})
     void testCreateConfiguration_MissingRequiredFields() throws Exception {
         // Given — apiKey/secretKey 는 update 를 위해 DTO optional.
         // create 는 서비스 validateConfigurationRequest 에서 거부한다.
@@ -229,7 +229,7 @@ class TenantPgConfigurationControllerIntegrationTest {
 
     @Test
     @DisplayName("PG 설정 수정 - apiKey/secretKey 생략 시 Bean Validation 통과(서비스까지 위임)")
-    @WithMockAdminSecurityContext(tenantId = "test-tenant-id")
+    @WithMockUser(authorities = {"ROLE_OPS"})
     void testUpdateConfiguration_BlankSecrets_PassesBeanValidation() throws Exception {
         TenantPgConfigurationRequest request = TenantPgConfigurationRequest.builder()
                 .pgProvider(PgProvider.TOSS)
@@ -253,7 +253,7 @@ class TenantPgConfigurationControllerIntegrationTest {
     
     @Test
     @DisplayName("PG 설정 수정 - 성공")
-    @WithMockAdminSecurityContext(tenantId = "test-tenant-id")
+    @WithMockUser(authorities = {"ROLE_OPS"})
     void testUpdateConfiguration_Success() throws Exception {
         // Given
         TenantPgConfigurationRequest request = TenantPgConfigurationRequest.builder()
@@ -279,17 +279,19 @@ class TenantPgConfigurationControllerIntegrationTest {
     
     @Test
     @DisplayName("PG 설정 삭제 - 성공")
-    @WithMockAdminSecurityContext(tenantId = "test-tenant-id")
+    @WithMockUser(authorities = {"ROLE_OPS"})
     void testDeleteConfiguration_Success() throws Exception {
         // Given
         // 삭제는 void 반환이므로 Mockito.doNothing() 사용
         org.mockito.Mockito.doNothing()
                 .when(pgConfigurationService)
-                .deleteConfiguration(testTenantId, testConfigId);
+                .deleteConfiguration(eq(testTenantId), eq(testConfigId),
+                        org.mockito.ArgumentMatchers.anyBoolean());
         
         // When & Then
         mockMvc.perform(delete("/api/v1/tenants/{tenantId}/pg-configurations/{configId}", 
                         testTenantId, testConfigId)
+                        .param("confirm", "true")
                         .contentType(MediaType.APPLICATION_JSON)
                         .header("X-Tenant-Id", testTenantId))
                 .andExpect(status().isOk())
@@ -298,7 +300,7 @@ class TenantPgConfigurationControllerIntegrationTest {
     
     @Test
     @DisplayName("PG 연결 테스트 - 성공")
-    @WithMockAdminSecurityContext(tenantId = "test-tenant-id")
+    @WithMockUser(authorities = {"ROLE_OPS"})
     void testTestConnection_Success() throws Exception {
         // Given
         ConnectionTestResponse testResponse = ConnectionTestResponse.builder()
@@ -326,7 +328,7 @@ class TenantPgConfigurationControllerIntegrationTest {
     
     @Test
     @DisplayName("PG 연결 테스트 - 실패")
-    @WithMockAdminSecurityContext(tenantId = "test-tenant-id")
+    @WithMockUser(authorities = {"ROLE_OPS"})
     void testTestConnection_Failed() throws Exception {
         // Given
         ConnectionTestResponse testResponse = ConnectionTestResponse.builder()
@@ -352,7 +354,7 @@ class TenantPgConfigurationControllerIntegrationTest {
     
     @Test
     @DisplayName("PG 연결 테스트 - PG 설정 없음")
-    @WithMockAdminSecurityContext(tenantId = "test-tenant-id")
+    @WithMockUser(authorities = {"ROLE_OPS"})
     void testTestConnection_NotFound() throws Exception {
         // Given
         when(pgConfigurationService.testConnection(testTenantId, testConfigId))
@@ -841,7 +843,7 @@ class TenantPgConfigurationControllerIntegrationTest {
                 .andExpect(status().isForbidden());
 
         verify(pgConfigurationService, never())
-                .deleteConfiguration(anyString(), anyString());
+                .deleteConfiguration(anyString(), anyString(), org.mockito.ArgumentMatchers.anyBoolean());
     }
 
     @Test
@@ -855,7 +857,7 @@ class TenantPgConfigurationControllerIntegrationTest {
                 .andExpect(status().isForbidden());
 
         verify(pgConfigurationService, never())
-                .deleteConfiguration(anyString(), anyString());
+                .deleteConfiguration(anyString(), anyString(), org.mockito.ArgumentMatchers.anyBoolean());
     }
 
     @Test

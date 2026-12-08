@@ -7201,7 +7201,8 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
     public Optional<MappingPackageErpSyncPlan> planMappingPackageErpSync(Long id,
             ConsultantClientMappingCreateRequest dto, String updatedBy) {
         ConsultantClientMapping mapping = mappingRepository.findByTenantIdAndId(getTenantId(), id)
-                .orElseThrow(() -> new RuntimeException(AdminServiceUserFacingMessages.MSG_MAPPING_NOT_FOUND));
+                .orElseThrow(() -> new EntityNotFoundException(
+                        AdminServiceUserFacingMessages.MSG_MAPPING_NOT_FOUND));
         if (dto.getStatus() != null) {
             ConsultantClientMapping.MappingStatus.valueOf(dto.getStatus());
         }
@@ -7245,7 +7246,8 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
     @Transactional(readOnly = true)
     public void assertMappingSessionUpdate(Long id, ConsultantClientMappingCreateRequest dto) {
         ConsultantClientMapping mapping = mappingRepository.findByTenantIdAndId(getTenantId(), id)
-                .orElseThrow(() -> new RuntimeException(AdminServiceUserFacingMessages.MSG_MAPPING_NOT_FOUND));
+                .orElseThrow(() -> new EntityNotFoundException(
+                        AdminServiceUserFacingMessages.MSG_MAPPING_NOT_FOUND));
         assertMappingSessionUpdateDryRun(id, mapping, dto);
     }
 
@@ -7292,7 +7294,8 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
     private ConsultantClientMappingResponse applyMappingUpdate(Long id, ConsultantClientMappingCreateRequest dto,
             String updatedBy) {
         ConsultantClientMapping mapping = mappingRepository.findByTenantIdAndId(getTenantId(), id)
-                .orElseThrow(() -> new RuntimeException(AdminServiceUserFacingMessages.MSG_MAPPING_NOT_FOUND));
+                .orElseThrow(() -> new EntityNotFoundException(
+                        AdminServiceUserFacingMessages.MSG_MAPPING_NOT_FOUND));
         
         log.info("🔄 매핑 정보 수정: id={}, packageName={}, packagePrice={}, totalSessions={}, consultantId={}", 
                 id, dto.getPackageName(), dto.getPackagePrice(), dto.getTotalSessions(), dto.getConsultantId());

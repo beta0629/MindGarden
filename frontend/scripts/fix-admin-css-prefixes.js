@@ -31,7 +31,6 @@ const filesToUpdate = [
   'SystemNotificationManagement.js',
   'SystemConfigManagement.js',
   'SessionManagement.js',
-  'PermissionManagement.js',
   'PaymentConfirmationModal.js',
   'DiscountPaymentConfirmationModal.js',
   'ConsultationCompletionStats.js',

@@ -75,9 +75,15 @@ public interface TenantPgConfigurationService {
     TenantPgConfigurationResponse patchWebhookSecret(String tenantId, String configId, String webhookSecret);
     
     /**
-     * 테넌트 PG 설정 삭제
+     * 테넌트 PG 설정 soft delete.
+     *
+     * @param tenantId 테넌트 ID
+     * @param configId PG 설정 ID
+     * @param confirmed ACTIVE 상태 삭제 확인({@code ?confirm=true} 또는 {@code X-Confirm-Delete=true})
+     * @throws com.coresolution.consultation.exception.EntityNotFoundException 설정 없음
+     * @throws IllegalStateException ACTIVE 인데 confirmed=false
      */
-    void deleteConfiguration(String tenantId, String configId);
+    void deleteConfiguration(String tenantId, String configId, boolean confirmed);
     
     // ==================== 운영 포털 승인 관리 ====================
     

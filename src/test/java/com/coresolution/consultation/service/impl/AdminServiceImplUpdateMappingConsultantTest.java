@@ -21,6 +21,7 @@ import com.coresolution.consultation.dto.ConsultantClientMappingResponse;
 import com.coresolution.consultation.entity.ConsultantClientMapping;
 import com.coresolution.consultation.entity.ConsultantClientMapping.MappingStatus;
 import com.coresolution.consultation.entity.User;
+import com.coresolution.consultation.exception.EntityNotFoundException;
 import com.coresolution.consultation.repository.ClientRepository;
 import com.coresolution.consultation.repository.CommonCodeRepository;
 import com.coresolution.consultation.repository.ConsultantClientMappingRepository;
@@ -257,6 +258,35 @@ class AdminServiceImplUpdateMappingConsultantTest {
                 .updateMappingInfo(any(), any(), anyDouble(), anyInt(), any());
         verify(scheduleRepository, never()).save(any());
         verify(scheduleRepository, never()).findAll();
+    }
+
+    @Test
+    @DisplayName("가짜 mapping id — applyMappingUpdate → EntityNotFoundException(한글 메시지)")
+    void updateMapping_missingId_throwsEntityNotFound() {
+        when(mappingRepository.findByTenantIdAndId(TEST_TENANT_ID, 999_001L))
+                .thenReturn(Optional.empty());
+
+        ConsultantClientMappingCreateRequest request = ConsultantClientMappingCreateRequest.builder()
+                .packageName("x")
+                .build();
+
+        assertThatThrownBy(() -> adminService.updateMapping(999_001L, request, "admin"))
+                .isInstanceOf(EntityNotFoundException.class)
+                .hasMessage(AdminServiceUserFacingMessages.MSG_MAPPING_NOT_FOUND);
+
+        verify(mappingRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("assertMappingSessionUpdate 가짜 id → EntityNotFoundException(한글)")
+    void assertMappingSessionUpdate_missingId_throwsEntityNotFound() {
+        when(mappingRepository.findByTenantIdAndId(TEST_TENANT_ID, 999_002L))
+                .thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> adminService.assertMappingSessionUpdate(
+                        999_002L, ConsultantClientMappingCreateRequest.builder().build()))
+                .isInstanceOf(EntityNotFoundException.class)
+                .hasMessage(AdminServiceUserFacingMessages.MSG_MAPPING_NOT_FOUND);
     }
 
     @Test

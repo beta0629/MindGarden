@@ -39,8 +39,8 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class RolePermissionServiceImpl implements RolePermissionService {
 
-    private static final String ENTITY_TENANT_ROLE = "TenantRole";
-    private static final String ENTITY_ROLE_PERMISSION = "RolePermission";
+    private static final String ENTITY_TENANT_ROLE = "역할";
+    private static final String ENTITY_ROLE_PERMISSION = "역할 권한";
     private static final String ENTITY_PERMISSION_CATALOG = "권한";
 
     private final RolePermissionRepository permissionRepository;

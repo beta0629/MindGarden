@@ -41,7 +41,7 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 public class TenantRoleServiceImpl implements TenantRoleService {
 
-    private static final String ENTITY_TENANT_ROLE = "TenantRole";
+    private static final String ENTITY_TENANT_ROLE = "역할";
     private static final String ENTITY_ROLE_TEMPLATE = "RoleTemplate";
 
     private final TenantRoleRepository tenantRoleRepository;

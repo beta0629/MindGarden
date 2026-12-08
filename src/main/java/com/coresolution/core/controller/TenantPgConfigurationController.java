@@ -29,18 +29,17 @@ import java.util.List;
  * 
  * 표준화 완료: BaseApiController 상속, ApiResponse 사용, GlobalExceptionHandler에 위임
  *
- * <p>Domain-2:
+ * <p>Domain-2 / PR-F:
  * <ul>
- *   <li>CRUD·조회·연결테스트 — catalog {@code SYSTEM_CONFIGURATION} (ADMIN 단락).</li>
- *   <li>{@code PATCH /{configId}/test-mode}, {@code PATCH /{configId}/webhook-secret},
- *       {@code GET /active/portone-client-config} — catalog {@code SYSTEM_CONFIGURATION}
- *       (ADMIN-only, DB 부여 미참조).</li>
+ *   <li>GET 목록·상세·portone-client-config — catalog {@code SYSTEM_CONFIGURATION} (센터 ADMIN 마스킹 조회).</li>
+ *   <li>POST/PUT/DELETE/test-connection 및 PATCH test-mode·webhook-secret —
+ *       {@link PermissionExpressionConstants#PG_SENSITIVE_MUTATION_PREAUTHORIZE} (플랫폼 ROLE_OPS).</li>
  * </ul>
  * 
  * @author CoreSolution
- * @version 3.2.0
+ * @version 3.3.0
  * @since 2025-01-XX
- * @updated 2026-12-08 - Domain-2 OPS_SYSTEM_CONFIG (HARDCODED_ROLE 제거)
+ * @updated 2026-12-08 - PR-F: mutating OPS-only, ACTIVE delete confirm
  */
 @Slf4j
 @RestController
@@ -131,7 +130,7 @@ public class TenantPgConfigurationController extends BaseApiController {
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "이미 활성화된 PG 설정 존재")
     })
     @PostMapping
-    @PreAuthorize(PermissionExpressionConstants.HAS_SYSTEM_CONFIGURATION)
+    @PreAuthorize(PermissionExpressionConstants.PG_SENSITIVE_MUTATION_PREAUTHORIZE)
     public ResponseEntity<ApiResponse<TenantPgConfigurationResponse>> createConfiguration(
             @Parameter(description = "테넌트 ID", required = true) @PathVariable String tenantId,
             @Valid @RequestBody TenantPgConfigurationRequest request) {
@@ -166,7 +165,7 @@ public class TenantPgConfigurationController extends BaseApiController {
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "PG 설정을 찾을 수 없음")
     })
     @PutMapping("/{configId}")
-    @PreAuthorize(PermissionExpressionConstants.HAS_SYSTEM_CONFIGURATION)
+    @PreAuthorize(PermissionExpressionConstants.PG_SENSITIVE_MUTATION_PREAUTHORIZE)
     public ResponseEntity<ApiResponse<TenantPgConfigurationResponse>> updateConfiguration(
             @Parameter(description = "테넌트 ID", required = true) @PathVariable String tenantId,
             @Parameter(description = "PG 설정 ID", required = true) @PathVariable String configId,
@@ -267,20 +266,27 @@ public class TenantPgConfigurationController extends BaseApiController {
     )
     @ApiResponses(value = {
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "204", description = "삭제 성공"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400",
+                    description = "ACTIVE 삭제 시 confirm 누락"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403", description = "권한 없음"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "PG 설정을 찾을 수 없음")
     })
     @DeleteMapping("/{configId}")
-    @PreAuthorize(PermissionExpressionConstants.HAS_SYSTEM_CONFIGURATION)
+    @PreAuthorize(PermissionExpressionConstants.PG_SENSITIVE_MUTATION_PREAUTHORIZE)
     public ResponseEntity<ApiResponse<Void>> deleteConfiguration(
             @Parameter(description = "테넌트 ID", required = true) @PathVariable String tenantId,
-            @Parameter(description = "PG 설정 ID", required = true) @PathVariable String configId) {
+            @Parameter(description = "PG 설정 ID", required = true) @PathVariable String configId,
+            @Parameter(description = "ACTIVE soft delete 확인") @RequestParam(required = false) Boolean confirm,
+            @RequestHeader(value = "X-Confirm-Delete", required = false) String confirmDeleteHeader) {
         
         log.info("PG 설정 삭제 요청: tenantId={}, configId={}", tenantId, configId);
         
         // 테넌트 권한 확인
         accessControlService.validateTenantAccess(tenantId);
-        
-        pgConfigurationService.deleteConfiguration(tenantId, configId);
+
+        boolean confirmed = Boolean.TRUE.equals(confirm)
+                || "true".equalsIgnoreCase(confirmDeleteHeader);
+        pgConfigurationService.deleteConfiguration(tenantId, configId, confirmed);
         
         return deleted("PG 설정이 삭제되었습니다.");
     }
@@ -298,7 +304,7 @@ public class TenantPgConfigurationController extends BaseApiController {
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "PG 설정을 찾을 수 없음")
     })
     @PostMapping("/{configId}/test-connection")
-    @PreAuthorize(PermissionExpressionConstants.HAS_SYSTEM_CONFIGURATION)
+    @PreAuthorize(PermissionExpressionConstants.PG_SENSITIVE_MUTATION_PREAUTHORIZE)
     public ResponseEntity<ApiResponse<ConnectionTestResponse>> testConnection(
             @Parameter(description = "테넌트 ID", required = true) @PathVariable String tenantId,
             @Parameter(description = "PG 설정 ID", required = true) @PathVariable String configId) {

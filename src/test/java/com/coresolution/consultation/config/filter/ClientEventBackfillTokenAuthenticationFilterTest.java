@@ -22,7 +22,7 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 /**
- * 백필 공유 시크릿 필터 — 유효 토큰만 ROLE_OPS(ops 우회), 그 외 no-op.
+ * 백필 공유 시크릿 필터 — 유효 토큰만 ROLE_CLIENT_EVENT_BACKFILL, 그 외 no-op.
  *
  * @author MindGarden
  * @since 2026-11-26
@@ -76,8 +76,8 @@ class ClientEventBackfillTokenAuthenticationFilterTest {
     }
 
     @Test
-    @DisplayName("유효 토큰 → ROLE_OPS 부여(ops 우회), details=backfill-token")
-    void validToken_setsOps() throws Exception {
+    @DisplayName("유효 토큰 → ROLE_CLIENT_EVENT_BACKFILL 부여(ROLE_OPS 아님), details=backfill-token")
+    void validToken_setsClientEventBackfillAuthority() throws Exception {
         when(environment.getProperty(ClientEventBackfillConstants.BACKFILL_TOKEN_ENV)).thenReturn(TOKEN);
 
         MockHttpServletRequest request = postBackfill();
@@ -93,7 +93,8 @@ class ClientEventBackfillTokenAuthenticationFilterTest {
         assertThat(auth.getAuthorities().stream()
                         .map(GrantedAuthority::getAuthority)
                         .collect(Collectors.toSet()))
-                .containsExactly(SecurityRoleConstants.ROLE_OPS);
+                .containsExactly(SecurityRoleConstants.ROLE_CLIENT_EVENT_BACKFILL)
+                .doesNotContain(SecurityRoleConstants.ROLE_OPS);
     }
 
     @Test

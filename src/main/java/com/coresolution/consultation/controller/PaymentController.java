@@ -5,11 +5,13 @@ import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import com.coresolution.consultation.constant.ErpRestrictedPermissions;
 import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.dto.PaymentRequest;
 import com.coresolution.consultation.dto.PaymentResponse;
 import com.coresolution.consultation.entity.Payment;
 import com.coresolution.consultation.entity.User;
+import com.coresolution.consultation.service.DynamicPermissionService;
 import com.coresolution.consultation.service.PaymentService;
 import com.coresolution.consultation.utils.SessionUtils;
 import com.coresolution.core.controller.BaseApiController;
@@ -38,17 +40,16 @@ import lombok.extern.slf4j.Slf4j;
 /**
  * 결제 컨트롤러
  *
- * <p>P0 보안 가드(2026-06-03 라운드 2): 상담사(CONSULTANT)·전문가 역할은 결제 정보 일체를
- * 조회·수정·통계 조회할 수 없도록 메서드 단위 {@link PreAuthorize} 가드를 명시한다.
- * 결제 단건 조회와 결제자별 목록은 CLIENT 가 호출하는 경우 {@link #assertClientOwnsPayment(HttpSession, String)} 또는
- * {@link #assertClientIsSelf(HttpSession, Long)} 로 소유자 검증을 수행한다.
+ * <p>P0/P2 보안: 결제 단건·결제자별 목록·검증은 권한 기반으로 소유권을 강제한다.
+ * {@code FINANCIAL_VIEW}/{@code FINANCIAL_MANAGE}(ADMIN 포함, ErpRestricted 경로) 보유 시 전체 조회 허용.
+ * 그 외({@code PAYMENT_VIEW_OWN} 등)는 본인 결제만 허용 — STAFF 도 재무 권한 없이 타인 결제에 접근 불가(돈은 admin only).
  *
  * <p>SecurityConfig 매트릭스에도 {@code /api/v1/payments/**} 가 {@code authenticated()} 로 등록되어
  * 2중 방어선(매트릭스 + 메서드 가드)을 구성한다. PG 웹훅 경로(`/webhooks/**`, 포트원 V2)만 매트릭스에서
  * permitAll 로 면제된다.
  *
  * @author MindGarden
- * @version 1.1.0
+ * @version 1.2.0
  * @since 2025-01-05
  */
 @Slf4j
@@ -61,10 +62,11 @@ public class PaymentController extends BaseApiController {
     /** CONSULTANT 가 결제 정보를 조회·수정·통계에 접근할 때 발생시키는 권한 거부 사유. */
     private static final String DENIAL_MESSAGE_PAYMENT_FORBIDDEN = "결제 정보 접근 권한이 없습니다.";
 
-    /** CLIENT 가 본인 소유가 아닌 결제 정보를 조회할 때 발생시키는 권한 거부 사유. */
+    /** 본인 소유가 아닌 결제 정보를 조회할 때 발생시키는 권한 거부 사유. */
     private static final String DENIAL_MESSAGE_PAYMENT_OWNERSHIP = "본인 결제 정보만 조회할 수 있습니다.";
 
     private final PaymentService paymentService;
+    private final DynamicPermissionService dynamicPermissionService;
 
     /**
      * 결제 생성 (테넌트 관리자 — {@code FINANCIAL_MANAGE}).
@@ -333,7 +335,10 @@ public class PaymentController extends BaseApiController {
     }
 
     /**
-     * CLIENT 가 자신의 결제만 조회하도록 강제한다. ADMIN/STAFF 는 우회한다.
+     * 재무 카탈로그 권한이 없으면 본인 결제만 조회하도록 강제한다.
+     *
+     * <p>{@code FINANCIAL_VIEW}/{@code FINANCIAL_MANAGE} 보유(ADMIN ErpRestricted 자동 허용 포함) 시 우회.
+     * STAFF 등 재무 권한 없는 호출자는 역할과 무관하게 소유권 검증을 통과해야 한다.
      *
      * @param session  현재 세션
      * @param response 조회된 결제 응답
@@ -344,7 +349,7 @@ public class PaymentController extends BaseApiController {
         if (currentUser == null || currentUser.getRole() == null) {
             return;
         }
-        if (currentUser.getRole() != UserRole.CLIENT) {
+        if (hasOperatingFinanceAccess(currentUser)) {
             return;
         }
         Long currentUserId = currentUser.getId();
@@ -357,7 +362,7 @@ public class PaymentController extends BaseApiController {
     }
 
     /**
-     * CLIENT 가 자신의 payerId 만 조회하도록 강제한다. ADMIN/STAFF 는 우회한다.
+     * 재무 카탈로그 권한이 없으면 본인 payerId 만 조회하도록 강제한다.
      *
      * @param session         현재 세션
      * @param requestedPayerId 요청된 payerId
@@ -368,7 +373,7 @@ public class PaymentController extends BaseApiController {
         if (currentUser == null || currentUser.getRole() == null) {
             return;
         }
-        if (currentUser.getRole() != UserRole.CLIENT) {
+        if (hasOperatingFinanceAccess(currentUser)) {
             return;
         }
         Long currentUserId = currentUser.getId();
@@ -377,5 +382,17 @@ public class PaymentController extends BaseApiController {
                     currentUserId, requestedPayerId);
             throw new AccessDeniedException(DENIAL_MESSAGE_PAYMENT_OWNERSHIP);
         }
+    }
+
+    /**
+     * 운영재무(결제 카탈로그) 조회·관리 권한 보유 여부.
+     * ADMIN 은 {@link DynamicPermissionService#hasPermission} 에서 ErpRestricted 자동 허용.
+     *
+     * @param user 현재 사용자
+     * @return 재무 권한 있으면 true
+     */
+    private boolean hasOperatingFinanceAccess(User user) {
+        return dynamicPermissionService.hasPermission(user, ErpRestrictedPermissions.FINANCIAL_VIEW)
+                || dynamicPermissionService.hasPermission(user, ErpRestrictedPermissions.FINANCIAL_MANAGE);
     }
 }

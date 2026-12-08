@@ -142,13 +142,13 @@ public class PortOnePaymentWebhookService {
         }
 
         // storeId 는 포트원 콘솔 스토어 ID; PG 슬롯은 IAMPORT(포트원/구 아임포트 공용)
+        // 미지 store / 시크릿 없음 / 서명 실패는 동일 403 — 스토어 존재 여부 비공개
         List<TenantPgConfiguration> configs = tenantPgConfigurationRepository
                 .findAllByStoreIdAndPgProviderAndStatusAndIsDeletedFalse(
                         storeId, PgProvider.IAMPORT, PgConfigurationStatus.ACTIVE);
         if (configs.isEmpty()) {
-            log.warn("포트원 웹훅: ACTIVE PG 설정 없음 storeId={}, webhookId={}", storeId, webhookId);
-            body.put("message", "스토어 PG 설정 없음");
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(body);
+            log.warn("포트원 웹훅: 인증 실패(스토어 미매칭) webhookId={}", webhookId);
+            return webhookAuthForbidden(body);
         }
         if (configs.size() > 1) {
             log.warn("포트원 웹훅: 동일 storeId ACTIVE 설정 다건 — 첫 건 사용 storeId={}, count={}",
@@ -158,10 +158,8 @@ public class PortOnePaymentWebhookService {
 
         Optional<String> secretOpt = resolveWebhookSecret(configuration);
         if (secretOpt.isEmpty()) {
-            log.warn("포트원 웹훅: portoneWebhookSecret 미설정 configId={}, webhookId={}",
-                    configuration.getConfigId(), webhookId);
-            body.put("message", "웹훅 시크릿 미설정");
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(body);
+            log.warn("포트원 웹훅: 인증 실패(시크릿 미설정) webhookId={}", webhookId);
+            return webhookAuthForbidden(body);
         }
 
         if (!PortOneWebhookSignatureVerifier.isValid(
@@ -172,9 +170,8 @@ public class PortOnePaymentWebhookService {
                 secretOpt.get(),
                 Instant.now(),
                 portOneWebhookProperties.getToleranceSeconds())) {
-            log.warn("포트원 웹훅: 서명 검증 실패 storeId={}, webhookId={}", storeId, webhookId);
-            body.put("message", "서명 검증 실패");
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(body);
+            log.warn("포트원 웹훅: 인증 실패(서명) webhookId={}", webhookId);
+            return webhookAuthForbidden(body);
         }
 
         String eventType = root.path("type").asText(null);
@@ -471,6 +468,18 @@ public class PortOnePaymentWebhookService {
         body.put("paymentId", paymentId);
         body.put("deduplicated", outcome == ShopLatePaymentOutcome.ALREADY_REFUNDED);
         return ResponseEntity.ok(body);
+    }
+
+    /**
+     * 웹훅 인증 실패 공통 응답. 미지 store·시크릿 없음·서명 실패를 동일 403/본문으로 반환해
+     * 스토어 존재 여부 열거를 막는다.
+     *
+     * @param body 응답 바디 누적 맵
+     * @return 403 ResponseEntity
+     */
+    private static ResponseEntity<Map<String, Object>> webhookAuthForbidden(Map<String, Object> body) {
+        body.put("message", "서명 검증 실패");
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(body);
     }
 
     private Optional<String> resolveWebhookSecret(TenantPgConfiguration configuration) {

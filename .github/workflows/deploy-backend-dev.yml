@@ -1032,6 +1032,60 @@ jobs:
           echo "[flyway-preswitch-gate] PASS env=dev"
           echo "✅ Flyway 스키마 전환 전 게이트 통과"
 
+    # ============================================================================
+    # prod→dev 야간 동기화(in-progress marker)가 있으면 BE 재시작을 미룬다.
+    # marker: /var/run/mindgarden/prod-to-dev-sync.inprogress (LOG_DIR 폴백 동일 파일명)
+    # 폴링 30s · 타임아웃 90분. 타임아웃 시 exit 1 (재시작 step 미실행).
+    # ============================================================================
+    - name: ⏳ prod→dev 동기화 완료 대기 (in-progress marker)
+      uses: appleboy/ssh-action@c4f70287fc37c43b14b30b407224bbbc8e8c6327 # master 2026-08-16 (v1.2.5+10) 고정
+      with:
+        host: ${{ secrets.DEV_SERVER_HOST }}
+        username: ${{ secrets.DEV_SERVER_USER }}
+        key: ${{ secrets.DEV_SERVER_SSH_KEY }}
+        port: 22
+        timeout: 120s
+        # 90분 폴링 + 여유
+        command_timeout: 100m
+        script: |
+          set -euo pipefail
+          MARKER="${SYNC_INPROGRESS_MARKER:-/var/run/mindgarden/prod-to-dev-sync.inprogress}"
+          FALLBACK="/var/log/mindgarden/prod-to-dev-sync.inprogress"
+          INTERVAL=30
+          TIMEOUT=5400
+          elapsed=0
+
+          resolve_marker() {
+            if [ -e "$MARKER" ]; then
+              printf '%s\n' "$MARKER"
+              return 0
+            fi
+            if [ -e "$FALLBACK" ]; then
+              printf '%s\n' "$FALLBACK"
+              return 0
+            fi
+            printf '\n'
+            return 0
+          }
+
+          current="$(resolve_marker)"
+          if [ -z "$current" ]; then
+            echo "✅ prod→dev sync marker 없음 — 재시작 진행"
+            exit 0
+          fi
+
+          echo "⏳ prod→dev sync in progress (marker=$current). 최대 ${TIMEOUT}s 대기 (interval=${INTERVAL}s)"
+          while [ -n "$(resolve_marker)" ]; do
+            if [ "$elapsed" -ge "$TIMEOUT" ]; then
+              echo "::error title=prod-to-dev sync wait timeout::marker 대기 타임아웃 (${TIMEOUT}s). 재시작을 중단합니다. marker=$(resolve_marker)"
+              exit 1
+            fi
+            echo "[$(date '+%Y-%m-%d %H:%M:%S')] waiting sync... elapsed=${elapsed}s marker=$(resolve_marker)"
+            sleep "$INTERVAL"
+            elapsed=$((elapsed + INTERVAL))
+          done
+          echo "✅ prod→dev sync marker 해제 — 재시작 진행"
+
     - name: 🔄 개발 서버 서비스 재시작
       env:
         GITHUB_SHA: ${{ github.sha }}

@@ -19,10 +19,13 @@ import com.coresolution.consultation.constant.AdminOnlyCatalogPermissions;
 import com.coresolution.consultation.constant.ErpRestrictedPermissions;
 import com.coresolution.consultation.constant.SessionConstants;
 import com.coresolution.consultation.constant.UserRole;
+import com.coresolution.consultation.constant.admin.AdminServiceUserFacingMessages;
 import com.coresolution.consultation.entity.User;
 import com.coresolution.consultation.exception.EntityNotFoundException;
 import com.coresolution.consultation.health.DeploySlotReadinessProbe;
 import com.coresolution.consultation.service.DynamicPermissionService;
+import com.coresolution.consultation.service.MappingUpdateService;
+import com.coresolution.core.constants.SecurityRoleConstants;
 import com.coresolution.core.context.TenantContextHolder;
 import com.coresolution.core.domain.enums.PgProvider;
 import com.coresolution.core.dto.TenantPgConfigurationRequest;
@@ -93,6 +96,9 @@ class PrfAuthzCleanupMvcTest {
     @MockBean
     private DynamicPermissionService dynamicPermissionService;
 
+    @MockBean
+    private MappingUpdateService mappingUpdateService;
+
     @BeforeEach
     void setUp() {
         IntegrationTestTenantSync.syncSecurityContextUserTenant(TENANT);
@@ -149,14 +155,24 @@ class PrfAuthzCleanupMvcTest {
     }
 
     @Test
-    @DisplayName("STAFF/CONSULTANT/CLIENT — PG PUT 403")
+    @DisplayName("STAFF — PG PUT 403")
     @WithMockUser(roles = "STAFF")
     void staff_pgPut_forbidden() throws Exception {
-        mockMvc.perform(put("/api/v1/tenants/{t}/pg-configurations/{c}", TENANT, CONFIG)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .header("X-Tenant-Id", TENANT)
-                        .content("{\"pgProvider\":\"TOSS\",\"pgName\":\"t\",\"apiKey\":\"k\",\"secretKey\":\"s\"}"))
-                .andExpect(status().isForbidden());
+        performPgPut().andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("CONSULTANT — PG PUT 403")
+    @WithMockUser(roles = "CONSULTANT")
+    void consultant_pgPut_forbidden() throws Exception {
+        performPgPut().andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("CLIENT — PG PUT 403")
+    @WithMockUser(roles = "CLIENT")
+    void client_pgPut_forbidden() throws Exception {
+        performPgPut().andExpect(status().isForbidden());
     }
 
     @Test
@@ -271,10 +287,62 @@ class PrfAuthzCleanupMvcTest {
         when(pgConfigurationService.updateConfiguration(eq(TENANT), eq(CONFIG), any()))
                 .thenReturn(TenantPgConfigurationResponse.builder().configId(CONFIG).build());
 
-        mockMvc.perform(put("/api/v1/tenants/{t}/pg-configurations/{c}", TENANT, CONFIG)
+        performPgPut().andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("mappings PUT 가짜 id → 404 + 한글 메시지")
+    @WithMockAdminSecurityContext(tenantId = TENANT)
+    void mappingsPut_missingId_404Korean() throws Exception {
+        doThrow(new EntityNotFoundException(AdminServiceUserFacingMessages.MSG_MAPPING_NOT_FOUND))
+                .when(mappingUpdateService)
+                .update(eq(999_001L), any(), anyString());
+
+        mockMvc.perform(put("/api/v1/admin/mappings/{id}", 999_001L)
                         .contentType(MediaType.APPLICATION_JSON)
                         .header("X-Tenant-Id", TENANT)
-                        .content("{\"pgProvider\":\"TOSS\",\"pgName\":\"t\",\"apiKey\":\"k\",\"secretKey\":\"s\"}"))
-                .andExpect(status().isOk());
+                        .content("{\"packageName\":\"x\"}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.errorCode").value("ENTITY_NOT_FOUND"))
+                .andExpect(jsonPath("$.message")
+                        .value(AdminServiceUserFacingMessages.MSG_MAPPING_NOT_FOUND));
+    }
+
+    @Test
+    @DisplayName("ROLE_CLIENT_EVENT_BACKFILL — onboarding decision 403 (OPS 가드, 401 아님)")
+    @WithMockUser(authorities = SecurityRoleConstants.ROLE_CLIENT_EVENT_BACKFILL)
+    void backfillAuthority_onboardingDecision_403() throws Exception {
+        mockMvc.perform(post("/api/v1/onboarding/requests/{id}/decision", 99L)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isForbidden());
+        verify(onboardingService, never()).decide(any(Long.class), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("ROLE_CLIENT_EVENT_BACKFILL — ops plans POST 403 (OPS 가드, 401 아님)")
+    @WithMockUser(authorities = SecurityRoleConstants.ROLE_CLIENT_EVENT_BACKFILL)
+    void backfillAuthority_plansPost_403() throws Exception {
+        mockMvc.perform(post("/api/v1/ops/plans").contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isForbidden());
+        verify(pricingPlanService, never()).createPlan(any(), anyString());
+    }
+
+    @Test
+    @DisplayName("미인증 — ops plans GET 401 (requireOps; 백필 authority 403 과 구분)")
+    void unauthenticated_plansGet_401() throws Exception {
+        // POST createPlan 은 @PreAuthorize 로 미인증도 403 이 될 수 있음.
+        // requireOps() 전용 GET 은 AuthenticationCredentialsNotFoundException → 401.
+        IntegrationTestTenantSync.clearSecurityAndTenantContext();
+        mockMvc.perform(get("/api/v1/ops/plans"))
+                .andExpect(status().isUnauthorized());
+        verify(pricingPlanService, never()).findAllPlans();
+    }
+
+    private org.springframework.test.web.servlet.ResultActions performPgPut() throws Exception {
+        return mockMvc.perform(put("/api/v1/tenants/{t}/pg-configurations/{c}", TENANT, CONFIG)
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("X-Tenant-Id", TENANT)
+                .content("{\"pgProvider\":\"TOSS\",\"pgName\":\"t\",\"apiKey\":\"k\",\"secretKey\":\"s\"}"));
     }
 }

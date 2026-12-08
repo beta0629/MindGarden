@@ -7201,7 +7201,8 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
     public Optional<MappingPackageErpSyncPlan> planMappingPackageErpSync(Long id,
             ConsultantClientMappingCreateRequest dto, String updatedBy) {
         ConsultantClientMapping mapping = mappingRepository.findByTenantIdAndId(getTenantId(), id)
-                .orElseThrow(() -> new RuntimeException(AdminServiceUserFacingMessages.MSG_MAPPING_NOT_FOUND));
+                .orElseThrow(() -> new EntityNotFoundException(
+                        AdminServiceUserFacingMessages.MSG_MAPPING_NOT_FOUND));
         if (dto.getStatus() != null) {
             ConsultantClientMapping.MappingStatus.valueOf(dto.getStatus());
         }
@@ -7245,7 +7246,8 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
     @Transactional(readOnly = true)
     public void assertMappingSessionUpdate(Long id, ConsultantClientMappingCreateRequest dto) {
         ConsultantClientMapping mapping = mappingRepository.findByTenantIdAndId(getTenantId(), id)
-                .orElseThrow(() -> new RuntimeException(AdminServiceUserFacingMessages.MSG_MAPPING_NOT_FOUND));
+                .orElseThrow(() -> new EntityNotFoundException(
+                        AdminServiceUserFacingMessages.MSG_MAPPING_NOT_FOUND));
         assertMappingSessionUpdateDryRun(id, mapping, dto);
     }
 

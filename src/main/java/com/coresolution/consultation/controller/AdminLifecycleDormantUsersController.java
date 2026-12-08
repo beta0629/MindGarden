@@ -5,6 +5,7 @@ import com.coresolution.consultation.dto.lifecycle.DormantUserDetailResponse;
 import com.coresolution.consultation.dto.lifecycle.DormantUserSummaryResponse;
 import com.coresolution.consultation.dto.lifecycle.TransitionResult;
 import com.coresolution.consultation.entity.User;
+import com.coresolution.consultation.security.PermissionExpressionConstants;
 import com.coresolution.consultation.service.AdminLifecycleService;
 import com.coresolution.consultation.utils.SessionUtils;
 import com.coresolution.core.context.TenantContextHolder;
@@ -49,7 +50,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1/admin/lifecycle/dormant-users")
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize(PermissionExpressionConstants.HAS_USER_MANAGE)
 public class AdminLifecycleDormantUsersController extends BaseApiController {
 
     private final AdminLifecycleService adminLifecycleService;

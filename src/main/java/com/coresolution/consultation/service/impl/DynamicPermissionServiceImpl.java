@@ -803,6 +803,18 @@ public class DynamicPermissionServiceImpl implements DynamicPermissionService {
                 return false;
             }
 
+            // STAFF 에 운영재무(ErpRestricted) 코드 쓰기 차단 (컨트롤러 가드와 이중 방어)
+            if (UserRole.STAFF.name().equalsIgnoreCase(roleName) && permissionCodes != null) {
+                List<String> erpCodes = permissionCodes.stream()
+                        .filter(ErpRestrictedPermissions::isErpRestricted)
+                        .toList();
+                if (!erpCodes.isEmpty()) {
+                    log.warn("setRolePermissions 거부: STAFF 에 ErpRestricted 부여 시도 codes={}", erpCodes);
+                    throw new org.springframework.security.access.AccessDeniedException(
+                            "STAFF 역할에는 운영재무(ErpRestricted) 권한을 부여할 수 없습니다.");
+                }
+            }
+
             // 1. 테넌트 오버라이드 기존 권한 비활성화 (삭제 대신)
             List<RolePermission> existingPermissions =
                     rolePermissionRepository.findByTenantIdAndRoleName(tenantId, roleName);

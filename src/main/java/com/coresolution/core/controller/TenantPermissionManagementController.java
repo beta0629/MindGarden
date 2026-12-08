@@ -5,6 +5,7 @@ import com.coresolution.core.dto.ApiResponse;
 import com.coresolution.core.dto.RolePermissionRequest;
 import com.coresolution.core.dto.RolePermissionResponse;
 import com.coresolution.core.service.RolePermissionService;
+import com.coresolution.consultation.security.PermissionExpressionConstants;
 import com.coresolution.consultation.utils.SessionUtils;
 import com.coresolution.consultation.entity.User;
 import com.coresolution.core.context.TenantContextHolder;
@@ -12,6 +13,7 @@ import jakarta.servlet.http.HttpSession;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -21,6 +23,9 @@ import java.util.List;
  * 테넌트 관리자가 역할별 권한을 동적으로 관리
  * 
  * 표준화 완료: BaseApiController 상속, ApiResponse 사용, GlobalExceptionHandler에 위임
+ *
+ * <p>Domain-2: catalog {@code PERMISSION_MANAGEMENT} (PR #2004 ROLE_ADMIN 스타일과 충돌 없이
+ * hasPermission 등가). ADMIN 은 evaluator/DPS 단락으로 시드 없이 허용.</p>
  * 
  * @author CoreSolution
  * @version 2.0.0
@@ -30,6 +35,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/v1/tenant/roles/{tenantRoleId}/permissions")
 @RequiredArgsConstructor
+@PreAuthorize(PermissionExpressionConstants.HAS_PERMISSION_MANAGEMENT)
 public class TenantPermissionManagementController extends BaseApiController {
     
     private final RolePermissionService permissionService;

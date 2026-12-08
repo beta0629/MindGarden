@@ -1,6 +1,6 @@
 package com.coresolution.core.controller;
 
-import com.coresolution.core.constants.SecurityRoleConstants;
+import com.coresolution.consultation.security.PermissionExpressionConstants;
 import com.coresolution.core.controller.BaseApiController;
 import com.coresolution.core.domain.enums.ApprovalStatus;
 import com.coresolution.core.domain.enums.PgConfigurationStatus;
@@ -30,28 +30,24 @@ import java.util.List;
  * 
  * 표준화 완료: BaseApiController 상속, ApiResponse 사용, GlobalExceptionHandler에 위임
  *
- * <p>P0 보안(2026-10-03):
+ * <p>Domain-2:
  * <ul>
- *   <li>목록·상세 조회가 {@code isAuthenticated()} 뿐이어서 내담자·상담사·사무원도 PG 설정을
- *       읽을 수 있었다 → ADMIN 전용으로 제한.</li>
- *   <li>{@code POST /{configId}/decrypt-keys} (복호화 평문 반환) 를 테넌트 경로에서 제거.
- *       복호화는 운영자 전용 {@code /api/v1/ops/...} 경로에만 남는다.</li>
- *   <li>{@code PATCH /{configId}/test-mode}, {@code PATCH /{configId}/webhook-secret} 는
- *       ROLE_OPS 만 허용한다. ROLE_ADMIN 은 메서드에서 403.</li>
+ *   <li>CRUD·조회·연결테스트 — catalog {@code SYSTEM_CONFIGURATION} (ADMIN 단락).</li>
+ *   <li>{@code PATCH /{configId}/test-mode}, {@code PATCH /{configId}/webhook-secret} —
+ *       플랫폼 {@code ROLE_OPS} 전용 (의도적 HARDCODED_ROLE). ADMIN 은 본문에서 403.</li>
+ *   <li>{@code GET /active/portone-client-config} — 시크릿 미포함, 인증 사용자 허용
+ *       ({@code isAuthenticated}, 의도적 HARDCODED_ROLE).</li>
  * </ul>
- * 브라우저 결제에 필요한 {@code GET /active/portone-client-config} 는 시크릿을 포함하지 않으므로
- * 인증 사용자 전체에 그대로 허용한다.
  * 
  * @author CoreSolution
  * @version 3.1.0
  * @since 2025-01-XX
- * @updated 2026-10-14 - OPS 전용 webhook-secret/test-mode PATCH 허용, ADMIN 403 유지
+ * @updated 2026-12-08 - Domain-2 SYSTEM_CONFIGURATION / OPS 분리
  */
 @Slf4j
 @RestController
 @RequestMapping("/api/v1/tenants/{tenantId}/pg-configurations")
 @RequiredArgsConstructor
-@PreAuthorize("isAuthenticated()")
 @Tag(name = "테넌트 PG 설정", description = "테넌트 포털 PG 설정 관리 API")
 public class TenantPgConfigurationController extends BaseApiController {
 
@@ -80,7 +76,7 @@ public class TenantPgConfigurationController extends BaseApiController {
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403", description = "권한 없음")
     })
     @GetMapping
-    @PreAuthorize("hasAuthority('" + SecurityRoleConstants.ROLE_ADMIN + "')")
+    @PreAuthorize(PermissionExpressionConstants.HAS_SYSTEM_CONFIGURATION)
     public ResponseEntity<ApiResponse<List<TenantPgConfigurationResponse>>> getConfigurations(
             @Parameter(description = "테넌트 ID", required = true) @PathVariable String tenantId,
             @Parameter(description = "PG 설정 상태 (필터)") @RequestParam(required = false) PgConfigurationStatus status,
@@ -111,7 +107,7 @@ public class TenantPgConfigurationController extends BaseApiController {
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "PG 설정을 찾을 수 없음")
     })
     @GetMapping("/{configId}")
-    @PreAuthorize("hasAuthority('" + SecurityRoleConstants.ROLE_ADMIN + "')")
+    @PreAuthorize(PermissionExpressionConstants.HAS_SYSTEM_CONFIGURATION)
     public ResponseEntity<ApiResponse<TenantPgConfigurationDetailResponse>> getConfigurationDetail(
             @Parameter(description = "테넌트 ID", required = true) @PathVariable String tenantId,
             @Parameter(description = "PG 설정 ID", required = true) @PathVariable String configId) {
@@ -145,7 +141,7 @@ public class TenantPgConfigurationController extends BaseApiController {
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "이미 활성화된 PG 설정 존재")
     })
     @PostMapping
-    @PreAuthorize("hasAuthority('" + SecurityRoleConstants.ROLE_ADMIN + "')")
+    @PreAuthorize(PermissionExpressionConstants.HAS_SYSTEM_CONFIGURATION)
     public ResponseEntity<ApiResponse<TenantPgConfigurationResponse>> createConfiguration(
             @Parameter(description = "테넌트 ID", required = true) @PathVariable String tenantId,
             @Valid @RequestBody TenantPgConfigurationRequest request) {
@@ -180,7 +176,7 @@ public class TenantPgConfigurationController extends BaseApiController {
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "PG 설정을 찾을 수 없음")
     })
     @PutMapping("/{configId}")
-    @PreAuthorize("hasAuthority('" + SecurityRoleConstants.ROLE_ADMIN + "')")
+    @PreAuthorize(PermissionExpressionConstants.HAS_SYSTEM_CONFIGURATION)
     public ResponseEntity<ApiResponse<TenantPgConfigurationResponse>> updateConfiguration(
             @Parameter(description = "테넌트 ID", required = true) @PathVariable String tenantId,
             @Parameter(description = "PG 설정 ID", required = true) @PathVariable String configId,
@@ -218,8 +214,7 @@ public class TenantPgConfigurationController extends BaseApiController {
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403", description = "ADMIN/비OPS 거부")
     })
     @PatchMapping("/{configId}/test-mode")
-    @PreAuthorize("hasAnyAuthority('" + SecurityRoleConstants.ROLE_OPS + "', '"
-            + SecurityRoleConstants.ROLE_ADMIN + "')")
+    @PreAuthorize(PermissionExpressionConstants.HAS_OPS_AUTHORITY)
     public ResponseEntity<ApiResponse<TenantPgConfigurationResponse>> patchTestMode(
             @Parameter(description = "테넌트 ID", required = true) @PathVariable String tenantId,
             @Parameter(description = "PG 설정 ID", required = true) @PathVariable String configId,
@@ -257,8 +252,7 @@ public class TenantPgConfigurationController extends BaseApiController {
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403", description = "ADMIN/비OPS 거부")
     })
     @PatchMapping("/{configId}/webhook-secret")
-    @PreAuthorize("hasAnyAuthority('" + SecurityRoleConstants.ROLE_OPS + "', '"
-            + SecurityRoleConstants.ROLE_ADMIN + "')")
+    @PreAuthorize(PermissionExpressionConstants.HAS_OPS_AUTHORITY)
     public ResponseEntity<ApiResponse<TenantPgConfigurationResponse>> patchWebhookSecret(
             @Parameter(description = "테넌트 ID", required = true) @PathVariable String tenantId,
             @Parameter(description = "PG 설정 ID", required = true) @PathVariable String configId,
@@ -300,7 +294,7 @@ public class TenantPgConfigurationController extends BaseApiController {
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "PG 설정을 찾을 수 없음")
     })
     @DeleteMapping("/{configId}")
-    @PreAuthorize("hasAuthority('" + SecurityRoleConstants.ROLE_ADMIN + "')")
+    @PreAuthorize(PermissionExpressionConstants.HAS_SYSTEM_CONFIGURATION)
     public ResponseEntity<ApiResponse<Void>> deleteConfiguration(
             @Parameter(description = "테넌트 ID", required = true) @PathVariable String tenantId,
             @Parameter(description = "PG 설정 ID", required = true) @PathVariable String configId) {
@@ -328,7 +322,7 @@ public class TenantPgConfigurationController extends BaseApiController {
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "PG 설정을 찾을 수 없음")
     })
     @PostMapping("/{configId}/test-connection")
-    @PreAuthorize("hasAuthority('" + SecurityRoleConstants.ROLE_ADMIN + "')")
+    @PreAuthorize(PermissionExpressionConstants.HAS_SYSTEM_CONFIGURATION)
     public ResponseEntity<ApiResponse<ConnectionTestResponse>> testConnection(
             @Parameter(description = "테넌트 ID", required = true) @PathVariable String tenantId,
             @Parameter(description = "PG 설정 ID", required = true) @PathVariable String configId) {
@@ -359,6 +353,7 @@ public class TenantPgConfigurationController extends BaseApiController {
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403", description = "권한 없음")
     })
     @GetMapping("/active/portone-client-config")
+    @PreAuthorize("isAuthenticated()")
     public ResponseEntity<ApiResponse<PortOneClientConfigResponse>> getActivePortOneClientConfig(
             @Parameter(description = "테넌트 ID", required = true) @PathVariable String tenantId) {
 

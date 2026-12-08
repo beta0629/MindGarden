@@ -288,6 +288,34 @@ else
   fail_msg "금지 스키마 가드 실패 rc=$rc out=$out"
 fi
 
+# --- 8) fixtures-only 정적: run_post_sync_test_fixtures 만, DROP/BE stop 없음 ---
+# 주석이 아닌 본문 if 부터 블록 종료(exit 0/fi) 까지만 추출
+fixtures_block="$(awk '
+  /PROD_TO_DEV_FIXTURES_ONLY:-0/ { capture=1 }
+  capture { print }
+  capture && /^fi$/ { exit }
+' "$SYNC_SH")"
+if printf '%s\n' "$fixtures_block" | grep -q 'run_post_sync_test_fixtures'; then
+  ok "fixtures-only 블록에 run_post_sync_test_fixtures"
+else
+  fail_msg "fixtures-only 블록에 run_post_sync_test_fixtures 없음"
+fi
+if printf '%s\n' "$fixtures_block" | grep -q 'DROP DATABASE'; then
+  fail_msg "fixtures-only 블록이 DROP DATABASE 를 포함"
+else
+  ok "fixtures-only 블록에 DROP DATABASE 없음"
+fi
+if printf '%s\n' "$fixtures_block" | grep -qE 'stop_dev_backend_before_sync|mysqldump_prod|redeploy_dev_procedures'; then
+  fail_msg "fixtures-only 블록이 sync/BE/redeploy 경로를 포함"
+else
+  ok "fixtures-only 블록에 BE stop/dump/redeploy 없음"
+fi
+if printf '%s\n' "$fixtures_block" | grep -q '03:30'; then
+  ok "fixtures-only KST 야간 구간 가드 존재"
+else
+  fail_msg "fixtures-only KST 가드 문구 없음"
+fi
+
 if [[ "$fail" -eq 0 ]]; then
   echo "PASS prod-to-dev-daily.be-restart"
   exit 0

@@ -24,7 +24,7 @@ import lombok.extern.slf4j.Slf4j;
  * @author CoreSolution
  * @since 2026-10-14
  */
-@PublicEndpoint(reason = "Server time for clients; SecurityConfig GET permitAll")
+@PublicEndpoint(reason = "클라이언트 시계 동기화용 서버 시각 GET (인증·테넌트 불필요)")
 @Slf4j
 @RestController
 @RequestMapping(SystemTimeConstants.API_PATH)

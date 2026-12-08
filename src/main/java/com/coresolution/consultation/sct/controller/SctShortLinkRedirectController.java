@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
  * @author MindGarden
  * @since 2026-11-27
  */
-@PublicEndpoint(reason = "SCT short-link redirect /s/**; SecurityConfig permitAll")
+@PublicEndpoint(reason = "SCT 숏링크 브라우저 리다이렉트 GET /s/**")
 @Slf4j
 @RestController
 @RequiredArgsConstructor

@@ -277,7 +277,7 @@ public class MoneyDomainProbeControllers {
 
     @RestController
     @RequestMapping("/api/v1/payments")
-    @PublicEndpoint(reason = "PortOne V2 signature-verified payment webhook; SecurityConfig permitAll")
+    @PublicEndpoint(reason = "PortOne 콘솔이 서명 검증 웹훅 POST /api/v1/payments/webhooks/portone/v2")
     static class PortOneWebhookProbe {
         @PostMapping("/webhooks/portone/v2")
         ResponseEntity<Map<String, Object>> post() {

@@ -15,6 +15,7 @@ import com.coresolution.consultation.constant.AccountIntegrationApiPaths;
 import com.coresolution.consultation.constant.ClientEventBackfillConstants;
 import com.coresolution.consultation.constant.SessionManagementConstants;
 import com.coresolution.consultation.constant.SystemTimeConstants;
+import com.coresolution.consultation.service.portone.PortOneV2WebhookConstants;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
 import org.springframework.context.annotation.Bean;
@@ -43,7 +44,44 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 /**
  * Spring Security 설정 클래스
- * 
+ *
+ * <h3>공개 경로(permitAll) 인벤토리 — prod·dev 동일 30개 (2026-12-08)</h3>
+ * <p>행마다 실제 호출 주체·사유. 「permitAll」만 적지 않는다. 레거시 {@code /api/admin/css-themes}·
+ * SPA {@code /register|/tablet/register|/auth/register} 는 프론트/게이트웨이 담당으로 Spring Security
+ * 공개면에서 제거해 dev와 통일했다.</p>
+ * <ol>
+ *   <li>OPTIONS /** — 브라우저 CORS preflight</li>
+ *   <li>/actuator/health(**) — 로드밸런서·배포 헬스 프로브</li>
+ *   <li>/actuator/info — 빌드/앱 메타 공개 조회</li>
+ *   <li>/error — Spring 기본 오류 페이지 진입</li>
+ *   <li>/v3/api-docs(**) — OpenAPI 문서 비로그인 조회</li>
+ *   <li>/swagger-ui(**) — Swagger UI 정적·문서 UI</li>
+ *   <li>/swagger-resources/**,/webjars/** — Swagger 리소스</li>
+ *   <li>/api/v1/health(**) — 앱 레거시 헬스 컨트롤러</li>
+ *   <li>GET SystemTimeConstants.API_PATH — 클라 시계 동기화</li>
+ *   <li>/api/auth/** — 레거시 Kakao/Naver OAuth 콜백·로그인</li>
+ *   <li>/api/v1/onboarding/** — 비로그인 Trinity 테넌트 온보딩(민감 하위는 선행 authenticated)</li>
+ *   <li>/api/v1/public/kr-public-data/** — 온보딩 신청자 공공데이터 프록시</li>
+ *   <li>GET /api/v1/public/tenants/** — 센터 홈페이지 공개 상담상품·문의</li>
+ *   <li>/api/v1/public/sct/** — SCT 초대/OTP 공개 플로우</li>
+ *   <li>/s/** — SCT 숏링크 리다이렉트</li>
+ *   <li>GET /api/v1/ops/plans/active|code/**|* — 비로그인 Trinity 온보딩 요금제 카탈로그</li>
+ *   <li>/api/v1/auth/** — 로그인·회원가입·OTP·소셜 callback</li>
+ *   <li>POST PortOne V2 웹훅 경로 — PortOne 콘솔 서명 검증 웹훅</li>
+ *   <li>POST 계정통합 3경로 — 온보딩 이메일 인증·통합</li>
+ *   <li>PublicCommonCodeRequestMatcher — 온보딩용 화이트리스트 공통코드 GET</li>
+ *   <li>/api/v1/business-categories/** — 온보딩 업종 카탈로그</li>
+ *   <li>/api/business-categories/** — 동일 업종 레거시 경로</li>
+ *   <li>GET /api/v1/admin/css-themes/** — 로그인 전 화면 테마 로딩</li>
+ *   <li>/legal/** — 크롤러·PG용 공개 법적 HTML</li>
+ *   <li>/services(**) — 공개 서비스 안내 페이지</li>
+ *   <li>/api/v1/mobile/app-version/check — 모바일 앱 강제업데이트 검사</li>
+ *   <li>/api/v1/ops/auth/** — Ops 포털 로그인</li>
+ *   <li>GET /api/v1/shop/catalog(**) — 비로그인 쇼핑 PLP/PDP</li>
+ *   <li>GET /api/v1/files/shop-catalog-thumbnails/** — 카탈로그 썸네일</li>
+ *   <li>GET /api/files/shop-catalog-thumbnails/** — 썸네일 레거시 경로</li>
+ * </ol>
+ *
  * @author MindGarden
  * @version 1.0.0
  * @since 2024-12-19
@@ -182,16 +220,16 @@ public class SecurityConfig {
                     .requestMatchers("/api/v1/public/sct/**").permitAll()
                     .requestMatchers("/s/**").permitAll()
                     // /api/v1/ops/onboarding/** permitAll 제거 — /api/v1/ops/** authenticated 적용
-                    // 공개 엔드포인트: Trinity 온보딩에서 사용하는 요금제 조회 API
-                    .requestMatchers(
-                        "/api/v1/ops/plans/active",           // 활성화된 요금제 목록 (공개)
-                        "/api/v1/ops/plans/code/**",          // plan_code로 요금제 조회 (공개)
-                        "/api/v1/ops/plans/*"                 // plan_id로 요금제 조회 (공개, 단 DELETE 제외)
+                    // 비로그인 Trinity 온보딩 요금제 카탈로그 GET 만 공개 (POST/PUT/DELETE 는 ops authenticated)
+                    .requestMatchers(HttpMethod.GET,
+                        "/api/v1/ops/plans/active",
+                        "/api/v1/ops/plans/code/**",
+                        "/api/v1/ops/plans/*"
                     ).permitAll()
                     // 인증 API는 허용 (로그인/회원가입/소셜 callback/SMS OTP 등)
                     .requestMatchers("/api/v1/auth/**").permitAll()
-                    // 포트원 등 PG 웹훅 (서명 검증, 인증 없음)
-                    .requestMatchers("/api/v1/payments/webhooks/**").permitAll()
+                    // PortOne 콘솔이 서명 검증 웹훅 POST (하위 webhooks/** 와일드카드 금지)
+                    .requestMatchers(HttpMethod.POST, PortOneV2WebhookConstants.WEBHOOK_REQUEST_PATH).permitAll()
                     // 계정 통합 API는 허용 (온보딩 이메일 인증 등)
                     .requestMatchers(HttpMethod.POST, AccountIntegrationApiPaths.PUBLIC_SEND_VERIFICATION_CODE,
                         AccountIntegrationApiPaths.PUBLIC_VERIFY_CODE, AccountIntegrationApiPaths.PUBLIC_INTEGRATE).permitAll()
@@ -202,9 +240,8 @@ public class SecurityConfig {
                     .requestMatchers("/api/v1/business-categories/**").permitAll()
                     .requestMatchers("/api/business-categories/**").permitAll() // 레거시 경로 지원 (하위 호환성)
                     // CSS 테마 조회(GET)만 공개 — 로그인 전 화면 테마 로딩. 저장·삭제는 anyRequest 인증 + 컨트롤러 본사 Ops 가드
-                    .requestMatchers(HttpMethod.GET, "/api/admin/css-themes/**").permitAll()
+                    // 레거시 /api/admin/css-themes·SPA /register 경로는 프론트/게이트웨이 담당, Spring Security 공개면 축소(dev와 통일)
                     .requestMatchers(HttpMethod.GET, "/api/v1/admin/css-themes/**").permitAll()
-                    .requestMatchers("/register", "/tablet/register", "/auth/register").permitAll() // 회원가입 페이지는 공개
                     // 크롤러용 공개 법적 HTML (terms/privacy/products)
                     .requestMatchers("/legal/**").permitAll()
                     .requestMatchers("/services", "/services/**").permitAll()
@@ -335,11 +372,11 @@ public class SecurityConfig {
                     .requestMatchers("/api/v1/public/sct/**").permitAll()
                     .requestMatchers("/s/**").permitAll()
                     // /api/v1/ops/onboarding/** permitAll 제거 — /api/v1/ops/** authenticated 적용
-                    // 공개 엔드포인트: Trinity 온보딩에서 사용하는 요금제 조회 API
-                    .requestMatchers(
-                        "/api/v1/ops/plans/active",           // 활성화된 요금제 목록 (공개)
-                        "/api/v1/ops/plans/code/**",          // plan_code로 요금제 조회 (공개)
-                        "/api/v1/ops/plans/*"                 // plan_id로 요금제 조회 (공개, 단 DELETE 제외)
+                    // 비로그인 Trinity 온보딩 요금제 카탈로그 GET 만 공개 (POST/PUT/DELETE 는 ops authenticated)
+                    .requestMatchers(HttpMethod.GET,
+                        "/api/v1/ops/plans/active",
+                        "/api/v1/ops/plans/code/**",
+                        "/api/v1/ops/plans/*"
                     ).permitAll()
                     // Ops Portal 인증 API는 허용
                     .requestMatchers("/api/v1/ops/auth/**").permitAll()
@@ -347,8 +384,8 @@ public class SecurityConfig {
                     .requestMatchers("/api/auth/**").permitAll()
                     // 인증 API는 허용
                     .requestMatchers("/api/v1/auth/**").permitAll()
-                    // 포트원 등 PG 웹훅 (서명 검증, 인증 없음)
-                    .requestMatchers("/api/v1/payments/webhooks/**").permitAll()
+                    // PortOne 콘솔이 서명 검증 웹훅 POST (하위 webhooks/** 와일드카드 금지)
+                    .requestMatchers(HttpMethod.POST, PortOneV2WebhookConstants.WEBHOOK_REQUEST_PATH).permitAll()
                     // 계정 통합 API는 허용 (온보딩 이메일 인증 등)
                     .requestMatchers(HttpMethod.POST, AccountIntegrationApiPaths.PUBLIC_SEND_VERIFICATION_CODE,
                         AccountIntegrationApiPaths.PUBLIC_VERIFY_CODE, AccountIntegrationApiPaths.PUBLIC_INTEGRATE).permitAll()
@@ -358,6 +395,7 @@ public class SecurityConfig {
                     .requestMatchers("/api/v1/business-categories/**").permitAll()
                     .requestMatchers("/api/business-categories/**").permitAll() // 레거시 경로 지원 (하위 호환성)
                     // CSS 테마 조회(GET)만 공개 — 로그인 전 화면 테마 로딩. 저장·삭제는 anyRequest 인증 + 컨트롤러 본사 Ops 가드
+                    // 레거시 /api/admin/css-themes·SPA /register 경로는 프론트/게이트웨이 담당, Spring Security 공개면 축소(prod와 통일)
                     .requestMatchers(HttpMethod.GET, "/api/v1/admin/css-themes/**").permitAll()
                     // client_event 백필(.dev @Profile("dev") + ROLE_OPS만). 시크릿 필터가 ROLE_OPS 부여.
                     // 센터 ROLE_ADMIN 교차/전체 테넌트 백필 차단. 운영 매트릭스에는 경로 추가 금지.
@@ -446,7 +484,9 @@ public class SecurityConfig {
             new AntPathRequestMatcher("/api/v1/public/sct/**"),
             new AntPathRequestMatcher("/api/v1/ops/onboarding/**"),
             new AntPathRequestMatcher("/api/v1/ops/auth/**"),
-            new AntPathRequestMatcher("/api/v1/payments/webhooks/**")
+            // PortOne V2 웹훅만 CSRF 면제(확대 금지 — permitAll 과 동일 경로로 축소)
+            new AntPathRequestMatcher(
+                    PortOneV2WebhookConstants.WEBHOOK_REQUEST_PATH, HttpMethod.POST.name())
         };
     }
 

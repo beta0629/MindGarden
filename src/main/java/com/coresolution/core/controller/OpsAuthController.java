@@ -25,7 +25,7 @@ import java.util.Map;
  * @version 2.0.0
  * @since 2025-01-XX
  */
-@PublicEndpoint(reason = "Ops portal login; SecurityConfig permitAll /api/v1/ops/auth/**")
+@PublicEndpoint(reason = "Ops 포털 비로그인 로그인·토큰 발급 /api/v1/ops/auth/**")
 @Slf4j
 @RestController
 @RequestMapping("/api/v1/ops/auth")  // Ops Portal 전용 경로로 변경 (충돌 방지)

@@ -47,7 +47,7 @@ public class AccountIntegrationController {
     /**
      * 이메일 인증 코드 발송. 가입 여부와 무관하게 같은 응답을 돌려준다.
      */
-    @PublicEndpoint(reason = "Onboarding account integration email verify; SecurityConfig POST permitAll")
+    @PublicEndpoint(reason = "온보딩 계정통합 이메일 인증코드 발송·검증 POST")
     @PostMapping(AccountIntegrationApiPaths.SEND_VERIFICATION_CODE)
     public ResponseEntity<AccountIntegrationResponse> sendVerificationCode(
             @RequestParam String email, HttpServletRequest httpRequest) {
@@ -84,7 +84,7 @@ public class AccountIntegrationController {
     /**
      * 이메일 인증 코드 검증
      */
-    @PublicEndpoint(reason = "Onboarding account integration email verify; SecurityConfig POST permitAll")
+    @PublicEndpoint(reason = "온보딩 계정통합 이메일 인증코드 발송·검증 POST")
     @PostMapping(AccountIntegrationApiPaths.VERIFY_CODE)
     public ResponseEntity<AccountIntegrationResponse> verifyCode(
             @RequestParam String email,
@@ -115,7 +115,7 @@ public class AccountIntegrationController {
     /**
      * 계정 통합
      */
-    @PublicEndpoint(reason = "Onboarding account integration; SecurityConfig POST permitAll")
+    @PublicEndpoint(reason = "온보딩 계정통합 확정 POST (이메일 인증 후)")
     @PostMapping(AccountIntegrationApiPaths.INTEGRATE)
     public ResponseEntity<AccountIntegrationResponse> integrateAccounts(
             @RequestBody AccountIntegrationRequest request, HttpServletRequest httpRequest) {

@@ -80,7 +80,7 @@ import jakarta.servlet.http.HttpSession;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
-@PublicEndpoint(reason = "Login/register/OTP/session auth; SecurityConfig permitAll /api/v1/auth/**")
+@PublicEndpoint(reason = "비로그인 로그인·회원가입·OTP·세션 확인 /api/v1/auth/**")
 @Slf4j
 @RestController
 @RequestMapping("/api/v1/auth") // 표준화 2025-12-05: 레거시 경로 제거

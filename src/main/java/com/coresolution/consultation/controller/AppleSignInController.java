@@ -38,7 +38,7 @@ import lombok.extern.slf4j.Slf4j;
  * @author MindGarden
  * @since 2026-06-07
  */
-@PublicEndpoint(reason = "Apple SIWA under /api/v1/auth/**; SecurityConfig permitAll")
+@PublicEndpoint(reason = "Apple SIWA form_post 콜백·토큰 교환 /api/v1/auth/**")
 @Slf4j
 @RestController
 @RequestMapping("/api/v1/auth/oauth/apple")

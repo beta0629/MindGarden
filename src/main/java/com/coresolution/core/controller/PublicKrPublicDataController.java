@@ -24,7 +24,7 @@ import lombok.RequiredArgsConstructor;
  * @author CoreSolution
  * @since 2026-10-05
  */
-@PublicEndpoint(reason = "Onboarding public KR open-data proxy; SecurityConfig permitAll")
+@PublicEndpoint(reason = "비로그인 온보딩 신청자용 공공데이터 프록시 /api/v1/public/kr-public-data/**")
 @RestController
 @RequestMapping("/api/v1/public/kr-public-data")
 @RequiredArgsConstructor

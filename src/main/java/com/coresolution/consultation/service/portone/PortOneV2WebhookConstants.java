@@ -10,6 +10,12 @@ import com.coresolution.core.constants.TenantPgSettingsJsonKeys;
  */
 public final class PortOneV2WebhookConstants {
 
+    /**
+     * PortOne 콘솔 Webhook URL.
+     * SecurityConfig permitAll·CSRF ignore·{@code PublicApiPathPolicy} 와 동일 경로로 유지한다.
+     */
+    public static final String WEBHOOK_REQUEST_PATH = "/api/v1/payments/webhooks/portone/v2";
+
     /** {@code tenant_pg_configurations.settings_json} 내 웹훅 시크릿 키 (저장 시 암호화 권장). */
     public static final String SETTINGS_KEY_PORTONE_WEBHOOK_SECRET = TenantPgSettingsJsonKeys.PORTONE_WEBHOOK_SECRET;
 

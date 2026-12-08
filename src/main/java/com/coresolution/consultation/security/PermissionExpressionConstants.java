@@ -1,8 +1,11 @@
 package com.coresolution.consultation.security;
 
+import com.coresolution.consultation.constant.AdminCatalogPermissions;
+import com.coresolution.consultation.constant.AdminOnlyCatalogPermissions;
 import com.coresolution.consultation.constant.ErpRestrictedPermissions;
 import com.coresolution.consultation.constant.PaymentSelfPermissions;
 import com.coresolution.consultation.constant.SalarySelfPermissions;
+import com.coresolution.core.constants.SecurityRoleConstants;
 
 /**
  * {@code @PreAuthorize} 표현식 문서·복붙용 상수.
@@ -20,6 +23,45 @@ public final class PermissionExpressionConstants {
      */
     public static final String HAS_ERP_ACCESS =
             "hasPermission(null, '" + ErpRestrictedPermissions.ERP_ACCESS + "')";
+
+    /** 사용자 관리 */
+    public static final String HAS_USER_MANAGE =
+            "hasPermission(null, '" + AdminCatalogPermissions.USER_MANAGE + "')";
+
+    /** 권한·메뉴 권한·권한 그룹 관리 */
+    public static final String HAS_PERMISSION_MANAGEMENT =
+            "hasPermission(null, '" + AdminCatalogPermissions.PERMISSION_MANAGEMENT + "')";
+
+    /** 테넌트 역할·사용자 역할 할당 */
+    public static final String HAS_USER_ROLE_MANAGEMENT =
+            "hasPermission(null, '" + AdminCatalogPermissions.USER_ROLE_MANAGEMENT + "')";
+
+    /** 테넌트 시스템·공통코드·PG·표시명·사업자 설정 */
+    public static final String HAS_SYSTEM_CONFIGURATION =
+            "hasPermission(null, '" + AdminCatalogPermissions.SYSTEM_CONFIGURATION + "')";
+
+    /** 테넌트 알림(SMS·알림톡) 설정 */
+    public static final String HAS_SYSTEM_NOTIFICATION_MANAGE =
+            "hasPermission(null, '" + AdminCatalogPermissions.SYSTEM_NOTIFICATION_MANAGE + "')";
+
+    /**
+     * 테넌트 표시명 변경 — 카탈로그 SYSTEM_CONFIGURATION 또는 플랫폼 OPS.
+     * {@code hasPermission} 이 포함되어 스캔 분류는 DECLARED.
+     */
+    public static final String HAS_SYSTEM_CONFIGURATION_OR_OPS =
+            HAS_SYSTEM_CONFIGURATION
+                    + " or hasAuthority('" + SecurityRoleConstants.ROLE_OPS + "')";
+
+    /** 플랫폼 OPS 전용 (의도적 HARDCODED_ROLE — CatalogPermissionEvaluator 미사용). */
+    public static final String HAS_OPS_AUTHORITY =
+            "hasAuthority('" + SecurityRoleConstants.ROLE_OPS + "')";
+
+    /**
+     * OPS 시스템 설정(PG test-mode·webhook-secret·portone-client-config) —
+     * ADMIN 전용. STAFF/CONSULTANT/CLIENT 는 DB 부여와 무관 거부.
+     */
+    public static final String HAS_OPS_SYSTEM_CONFIG =
+            "hasPermission(null, '" + AdminOnlyCatalogPermissions.OPS_SYSTEM_CONFIG + "')";
 
     /** 통합 재무 조회 */
     public static final String HAS_INTEGRATED_FINANCE_VIEW =

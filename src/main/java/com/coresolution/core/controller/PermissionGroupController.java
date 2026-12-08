@@ -1,5 +1,6 @@
 package com.coresolution.core.controller;
 
+import com.coresolution.consultation.security.PermissionExpressionConstants;
 import com.coresolution.core.dto.ApiResponse;
 import com.coresolution.core.dto.PermissionGroupDTO;
 import com.coresolution.core.service.PermissionGroupService;
@@ -11,6 +12,7 @@ import jakarta.servlet.http.HttpSession;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -103,6 +105,7 @@ public class PermissionGroupController {
     }
 
     @GetMapping("/all")
+    @PreAuthorize(PermissionExpressionConstants.HAS_PERMISSION_MANAGEMENT)
     @Operation(summary = "모든 권한 그룹 조회", description = "모든 권한 그룹 목록을 조회합니다 (계층형).")
     public ResponseEntity<ApiResponse<List<PermissionGroupDTO>>> getAllPermissionGroups(HttpSession session) {
         String tenantId = (String) session.getAttribute("tenantId");
@@ -119,6 +122,7 @@ public class PermissionGroupController {
     }
 
     @PostMapping("/grant")
+    @PreAuthorize(PermissionExpressionConstants.HAS_PERMISSION_MANAGEMENT)
     @Operation(summary = "권한 그룹 부여", description = "역할에 권한 그룹을 부여합니다. (관리자 전용)")
     public ResponseEntity<ApiResponse<Void>> grantPermissionGroup(
         HttpSession session,
@@ -156,6 +160,7 @@ public class PermissionGroupController {
     }
 
     @DeleteMapping("/revoke")
+    @PreAuthorize(PermissionExpressionConstants.HAS_PERMISSION_MANAGEMENT)
     @Operation(summary = "권한 그룹 회수", description = "역할의 권한 그룹을 회수합니다. (관리자 전용)")
     public ResponseEntity<ApiResponse<Void>> revokePermissionGroup(
         HttpSession session,
@@ -185,6 +190,7 @@ public class PermissionGroupController {
     }
 
     @PostMapping("/batch")
+    @PreAuthorize(PermissionExpressionConstants.HAS_PERMISSION_MANAGEMENT)
     @Operation(summary = "권한 그룹 일괄 부여", description = "역할에 여러 권한 그룹을 일괄로 부여합니다. (관리자 전용)")
     public ResponseEntity<ApiResponse<Void>> batchGrantPermissionGroups(
         HttpSession session,

@@ -6,6 +6,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import com.coresolution.consultation.constant.AdminOnlyCatalogPermissions;
 import com.coresolution.consultation.constant.ErpRestrictedPermissions;
 import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.entity.Permission;
@@ -54,9 +55,11 @@ public class DynamicPermissionServiceImpl implements DynamicPermissionService {
                     user.getUserId(), permissionCode);
             return true;
         }
-        // STAFF: 운영재무(ErpRestricted)는 DB 시드와 무관 fail-closed. 그 외는 role_permissions SSOT.
-        if (user.getRole().isStaff() && ErpRestrictedPermissions.isErpRestricted(permissionCode)) {
-            log.debug("STAFF ERP 권한 fail-closed: userId={}, permission={}",
+        // STAFF: 운영재무·ADMIN-only 는 DB 시드와 무관 fail-closed. 그 외는 role_permissions SSOT.
+        if (user.getRole().isStaff()
+                && (ErpRestrictedPermissions.isErpRestricted(permissionCode)
+                || AdminOnlyCatalogPermissions.isAdminOnlyRestricted(permissionCode))) {
+            log.debug("STAFF ADMIN-only/ERP 권한 fail-closed: userId={}, permission={}",
                     user.getUserId(), permissionCode);
             return false;
         }
@@ -90,10 +93,11 @@ public class DynamicPermissionServiceImpl implements DynamicPermissionService {
                         permissionCode);
                 return true;
             }
-            // STAFF: 운영재무는 DB 우회 없이 fail-closed. 그 외는 role_permissions 조회.
+            // STAFF: 운영재무·ADMIN-only 는 DB 우회 없이 fail-closed. 그 외는 role_permissions 조회.
             if (UserRole.STAFF.name().equals(roleName)
-                    && ErpRestrictedPermissions.isErpRestricted(permissionCode)) {
-                log.debug("STAFF 역할명 ERP 권한 fail-closed: permission={}", permissionCode);
+                    && (ErpRestrictedPermissions.isErpRestricted(permissionCode)
+                    || AdminOnlyCatalogPermissions.isAdminOnlyRestricted(permissionCode))) {
+                log.debug("STAFF 역할명 ADMIN-only/ERP 권한 fail-closed: permission={}", permissionCode);
                 return false;
             }
 
@@ -185,6 +189,9 @@ public class DynamicPermissionServiceImpl implements DynamicPermissionService {
     @CacheEvict(value = {"userPermissions", "userPermissionsList", "rolePermissions"},
             allEntries = true)
     public boolean grantPermission(String roleName, String permissionCode, String grantedBy) {
+        // STAFF 쓰기 가드: 운영재무·ADMIN-only 는 부여 거부 (회수는 revokePermission 에서 허용)
+        rejectStaffRestrictedGrant(roleName, permissionCode);
+
         try {
             log.info("권한 부여: 역할={}, 권한={}, 부여자={}", roleName, permissionCode, grantedBy);
 
@@ -195,10 +202,8 @@ public class DynamicPermissionServiceImpl implements DynamicPermissionService {
             }
 
             String tenantId = PermissionCacheKeySupport.currentTenantId();
-            if (tenantId == null) {
-                log.warn("권한 부여 거부: TenantContext 없음 role={}, permission={}",
-                        roleName, permissionCode);
-                return false;
+            if (tenantId == null || tenantId.isBlank()) {
+                throw new IllegalStateException("tenantId는 필수입니다.");
             }
 
             var existing = rolePermissionRepository
@@ -226,12 +231,48 @@ public class DynamicPermissionServiceImpl implements DynamicPermissionService {
             log.info("권한 부여 성공: tenant={}, 역할={}, 권한={}", tenantId, roleName, permissionCode);
             return true;
 
+        } catch (org.springframework.security.access.AccessDeniedException
+                | IllegalStateException
+                | IllegalArgumentException e) {
+            throw e;
         } catch (Exception e) {
             log.error("권한 부여 중 오류 발생: 역할={}, 권한={}", roleName, permissionCode, e);
             return false;
         }
     }
 
+    /**
+     * STAFF 에 ErpRestricted/AdminOnly 권한 부여를 거부한다.
+     *
+     * <p>회수({@link #revokePermission})는 오부여 정리를 위해 동일 코드도 허용한다.</p>
+     *
+     * @param roleName 역할명
+     * @param permissionCode 권한 코드
+     * @throws org.springframework.security.access.AccessDeniedException STAFF+제한 코드 부여 시
+     */
+    private void rejectStaffRestrictedGrant(String roleName, String permissionCode) {
+        if (roleName == null || permissionCode == null) {
+            return;
+        }
+        if (!UserRole.STAFF.name().equalsIgnoreCase(roleName)) {
+            return;
+        }
+        if (ErpRestrictedPermissions.isErpRestricted(permissionCode)
+                || AdminOnlyCatalogPermissions.isAdminOnlyRestricted(permissionCode)) {
+            log.warn("grantPermission 거부: STAFF 에 ADMIN-only/ErpRestricted 부여 시도 code={}",
+                    permissionCode);
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "STAFF 역할에는 운영재무·ADMIN 전용 권한을 부여할 수 없습니다.");
+        }
+    }
+
+    /**
+     * 테넌트 오버라이드 권한 회수.
+     *
+     * <p>STAFF 에 대한 ErpRestricted/AdminOnly 코드 회수는 허용한다(오부여 정리).
+     * 베이스라인({@code tenant_id IS NULL}) 행은 수정·삭제하지 않으며,
+     * 테넌트 inactive 오버라이드만 기록한다.</p>
+     */
     @Override
     @Transactional
     @CacheEvict(value = {"userPermissions", "userPermissionsList", "rolePermissions"},
@@ -241,10 +282,8 @@ public class DynamicPermissionServiceImpl implements DynamicPermissionService {
             log.info("권한 회수: 역할={}, 권한={}", roleName, permissionCode);
 
             String tenantId = PermissionCacheKeySupport.currentTenantId();
-            if (tenantId == null) {
-                log.warn("권한 회수 거부: TenantContext 없음 role={}, permission={}",
-                        roleName, permissionCode);
-                return false;
+            if (tenantId == null || tenantId.isBlank()) {
+                throw new IllegalStateException("tenantId는 필수입니다.");
             }
 
             RolePermission rolePermission = rolePermissionRepository
@@ -272,10 +311,46 @@ public class DynamicPermissionServiceImpl implements DynamicPermissionService {
             log.info("권한 회수 성공: tenant={}, 역할={}, 권한={}", tenantId, roleName, permissionCode);
             return true;
 
+        } catch (IllegalStateException | IllegalArgumentException e) {
+            throw e;
         } catch (Exception e) {
             log.error("권한 회수 중 오류 발생: 역할={}, 권한={}", roleName, permissionCode, e);
             return false;
         }
+    }
+
+    /**
+     * 테넌트 오버라이드가 있을 때만 회수. 없으면 false — inactive 행을 만들지 않음.
+     *
+     * <p>베이스라인({@code tenant_id IS NULL})은 수정하지 않는다.</p>
+     */
+    @Override
+    @Transactional
+    @CacheEvict(value = {"userPermissions", "userPermissionsList", "rolePermissions"},
+            allEntries = true)
+    public boolean revokePermissionIfPresent(String roleName, String permissionCode) {
+        log.info("권한 회수(존재 시만): 역할={}, 권한={}", roleName, permissionCode);
+
+        String tenantId = PermissionCacheKeySupport.currentTenantId();
+        if (tenantId == null || tenantId.isBlank()) {
+            throw new IllegalStateException("tenantId는 필수입니다.");
+        }
+
+        RolePermission rolePermission = rolePermissionRepository
+                .findByTenantIdAndRoleNameAndPermissionCode(tenantId, roleName, permissionCode)
+                .orElse(null);
+
+        if (rolePermission == null) {
+            log.info("회수 대상 테넌트 오버라이드 없음: tenant={}, 역할={}, 권한={}",
+                    tenantId, roleName, permissionCode);
+            return false;
+        }
+
+        rolePermission.setIsActive(false);
+        rolePermissionRepository.save(rolePermission);
+        log.info("권한 회수 성공(존재 시만): tenant={}, 역할={}, 권한={}",
+                tenantId, roleName, permissionCode);
+        return true;
     }
 
     @Override
@@ -748,6 +823,20 @@ public class DynamicPermissionServiceImpl implements DynamicPermissionService {
                 return false;
             }
 
+            // STAFF 에 운영재무·ADMIN-only 코드 쓰기 차단 (컨트롤러 가드와 이중 방어)
+            if (UserRole.STAFF.name().equalsIgnoreCase(roleName) && permissionCodes != null) {
+                List<String> restrictedCodes = permissionCodes.stream()
+                        .filter(code -> ErpRestrictedPermissions.isErpRestricted(code)
+                                || AdminOnlyCatalogPermissions.isAdminOnlyRestricted(code))
+                        .toList();
+                if (!restrictedCodes.isEmpty()) {
+                    log.warn("setRolePermissions 거부: STAFF 에 ADMIN-only/ErpRestricted 부여 시도 codes={}",
+                            restrictedCodes);
+                    throw new org.springframework.security.access.AccessDeniedException(
+                            "STAFF 역할에는 운영재무·ADMIN 전용 권한을 부여할 수 없습니다.");
+                }
+            }
+
             // 1. 테넌트 오버라이드 기존 권한 비활성화 (삭제 대신)
             List<RolePermission> existingPermissions =
                     rolePermissionRepository.findByTenantIdAndRoleName(tenantId, roleName);
@@ -800,6 +889,10 @@ public class DynamicPermissionServiceImpl implements DynamicPermissionService {
 
             return successCount > 0;
 
+        } catch (org.springframework.security.access.AccessDeniedException
+                | IllegalStateException
+                | IllegalArgumentException e) {
+            throw e;
         } catch (Exception e) {
             log.error("❌ 역할별 권한 설정 실패: 역할={}", roleName, e);
             return false;

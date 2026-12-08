@@ -7,6 +7,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.coresolution.consultation.constant.AdminOnlyCatalogPermissions;
 import com.coresolution.consultation.constant.ErpRestrictedPermissions;
 import com.coresolution.consultation.constant.PaymentSelfPermissions;
 import com.coresolution.consultation.constant.UserRole;
@@ -233,6 +234,63 @@ class CatalogPermissionEvaluatorTest {
         Authentication auth = authOf(user(UserRole.ADMIN));
         assertThat(evaluator.hasPermission(auth, null, ErpRestrictedPermissions.SALARY_MANAGE))
                 .isTrue();
+    }
+
+    @Test
+    @DisplayName("ADMIN + OPS_SYSTEM_CONFIG → true (DPS 미호출)")
+    void admin_opsSystemConfig_true_withoutDps() {
+        Authentication auth = authOf(user(UserRole.ADMIN));
+        assertThat(evaluator.hasPermission(auth, null, AdminOnlyCatalogPermissions.OPS_SYSTEM_CONFIG))
+                .isTrue();
+        verify(dynamicPermissionService, never()).hasPermission(any(User.class), any());
+    }
+
+    @Test
+    @DisplayName("STAFF + OPS_SYSTEM_CONFIG → false even if DPS would grant")
+    void staff_opsSystemConfig_false_ignoresDpsGrant() {
+        User staff = user(UserRole.STAFF);
+        Authentication auth = authOf(staff);
+        // AdminOnly 단락이 DPS 위임 전에 DENY — DPS stub 이 있어도 호출되지 않음
+        assertThat(evaluator.hasPermission(auth, null, AdminOnlyCatalogPermissions.OPS_SYSTEM_CONFIG))
+                .isFalse();
+        verify(dynamicPermissionService, never()).hasPermission(any(User.class), any());
+        // 동일 Staff 로 비-AdminOnly 권한은 DPS 위임됨을 대조 증명
+        when(dynamicPermissionService.hasPermission(eq(staff), eq("USER_MANAGE"))).thenReturn(true);
+        assertThat(evaluator.hasPermission(auth, null, "USER_MANAGE")).isTrue();
+        verify(dynamicPermissionService).hasPermission(staff, "USER_MANAGE");
+    }
+
+    @Test
+    @DisplayName("CLIENT/CONSULTANT + OPS_SYSTEM_CONFIG → false")
+    void nonAdmin_opsSystemConfig_false() {
+        assertThat(evaluator.hasPermission(authOf(user(UserRole.CLIENT)), null,
+                AdminOnlyCatalogPermissions.OPS_SYSTEM_CONFIG)).isFalse();
+        assertThat(evaluator.hasPermission(authOf(user(UserRole.CONSULTANT)), null,
+                AdminOnlyCatalogPermissions.OPS_SYSTEM_CONFIG)).isFalse();
+        verify(dynamicPermissionService, never()).hasPermission(any(User.class), any());
+    }
+
+    @Test
+    @DisplayName("STAFF + PERMISSION_MANAGEMENT → false even if DPS would grant (권한관리 AdminOnly)")
+    void staff_permissionManagement_false_ignoresDpsGrant() {
+        User staff = user(UserRole.STAFF);
+        Authentication auth = authOf(staff);
+        assertThat(evaluator.hasPermission(auth, null,
+                AdminOnlyCatalogPermissions.PERMISSION_MANAGEMENT)).isFalse();
+        assertThat(evaluator.hasPermission(auth, null,
+                AdminOnlyCatalogPermissions.USER_ROLE_MANAGEMENT)).isFalse();
+        verify(dynamicPermissionService, never()).hasPermission(any(User.class), any());
+    }
+
+    @Test
+    @DisplayName("ADMIN + PERMISSION_MANAGEMENT/USER_ROLE_MANAGEMENT → true (DPS 미호출)")
+    void admin_permissionManagement_true_withoutDps() {
+        Authentication auth = authOf(user(UserRole.ADMIN));
+        assertThat(evaluator.hasPermission(auth, null,
+                AdminOnlyCatalogPermissions.PERMISSION_MANAGEMENT)).isTrue();
+        assertThat(evaluator.hasPermission(auth, null,
+                AdminOnlyCatalogPermissions.USER_ROLE_MANAGEMENT)).isTrue();
+        verify(dynamicPermissionService, never()).hasPermission(any(User.class), any());
     }
 
     private static User user(UserRole role) {

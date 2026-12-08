@@ -125,3 +125,18 @@
 **/PiiKeyringRotationDecryptTest.java
 **/EnvironmentValidationConfigHmacTest.java
 **/NotificationDispatchHelperSmsTestModeTest.java
+
+# 2026-12-08 Domain-2 authz — STAFF privilege escalation · AdminOnly 권한관리 · audit fail-closed
+**/Domain2EndpointPermissionScanTest.java
+**/Domain2RoleMatrixMvcTest.java
+**/TenantStaffPermissionGrantRevokeMvcTest.java
+**/DynamicPermissionServiceImplStaffGrantGuardTest.java
+**/PermissionManagementRolePermissionsForbiddenMvcTest.java
+**/PermissionCodesRoleReadForbiddenMvcTest.java
+**/RolePermissionServiceImplRestrictedCodeTest.java
+**/TenantStaffPermissionServiceImplAuditFailClosedTest.java
+**/CatalogPermissionEvaluatorTest.java
+**/AdminEmptyCatalogLockoutTest.java
+**/TenantPermissionManagementRbacMvcTest.java
+**/TenantPermissionManagementUnauthenticatedMvcTest.java
+**/RolePermissionServiceImplCrossTenantTest.java

@@ -1,0 +1,184 @@
+package com.coresolution.consultation.service.impl;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+import com.coresolution.consultation.constant.AuditAction;
+import com.coresolution.consultation.constant.UserRole;
+import com.coresolution.consultation.entity.AuditLog;
+import com.coresolution.consultation.entity.User;
+import com.coresolution.consultation.exception.EntityNotFoundException;
+import com.coresolution.consultation.service.AuditLogService;
+import com.coresolution.consultation.service.DynamicPermissionService;
+import com.coresolution.consultation.service.TenantStaffPermissionService;
+import com.coresolution.consultation.util.AdminRoleUtils;
+import com.coresolution.core.context.TenantContextHolder;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.util.StringUtils;
+
+/**
+ * {@link TenantStaffPermissionService} 구현 — STAFF 단일 코드 부여·회수 + 감사.
+ *
+ * <p>성공 경로의 부여/회수+감사는 동일 {@code @Transactional} — 감사 실패 시 쓰기 롤백.
+ * 거부(403) 감사는 {@code REQUIRES_NEW} 로 요청 실패와 무관하게 영속한다.</p>
+ *
+ * @author MindGarden
+ * @since 2026-12-08
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class TenantStaffPermissionServiceImpl implements TenantStaffPermissionService {
+
+    private static final String TARGET_ROLE = UserRole.STAFF.name();
+    private static final String ENTITY_TYPE = "ROLE_PERMISSION";
+    private static final String ACTION_GRANT = "GRANT";
+    private static final String ACTION_REVOKE = "REVOKE";
+    private static final String ACTION_GRANT_DENIED = "GRANT_DENIED";
+    private static final String ACTION_REVOKE_DENIED = "REVOKE_DENIED";
+
+    /** 감사 metadata 전용 — PII/시크릿 없는 단순 Map 직렬화 */
+    private static final ObjectMapper METADATA_MAPPER = new ObjectMapper();
+
+    private final DynamicPermissionService dynamicPermissionService;
+    private final AuditLogService auditLogService;
+    private final PlatformTransactionManager transactionManager;
+
+    @Override
+    @Transactional
+    public void grantStaffPermission(User actor, String tenantId, String permissionCode) {
+        String normalizedTenant = requireTenantId(tenantId);
+        String code = requirePermissionCode(permissionCode);
+
+        if (!AdminRoleUtils.isAdmin(actor)) {
+            recordDenialAudit(actor, normalizedTenant, code,
+                    AuditAction.PERMISSION_GRANT, ACTION_GRANT_DENIED);
+            throw new AccessDeniedException("관리자만 STAFF 권한을 부여·회수할 수 있습니다.");
+        }
+
+        if (!dynamicPermissionService.permissionExists(code)) {
+            throw new IllegalArgumentException("존재하지 않는 권한 코드입니다: " + code);
+        }
+
+        String previousTenantId = TenantContextHolder.peekTenantId();
+        try {
+            TenantContextHolder.setTenantId(normalizedTenant);
+            String grantedBy = actor.getId() != null ? actor.getId().toString() : "unknown";
+            try {
+                boolean ok = dynamicPermissionService.grantPermission(TARGET_ROLE, code, grantedBy);
+                if (!ok) {
+                    throw new IllegalStateException("STAFF 권한 부여에 실패했습니다.");
+                }
+            } catch (AccessDeniedException denied) {
+                recordDenialAudit(actor, normalizedTenant, code,
+                        AuditAction.PERMISSION_GRANT, ACTION_GRANT_DENIED);
+                throw denied;
+            }
+            dynamicPermissionService.clearPermissionCache();
+            recordAudit(actor, normalizedTenant, code, AuditAction.PERMISSION_GRANT, ACTION_GRANT);
+            log.info("STAFF 권한 부여 완료: tenant={}, code={}, actorUserId={}",
+                    normalizedTenant, code, actor.getId());
+        } finally {
+            TenantContextHolder.setTenantIdOrClear(previousTenantId);
+        }
+    }
+
+    @Override
+    @Transactional
+    public void revokeStaffPermission(User actor, String tenantId, String permissionCode) {
+        String normalizedTenant = requireTenantId(tenantId);
+        String code = requirePermissionCode(permissionCode);
+
+        if (!AdminRoleUtils.isAdmin(actor)) {
+            recordDenialAudit(actor, normalizedTenant, code,
+                    AuditAction.PERMISSION_REVOKE, ACTION_REVOKE_DENIED);
+            throw new AccessDeniedException("관리자만 STAFF 권한을 부여·회수할 수 있습니다.");
+        }
+
+        String previousTenantId = TenantContextHolder.peekTenantId();
+        try {
+            TenantContextHolder.setTenantId(normalizedTenant);
+            boolean revoked = dynamicPermissionService.revokePermissionIfPresent(TARGET_ROLE, code);
+            if (!revoked) {
+                throw new EntityNotFoundException(
+                        "STAFF 권한 오버라이드", code, "회수할 STAFF 권한 오버라이드가 없습니다.");
+            }
+            dynamicPermissionService.clearPermissionCache();
+            recordAudit(actor, normalizedTenant, code, AuditAction.PERMISSION_REVOKE, ACTION_REVOKE);
+            log.info("STAFF 권한 회수 완료: tenant={}, code={}, actorUserId={}",
+                    normalizedTenant, code, actor.getId());
+        } finally {
+            TenantContextHolder.setTenantIdOrClear(previousTenantId);
+        }
+    }
+
+    private static String requireTenantId(String tenantId) {
+        if (!StringUtils.hasText(tenantId)) {
+            throw new IllegalStateException("tenantId는 필수입니다.");
+        }
+        return tenantId.trim();
+    }
+
+    private static String requirePermissionCode(String permissionCode) {
+        if (!StringUtils.hasText(permissionCode)) {
+            throw new IllegalArgumentException("permissionCode가 필요합니다.");
+        }
+        return permissionCode.trim();
+    }
+
+    /**
+     * 성공 경로 감사 — 예외를 삼키지 않음(호출 TX 롤백).
+     */
+    private void recordAudit(User actor, String tenantId, String permissionCode,
+            AuditAction action, String actionLabel) {
+        AuditLog entry = buildAuditEntry(actor, tenantId, permissionCode, action, actionLabel);
+        auditLogService.record(entry);
+    }
+
+    /**
+     * 거부(403) 감사 — {@code REQUIRES_NEW} 로 요청 실패와 무관하게 커밋.
+     */
+    private void recordDenialAudit(User actor, String tenantId, String permissionCode,
+            AuditAction action, String actionLabel) {
+        TransactionTemplate template = new TransactionTemplate(transactionManager);
+        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        template.executeWithoutResult(status -> {
+            AuditLog entry = buildAuditEntry(actor, tenantId, permissionCode, action, actionLabel);
+            auditLogService.record(entry);
+        });
+    }
+
+    private AuditLog buildAuditEntry(User actor, String tenantId, String permissionCode,
+            AuditAction action, String actionLabel) {
+        Map<String, Object> metadata = new LinkedHashMap<>();
+        metadata.put("tenantId", tenantId);
+        metadata.put("roleName", TARGET_ROLE);
+        metadata.put("permissionCode", permissionCode);
+        metadata.put("action", actionLabel);
+        return AuditLog.builder()
+                .tenantId(tenantId)
+                .actorUserId(actor != null ? actor.getId() : null)
+                .actorRole(actor != null && actor.getRole() != null
+                        ? actor.getRole().getValue() : null)
+                .action(action)
+                .entityType(ENTITY_TYPE)
+                .metadataJson(toJson(metadata))
+                .build();
+    }
+
+    private static String toJson(Map<String, Object> metadata) {
+        try {
+            return METADATA_MAPPER.writeValueAsString(metadata);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("감사 metadata JSON 직렬화 실패", e);
+        }
+    }
+}

@@ -8,6 +8,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.coresolution.consultation.constant.AdminOnlyCatalogPermissions;
 import com.coresolution.consultation.constant.ErpRestrictedPermissions;
 import com.coresolution.consultation.constant.PaymentSelfPermissions;
 import com.coresolution.consultation.constant.UserRole;
@@ -104,6 +105,45 @@ class AdminEmptyCatalogLockoutTest {
             assertThat(evaluator.hasPermission(auth, null, ErpRestrictedPermissions.FINANCIAL_MANAGE))
                     .isFalse();
 
+            verify(dynamicPermissionService, never()).hasPermission(any(User.class), any());
+        }
+
+        @Test
+        @DisplayName("ADMIN + OPS_SYSTEM_CONFIG → true (DPS 미호출)")
+        void admin_opsSystemConfig_true_withoutDps() {
+            Authentication auth = authOf(user(UserRole.ADMIN));
+            assertThat(evaluator.hasPermission(auth, null, AdminOnlyCatalogPermissions.OPS_SYSTEM_CONFIG))
+                    .isTrue();
+            verify(dynamicPermissionService, never()).hasPermission(any(User.class), any());
+        }
+
+        @Test
+        @DisplayName("STAFF + OPS_SYSTEM_CONFIG + DPS stub true → false (AdminOnly 단락)")
+        void staff_opsSystemConfig_false_evenIfDpsWouldGrant() {
+            User staff = user(UserRole.STAFF);
+            lenient().when(dynamicPermissionService.hasPermission(staff,
+                    AdminOnlyCatalogPermissions.OPS_SYSTEM_CONFIG)).thenReturn(true);
+
+            Authentication auth = authOf(staff);
+            assertThat(evaluator.hasPermission(auth, null, AdminOnlyCatalogPermissions.OPS_SYSTEM_CONFIG))
+                    .isFalse();
+            verify(dynamicPermissionService, never()).hasPermission(any(User.class), any());
+        }
+
+        @Test
+        @DisplayName("STAFF + PERMISSION_MANAGEMENT/USER_ROLE_MANAGEMENT + DPS stub true → false")
+        void staff_permissionManagement_false_evenIfDpsWouldGrant() {
+            User staff = user(UserRole.STAFF);
+            lenient().when(dynamicPermissionService.hasPermission(staff,
+                    AdminOnlyCatalogPermissions.PERMISSION_MANAGEMENT)).thenReturn(true);
+            lenient().when(dynamicPermissionService.hasPermission(staff,
+                    AdminOnlyCatalogPermissions.USER_ROLE_MANAGEMENT)).thenReturn(true);
+
+            Authentication auth = authOf(staff);
+            assertThat(evaluator.hasPermission(auth, null,
+                    AdminOnlyCatalogPermissions.PERMISSION_MANAGEMENT)).isFalse();
+            assertThat(evaluator.hasPermission(auth, null,
+                    AdminOnlyCatalogPermissions.USER_ROLE_MANAGEMENT)).isFalse();
             verify(dynamicPermissionService, never()).hasPermission(any(User.class), any());
         }
 

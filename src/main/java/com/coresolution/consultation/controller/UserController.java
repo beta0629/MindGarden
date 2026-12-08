@@ -6,6 +6,7 @@ import com.coresolution.consultation.dto.UserResponse;
 import com.coresolution.consultation.entity.User;
 import com.coresolution.consultation.exception.EntityNotFoundException;
 import com.coresolution.consultation.exception.UnauthorizedException;
+import com.coresolution.consultation.security.PermissionExpressionConstants;
 import com.coresolution.consultation.service.DynamicPermissionService;
 import com.coresolution.consultation.service.UserService;
 import com.coresolution.consultation.service.support.ClientPathAccessGuard;
@@ -15,6 +16,7 @@ import com.coresolution.core.context.TenantContextHolder;
 import com.coresolution.core.controller.BaseApiController;
 import com.coresolution.core.dto.ApiResponse;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
@@ -34,6 +36,9 @@ import lombok.extern.slf4j.Slf4j;
 
 /**
  * 사용자 관리 Controller
+ *
+ * <p>Domain-2: 관리·조회 경로는 {@code USER_MANAGE}. role/grade/active 쓰기는
+ * {@link #requireAdminUserManage} 로 ADMIN fail-closed 유지.</p>
  * 
  * @author MindGarden
  * @version 1.0.0
@@ -44,6 +49,7 @@ import lombok.extern.slf4j.Slf4j;
 @RequestMapping("/api/v1/users") // 표준화 2025-12-05: 레거시 경로 제거
 @CrossOrigin(origins = "*")
 @RequiredArgsConstructor
+@PreAuthorize(PermissionExpressionConstants.HAS_USER_MANAGE)
 public class UserController extends BaseApiController {
     
     private final UserService userService;

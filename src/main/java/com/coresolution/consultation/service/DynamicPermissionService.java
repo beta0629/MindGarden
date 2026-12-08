@@ -57,6 +57,18 @@ public interface DynamicPermissionService {
      * @return 성공 여부
      */
     boolean revokePermission(String roleName, String permissionCode);
+
+    /**
+     * 테넌트 오버라이드가 있을 때만 회수한다.
+     *
+     * <p>오버라이드가 없으면 {@code false} 를 반환하며 inactive 행을 만들지 않는다
+     * (베이스라인 NULL 행은 건드리지 않음). STAFF 단일 회수 API 의 404 경로용.</p>
+     *
+     * @param roleName 역할명
+     * @param permissionCode 권한 코드
+     * @return 오버라이드가 있어 회수했으면 true, 없으면 false
+     */
+    boolean revokePermissionIfPresent(String roleName, String permissionCode);
     
     /**
      * 권한 존재 여부 확인

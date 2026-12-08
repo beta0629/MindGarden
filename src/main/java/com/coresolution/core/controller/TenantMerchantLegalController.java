@@ -1,5 +1,6 @@
 package com.coresolution.core.controller;
 
+import com.coresolution.consultation.security.PermissionExpressionConstants;
 import com.coresolution.core.dto.ApiResponse;
 import com.coresolution.core.dto.MerchantLegalDto;
 import com.coresolution.core.dto.MerchantLegalUpdateRequest;
@@ -24,7 +25,7 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/v1/tenants/{tenantId}/merchant-legal")
 @RequiredArgsConstructor
-@PreAuthorize("isAuthenticated()")
+@PreAuthorize(PermissionExpressionConstants.HAS_SYSTEM_CONFIGURATION)
 @Tag(name = "테넌트 사업자·약관", description = "센터 사업자·약관 조회/저장")
 public class TenantMerchantLegalController extends BaseApiController {
 

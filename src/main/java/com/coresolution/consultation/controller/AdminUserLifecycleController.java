@@ -17,6 +17,7 @@ import com.coresolution.consultation.dto.lifecycle.PendingDeletionUserDto;
 import com.coresolution.consultation.dto.lifecycle.TransitionResult;
 import com.coresolution.consultation.entity.User;
 import com.coresolution.consultation.repository.UserRepository;
+import com.coresolution.consultation.security.PermissionExpressionConstants;
 import com.coresolution.consultation.service.NotificationLifecycleService;
 import com.coresolution.consultation.service.UserLifecycleService;
 import com.coresolution.consultation.utils.SessionUtils;
@@ -54,7 +55,7 @@ import org.springframework.web.bind.annotation.RestController;
  *   <li>POST /api/v1/admin/users/{userId}/restore — 7일 내 어드민 되돌리기</li>
  * </ul>
  *
- * <p>모든 엔드포인트는 ADMIN 또는 STAFF 권한 필수 ({@code @PreAuthorize}).
+ * <p>모든 엔드포인트는 {@code USER_MANAGE} 카탈로그 ({@code @PreAuthorize}).
  * tenant 격리는 {@link TenantContextHolder} 와 조회 메서드 자체의 tenantId 필터로 보장된다.</p>
  *
  * @author CoreSolution
@@ -64,6 +65,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1/admin/users")
 @RequiredArgsConstructor
+@PreAuthorize(PermissionExpressionConstants.HAS_USER_MANAGE)
 public class AdminUserLifecycleController extends BaseApiController {
 
     /** Q5 결정 — 어드민 강제 종료 7일 보존 윈도우. */
@@ -89,7 +91,6 @@ public class AdminUserLifecycleController extends BaseApiController {
      * @return 페이지 응답
      */
     @GetMapping("/pending-deletion")
-    @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
     public ResponseEntity<ApiResponse<Map<String, Object>>> listPendingDeletion(
             @RequestParam(name = "page", defaultValue = "0") int page,
             @RequestParam(name = "size", defaultValue = "" + DEFAULT_PAGE_SIZE) int size,
@@ -144,7 +145,6 @@ public class AdminUserLifecycleController extends BaseApiController {
      * @return 전이 결과
      */
     @PostMapping("/{userId}/restore")
-    @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
     public ResponseEntity<ApiResponse<Map<String, Object>>> restoreUser(
             @PathVariable Long userId,
             @Valid @RequestBody AdminUserRestoreRequest request,

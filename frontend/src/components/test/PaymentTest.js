@@ -3,12 +3,10 @@ import SimpleLayout from '../layout/SimpleLayout';
 import MGButton from '../common/MGButton';
 import { buildErpMgButtonClassName, ERP_MG_BUTTON_LOADING_TEXT } from '../erp/common/erpMgButtonProps';
 import { PAYMENT_TEST_CSS } from '../../constants/css';
-import { API_BASE_URL } from '../../constants/api';
 import ENV from '../../constants/environment';
+import csrfTokenManager from '../../utils/csrfTokenManager';
 import { 
   PAYMENT_TEST_API,
-  HTTP_METHODS,
-  HTTP_HEADERS,
   DEFAULT_TEST_DATA,
   PAYMENT_METHODS,
   PAYMENT_PROVIDERS,
@@ -91,14 +89,7 @@ const PaymentTest = () => {
       cancelUrl: `${ENV.FRONTEND_URL}/payment/cancel`
     };
 
-    const response = await fetch(`${API_BASE_URL}${PAYMENT_TEST_API.CREATE_PAYMENT}`, {
-      method: HTTP_METHODS.POST,
-      headers: {
-        [HTTP_HEADERS.CONTENT_TYPE]: HTTP_HEADERS.APPLICATION_JSON
-      },
-      credentials: 'include',
-      body: JSON.stringify(paymentRequest)
-    });
+    const response = await csrfTokenManager.post(PAYMENT_TEST_API.CREATE_PAYMENT, paymentRequest);
     
     if (!response.ok) {
       throw new Error(`HTTP error! status: ${response.status}`);
@@ -107,13 +98,7 @@ const PaymentTest = () => {
   };
 
   const testPaymentScenarios = async() => {
-    const response = await fetch(`${API_BASE_URL}${PAYMENT_TEST_API.PAYMENT_SCENARIOS}`, {
-      method: HTTP_METHODS.POST,
-      headers: {
-        [HTTP_HEADERS.CONTENT_TYPE]: HTTP_HEADERS.APPLICATION_JSON
-      },
-      credentials: 'include'
-    });
+    const response = await csrfTokenManager.post(PAYMENT_TEST_API.PAYMENT_SCENARIOS, {});
     
     if (!response.ok) {
       throw new Error(`HTTP error! status: ${response.status}`);
@@ -129,14 +114,10 @@ const PaymentTest = () => {
     const status = prompt('상태를 입력하세요 (APPROVED, CANCELLED, REFUNDED):', PAYMENT_STATUSES[0].value);
     if (!status) return;
 
-    const response = await fetch(`${API_BASE_URL}${PAYMENT_TEST_API.PAYMENT_STATUS}/${paymentId}/status`, {
-      method: HTTP_METHODS.PUT,
-      headers: {
-        [HTTP_HEADERS.CONTENT_TYPE]: HTTP_HEADERS.APPLICATION_JSON
-      },
-      credentials: 'include',
-      body: JSON.stringify({ status })
-    });
+    const response = await csrfTokenManager.put(
+      `${PAYMENT_TEST_API.PAYMENT_STATUS}/${paymentId}/status`,
+      { status }
+    );
     
     if (!response.ok) {
       throw new Error(`HTTP error! status: ${response.status}`);
@@ -161,14 +142,7 @@ const PaymentTest = () => {
       timestamp: new Date().toISOString()
     };
 
-    const response = await fetch(`${API_BASE_URL}${PAYMENT_TEST_API.WEBHOOK}`, {
-      method: HTTP_METHODS.POST,
-      headers: {
-        [HTTP_HEADERS.CONTENT_TYPE]: HTTP_HEADERS.APPLICATION_JSON
-      },
-      credentials: 'include',
-      body: JSON.stringify(webhookData)
-    });
+    const response = await csrfTokenManager.post(PAYMENT_TEST_API.WEBHOOK, webhookData);
     
     if (!response.ok) {
       throw new Error(`HTTP error! status: ${response.status}`);
@@ -177,13 +151,7 @@ const PaymentTest = () => {
   };
 
   const testStatistics = async() => {
-    const response = await fetch(`${API_BASE_URL}${PAYMENT_TEST_API.STATISTICS}`, {
-      method: HTTP_METHODS.GET,
-      headers: {
-        [HTTP_HEADERS.CONTENT_TYPE]: HTTP_HEADERS.APPLICATION_JSON
-      },
-      credentials: 'include'
-    });
+    const response = await csrfTokenManager.get(PAYMENT_TEST_API.STATISTICS);
     
     if (!response.ok) {
       throw new Error(`HTTP error! status: ${response.status}`);
@@ -201,13 +169,10 @@ const PaymentTest = () => {
     const depositorName = prompt('입금자명을 입력하세요:', '테스트입금자');
     if (!depositorName) return;
 
-    const response = await fetch(`${API_BASE_URL}/api/test/payment/deposit-test?paymentId=${paymentId}&amount=${amount}&depositorName=${depositorName}`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      credentials: 'include'
-    });
+    const response = await csrfTokenManager.post(
+      `/api/test/payment/deposit-test?paymentId=${paymentId}&amount=${amount}&depositorName=${depositorName}`,
+      {}
+    );
     return await response.json();
   };
 
@@ -229,13 +194,10 @@ const PaymentTest = () => {
       ...(amount && { amount })
     });
 
-    const response = await fetch(`${API_BASE_URL}/api/test/payment/cancel-refund-test?${params}`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      credentials: 'include'
-    });
+    const response = await csrfTokenManager.post(
+      `/api/test/payment/cancel-refund-test?${params}`,
+      {}
+    );
     return await response.json();
   };
 
@@ -243,24 +205,15 @@ const PaymentTest = () => {
     const count = prompt('생성할 결제 수를 입력하세요:', '10');
     if (!count) return;
 
-    const response = await fetch(`${API_BASE_URL}/api/test/payment/bulk-create?count=${count}`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      credentials: 'include'
-    });
+    const response = await csrfTokenManager.post(
+      `/api/test/payment/bulk-create?count=${count}`,
+      {}
+    );
     return await response.json();
   };
 
   const testSystemHealth = async() => {
-    const response = await fetch(`${API_BASE_URL}/api/test/payment/health`, {
-      method: 'GET',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      credentials: 'include'
-    });
+    const response = await csrfTokenManager.get('/api/test/payment/health');
     
     if (!response.ok) {
       throw new Error(`HTTP error! status: ${response.status}`);

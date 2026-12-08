@@ -2,16 +2,14 @@ import React, { useState } from 'react';
 import SimpleLayout from '../layout/SimpleLayout';
 import MGButton from '../common/MGButton';
 import { buildErpMgButtonClassName, ERP_MG_BUTTON_LOADING_TEXT } from '../erp/common/erpMgButtonProps';
-import { API_BASE_URL } from '../../constants/api';
 import { 
   INTEGRATION_TEST_API,
-  HTTP_METHODS,
-  HTTP_HEADERS,
   BUTTON_TEXT,
   PAGE_TITLES,
   MESSAGES,
   TEST_TYPES
 } from '../../constants/integrationTest';
+import csrfTokenManager from '../../utils/csrfTokenManager';
 import notificationManager from '../../utils/notification';
 import { toDisplayString } from '../../utils/safeDisplay';
 import './IntegrationTest.css';
@@ -41,13 +39,7 @@ const IntegrationTest = () => {
   const runFullIntegrationTest = async() => {
     setLoading(true);
     try {
-      const response = await fetch(`${API_BASE_URL}${INTEGRATION_TEST_API.RUN_FULL_TEST}`, {
-        method: HTTP_METHODS.POST,
-        headers: {
-          [HTTP_HEADERS.CONTENT_TYPE]: HTTP_HEADERS.APPLICATION_JSON
-        },
-        credentials: 'include'
-      });
+      const response = await csrfTokenManager.post(INTEGRATION_TEST_API.RUN_FULL_TEST, {});
       
       if (!response.ok) {
         throw new Error(`HTTP error! status: ${response.status}`);
@@ -77,13 +69,7 @@ const IntegrationTest = () => {
   const checkSystemHealth = async() => {
     setLoading(true);
     try {
-      const response = await fetch(`${API_BASE_URL}${INTEGRATION_TEST_API.HEALTH_CHECK}`, {
-        method: HTTP_METHODS.GET,
-        headers: {
-          [HTTP_HEADERS.CONTENT_TYPE]: HTTP_HEADERS.APPLICATION_JSON
-        },
-        credentials: 'include'
-      });
+      const response = await csrfTokenManager.get(INTEGRATION_TEST_API.HEALTH_CHECK);
       
       if (!response.ok) {
         throw new Error(`HTTP error! status: ${response.status}`);
@@ -112,13 +98,7 @@ const IntegrationTest = () => {
   const runPerformanceTest = async() => {
     setLoading(true);
     try {
-      const response = await fetch(`${API_BASE_URL}${INTEGRATION_TEST_API.PERFORMANCE_TEST}`, {
-        method: HTTP_METHODS.POST,
-        headers: {
-          [HTTP_HEADERS.CONTENT_TYPE]: HTTP_HEADERS.APPLICATION_JSON
-        },
-        credentials: 'include'
-      });
+      const response = await csrfTokenManager.post(INTEGRATION_TEST_API.PERFORMANCE_TEST, {});
       
       if (!response.ok) {
         throw new Error(`HTTP error! status: ${response.status}`);
@@ -147,13 +127,7 @@ const IntegrationTest = () => {
   const runSecurityTest = async() => {
     setLoading(true);
     try {
-      const response = await fetch(`${API_BASE_URL}${INTEGRATION_TEST_API.SECURITY_TEST}`, {
-        method: HTTP_METHODS.POST,
-        headers: {
-          [HTTP_HEADERS.CONTENT_TYPE]: HTTP_HEADERS.APPLICATION_JSON
-        },
-        credentials: 'include'
-      });
+      const response = await csrfTokenManager.post(INTEGRATION_TEST_API.SECURITY_TEST, {});
       
       if (!response.ok) {
         throw new Error(`HTTP error! status: ${response.status}`);

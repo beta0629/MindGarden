@@ -20,7 +20,6 @@ const PUBLIC_PATHS = [
   '/landing',
   '/login',
   '/register',
-  '/tablet/register',
   '/forgot-password',
   '/reset-password'
 ];
@@ -28,7 +27,6 @@ const PUBLIC_PATHS = [
 const PUBLIC_PREFIXES = [
   '/login/',
   '/register/',
-  '/tablet/register/',
   '/auth/oauth2/',
   '/public/sct/'
 ];

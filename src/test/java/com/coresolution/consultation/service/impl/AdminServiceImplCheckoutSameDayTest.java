@@ -94,7 +94,7 @@ import static org.mockito.Mockito.when;
  *   <li>가예약 없음 (totalSessions=10, finalize에서 차감 0회): 회기 부여만 + ACTIVE</li>
  *   <li>OCC: useSession 차감 경합 시 OptimisticLockingFailureException 전파</li>
  *   <li>tenantId 누락: IllegalStateException</li>
- *   <li>매핑 없음: RuntimeException(매칭을 찾을 수 없습니다)</li>
+ *   <li>매핑 없음: RuntimeException(배정을 찾을 수 없습니다)</li>
  *   <li>paymentStatus 이미 APPROVED: IllegalStateException</li>
  *   <li>필수 인자(method/reference/amount) 누락: IllegalArgumentException</li>
  * </ul>
@@ -427,7 +427,7 @@ class AdminServiceImplCheckoutSameDayTest {
     }
 
     @Test
-    @DisplayName("매핑 없음: RuntimeException (매칭을 찾을 수 없습니다)")
+    @DisplayName("매핑 없음: RuntimeException (배정을 찾을 수 없습니다)")
     void checkoutSameDayCard_mappingNotFound_throwsRuntimeException() {
         when(mappingRepository.findByTenantIdAndId(eq(TEST_TENANT_ID), eq(MAPPING_ID)))
                 .thenReturn(Optional.empty());
@@ -435,7 +435,7 @@ class AdminServiceImplCheckoutSameDayTest {
         assertThatThrownBy(() -> spyService.checkoutSameDayCard(
                 MAPPING_ID, PAYMENT_METHOD, PAYMENT_REFERENCE, PAYMENT_AMOUNT, null))
                 .isInstanceOf(RuntimeException.class)
-                .hasMessageContaining("매칭");
+                .hasMessageContaining(AdminServiceUserFacingMessages.MSG_MAPPING_NOT_FOUND);
     }
 
     @Test
@@ -811,7 +811,7 @@ class AdminServiceImplCheckoutSameDayTest {
         assertThatThrownBy(() -> spyService.checkoutSameDayCard(
                 MAPPING_ID, PAYMENT_METHOD, PAYMENT_REFERENCE, PAYMENT_AMOUNT, null, "req-other-tenant-1"))
                 .isInstanceOf(RuntimeException.class)
-                .hasMessageContaining("매칭");
+                .hasMessageContaining(AdminServiceUserFacingMessages.MSG_MAPPING_NOT_FOUND);
 
         verify(mappingRepository, never()).findByTenantIdAndId(eq(TEST_TENANT_ID), anyLong());
         verify(adminRequestIdempotencyService, never()).reserve(anyString(), anyString(), anyString(), anyLong());

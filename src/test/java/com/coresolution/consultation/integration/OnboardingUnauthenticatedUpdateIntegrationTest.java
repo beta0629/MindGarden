@@ -46,28 +46,35 @@ class OnboardingUnauthenticatedUpdateIntegrationTest {
     private EntityManager entityManager;
 
     @Test
-    @DisplayName("미인증 PUT /api/v1/onboarding/requests/{id} → 401, 저장 이름 유지")
-    void unauthenticatedPut_isRejected_andDoesNotChangeStoredName() throws Exception {
+    @DisplayName("공개 alias PUT /api/v1/onboarding/requests/{id} → 4xx, 저장 이름 유지")
+    void publicAliasPut_isRejected_andDoesNotChangeStoredName() throws Exception {
         StoredRequest stored = persistPendingRequest();
 
+        // 핸들러 미매핑(404) 또는 CSRF fail-closed(401). 저장 변경 없음이 핵심.
         mockMvc.perform(put("/api/v1/onboarding/requests/" + stored.id())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"tenantName\":\"" + REPLACEMENT_NAME + "\"}"))
-                .andExpect(status().isUnauthorized());
+                .andExpect(result -> {
+                    int status = result.getResponse().getStatus();
+                    org.assertj.core.api.Assertions.assertThat(status).isIn(401, 403, 404);
+                });
 
         assertStoredNameUnchanged(stored);
     }
 
     @Test
-    @DisplayName("미인증 PUT + 대상 테넌트 헤더 → 401, 저장 이름 유지")
-    void unauthenticatedPut_withTenantHeader_isRejected_andDoesNotChangeStoredName() throws Exception {
+    @DisplayName("공개 alias PUT + 대상 테넌트 헤더 → 4xx, 저장 이름 유지")
+    void publicAliasPut_withTenantHeader_isRejected_andDoesNotChangeStoredName() throws Exception {
         StoredRequest stored = persistPendingRequest();
 
         mockMvc.perform(put("/api/v1/onboarding/requests/" + stored.id())
                         .header("X-Tenant-Id", stored.tenantId())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"tenantName\":\"" + REPLACEMENT_NAME + "\"}"))
-                .andExpect(status().isUnauthorized());
+                .andExpect(result -> {
+                    int status = result.getResponse().getStatus();
+                    org.assertj.core.api.Assertions.assertThat(status).isIn(401, 403, 404);
+                });
 
         assertStoredNameUnchanged(stored);
     }

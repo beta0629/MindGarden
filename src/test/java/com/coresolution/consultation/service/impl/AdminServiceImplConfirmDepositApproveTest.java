@@ -616,7 +616,7 @@ class AdminServiceImplConfirmDepositApproveTest {
 
         IllegalStateException ex = assertThrows(IllegalStateException.class,
                 () -> adminService.approveMapping(additionalId, "AdminMerge"));
-        assertTrue(ex.getMessage().contains("활성 매칭을 찾을 수 없습니다"));
+        assertTrue(ex.getMessage().contains("활성 배정을 찾을 수 없습니다"));
         verify(mappingRepository, never()).save(any(ConsultantClientMapping.class));
     }
 

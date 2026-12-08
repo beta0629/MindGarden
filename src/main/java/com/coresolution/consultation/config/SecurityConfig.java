@@ -63,8 +63,8 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
  *   <li>GET SystemTimeConstants.API_PATH — 클라 시계 동기화</li>
  *   <li>/api/auth/** — 레거시 Kakao/Naver OAuth 콜백·로그인</li>
  *   <li>/api/v1/onboarding/** — 비로그인 Trinity 테넌트 온보딩(permitAll). CSRF ignore 는 공개 하위만
- *       (captcha·POST /requests·/requests/public/**·email-check·subdomain-check). OPS decision/retry 는 CSRF 유지.
- *       민감 하위는 선행 authenticated, OPS 처리는 /api/v1/ops/onboarding/** 인증·CSRF</li>
+ *       (captcha·POST /requests·/requests/public/**·email-check·subdomain-check).
+ *       OPS 심사는 /api/v1/ops/onboarding/** 인증·CSRF (공개 prefix OPS alias 없음)</li>
  *   <li>/api/v1/public/kr-public-data/** — 온보딩 신청자 공공데이터 프록시</li>
  *   <li>GET /api/v1/public/tenants/** — 센터 홈페이지 공개 상담상품·문의</li>
  *   <li>/api/v1/public/sct/** — SCT 초대/OTP 공개 플로우</li>
@@ -192,28 +192,8 @@ public class SecurityConfig {
                     // 서버 시각만 반환. 인증·테넌트 불필요 (PublicApiPathPolicy·Jwt shouldNotFilter 와 같은 경로)
                     .requestMatchers(HttpMethod.GET, SystemTimeConstants.API_PATH).permitAll()
                     .requestMatchers("/api/auth/**").permitAll()
-                    // 온보딩: 민감 경로를 permitAll 보다 먼저 authenticated (defense-in-depth).
-                    // JWT shouldNotFilter 가 /api/v1/onboarding/ 전체를 스킵하므로 공개 prefix 민감 경로는
-                    // 세션 미인증 시 항상 401(fail-closed). OPS 트래픽은 /api/v1/ops/onboarding/** 사용.
-                    // 컨트롤러 requireOps() 는 역할 가드(2중 방어선).
-                    .requestMatchers(HttpMethod.GET, "/api/v1/onboarding/requests/pending").authenticated()
-                    .requestMatchers(HttpMethod.GET, "/api/v1/onboarding/requests/count").authenticated()
-                    .requestMatchers(HttpMethod.GET, "/api/v1/onboarding/requests").authenticated()
-                    .requestMatchers(HttpMethod.GET, "/api/v1/onboarding/requests/{id:\\d+}").authenticated()
-                    .requestMatchers(HttpMethod.GET,
-                        "/api/v1/onboarding/requests/{id:\\d+}/processing-status").authenticated()
-                    .requestMatchers(HttpMethod.POST,
-                        "/api/v1/onboarding/requests/{id:\\d+}/decision").authenticated()
-                    .requestMatchers(HttpMethod.POST,
-                        "/api/v1/onboarding/requests/{id:\\d+}/retry").authenticated()
-                    .requestMatchers(HttpMethod.POST,
-                        "/api/v1/onboarding/requests/{id:\\d+}/retry-initialization").authenticated()
-                    // PUT by id 는 permitAll 보다 먼저. 미인증 호출자가 id 를 추측해 요청명을 바꾸지 못하게 한다.
-                    // 이 prefix 는 JWT·세션 필터가 스킵하므로 세션이 있어도 여기서 401(fail-closed).
-                    // 운영자 수정은 /api/v1/ops/onboarding/** (authenticated + requireOps).
-                    .requestMatchers(HttpMethod.PUT,
-                        "/api/v1/onboarding/requests/{id:\\d+}").authenticated()
-                    // 공개 온보딩: captcha·POST create·public 조회·email/subdomain-check
+                    // 공개 온보딩: captcha·POST create·public 조회·email/subdomain-check.
+                    // OPS 심사는 /api/v1/ops/onboarding/** (anyRequest authenticated + requireOps).
                     .requestMatchers("/api/v1/onboarding/**").permitAll()
                     // 비로그인 온보딩 신청자용 공공데이터 프록시. 인증 경로는 /api/v1/kr-public-data/**
                     .requestMatchers("/api/v1/public/kr-public-data/**").permitAll()
@@ -346,26 +326,8 @@ public class SecurityConfig {
                     .requestMatchers("/api/v1/health", "/api/v1/health/**").permitAll()
                     // 서버 시각만 반환. 인증·테넌트 불필요 (PublicApiPathPolicy·Jwt shouldNotFilter 와 같은 경로)
                     .requestMatchers(HttpMethod.GET, SystemTimeConstants.API_PATH).permitAll()
-                    // 온보딩: 민감 경로를 permitAll 보다 먼저 authenticated (defense-in-depth).
-                    // JWT shouldNotFilter 가 /api/v1/onboarding/ 전체를 스킵하므로 공개 prefix 민감 경로는
-                    // 세션 미인증 시 항상 401(fail-closed). OPS 트래픽은 /api/v1/ops/onboarding/** 사용.
-                    // 컨트롤러 requireOps() 는 역할 가드(2중 방어선).
-                    .requestMatchers(HttpMethod.GET, "/api/v1/onboarding/requests/pending").authenticated()
-                    .requestMatchers(HttpMethod.GET, "/api/v1/onboarding/requests/count").authenticated()
-                    .requestMatchers(HttpMethod.GET, "/api/v1/onboarding/requests").authenticated()
-                    .requestMatchers(HttpMethod.GET, "/api/v1/onboarding/requests/{id:\\d+}").authenticated()
-                    .requestMatchers(HttpMethod.GET,
-                        "/api/v1/onboarding/requests/{id:\\d+}/processing-status").authenticated()
-                    .requestMatchers(HttpMethod.POST,
-                        "/api/v1/onboarding/requests/{id:\\d+}/decision").authenticated()
-                    .requestMatchers(HttpMethod.POST,
-                        "/api/v1/onboarding/requests/{id:\\d+}/retry").authenticated()
-                    .requestMatchers(HttpMethod.POST,
-                        "/api/v1/onboarding/requests/{id:\\d+}/retry-initialization").authenticated()
-                    // PUT by id 는 permitAll 보다 먼저. 미인증 호출자가 id 를 추측해 요청명을 바꾸지 못하게 한다.
-                    .requestMatchers(HttpMethod.PUT,
-                        "/api/v1/onboarding/requests/{id:\\d+}").authenticated()
-                    // 공개 온보딩: captcha·POST create·public 조회·email/subdomain-check
+                    // 공개 온보딩: captcha·POST create·public 조회·email/subdomain-check.
+                    // OPS 심사는 /api/v1/ops/onboarding/** (anyRequest authenticated + requireOps).
                     .requestMatchers("/api/v1/onboarding/**").permitAll()
                     // 비로그인 온보딩 신청자용 공공데이터 프록시. 인증 경로는 /api/v1/kr-public-data/**
                     .requestMatchers("/api/v1/public/kr-public-data/**").permitAll()
@@ -486,7 +448,7 @@ public class SecurityConfig {
             new AntPathRequestMatcher("/api/auth/**"),
             new AntPathRequestMatcher("/api/v1/auth/**"),
             new AntPathRequestMatcher(AccountIntegrationApiPaths.BASE + "/**"),
-            // 공개 온보딩만 CSRF 면제(확대 금지). OPS alias decision/retry 등은 세션 CSRF 적용.
+            // 공개 온보딩만 CSRF 면제(확대 금지). OPS 온보딩은 Bearer matcher 또는 세션 CSRF.
             // /api/v1/ops/onboarding/** 는 Bearer matcher 로 처리(세션이면 CSRF 유지).
             new AntPathRequestMatcher("/api/v1/onboarding/captcha/**"),
             new AntPathRequestMatcher("/api/v1/onboarding/requests", HttpMethod.POST.name()),

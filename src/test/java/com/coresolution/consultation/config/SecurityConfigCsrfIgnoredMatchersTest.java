@@ -89,13 +89,15 @@ class SecurityConfigCsrfIgnoredMatchersTest {
     }
 
     @Test
-    @DisplayName("온보딩 OPS alias(decision/retry) 세션 요청은 CSRF 면제 아님 — blanket ignore 축소")
-    void onboardingOpsAlias_isNotCsrfIgnored() {
+    @DisplayName("삭제된 공개 OPS alias·OPS 경로는 CSRF 면제 아님 — 공개 ignore 축소 유지")
+    void onboardingRemovedPublicAlias_andOpsPath_areNotCsrfIgnored() {
         assertThat(isCsrfIgnored("POST", "/api/v1/onboarding/requests/1/decision")).isFalse();
         assertThat(isCsrfIgnored("POST", "/api/v1/onboarding/requests/1/retry")).isFalse();
         assertThat(isCsrfIgnored("POST", "/api/v1/onboarding/requests/1/retry-initialization"))
                 .isFalse();
         assertThat(isCsrfIgnored("PUT", "/api/v1/onboarding/requests/1")).isFalse();
+        assertThat(isCsrfIgnored("POST", "/api/v1/ops/onboarding/requests/1/retry-initialization"))
+                .isFalse();
     }
 
     @Test

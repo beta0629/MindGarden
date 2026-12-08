@@ -528,15 +528,15 @@ export const ERP_API = {
   REPORTS_DOWNLOAD: '/api/v1/erp/reports/download'
 };
 
-// 온보딩 관련 API
+// 온보딩 관련 API (공개 create vs OPS 심사 경로 분리)
 export const ONBOARDING_API = {
   CREATE_REQUEST: '/api/v1/onboarding/requests',
-  GET_REQUEST: '/api/v1/onboarding/requests',
-  GET_REQUEST_BY_ID: '/api/v1/onboarding/requests',
-  GET_PENDING_REQUESTS: '/api/v1/onboarding/requests/pending',
-  GET_REQUEST_COUNT: '/api/v1/onboarding/requests/count',
-  DECISION: '/api/v1/onboarding/requests',
-  RETRY: '/api/v1/onboarding/requests'
+  GET_REQUEST: '/api/v1/ops/onboarding/requests',
+  GET_REQUEST_BY_ID: '/api/v1/ops/onboarding/requests',
+  GET_PENDING_REQUESTS: '/api/v1/ops/onboarding/requests/pending',
+  GET_REQUEST_COUNT: '/api/v1/ops/onboarding/requests/count',
+  DECISION: '/api/v1/ops/onboarding/requests',
+  RETRY: '/api/v1/ops/onboarding/requests'
 };
 
 // 업종 카테고리 관련 API (표준화 2025-12-05: /api/v1/ 경로 적용)

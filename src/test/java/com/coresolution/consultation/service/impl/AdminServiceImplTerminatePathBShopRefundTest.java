@@ -277,7 +277,7 @@ class AdminServiceImplTerminatePathBShopRefundTest {
     }
 
     @Test
-    @DisplayName("단건 종료 오케스트레이터 — 이미 종료된 매칭은 409(ALREADY_CLOSED), 환불 미호출")
+    @DisplayName("단건 종료 오케스트레이터 — 이미 종료된 배정은 409(ALREADY_CLOSED), 환불 미호출")
     void mappingTermination_closedMapping_rejectsWithoutRefund() {
         ConsultantClientMapping mapping = newActivePathBMapping();
         mapping.setStatus(MappingStatus.TERMINATED);

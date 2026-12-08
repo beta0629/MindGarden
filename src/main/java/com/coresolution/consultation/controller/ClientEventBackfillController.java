@@ -11,7 +11,6 @@ import com.coresolution.consultation.service.support.ClientEventBackfillEnvironm
 import com.coresolution.core.constants.SecurityRoleConstants;
 import com.coresolution.core.controller.BaseApiController;
 import com.coresolution.core.dto.ApiResponse;
-import com.coresolution.core.util.OpsPermissionUtils;
 
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
@@ -32,7 +31,8 @@ import org.springframework.web.bind.annotation.RestController;
  * 운영 노출은 0이다. 운영 백필은 {@code ClientEventBackfillCliApplication}(Web NONE) 만 사용한다.</p>
  *
  * <p>운영 프로필에서는 빈이 로드되지 않는다. 런타임에도 prod 프로파일을 거부한다.
- * 인가는 {@code ROLE_OPS} 만 허용한다(세션·JWT 또는 공유 시크릿 필터의 ops 우회).
+ * 인가는 {@code ROLE_CLIENT_EVENT_BACKFILL}(공유 시크릿) 또는 {@code ROLE_OPS}(세션·JWT) 만.
+ * 백필 토큰은 ROLE_OPS 를 부여하지 않으므로 OPS 경로 가장 불가.
  * 센터 {@code ROLE_ADMIN} 단독으로는 403 — 교차 테넌트 백필 차단.</p>
  *
  * <p>{@code tenant_id} 는 필수이다(전체 테넌트 순회 없음).</p>
@@ -59,15 +59,15 @@ public class ClientEventBackfillController extends BaseApiController {
      * @return scanned/inserted/skipped/errors/clientCount/byEventType
      */
     @PostMapping
-    @PreAuthorize("hasAuthority('" + SecurityRoleConstants.ROLE_OPS + "')")
+    @PreAuthorize("hasAnyAuthority('"
+            + SecurityRoleConstants.ROLE_CLIENT_EVENT_BACKFILL + "', '"
+            + SecurityRoleConstants.ROLE_OPS + "')")
     public ResponseEntity<ApiResponse<Map<String, Object>>> run(
             @RequestParam(required = false, defaultValue = ClientEventBackfillConstants.MODE_DRY_RUN)
                     String mode,
             @RequestParam(required = true, name = "tenant_id") String tenantId,
             HttpServletRequest request) {
 
-        // SecurityConfig·@PreAuthorize 이중 방어 + TenantOps와 동일 수동 가드
-        OpsPermissionUtils.requireOps();
         // HTTP/dev 전용 가드 — CLI 서비스 경로에는 적용하지 않음
         environmentGuard.requireDevOnly();
 

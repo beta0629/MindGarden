@@ -76,6 +76,15 @@ public class PermissionManagementController extends BaseApiController {
             log.error("❌ 권한 조회 실패 (빈 리스트 반환): 사용자={}, 오류={}", currentUser.getUserId(), e.getMessage(), e);
             permissions = new java.util.ArrayList<>();
         }
+
+        // 표시=집행: 비관리자는 AdminOnly·ErpRestricted 코드를 fail-closed 로 숨김
+        UserRole currentRole = currentUser.getRole();
+        if (currentRole == null || !currentRole.isAdmin()) {
+            permissions = permissions.stream()
+                    .filter(code -> !AdminOnlyCatalogPermissions.isAdminOnlyRestricted(code)
+                            && !ErpRestrictedPermissions.isErpRestricted(code))
+                    .collect(Collectors.toList());
+        }
         
         Map<String, Object> data = new HashMap<>();
         data.put("userRole", currentUser.getRole());
@@ -193,20 +202,17 @@ public class PermissionManagementController extends BaseApiController {
     @GetMapping("/codes")
     @PreAuthorize(PermissionExpressionConstants.HAS_PERMISSION_MANAGEMENT)
     public ResponseEntity<ApiResponse<Map<String, Object>>> getAllPermissionCodes() {
-        // 모든 권한 코드를 하드코딩 대신 동적으로 조회할 수 있도록 구현
-        Map<String, Object> permissionCodes = Map.of(
-            "ERD_ACCESS", "ERD 메뉴 접근",
-            "PAYMENT_ACCESS", "결제 기능 접근",
-            "SUPPLY_REQUEST", "비품구매 요청",
-            "SUPPLY_PAYMENT_REQUEST", "비품구매 결제 요청",
-            "SUPPLY_PAYMENT_APPROVE", "비품구매 결제 승인",
-            "SCHEDULER_REGISTER", "스케줄러 등록",
-            "SCHEDULER_CONSULTANT_VIEW", "스케줄러 상담사 조회",
-            "BRANCH_DETAILS_VIEW", "지점 내역 조회",
-            "BRANCH_MANAGE", "지점 관리",
-            "SYSTEM_MANAGE", "시스템 관리"
-        );
-        
+        // 카탈로그 SSOT — permissions 테이블 활성 행만 (하드코딩·미존재 코드 제거)
+        Map<String, Object> permissionCodes = new HashMap<>();
+        for (Permission permission : permissionRepository.findByIsActiveTrue()) {
+            if (permission.getPermissionCode() != null) {
+                permissionCodes.put(
+                        permission.getPermissionCode(),
+                        permission.getPermissionName() != null
+                                ? permission.getPermissionName()
+                                : permission.getPermissionCode());
+            }
+        }
         return success(permissionCodes);
     }
     

@@ -149,9 +149,9 @@ public class PermissionInitializationServiceImpl implements PermissionInitializa
         // createRolePermissions 가 본 메서드에서 호출되지 않으므로 제거(미사용 dead code).
         List<String> adminPermissions = getPermissionsFromCommonCode("ADMIN_PERMISSIONS");
 
-        // CONSULTANT 권한 (제한적)
+        // CONSULTANT 권한 (제한적) — CREATE/MODIFY_SCHEDULES·MANAGE_SCHEDULE 시드 제외(PR-F)
         List<String> consultantPermissions = List.of(
-            "ACCESS_SCHEDULE_MANAGEMENT", "CREATE_SCHEDULES", "MODIFY_SCHEDULES",
+            "ACCESS_SCHEDULE_MANAGEMENT",
             "ACCESS_CONSULTATION_RECORDS", "CREATE_CONSULTATION_RECORDS",
             "ACCESS_STATISTICS", "VIEW_CONSULTATION_STATISTICS", "STATISTICS_VIEW", "MAPPING_VIEW"
         );
@@ -170,11 +170,11 @@ public class PermissionInitializationServiceImpl implements PermissionInitializa
             log.error("❌ ADMIN 권한 매핑 실패 (계속 진행): {}", e.getMessage(), e);
         }
         
-        // STAFF: 관리 메뉴 접근, 시스템 공지·메시지 관리/조회, ERP 제외 (원장이 권한 그룹으로 추가 부여 가능)
+        // STAFF: 관리 메뉴 접근, 메시지 관리/조회 (SYSTEM_NOTIFICATION_MANAGE 는 AdminOnly — 시드 제외)
         List<String> staffPermissions = List.of(
             "MENU_GROUP_COMMON", "MENU_GROUP_ADMIN",
             "API_ACCESS_AUTH", "API_ACCESS_MENU", "API_ACCESS_USER", "VIEW_OWN_PROFILE",
-            "SYSTEM_NOTIFICATION_MANAGE", "MESSAGE_MANAGE", "MESSAGE_VIEW"
+            "MESSAGE_MANAGE", "MESSAGE_VIEW"
         );
         try {
             createRolePermissions(UserRole.STAFF.name(), staffPermissions);

@@ -29,15 +29,19 @@ import com.coresolution.core.krpublic.KrPublicDataService;
 import com.coresolution.core.service.OnboardingService;
 import com.coresolution.core.service.impl.OnboardingApprovalBlockedException;
 import com.coresolution.core.util.HttpRequestClientIp;
+import com.coresolution.consultation.security.PermissionExpressionConstants;
 import com.coresolution.core.util.OpsPermissionUtils;
+import com.coresolution.core.validation.BeanValidationSupport;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.validation.Validator;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -81,6 +85,7 @@ public class OnboardingController extends BaseApiController {
     private final MindgardenSecurityProperties mindgardenSecurityProperties;
     private final OAuth2DomainUtil oauth2DomainUtil;
     private final KrPublicDataService krPublicDataService;
+    private final Validator validator;
 
     /**
      * 온보딩 접근 권한 확인 /** 온보딩은 새로운 테넌트를 등록하는 것이므로, 이미 테넌트에 속한 사용자는 접근할 수 없음 /**
@@ -455,11 +460,15 @@ public class OnboardingController extends BaseApiController {
     /**
      * 온보딩 요청 결정 (승인/거부).
      * POST .../requests/{id}/decision — OPS 전용 (양 매핑 모두 fail-closed). 승인 시 테넌트 생성 등 자동 처리.
+     * {@code @PreAuthorize} 가 {@code @Valid} 보다 먼저 평가되어 비OPS 는 바디 검증 전에 403.
      */
     @PostMapping("/requests/{id}/decision")
+    @PreAuthorize(PermissionExpressionConstants.HAS_PLATFORM_OPS)
     public ResponseEntity<ApiResponse<OnboardingDecisionResponse>> decide(@PathVariable Long id,
-            @RequestBody @Valid OnboardingDecisionRequest payload) {
+            @RequestBody(required = false) OnboardingDecisionRequest payload) {
         OpsPermissionUtils.requireOps();
+        // @Valid 는 PreAuthorize 보다 먼저 400 을 내므로 인가 후 수동 검증
+        BeanValidationSupport.validateRequired(validator, payload);
 
         // status 검증 (추가 안전장치)
         if (payload.status() == null) {

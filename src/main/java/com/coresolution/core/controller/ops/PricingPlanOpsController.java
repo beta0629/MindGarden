@@ -1,5 +1,6 @@
 package com.coresolution.core.controller.ops;
 
+import com.coresolution.consultation.security.PermissionExpressionConstants;
 import com.coresolution.consultation.security.PublicEndpoint;
 import com.coresolution.core.controller.BaseApiController;
 import com.coresolution.core.controller.dto.ops.PricingPlanCreateRequest;
@@ -8,13 +9,15 @@ import com.coresolution.core.domain.PricingPlan;
 import com.coresolution.core.dto.ApiResponse;
 import com.coresolution.core.service.ops.PricingPlanService;
 import com.coresolution.consultation.exception.EntityNotFoundException;
-import jakarta.validation.Valid;
+import com.coresolution.core.util.OpsPermissionUtils;
+import com.coresolution.core.validation.BeanValidationSupport;
+import jakarta.validation.Validator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
-import com.coresolution.core.util.OpsPermissionUtils;
 
 import java.util.List;
 
@@ -38,6 +41,7 @@ import java.util.List;
 public class PricingPlanOpsController extends BaseApiController {
     
     private final PricingPlanService pricingPlanService;
+    private final Validator validator;
     
     /**
      * 모든 요금제 목록 조회
@@ -110,13 +114,16 @@ public class PricingPlanOpsController extends BaseApiController {
     /**
      * 요금제 생성
      * POST /api/v1/ops/plans
-     * Trinity 직원만 접근 가능
+     * Trinity 직원만 접근 가능.
+     * {@code @PreAuthorize} 가 {@code @Valid} 보다 먼저 평가되어 비OPS 는 바디 검증 전에 403.
      */
     @PostMapping
+    @PreAuthorize(PermissionExpressionConstants.HAS_PLATFORM_OPS)
     public ResponseEntity<ApiResponse<PricingPlan>> createPlan(
-            @RequestBody @Valid PricingPlanCreateRequest request,
+            @RequestBody(required = false) PricingPlanCreateRequest request,
             Authentication authentication) {
         OpsPermissionUtils.requireOps();
+        BeanValidationSupport.validateRequired(validator, request);
         log.info("요금제 생성 요청: planCode={}, displayName={}", request.planCode(), request.displayName());
         
         String createdBy = authentication != null && authentication.getName() != null 
@@ -130,14 +137,17 @@ public class PricingPlanOpsController extends BaseApiController {
     /**
      * 요금제 수정
      * PUT /api/v1/ops/plans/{planId}
-     * Trinity 직원만 접근 가능
+     * Trinity 직원만 접근 가능.
+     * {@code @PreAuthorize} 가 {@code @Valid} 보다 먼저 평가되어 비OPS 는 바디 검증 전에 403.
      */
     @PutMapping("/{planId}")
+    @PreAuthorize(PermissionExpressionConstants.HAS_PLATFORM_OPS)
     public ResponseEntity<ApiResponse<PricingPlan>> updatePlan(
             @PathVariable String planId,
-            @RequestBody @Valid PricingPlanUpdateRequest request,
+            @RequestBody(required = false) PricingPlanUpdateRequest request,
             Authentication authentication) {
         OpsPermissionUtils.requireOps();
+        BeanValidationSupport.validateRequired(validator, request);
         log.info("요금제 수정 요청: planId={}", planId);
         
         String updatedBy = authentication != null && authentication.getName() != null 

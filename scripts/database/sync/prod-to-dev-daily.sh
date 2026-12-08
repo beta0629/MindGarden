@@ -365,6 +365,7 @@ if [[ "${PROD_TO_DEV_DAILY_LIB_ONLY:-0}" == "1" || "${BASH_SOURCE[0]}" != "${0}"
 fi
 
 # 설정 로드
+# sync.env 의 DEV_TEST_*_PW_HASH 는 작은따옴표(KEY='…') 필수 — upsert-dev-test-fixture-secrets.sh 가 기록
 if [[ -f /etc/mindgarden/prod-to-dev-sync.env ]]; then
   # shellcheck source=/dev/null
   source /etc/mindgarden/prod-to-dev-sync.env

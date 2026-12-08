@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import java.util.Optional;
 import com.coresolution.consultation.constant.AdminOnlyCatalogPermissions;
 import com.coresolution.consultation.constant.ErpRestrictedPermissions;
+import com.coresolution.consultation.service.DynamicPermissionService;
 import com.coresolution.core.domain.TenantRole;
 import com.coresolution.core.dto.RolePermissionRequest;
 import com.coresolution.core.repository.RolePermissionRepository;
@@ -42,13 +43,16 @@ class RolePermissionServiceImplRestrictedCodeTest {
     private TenantRoleRepository tenantRoleRepository;
     @Mock
     private TenantAccessControlService accessControlService;
+    @Mock
+    private DynamicPermissionService dynamicPermissionService;
 
     private RolePermissionServiceImpl service;
 
     @BeforeEach
     void setUp() {
         service = new RolePermissionServiceImpl(
-                permissionRepository, tenantRoleRepository, accessControlService);
+                permissionRepository, tenantRoleRepository, accessControlService,
+                dynamicPermissionService);
     }
 
     @Test

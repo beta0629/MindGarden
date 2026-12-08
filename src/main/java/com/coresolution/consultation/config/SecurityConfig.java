@@ -48,7 +48,9 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
  * <h3>공개 경로(permitAll) 인벤토리 — prod·dev 동일 30개 (2026-12-08)</h3>
  * <p>행마다 실제 호출 주체·사유. 「permitAll」만 적지 않는다. 레거시 {@code /api/admin/css-themes}·
  * SPA {@code /register|/tablet/register|/auth/register} 는 프론트/게이트웨이 담당으로 Spring Security
- * 공개면에서 제거해 dev와 통일했다.</p>
+ * 공개면에서 제거해 dev와 통일했다.
+ * {@code @PublicEndpoint} 사유는 핸들러별 실제 호출 사유로 기재하며, CSRF 면제 목록은
+ * {@link #csrfIgnoredRequestMatchers()} 에서 관리한다(공개 permitAll 과 CSRF 면제는 별개).</p>
  * <ol>
  *   <li>OPTIONS /** — 브라우저 CORS preflight</li>
  *   <li>/actuator/health(**) — 로드밸런서·배포 헬스 프로브</li>
@@ -60,7 +62,8 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
  *   <li>/api/v1/health(**) — 앱 레거시 헬스 컨트롤러</li>
  *   <li>GET SystemTimeConstants.API_PATH — 클라 시계 동기화</li>
  *   <li>/api/auth/** — 레거시 Kakao/Naver OAuth 콜백·로그인</li>
- *   <li>/api/v1/onboarding/** — 비로그인 Trinity 테넌트 온보딩(민감 하위는 선행 authenticated)</li>
+ *   <li>/api/v1/onboarding/** — 비로그인 Trinity 테넌트 온보딩: captcha site-key·신청 생성·본인 이메일 공개조회·
+ *       이메일/서브도메인 중복확인(민감 하위는 선행 authenticated, OPS 처리는 /api/v1/ops/onboarding/** 인증·CSRF)</li>
  *   <li>/api/v1/public/kr-public-data/** — 온보딩 신청자 공공데이터 프록시</li>
  *   <li>GET /api/v1/public/tenants/** — 센터 홈페이지 공개 상담상품·문의</li>
  *   <li>/api/v1/public/sct/** — SCT 초대/OTP 공개 플로우</li>
@@ -69,7 +72,8 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
  *   <li>/api/v1/auth/** — 로그인·회원가입·OTP·소셜 callback</li>
  *   <li>POST PortOne V2 웹훅 경로 — PortOne 콘솔 서명 검증 웹훅</li>
  *   <li>POST 계정통합 3경로 — 온보딩 이메일 인증·통합</li>
- *   <li>PublicCommonCodeRequestMatcher — 온보딩용 화이트리스트 공통코드 GET</li>
+ *   <li>PublicCommonCodeRequestMatcher — 온보딩 비로그인 화면용 RISK_LEVEL/ONBOARDING_STATUS 화이트리스트 GET
+ *       (그룹 미지정·ID·groups/list·/tenant 쿼리 조회는 인증)</li>
  *   <li>/api/v1/business-categories/** — 온보딩 업종 카탈로그</li>
  *   <li>/api/business-categories/** — 동일 업종 레거시 경로</li>
  *   <li>GET /api/v1/admin/css-themes/** — 로그인 전 화면 테마 로딩</li>
@@ -466,6 +470,11 @@ public class SecurityConfig {
     /**
      * 운영 CSRF 면제 매처 목록. 관리자 상태 변경 API({@code /api/v1/admin/**})는 포함하지 않는다.
      *
+     * <p>면제하지 않는 경로(정당 사유 없음 — 세션 쿠키 SPA 는 {@code X-XSRF-TOKEN} 송신):
+     * 레거시 {@code /api/admin/mappings/**}, 재무 거래 DELETE({@code /api/erp/finance/transactions/**},
+     * {@code /api/v1/erp/finance/transactions/**}), {@code /api/v1/ops/onboarding/**}
+     * (운영 포털은 Bearer — {@link BearerTokenAuthCsrfMatcher} 로 처리).</p>
+     *
      * @return CSRF 검사에서 제외할 요청 매처
      */
     static RequestMatcher[] csrfIgnoredRequestMatchers() {
@@ -473,16 +482,12 @@ public class SecurityConfig {
             new BearerTokenAuthCsrfMatcher(),
             new AntPathRequestMatcher("/api/auth/**"),
             new AntPathRequestMatcher("/api/v1/auth/**"),
-            new AntPathRequestMatcher("/api/admin/mappings/**"),
-            // 재무 거래 DELETE만 CSRF 제외(SPA가 axios DELETE 시 헤더 미포함 등). v1 실제 경로와 레거시 경로 모두.
-            new AntPathRequestMatcher("/api/erp/finance/transactions/**", HttpMethod.DELETE.name()),
-            new AntPathRequestMatcher("/api/v1/erp/finance/transactions/**", HttpMethod.DELETE.name()),
             new AntPathRequestMatcher(AccountIntegrationApiPaths.BASE + "/**"),
+            // 비로그인 공개 온보딩 신청(세션·CSRF 토큰 없음). OPS 처리 경로(/api/v1/ops/onboarding/**)는 면제 아님
             new AntPathRequestMatcher("/api/v1/onboarding/**"),
             new AntPathRequestMatcher("/api/v1/public/kr-public-data/**"),
             new AntPathRequestMatcher("/api/v1/public/tenants/**"),
             new AntPathRequestMatcher("/api/v1/public/sct/**"),
-            new AntPathRequestMatcher("/api/v1/ops/onboarding/**"),
             new AntPathRequestMatcher("/api/v1/ops/auth/**"),
             // PortOne V2 웹훅만 CSRF 면제(확대 금지 — permitAll 과 동일 경로로 축소)
             new AntPathRequestMatcher(

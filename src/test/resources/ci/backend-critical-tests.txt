@@ -148,3 +148,7 @@
 # 2026-12-08 PR D — 비관리자 STAFF grant/revoke 거부 감사·제한 코드 가드 순서·permissionExists 음성 캐시 금지
 **/TenantStaffPermissionServiceImplRestrictedGuardOrderTest.java
 **/DynamicPermissionServiceImplPermissionExistsCacheTest.java
+# 2026-12-08 PR D — 역할·권한 미존재 입력 500 → 404 ENTITY_NOT_FOUND
+**/RoleDomainEntityNotFoundMvcTest.java
+# 2026-12-08 PR D — /legal/terms Accept: application/json 500 → 406
+**/PublicLegalTermsContentNegotiationMvcTest.java

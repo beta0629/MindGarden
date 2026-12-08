@@ -190,7 +190,7 @@ public class OnboardingController extends BaseApiController {
      * @author CoreSolution
      * @since 2026-04-11
      */
-    @PublicEndpoint(reason = "비로그인 Trinity 테넌트 온보딩 captcha·신청·공개조회 (민감 OPS 경로는 별도 authenticated)")
+    @PublicEndpoint(reason = "비로그인 온보딩 신청 폼이 captcha 위젯을 띄우기 위한 공개 site-key 조회(시크릿 미포함)")
     @GetMapping("/captcha/site-key")
     public ResponseEntity<ApiResponse<OnboardingCaptchaSiteKeyResponse>> getCaptchaSiteKey() {
         MindgardenSecurityProperties.Captcha captcha = mindgardenSecurityProperties.getCaptcha();
@@ -209,7 +209,7 @@ public class OnboardingController extends BaseApiController {
      * 온보딩 요청 생성 /** POST /api/onboarding/requests /** 새로운 테넌트를 등록하려는 사용자만 접근 가능 /** (이미 테넌트에 속한
      * 사용자는 접근 불가) /** (승인/관리는 Trinity 직원만 가능)
      */
-    @PublicEndpoint(reason = "비로그인 Trinity 테넌트 온보딩 captcha·신청·공개조회 (민감 OPS 경로는 별도 authenticated)")
+    @PublicEndpoint(reason = "비로그인 신규 테넌트 온보딩 신청 생성(captcha·IP rate limit, 승인·수정은 OPS 인증 경로)")
     @PostMapping("/requests")
     public ResponseEntity<ApiResponse<OnboardingPublicStatusResponse>> create(
             @RequestBody @Valid OnboardingCreateRequest payload, HttpSession session,
@@ -365,7 +365,7 @@ public class OnboardingController extends BaseApiController {
      * 온보딩 요청 조회 (이메일로 조회) /** GET /api/v1/onboarding/requests/public?email={email} /** 새로운 테넌트를
      * 등록하려는 사용자만 접근 가능 /** (이미 테넌트에 속한 사용자는 접근 불가)
      */
-    @PublicEndpoint(reason = "비로그인 Trinity 테넌트 온보딩 captcha·신청·공개조회 (민감 OPS 경로는 별도 authenticated)")
+    @PublicEndpoint(reason = "비로그인 신청자가 본인 이메일로 자기 신청 목록(공개 상태 필드만) 조회")
     @GetMapping("/requests/public")
     public ResponseEntity<ApiResponse<List<OnboardingPublicStatusResponse>>> getPublicRequests(
             @RequestParam String email, HttpSession session) {
@@ -382,7 +382,7 @@ public class OnboardingController extends BaseApiController {
      * 이메일 중복 확인 /** GET /api/v1/onboarding/email-check?email={email} /** 새로운 테넌트를 등록하려는 사용자만 접근 가능
      * /** (이미 테넌트에 속한 사용자는 접근 불가)
      */
-    @PublicEndpoint(reason = "비로그인 Trinity 테넌트 온보딩 captcha·신청·공개조회 (민감 OPS 경로는 별도 authenticated)")
+    @PublicEndpoint(reason = "비로그인 신청 폼의 이메일 중복 여부 확인(가용 여부만 반환)")
     @GetMapping("/email-check")
     public ResponseEntity<ApiResponse<Map<String, Object>>> checkEmailDuplicate(
             @RequestParam String email, HttpSession session) {
@@ -407,7 +407,7 @@ public class OnboardingController extends BaseApiController {
      * 서브도메인 중복 확인 /** GET /api/v1/onboarding/subdomain-check?subdomain={subdomain} /** 새로운 테넌트를
      * 등록하려는 사용자만 접근 가능 /** (이미 테넌트에 속한 사용자는 접근 불가)
      */
-    @PublicEndpoint(reason = "비로그인 Trinity 테넌트 온보딩 captcha·신청·공개조회 (민감 OPS 경로는 별도 authenticated)")
+    @PublicEndpoint(reason = "비로그인 신청 폼의 서브도메인 중복·형식 유효성 확인(가용 여부만 반환)")
     @GetMapping("/subdomain-check")
     public ResponseEntity<ApiResponse<Map<String, Object>>> checkSubdomainDuplicate(
             @RequestParam String subdomain, HttpSession session, HttpServletRequest request) {
@@ -440,7 +440,7 @@ public class OnboardingController extends BaseApiController {
      * 온보딩 요청 상세 조회 (ID + 이메일로 본인 확인) /** GET /api/v1/onboarding/requests/public/{id}?email={email}
      * /** 새로운 테넌트를 등록하려는 사용자만 접근 가능 /** (이미 테넌트에 속한 사용자는 접근 불가)
      */
-    @PublicEndpoint(reason = "비로그인 Trinity 테넌트 온보딩 captcha·신청·공개조회 (민감 OPS 경로는 별도 authenticated)")
+    @PublicEndpoint(reason = "비로그인 신청자가 ID+이메일 일치 시 자기 신청 단건(공개 상태 필드만) 조회")
     @GetMapping("/requests/public/{id}")
     public ResponseEntity<ApiResponse<OnboardingPublicStatusResponse>> getPublicRequest(
             @PathVariable Long id, @RequestParam String email, HttpSession session) {

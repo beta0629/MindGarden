@@ -235,8 +235,18 @@ public class NotificationServiceImpl implements NotificationService {
                     continue;
                 }
                 boolean smsSent = sendSms(phoneNumber, smsMessage);
+                String smsErrorCode = null;
+                if (!smsSent) {
+                    // 테스트 모드는 실실패/재시도 대상이 아님 — SSOT 에러코드 사용
+                    String detail = smsAuthService.consumeLastErrorDetail();
+                    if (BatchNotificationTemplateCodes.ERROR_CODE_SMS_TEST_MODE_NOT_SENT.equals(detail)) {
+                        smsErrorCode = BatchNotificationTemplateCodes.ERROR_CODE_SMS_TEST_MODE_NOT_SENT;
+                    } else {
+                        smsErrorCode = SEND_LOG_ERROR_SMS_FAILED;
+                    }
+                }
                 recordSendLog(user, notificationType, BatchNotificationTemplateCodes.CHANNEL_SMS,
-                        alimTalkAttempted, smsSent, smsSent ? null : SEND_LOG_ERROR_SMS_FAILED, phoneNumber);
+                        alimTalkAttempted, smsSent, smsErrorCode, phoneNumber);
                 if (smsSent) {
                     log.info("✅ SMS 발송 성공: userId={}, 사용자={}",
                             user.getId(), NameLogMasking.maskForLog(user.getName()));

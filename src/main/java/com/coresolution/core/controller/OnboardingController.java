@@ -1,5 +1,6 @@
 package com.coresolution.core.controller;
 
+import com.coresolution.consultation.security.PublicEndpoint;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -105,40 +106,15 @@ public class OnboardingController extends BaseApiController {
             return;
         }
 
-        String userEmail = currentUser.getEmail();
-        if (userEmail == null || userEmail.trim().isEmpty()) {
-            log.debug("사용자 이메일이 없음 - 새로운 테넌트 등록 가능");
-            return;
-        }
-
-        String normalizedEmail = userEmail.trim().toLowerCase();
-
-        List<User> users = userRepository.findAllByEmail(normalizedEmail);
-        if (users == null || users.isEmpty()) {
-            log.debug("사용자를 찾을 수 없음 - 새로운 테넌트 등록 가능: email={}", EmailLogMasking.maskForLog(normalizedEmail));
-            return;
-        }
-
-        boolean hasTenantId =
-                users.stream().filter(user -> user.getIsDeleted() == null || !user.getIsDeleted())
-                        .anyMatch(user -> {
-                            String tenantId = user.getTenantId();
-                            return tenantId != null && !tenantId.trim().isEmpty();
-                        });
-
-        if (hasTenantId) {
-            List<String> tenantIds = users.stream()
-                    .filter(user -> user.getIsDeleted() == null || !user.getIsDeleted())
-                    .map(User::getTenantId).filter(id -> id != null && !id.trim().isEmpty())
-                    .distinct().toList();
-
-            log.warn("온보딩 접근 거부: 이미 테넌트에 속한 사용자 - email={}, tenantIds={}", EmailLogMasking.maskForLog(normalizedEmail),
-                    tenantIds);
+        // 세션 User 의 tenantId 만 검사 — 교차테넌트 이메일 전역 스캔(findAllByEmail) 금지(SSOT).
+        String sessionTenantId = currentUser.getTenantId();
+        if (sessionTenantId != null && !sessionTenantId.trim().isEmpty()) {
+            log.warn("온보딩 접근 거부: 세션 사용자가 이미 테넌트에 속함");
             throw new AccessDeniedException(
                     "이미 테넌트에 속한 사용자는 온보딩에 접근할 수 없습니다. 기존 테넌트 관리 페이지를 사용해주세요.");
         }
 
-        log.debug("온보딩 접근 허용: 새로운 테넌트 등록 가능 - email={}", EmailLogMasking.maskForLog(normalizedEmail));
+        log.debug("온보딩 접근 허용: 세션 사용자에 tenantId 없음");
     }
 
     private String resolveRequestHost(HttpServletRequest request) {
@@ -214,6 +190,7 @@ public class OnboardingController extends BaseApiController {
      * @author CoreSolution
      * @since 2026-04-11
      */
+    @PublicEndpoint(reason = "Tenant onboarding public flow; SecurityConfig permitAll (OPS paths separately authenticated)")
     @GetMapping("/captcha/site-key")
     public ResponseEntity<ApiResponse<OnboardingCaptchaSiteKeyResponse>> getCaptchaSiteKey() {
         MindgardenSecurityProperties.Captcha captcha = mindgardenSecurityProperties.getCaptcha();
@@ -232,6 +209,7 @@ public class OnboardingController extends BaseApiController {
      * 온보딩 요청 생성 /** POST /api/onboarding/requests /** 새로운 테넌트를 등록하려는 사용자만 접근 가능 /** (이미 테넌트에 속한
      * 사용자는 접근 불가) /** (승인/관리는 Trinity 직원만 가능)
      */
+    @PublicEndpoint(reason = "Tenant onboarding public flow; SecurityConfig permitAll (OPS paths separately authenticated)")
     @PostMapping("/requests")
     public ResponseEntity<ApiResponse<OnboardingPublicStatusResponse>> create(
             @RequestBody @Valid OnboardingCreateRequest payload, HttpSession session,
@@ -387,6 +365,7 @@ public class OnboardingController extends BaseApiController {
      * 온보딩 요청 조회 (이메일로 조회) /** GET /api/v1/onboarding/requests/public?email={email} /** 새로운 테넌트를
      * 등록하려는 사용자만 접근 가능 /** (이미 테넌트에 속한 사용자는 접근 불가)
      */
+    @PublicEndpoint(reason = "Tenant onboarding public flow; SecurityConfig permitAll (OPS paths separately authenticated)")
     @GetMapping("/requests/public")
     public ResponseEntity<ApiResponse<List<OnboardingPublicStatusResponse>>> getPublicRequests(
             @RequestParam String email, HttpSession session) {
@@ -403,6 +382,7 @@ public class OnboardingController extends BaseApiController {
      * 이메일 중복 확인 /** GET /api/v1/onboarding/email-check?email={email} /** 새로운 테넌트를 등록하려는 사용자만 접근 가능
      * /** (이미 테넌트에 속한 사용자는 접근 불가)
      */
+    @PublicEndpoint(reason = "Tenant onboarding public flow; SecurityConfig permitAll (OPS paths separately authenticated)")
     @GetMapping("/email-check")
     public ResponseEntity<ApiResponse<Map<String, Object>>> checkEmailDuplicate(
             @RequestParam String email, HttpSession session) {
@@ -427,6 +407,7 @@ public class OnboardingController extends BaseApiController {
      * 서브도메인 중복 확인 /** GET /api/v1/onboarding/subdomain-check?subdomain={subdomain} /** 새로운 테넌트를
      * 등록하려는 사용자만 접근 가능 /** (이미 테넌트에 속한 사용자는 접근 불가)
      */
+    @PublicEndpoint(reason = "Tenant onboarding public flow; SecurityConfig permitAll (OPS paths separately authenticated)")
     @GetMapping("/subdomain-check")
     public ResponseEntity<ApiResponse<Map<String, Object>>> checkSubdomainDuplicate(
             @RequestParam String subdomain, HttpSession session, HttpServletRequest request) {
@@ -459,6 +440,7 @@ public class OnboardingController extends BaseApiController {
      * 온보딩 요청 상세 조회 (ID + 이메일로 본인 확인) /** GET /api/v1/onboarding/requests/public/{id}?email={email}
      * /** 새로운 테넌트를 등록하려는 사용자만 접근 가능 /** (이미 테넌트에 속한 사용자는 접근 불가)
      */
+    @PublicEndpoint(reason = "Tenant onboarding public flow; SecurityConfig permitAll (OPS paths separately authenticated)")
     @GetMapping("/requests/public/{id}")
     public ResponseEntity<ApiResponse<OnboardingPublicStatusResponse>> getPublicRequest(
             @PathVariable Long id, @RequestParam String email, HttpSession session) {

@@ -107,19 +107,18 @@ class AuthServiceImplRefreshTenantContextTest {
     }
 
     @Test
-    @DisplayName("JWT에 tenantId가 없으면 fail-closed — findAllByEmail 없이 실패")
+    @DisplayName("JWT에 tenantId가 없으면 fail-closed — 교차테넌트 이메일 조회 없이 실패")
     void rejectsRefreshWhenJwtTenantMissing() {
-        User user = activeUser();
         lenient().when(jwtService.extractUsername(REFRESH_TOKEN)).thenReturn(USER_ID);
         lenient().when(jwtService.extractTenantId(REFRESH_TOKEN)).thenReturn(null);
         lenient().when(jwtService.extractEmail(REFRESH_TOKEN)).thenReturn(EMAIL);
-        lenient().when(userRepository.findAllByEmail(EMAIL)).thenReturn(Collections.singletonList(user));
 
         AuthResponse response = authService.refreshToken(REFRESH_TOKEN);
 
         assertThat(response.isSuccess()).isFalse();
         assertThat(response.getMessage()).contains("유효하지 않은 리프레시 토큰");
-        org.mockito.Mockito.verify(userRepository, org.mockito.Mockito.never()).findAllByEmail(anyString());
+        org.mockito.Mockito.verify(userRepository, org.mockito.Mockito.never())
+                .findByEmailAndTenantId(anyString(), anyString());
         assertThat(TenantContextHolder.getTenantId()).isNull();
     }
 

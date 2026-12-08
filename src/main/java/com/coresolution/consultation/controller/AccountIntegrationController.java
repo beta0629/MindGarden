@@ -1,5 +1,6 @@
 package com.coresolution.consultation.controller;
 
+import com.coresolution.consultation.security.PublicEndpoint;
 import com.coresolution.consultation.dto.AccountIntegrationRequest;
 import com.coresolution.consultation.dto.AccountIntegrationResponse;
 import com.coresolution.consultation.dto.EmailVerificationSendOutcome;
@@ -46,6 +47,7 @@ public class AccountIntegrationController {
     /**
      * 이메일 인증 코드 발송. 가입 여부와 무관하게 같은 응답을 돌려준다.
      */
+    @PublicEndpoint(reason = "Onboarding account integration email verify; SecurityConfig POST permitAll")
     @PostMapping(AccountIntegrationApiPaths.SEND_VERIFICATION_CODE)
     public ResponseEntity<AccountIntegrationResponse> sendVerificationCode(
             @RequestParam String email, HttpServletRequest httpRequest) {
@@ -82,6 +84,7 @@ public class AccountIntegrationController {
     /**
      * 이메일 인증 코드 검증
      */
+    @PublicEndpoint(reason = "Onboarding account integration email verify; SecurityConfig POST permitAll")
     @PostMapping(AccountIntegrationApiPaths.VERIFY_CODE)
     public ResponseEntity<AccountIntegrationResponse> verifyCode(
             @RequestParam String email,
@@ -112,6 +115,7 @@ public class AccountIntegrationController {
     /**
      * 계정 통합
      */
+    @PublicEndpoint(reason = "Onboarding account integration; SecurityConfig POST permitAll")
     @PostMapping(AccountIntegrationApiPaths.INTEGRATE)
     public ResponseEntity<AccountIntegrationResponse> integrateAccounts(
             @RequestBody AccountIntegrationRequest request, HttpServletRequest httpRequest) {

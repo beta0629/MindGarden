@@ -7,6 +7,7 @@ import java.util.stream.Collectors;
 import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.entity.Permission;
 import com.coresolution.consultation.entity.User;
+import com.coresolution.consultation.exception.ForbiddenException;
 import com.coresolution.consultation.repository.PermissionRepository;
 import com.coresolution.consultation.service.DynamicPermissionService;
 import com.coresolution.consultation.util.EmailLogMasking;
@@ -223,7 +224,7 @@ public class PermissionManagementController extends BaseApiController {
         
         if (!isAdmin) {
             log.warn("⚠️ 관리자 권한이 없습니다: 역할={}", currentUserRole);
-            throw new RuntimeException("권한이 없습니다. 관리자만 권한을 관리할 수 있습니다.");
+            throw new ForbiddenException("권한이 없습니다. 관리자만 권한을 관리할 수 있습니다.");
         }
 
         log.info("🔍 관리 가능한 권한 조회 요청: 사용자 역할={}", currentUserRole);
@@ -295,7 +296,7 @@ public class PermissionManagementController extends BaseApiController {
         
         if (!isAdmin) {
             log.warn("❌ 관리자 권한 없음: 역할={}", currentUserRole);
-            throw new RuntimeException("권한이 없습니다. 관리자만 권한을 변경할 수 있습니다.");
+            throw new ForbiddenException("권한이 없습니다. 관리자만 권한을 변경할 수 있습니다.");
         }
         
         String roleName = (String) request.get("roleName");

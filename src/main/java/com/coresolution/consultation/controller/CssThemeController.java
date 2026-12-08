@@ -1,5 +1,6 @@
 package com.coresolution.consultation.controller;
 
+import com.coresolution.consultation.security.PublicEndpoint;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -47,6 +48,7 @@ public class CssThemeController extends BaseApiController {
     /**
      * 모든 활성화된 테마 목록 조회
      */
+    @PublicEndpoint(reason = "Login-screen CSS themes GET; SecurityConfig GET permitAll")
     @GetMapping("/themes")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getAllActiveThemes() {
         log.info("🎨 활성화된 CSS 테마 목록 조회");
@@ -62,6 +64,7 @@ public class CssThemeController extends BaseApiController {
     /**
      * 기본 테마 조회
      */
+    @PublicEndpoint(reason = "Login-screen CSS themes GET; SecurityConfig GET permitAll")
     @GetMapping("/themes/default")
     public ResponseEntity<ApiResponse<CssThemeMetadata>> getDefaultTheme() {
         log.info("🎨 기본 CSS 테마 조회");
@@ -76,6 +79,7 @@ public class CssThemeController extends BaseApiController {
     /**
      * 특정 테마의 색상 설정 조회
      */
+    @PublicEndpoint(reason = "Login-screen CSS themes GET; SecurityConfig GET permitAll")
     @GetMapping("/themes/{themeName}/colors")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getThemeColors(@PathVariable String themeName) {
         log.info("🎨 테마 색상 설정 조회: {}", themeName);
@@ -97,6 +101,7 @@ public class CssThemeController extends BaseApiController {
     /**
      * 특정 테마의 특정 색상 값 조회
      */
+    @PublicEndpoint(reason = "Login-screen CSS themes GET; SecurityConfig GET permitAll")
     @GetMapping("/themes/{themeName}/colors/{colorKey}")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getThemeColor(
             @PathVariable String themeName,
@@ -124,6 +129,7 @@ public class CssThemeController extends BaseApiController {
     /**
      * 특정 테마의 특정 카테고리 색상들 조회
      */
+    @PublicEndpoint(reason = "Login-screen CSS themes GET; SecurityConfig GET permitAll")
     @GetMapping("/themes/{themeName}/categories/{category}")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getThemeColorsByCategory(
             @PathVariable String themeName,
@@ -148,6 +154,7 @@ public class CssThemeController extends BaseApiController {
     /**
      * 상담사별 색상 조회
      */
+    @PublicEndpoint(reason = "Login-screen CSS themes GET; SecurityConfig GET permitAll")
     @GetMapping("/consultant-colors")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getConsultantColors(@RequestParam(defaultValue = "default") String themeName) {
         log.info("🎨 상담사별 색상 조회: {}", themeName);
@@ -246,6 +253,7 @@ public class CssThemeController extends BaseApiController {
     /**
      * 테마 존재 여부 확인
      */
+    @PublicEndpoint(reason = "Login-screen CSS themes GET; SecurityConfig GET permitAll")
     @GetMapping("/themes/{themeName}/exists")
     public ResponseEntity<ApiResponse<Map<String, Object>>> checkThemeExists(@PathVariable String themeName) {
         log.info("🎨 테마 존재 여부 확인: {}", themeName);

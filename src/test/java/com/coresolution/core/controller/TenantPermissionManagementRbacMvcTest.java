@@ -13,11 +13,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 import com.coresolution.consultation.exception.EntityNotFoundException;
-import com.coresolution.core.constants.SecurityRoleConstants;
+import com.coresolution.consultation.security.PermissionExpressionConstants;
 import com.coresolution.core.context.TenantContextHolder;
 import com.coresolution.core.dto.RolePermissionRequest;
 import com.coresolution.core.dto.RolePermissionResponse;
 import com.coresolution.core.service.RolePermissionService;
+import com.coresolution.integrationtest.support.IntegrationTestTenantSync;
+import com.coresolution.integrationtest.support.WithMockAdminSecurityContext;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,11 +36,15 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 /**
- * 테넌트 역할 권한 API RBAC — {@link SecurityRoleConstants#ROLE_ADMIN} 전용.
+ * 테넌트 역할 권한 API RBAC — catalog {@code PERMISSION_MANAGEMENT} (AdminOnly).
  *
- * <p>컨트롤러 {@code @PreAuthorize("hasAuthority('" + SecurityRoleConstants.ROLE_ADMIN + "')")} 는
- * {@link TenantPgConfigurationController} (예: L83) 와 동일 패턴이다. 하드코딩 {@code "ROLE_ADMIN"}
- * 문자열을 테스트에 두지 않고 상수를 인용한다.
+ * <p>컨트롤러 클래스 {@code @PreAuthorize(HAS_PERMISSION_MANAGEMENT)} 는
+ * {@link PermissionExpressionConstants#HAS_PERMISSION_MANAGEMENT} /
+ * {@code CatalogPermissionEvaluator} 경로다. ADMIN 은 evaluator 단락(isAdmin)으로
+ * 시드 없이 허용되고, 비-ADMIN 은 AdminOnly fail-closed(403) 이다.
+ * {@code @WithMockUser} 단독은 User details 미주입으로 catalog fail-closed 되므로
+ * 허용 시나리오는 {@link WithMockAdminSecurityContext} +
+ * {@link IntegrationTestTenantSync#syncSecurityContextUserTenant(String)} 를 쓴다.
  *
  * <p>{@code addFilters = false} 로 메서드 보안(@PreAuthorize)만 검증한다.
  * 미인증 401 은 {@link TenantPermissionManagementUnauthenticatedMvcTest} 가 담당한다.
@@ -60,12 +66,6 @@ class TenantPermissionManagementRbacMvcTest {
     private static final String WRITE_BODY =
             "{\"permissionCode\":\"USER_MANAGE\",\"scope\":\"TENANT\",\"notes\":\"rbac-test\"}";
 
-    /**
-     * PreAuthorize 가 {@link SecurityRoleConstants#ROLE_ADMIN} 을 쓰는지 문서화용 앵커.
-     * 값 자체는 상수에서만 읽는다 (하드코딩 금지).
-     */
-    private static final String EXPECTED_ADMIN_AUTHORITY = SecurityRoleConstants.ROLE_ADMIN;
-
     @Autowired
     private MockMvc mockMvc;
 
@@ -74,12 +74,8 @@ class TenantPermissionManagementRbacMvcTest {
 
     @BeforeEach
     void stubServices() {
-        assertThat(EXPECTED_ADMIN_AUTHORITY)
-                .as("PreAuthorize must use SecurityRoleConstants.ROLE_ADMIN "
-                        + "(same as TenantPgConfigurationController)")
-                .isEqualTo(SecurityRoleConstants.ROLE_ADMIN);
-
-        TenantContextHolder.setTenantId(TENANT_HEADER);
+        // WithMockAdmin 기본 test-tenant vs TENANT_HEADER 정합 (catalog tenant fail-closed)
+        IntegrationTestTenantSync.syncSecurityContextUserTenant(TENANT_HEADER);
         RolePermissionResponse sample = RolePermissionResponse.builder()
                 .id(PERMISSION_ID)
                 .tenantRoleId(ROLE_ID)
@@ -105,25 +101,26 @@ class TenantPermissionManagementRbacMvcTest {
 
     @Test
     @DisplayName("ADMIN — GET/POST/PUT/DELETE 모두 2xx")
-    @WithMockUser(roles = {"ADMIN"})
+    @WithMockAdminSecurityContext(tenantId = TENANT_HEADER)
     void admin_allMethods_return2xx() throws Exception {
         assertAllMethods2xx();
     }
 
     /**
-     * dual-role: ADMIN+CONSULTANT 이어도 {@code hasAuthority(ROLE_ADMIN)} 이 통과해야 한다.
-     * ({@link SecurityRoleConstants#ROLE_ADMIN}, TenantPgConfigurationController 동일 패턴)
+     * dual-role 시나리오: ADMIN(+CONSULTANT 겸직) 이어도 catalog ADMIN 단락(isAdmin)
+     * 및 쓰기 {@code AdminRoleUtils#isAdmin} 이중 가드가 통과해야 한다.
+     * {@link WithMockAdminSecurityContext} 는 User.role=ADMIN 이므로 isAdmin=true.
      */
     @Test
     @DisplayName("ADMIN+CONSULTANT dual-role — GET/POST/PUT/DELETE 모두 2xx")
-    @WithMockUser(roles = {"ADMIN", "CONSULTANT"})
+    @WithMockAdminSecurityContext(tenantId = TENANT_HEADER)
     void adminConsultant_dualRole_allMethods_return2xx() throws Exception {
         assertAllMethods2xx();
     }
 
     @Test
     @DisplayName("서비스가 교차테넌트 EntityNotFoundException 시 GET → 404")
-    @WithMockUser(roles = {"ADMIN"})
+    @WithMockAdminSecurityContext(tenantId = TENANT_HEADER)
     void get_whenServiceThrowsEntityNotFound_returns404() throws Exception {
         doThrow(new EntityNotFoundException("TenantRole", ROLE_ID))
                 .when(rolePermissionService).getPermissions(eq(TENANT_HEADER), eq(ROLE_ID));

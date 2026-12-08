@@ -22,6 +22,7 @@ import {
   MAPPING_DATE_KIND,
   resolveMappingPrimaryDateDisplay
 } from '../integrated-schedule/utils/mappingDateDisplay';
+import { MAPPING_STATUS_LABELS } from '../../../../constants/mapping';
 
 const formatDate = (dateString) => {
   if (!dateString) return 'N/A';
@@ -109,7 +110,10 @@ const MappingListRow = ({
     mapping.erpTransactionId ||
     mapping.paymentConfirmed === true;
 
-  const statusLabel = statusInfo.label || mapping.status || 'N/A';
+  const statusLabel = statusInfo.label
+    || MAPPING_STATUS_LABELS[mapping.status]
+    || mapping.status
+    || 'N/A';
   const badgeVariant = statusInfo.variant === 'secondary' ? 'neutral' : (statusInfo.variant || undefined);
   const primaryDate = resolveMappingPrimaryDateDisplay(mapping);
   const listDate = resolveListDatePresentation(mapping);

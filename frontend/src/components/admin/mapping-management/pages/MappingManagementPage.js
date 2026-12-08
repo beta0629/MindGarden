@@ -47,7 +47,7 @@ import {
   ADMIN_DASHBOARD_LIST_PAGE,
   ADMIN_DASHBOARD_LIST_PAGE_SIZE
 } from '../../../../constants/adminDashboardWidgetConstants';
-import { MAPPING_STATUS } from '../../../../constants/mapping';
+import { MAPPING_STATUS, MAPPING_STATUS_LABELS } from '../../../../constants/mapping';
 import {
   mergeUnpaidSoftMappings,
   PENDING_PAYMENT_DIRTY_DEFAULT_AGE_HOURS
@@ -339,11 +339,13 @@ const MappingManagementPage = () => {
       INACTIVE: t('admin:mapping.page.status.inactive'),
       PENDING_PAYMENT: t('admin:mapping.page.status.pendingPayment'),
       PAYMENT_CONFIRMED: t('admin:mapping.page.status.paymentConfirmed'),
+      DEPOSIT_PENDING: MAPPING_STATUS_LABELS[MAPPING_STATUS.DEPOSIT_PENDING],
+      DEPOSIT_CONFIRMED: MAPPING_STATUS_LABELS[MAPPING_STATUS.DEPOSIT_CONFIRMED],
       TERMINATED: t('admin:mapping.page.status.terminated'),
       SESSIONS_EXHAUSTED: t('admin:mapping.page.status.sessionsExhausted'),
       SUSPENDED: t('admin:mapping.page.status.suspended')
     };
-    return statusMap[status] || status;
+    return statusMap[status] || MAPPING_STATUS_LABELS[status] || status;
   };
 
   const getStatusColor = (status) => {
@@ -416,6 +418,16 @@ const MappingManagementPage = () => {
   const buildFallbackStatusInfo = () => ({
     PENDING_PAYMENT: { label: t('admin:mapping.page.status.depositPending'), color: 'var(--mg-warning-500)', icon: null },
     PAYMENT_CONFIRMED: { label: t('admin:mapping.page.status.depositConfirmed'), color: 'var(--mg-info-500)', icon: null },
+    DEPOSIT_PENDING: {
+      label: MAPPING_STATUS_LABELS[MAPPING_STATUS.DEPOSIT_PENDING],
+      color: 'var(--mg-info-500)',
+      icon: null
+    },
+    DEPOSIT_CONFIRMED: {
+      label: MAPPING_STATUS_LABELS[MAPPING_STATUS.DEPOSIT_CONFIRMED],
+      color: 'var(--mg-info-500)',
+      icon: null
+    },
     ACTIVE: { label: t('admin:mapping.page.status.active'), color: 'var(--mg-success-500)', icon: null },
     TERMINATED: { label: t('admin:mapping.page.status.ended'), color: 'var(--mg-error-500)', icon: null },
     SESSIONS_EXHAUSTED: { label: t('admin:mapping.page.status.sessionsExhaustedShort'), color: 'var(--mg-purple-500)', icon: null },

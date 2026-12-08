@@ -137,21 +137,6 @@ public class Domain2ProbeControllers {
     }
 
     @RestController
-    @RequestMapping("/api/v1/permissions/staff")
-    @PreAuthorize(PermissionExpressionConstants.HAS_PERMISSION_MANAGEMENT)
-    static class TenantStaffPermissionProbe {
-        @PostMapping("/grant")
-        ResponseEntity<Map<String, Object>> grant() {
-            return ok();
-        }
-
-        @PostMapping("/revoke")
-        ResponseEntity<Map<String, Object>> revoke() {
-            return ok();
-        }
-    }
-
-    @RestController
     @RequestMapping("/api/v1/permissions")
     @PreAuthorize(PermissionExpressionConstants.HAS_PERMISSION_MANAGEMENT)
     static class PermissionCatalogReadProbe {

@@ -387,43 +387,4 @@ public class StoredProcedureServiceImpl implements StoredProcedureService {
             throw new RuntimeException("매핑 수정 권한 확인에 실패했습니다: " + e.getMessage(), e);
         }
     }
-    
-    // ==================== 동적 권한 관리 메서드들 ====================
-    
-    @Override
-    @Transactional(readOnly = true)
-    public Map<String, Object> checkUserPermission(String roleName, String permissionCode) {
-        log.info("🔍 사용자 권한 확인: 역할={}, 권한={}", roleName, permissionCode);
-        
-        try {
-            // 기본적으로 false 반환 (실제 구현은 DynamicPermissionService에서)
-            Map<String, Object> result = new HashMap<>();
-            result.put("hasPermission", false);
-            result.put("roleName", roleName);
-            result.put("permissionCode", permissionCode);
-            result.put("message", "권한 확인은 DynamicPermissionService를 사용하세요");
-            
-            return result;
-        } catch (Exception e) {
-            log.error("❌ 사용자 권한 확인 실패: 역할={}, 권한={}", roleName, permissionCode, e);
-            throw new RuntimeException("사용자 권한 확인에 실패했습니다: " + e.getMessage(), e);
-        }
-    }
-    
-    @Override
-    @Transactional(readOnly = true)
-    public List<Map<String, Object>> getUserPermissions(String roleName) {
-        log.info("🔍 사용자 권한 목록 조회: 역할={}", roleName);
-        
-        try {
-            // 빈 목록 반환 (실제 구현은 DynamicPermissionService에서)
-            List<Map<String, Object>> permissions = new ArrayList<>();
-            
-            log.info("✅ 사용자 권한 목록 조회 완료: 역할={}, 권한 수=0", roleName);
-            return permissions;
-        } catch (Exception e) {
-            log.error("❌ 사용자 권한 목록 조회 실패: 역할={}", roleName, e);
-            throw new RuntimeException("사용자 권한 목록 조회에 실패했습니다: " + e.getMessage(), e);
-        }
-    }
 }

@@ -6,6 +6,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.coresolution.consultation.exception.EntityNotFoundException;
+import com.coresolution.consultation.service.DynamicPermissionService;
 import com.coresolution.core.domain.TenantRole;
 import com.coresolution.core.dto.RolePermissionRequest;
 import com.coresolution.core.repository.RolePermissionRepository;
@@ -44,13 +45,16 @@ class RolePermissionServiceImplCrossTenantTest {
     private TenantRoleRepository tenantRoleRepository;
     @Mock
     private TenantAccessControlService accessControlService;
+    @Mock
+    private DynamicPermissionService dynamicPermissionService;
 
     private RolePermissionServiceImpl service;
 
     @BeforeEach
     void setUp() {
         service = new RolePermissionServiceImpl(
-                permissionRepository, tenantRoleRepository, accessControlService);
+                permissionRepository, tenantRoleRepository, accessControlService,
+                dynamicPermissionService);
     }
 
     @Test

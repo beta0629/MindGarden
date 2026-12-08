@@ -42,6 +42,7 @@ import lombok.extern.slf4j.Slf4j;
 public class TenantRoleServiceImpl implements TenantRoleService {
 
     private static final String ENTITY_TENANT_ROLE = "TenantRole";
+    private static final String ENTITY_ROLE_TEMPLATE = "RoleTemplate";
 
     private final TenantRoleRepository tenantRoleRepository;
     private final RoleTemplateRepository roleTemplateRepository;
@@ -153,7 +154,8 @@ public class TenantRoleServiceImpl implements TenantRoleService {
         
         // 템플릿 조회
         RoleTemplate template = roleTemplateRepository.findByRoleTemplateIdAndIsDeletedFalse(roleTemplateId)
-                .orElseThrow(() -> new RuntimeException(RoleConstants.formatError(RoleConstants.ERROR_TEMPLATE_NOT_FOUND, roleTemplateId)));
+                .orElseThrow(() -> new EntityNotFoundException(ENTITY_ROLE_TEMPLATE, roleTemplateId,
+                        RoleConstants.formatError(RoleConstants.ERROR_TEMPLATE_NOT_FOUND, roleTemplateId)));
         
         // 템플릿 기반 역할 생성
         String tenantRoleId = UUID.randomUUID().toString();

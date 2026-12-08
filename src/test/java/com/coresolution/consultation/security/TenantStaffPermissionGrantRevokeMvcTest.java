@@ -8,10 +8,12 @@ import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import java.util.List;
+import java.util.stream.Stream;
 import com.coresolution.consultation.constant.AdminCatalogPermissions;
 import com.coresolution.consultation.constant.AdminOnlyCatalogPermissions;
 import com.coresolution.consultation.constant.AuditAction;
@@ -28,6 +30,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -44,8 +49,8 @@ import org.springframework.test.web.servlet.MvcResult;
 /**
  * 센터 STAFF 단일 권한 grant/revoke MockMvc.
  *
- * <p>ADMIN 200 · STAFF/CONSULTANT/CLIENT 403 · 미인증 401 ·
- * ErpRestricted/AdminOnly 부여 403 · 교차 테넌트 미호출.</p>
+ * <p>ADMIN 200 · STAFF/CONSULTANT/CLIENT 403(+ GRANT_DENIED/REVOKE_DENIED 감사) · 미인증 401 ·
+ * ErpRestricted/AdminOnly 부여 403(존재검사 전 가드) · 교차 테넌트 미호출.</p>
  *
  * @author MindGarden
  * @since 2026-12-08
@@ -163,37 +168,66 @@ class TenantStaffPermissionGrantRevokeMvcTest {
                 .grantPermission(anyString(), anyString(), anyString());
     }
 
+    static Stream<Arguments> nonAdminDenials() {
+        return Stream.of(
+                Arguments.of(UserRole.STAFF, GRANT_PATH, AuditAction.PERMISSION_GRANT, "GRANT_DENIED"),
+                Arguments.of(UserRole.STAFF, REVOKE_PATH, AuditAction.PERMISSION_REVOKE, "REVOKE_DENIED"),
+                Arguments.of(UserRole.CONSULTANT, GRANT_PATH, AuditAction.PERMISSION_GRANT, "GRANT_DENIED"),
+                Arguments.of(UserRole.CONSULTANT, REVOKE_PATH, AuditAction.PERMISSION_REVOKE,
+                        "REVOKE_DENIED"),
+                Arguments.of(UserRole.CLIENT, GRANT_PATH, AuditAction.PERMISSION_GRANT, "GRANT_DENIED"),
+                Arguments.of(UserRole.CLIENT, REVOKE_PATH, AuditAction.PERMISSION_REVOKE, "REVOKE_DENIED")
+        );
+    }
+
+    @ParameterizedTest(name = "{0} {1} → 403 + {3} 감사 1행")
+    @MethodSource("nonAdminDenials")
+    @DisplayName("비관리자 grant/revoke → 403 + 거부 감사 1행 (PII 없음, DPS 쓰기 미호출)")
+    void nonAdmin_returns403_withDenialAudit(UserRole role, String path,
+            AuditAction expectedAction, String expectedLabel) throws Exception {
+        authenticate(role, TENANT_A);
+
+        MvcResult result = mockMvc.perform(post(path)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"permissionCode\":\"" + GRANTABLE + "\"}"))
+                .andReturn();
+
+        assertThat(result.getResponse().getStatus()).isEqualTo(403);
+        verify(dynamicPermissionService, never())
+                .grantPermission(anyString(), anyString(), anyString());
+        verify(dynamicPermissionService, never()).revokePermissionIfPresent(anyString(), anyString());
+        verify(dynamicPermissionService, never()).clearPermissionCache();
+
+        ArgumentCaptor<AuditLog> auditCaptor = ArgumentCaptor.forClass(AuditLog.class);
+        verify(auditLogService, times(1)).record(auditCaptor.capture());
+        AuditLog logged = auditCaptor.getValue();
+        assertThat(logged.getAction()).isEqualTo(expectedAction);
+        assertThat(logged.getTenantId()).isEqualTo(TENANT_A);
+        assertThat(logged.getActorUserId()).isEqualTo(800L + role.ordinal());
+        assertThat(logged.getActorRole()).isEqualTo(role.getValue());
+        assertThat(logged.getMetadataJson())
+                .contains("\"action\":\"" + expectedLabel + "\"")
+                .contains("\"permissionCode\":\"" + GRANTABLE + "\"")
+                .contains("\"roleName\":\"STAFF\"")
+                .doesNotContain("@");
+    }
+
     @Test
-    @DisplayName("STAFF grant → 403")
-    void staff_grant_returns403() throws Exception {
+    @DisplayName("비관리자 거부 감사 저장 실패해도 403 유지(fail-closed, 500·권한 상승 없음)")
+    void nonAdmin_denialAuditFailure_stillReturns403() throws Exception {
         authenticate(UserRole.STAFF, TENANT_A);
+        org.mockito.Mockito.when(auditLogService.record(any(AuditLog.class)))
+                .thenThrow(new IllegalStateException("audit-down"));
+
         MvcResult result = mockMvc.perform(post(GRANT_PATH)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"permissionCode\":\"" + GRANTABLE + "\"}"))
                 .andReturn();
-        assertThat(result.getResponse().getStatus()).isEqualTo(403);
-    }
 
-    @Test
-    @DisplayName("CONSULTANT grant → 403")
-    void consultant_grant_returns403() throws Exception {
-        authenticate(UserRole.CONSULTANT, TENANT_A);
-        MvcResult result = mockMvc.perform(post(GRANT_PATH)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"permissionCode\":\"" + GRANTABLE + "\"}"))
-                .andReturn();
         assertThat(result.getResponse().getStatus()).isEqualTo(403);
-    }
-
-    @Test
-    @DisplayName("CLIENT revoke → 403")
-    void client_revoke_returns403() throws Exception {
-        authenticate(UserRole.CLIENT, TENANT_A);
-        MvcResult result = mockMvc.perform(post(REVOKE_PATH)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"permissionCode\":\"" + GRANTABLE + "\"}"))
-                .andReturn();
-        assertThat(result.getResponse().getStatus()).isEqualTo(403);
+        verify(auditLogService, times(1)).record(any(AuditLog.class));
+        verify(dynamicPermissionService, never())
+                .grantPermission(anyString(), anyString(), anyString());
     }
 
     @Test
@@ -211,9 +245,14 @@ class TenantStaffPermissionGrantRevokeMvcTest {
     }
 
     @Test
-    @DisplayName("ADMIN grant OPS_SYSTEM_CONFIG → 403")
+    @DisplayName("ADMIN grant OPS_SYSTEM_CONFIG → 403(400 아님) · 존재검사 전 가드 + GRANT_DENIED 감사")
     void admin_grant_opsSystemConfig_returns403() throws Exception {
         authenticate(UserRole.ADMIN, TENANT_A);
+
+        // 존재검사가 먼저면 400 이 나는 조건 — 가드가 우선이면 403
+        org.mockito.Mockito.when(dynamicPermissionService
+                        .permissionExists(AdminOnlyCatalogPermissions.OPS_SYSTEM_CONFIG))
+                .thenReturn(false);
 
         MvcResult result = mockMvc.perform(post(GRANT_PATH)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -222,6 +261,15 @@ class TenantStaffPermissionGrantRevokeMvcTest {
                 .andReturn();
 
         assertThat(result.getResponse().getStatus()).isEqualTo(403);
+        verify(dynamicPermissionService, never()).permissionExists(anyString());
+        verify(dynamicPermissionService, never())
+                .grantPermission(anyString(), anyString(), anyString());
+        ArgumentCaptor<AuditLog> auditCaptor = ArgumentCaptor.forClass(AuditLog.class);
+        verify(auditLogService, times(1)).record(auditCaptor.capture());
+        assertThat(auditCaptor.getValue().getAction()).isEqualTo(AuditAction.PERMISSION_GRANT);
+        assertThat(auditCaptor.getValue().getMetadataJson())
+                .contains("\"action\":\"GRANT_DENIED\"")
+                .contains(AdminOnlyCatalogPermissions.OPS_SYSTEM_CONFIG);
     }
 
     @Test

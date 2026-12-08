@@ -3,6 +3,7 @@ package com.coresolution.core.service.impl;
 import com.coresolution.consultation.constant.AdminOnlyCatalogPermissions;
 import com.coresolution.consultation.constant.ErpRestrictedPermissions;
 import com.coresolution.consultation.exception.EntityNotFoundException;
+import com.coresolution.consultation.service.DynamicPermissionService;
 import com.coresolution.core.domain.RolePermission;
 import com.coresolution.core.domain.TenantRole;
 import com.coresolution.core.dto.RolePermissionRequest;
@@ -39,10 +40,12 @@ public class RolePermissionServiceImpl implements RolePermissionService {
 
     private static final String ENTITY_TENANT_ROLE = "TenantRole";
     private static final String ENTITY_ROLE_PERMISSION = "RolePermission";
+    private static final String ENTITY_PERMISSION_CATALOG = "권한";
 
     private final RolePermissionRepository permissionRepository;
     private final TenantRoleRepository tenantRoleRepository;
     private final TenantAccessControlService accessControlService;
+    private final DynamicPermissionService dynamicPermissionService;
 
     @Override
     @Transactional(readOnly = true)
@@ -68,6 +71,7 @@ public class RolePermissionServiceImpl implements RolePermissionService {
         accessControlService.validateTenantAccess(tenantId);
         requireRoleInTenant(tenantId, tenantRoleId);
         rejectRestrictedPermissionCode(request.getPermissionCode());
+        requirePermissionInCatalog(request.getPermissionCode());
 
         // 중복 확인
         if (permissionRepository.existsByTenantRoleIdAndPermissionCode(tenantRoleId, request.getPermissionCode())) {
@@ -106,6 +110,7 @@ public class RolePermissionServiceImpl implements RolePermissionService {
         if (request.getPermissionCode() != null
             && !request.getPermissionCode().equals(permission.getPermissionCode())) {
             rejectRestrictedPermissionCode(request.getPermissionCode());
+            requirePermissionInCatalog(request.getPermissionCode());
             if (permissionRepository.existsByTenantRoleIdAndPermissionCode(
                 permission.getTenantRoleId(), request.getPermissionCode())) {
                 throw new RuntimeException("이미 존재하는 권한 코드입니다: " + request.getPermissionCode());
@@ -161,6 +166,18 @@ public class RolePermissionServiceImpl implements RolePermissionService {
             log.warn("테넌트 역할 권한 쓰기 거부: ErpRestricted/AdminOnly code={}", permissionCode);
             throw new AccessDeniedException(
                     "운영재무·ADMIN 전용 권한은 테넌트 역할에 부여할 수 없습니다.");
+        }
+    }
+
+    /**
+     * 권한 카탈로그({@code permissions})에 등록된 코드인지 확인한다.
+     *
+     * @param permissionCode 권한 코드
+     * @throws EntityNotFoundException 카탈로그에 없는 코드(누락 포함)
+     */
+    private void requirePermissionInCatalog(String permissionCode) {
+        if (permissionCode == null || !dynamicPermissionService.permissionExists(permissionCode)) {
+            throw new EntityNotFoundException(ENTITY_PERMISSION_CATALOG, permissionCode);
         }
     }
 

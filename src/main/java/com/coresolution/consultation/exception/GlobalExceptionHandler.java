@@ -36,6 +36,7 @@ import org.springframework.core.NestedExceptionUtils;
 import org.springframework.core.convert.ConversionFailedException;
 import org.springframework.validation.BindException;
 import org.springframework.transaction.TransactionSystemException;
+import org.springframework.web.HttpMediaTypeNotAcceptableException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
@@ -1422,6 +1423,20 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(error);
     }
     
+    /**
+     * HttpMediaTypeNotAcceptableException 처리
+     * HTTP 406 Not Acceptable (예: produces=text/html 핸들러에 Accept: application/json 만 보낸 경우 500 이 아닌 406)
+     *
+     * <p>본문 없이 상태만 반환한다 — 핸들러가 생산할 수 없는 타입을 요청한 상황이라 오류 본문도 협상에 실패할 수 있다.</p>
+     */
+    @ExceptionHandler(HttpMediaTypeNotAcceptableException.class)
+    public ResponseEntity<Void> handleMediaTypeNotAcceptable(
+            HttpMediaTypeNotAcceptableException e, HttpServletRequest request) {
+        log.warn("Not acceptable media type: path={}, method={}",
+                ApiUriSanitizer.forLogging(request.getRequestURI()), request.getMethod());
+        return ResponseEntity.status(HttpStatus.NOT_ACCEPTABLE).build();
+    }
+
     /**
      * HttpRequestMethodNotSupportedException 처리
      * HTTP 405 Method Not Allowed (잘못된 HTTP 메서드는 500이 아닌 405)

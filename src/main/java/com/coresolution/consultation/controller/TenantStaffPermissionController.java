@@ -5,7 +5,6 @@ import java.util.Map;
 import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.dto.StaffPermissionCodeRequest;
 import com.coresolution.consultation.entity.User;
-import com.coresolution.consultation.security.PermissionExpressionConstants;
 import com.coresolution.consultation.service.TenantStaffPermissionService;
 import com.coresolution.consultation.utils.SessionUtils;
 import com.coresolution.core.context.TenantContextHolder;
@@ -29,7 +28,8 @@ import org.springframework.web.bind.annotation.RestController;
  * <p>전체 역할 덮어쓰기({@code POST /api/v1/permissions/role-permissions})와 분리된
  * 전용 엔드포인트. 대상 역할은 STAFF 고정(CONSULTANT/CLIENT/ADMIN 미지원).</p>
  *
- * <p>호출 권한: {@code PERMISSION_MANAGEMENT} + ADMIN fail-closed.
+ * <p>호출 권한: 컨트롤러는 로그인만 강제하고, ADMIN 판정·거부 감사(GRANT_DENIED/REVOKE_DENIED)는
+ * 서비스가 fail-closed 로 수행한다(비관리자 403 도 감사에 남기기 위함).
  * 제한 코드(ErpRestricted/AdminOnly) 부여는 거부, 회수는 오부여 정리용으로 허용.</p>
  *
  * @author MindGarden
@@ -39,7 +39,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1/permissions/staff")
 @RequiredArgsConstructor
-@PreAuthorize(PermissionExpressionConstants.HAS_PERMISSION_MANAGEMENT)
+@PreAuthorize("isAuthenticated()")
 public class TenantStaffPermissionController extends BaseApiController {
 
     private final TenantStaffPermissionService tenantStaffPermissionService;
@@ -55,7 +55,7 @@ public class TenantStaffPermissionController extends BaseApiController {
     public ResponseEntity<ApiResponse<Map<String, Object>>> grant(
             @RequestBody StaffPermissionCodeRequest request,
             HttpSession session) {
-        User actor = requireAdminCaller(session);
+        User actor = requireAuthenticatedCaller(session);
         String tenantId = requireCurrentTenant(actor);
         String permissionCode = request != null ? request.getPermissionCode() : null;
 
@@ -76,7 +76,7 @@ public class TenantStaffPermissionController extends BaseApiController {
     public ResponseEntity<ApiResponse<Map<String, Object>>> revoke(
             @RequestBody StaffPermissionCodeRequest request,
             HttpSession session) {
-        User actor = requireAdminCaller(session);
+        User actor = requireAuthenticatedCaller(session);
         String tenantId = requireCurrentTenant(actor);
         String permissionCode = request != null ? request.getPermissionCode() : null;
 
@@ -84,13 +84,13 @@ public class TenantStaffPermissionController extends BaseApiController {
         return success("STAFF 권한이 회수되었습니다.", resultBody(permissionCode));
     }
 
-    private User requireAdminCaller(HttpSession session) {
+    /**
+     * 로그인 사용자만 강제한다. ADMIN 판정은 거부 감사를 남기는 서비스 계층이 담당한다.
+     */
+    private User requireAuthenticatedCaller(HttpSession session) {
         User currentUser = SessionUtils.getCurrentUser(session);
         if (currentUser == null || currentUser.getRole() == null) {
             throw new AccessDeniedException("로그인이 필요합니다.");
-        }
-        if (!currentUser.getRole().isAdmin()) {
-            throw new AccessDeniedException("관리자만 STAFF 권한을 부여·회수할 수 있습니다.");
         }
         return currentUser;
     }

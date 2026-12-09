@@ -236,13 +236,13 @@ class AdminApiAuthzHotfixRoleGuardTest {
     }
 
     @Test
-    @DisplayName("business-time — STAFF·CONSULTANT·CLIENT 403(GET 포함), ADMIN 허용")
+    @DisplayName("business-time — GET settings/check-time 는 ADMIN·STAFF, POST settings 는 ADMIN만; CONSULTANT·CLIENT 403")
     void businessTime_adminOnly() {
         when(businessTimeService.getAllBusinessTimeSettings()).thenReturn(Map.of("businessStartTime", "10:00"));
         when(businessTimeService.isBusinessTime(any())).thenReturn(true);
         when(businessTimeService.isLunchTime(any())).thenReturn(false);
 
-        for (UserRole denied : new UserRole[] {UserRole.STAFF, UserRole.CONSULTANT, UserRole.CLIENT}) {
+        for (UserRole denied : new UserRole[] {UserRole.CONSULTANT, UserRole.CLIENT}) {
             MockHttpSession session = sessionOf(denied);
             assertDenied(() -> businessTimeController.getBusinessTimeSettings(session));
             assertDenied(() -> businessTimeController.checkBusinessTime("10:00", session));
@@ -250,11 +250,22 @@ class AdminApiAuthzHotfixRoleGuardTest {
         }
         verifyNoInteractions(businessTimeService);
 
+        MockHttpSession staff = sessionOf(UserRole.STAFF);
+        businessTimeController.getBusinessTimeSettings(staff);
+        businessTimeController.checkBusinessTime("10:00", staff);
+        assertDenied(() -> businessTimeController.updateBusinessTimeSettings(validBusinessSettings(), staff));
+        verify(businessTimeService, times(1)).getAllBusinessTimeSettings();
+        verify(businessTimeService).isBusinessTime(any());
+        verify(businessTimeService, never()).updateBusinessTimeSettings(any());
+
         MockHttpSession admin = sessionOf(UserRole.ADMIN);
         businessTimeController.getBusinessTimeSettings(admin);
         businessTimeController.checkBusinessTime("10:00", admin);
-        verify(businessTimeService, times(1)).getAllBusinessTimeSettings();
-        verify(businessTimeService).isBusinessTime(any());
+        businessTimeController.updateBusinessTimeSettings(validBusinessSettings(), admin);
+        // GET×2 + POST 응답용 재조회 1
+        verify(businessTimeService, times(3)).getAllBusinessTimeSettings();
+        verify(businessTimeService, times(2)).isBusinessTime(any());
+        verify(businessTimeService).updateBusinessTimeSettings(any());
     }
 
     @Test

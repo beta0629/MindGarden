@@ -17,7 +17,12 @@ import lombok.extern.slf4j.Slf4j;
 /**
  * 업무 시간 및 정책 관리 컨트롤러
  *
- * <p>ADMIN 전용. STAFF·CONSULTANT·CLIENT 는 403.</p>
+ * <p>GET(settings·check-time): 테넌트 관리자·사무원({@link ResourceOwnerAccessGuard#requireTenantManagerAccess}).
+ * POST(settings): 테넌트 관리자만({@link ResourceOwnerAccessGuard#requireTenantAdminAccess}).
+ * CONSULTANT·CLIENT 는 전 엔드포인트 403.</p>
+ *
+ * <p>FE {@code businessTimeUtils.js}/{@code vacationTimeUtils.js} 가 호출하는 경로는
+ * GET/POST {@code /settings}, GET {@code /check-time} 뿐이며 별도 holiday/vacation admin GET 은 없다.</p>
  *
  * @author MindGarden
  * @version 1.0.0
@@ -33,17 +38,17 @@ public class BusinessTimeController {
     private final ResourceOwnerAccessGuard resourceOwnerAccessGuard;
 
     /**
-     * 모든 업무 시간 설정 조회
+     * 모든 업무 시간 설정 조회 (ADMIN·STAFF).
      *
      * @param session HTTP 세션
      * @return 설정
      */
     @GetMapping("/settings")
     public ResponseEntity<Map<String, Object>> getBusinessTimeSettings(HttpSession session) {
-        resourceOwnerAccessGuard.requireTenantAdminAccess(session);
+        resourceOwnerAccessGuard.requireTenantManagerAccess(session);
         Map<String, Object> settings = businessTimeService.getAllBusinessTimeSettings();
 
-        log.info("🕐 업무 시간 설정 조회 성공: {}", settings);
+        log.info("🕐 업무 시간 설정 조회 성공");
 
         return ResponseEntity.ok(Map.of(
             "success", true,
@@ -53,7 +58,7 @@ public class BusinessTimeController {
     }
 
     /**
-     * 업무 시간 설정 업데이트
+     * 업무 시간 설정 업데이트 (ADMIN 전용).
      *
      * @param settings 설정 본문
      * @param session  HTTP 세션
@@ -64,7 +69,7 @@ public class BusinessTimeController {
             @RequestBody Map<String, Object> settings,
             HttpSession session) {
         resourceOwnerAccessGuard.requireTenantAdminAccess(session);
-        log.info("🕐 업무 시간 설정 업데이트 요청: {}", settings);
+        log.info("🕐 업무 시간 설정 업데이트 요청");
 
         // 입력값 검증
         validateBusinessTimeSettings(settings);
@@ -82,7 +87,7 @@ public class BusinessTimeController {
     }
 
     /**
-     * 특정 시간이 업무 시간인지 확인
+     * 특정 시간이 업무 시간인지 확인 (ADMIN·STAFF).
      *
      * @param time    시각 (HH:mm)
      * @param session HTTP 세션
@@ -92,7 +97,7 @@ public class BusinessTimeController {
     public ResponseEntity<Map<String, Object>> checkBusinessTime(
             @RequestParam String time,
             HttpSession session) {
-        resourceOwnerAccessGuard.requireTenantAdminAccess(session);
+        resourceOwnerAccessGuard.requireTenantManagerAccess(session);
         boolean isBusinessTime = businessTimeService.isBusinessTime(
             java.time.LocalTime.parse(time)
         );

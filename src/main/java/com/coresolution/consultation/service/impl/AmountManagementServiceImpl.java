@@ -175,6 +175,8 @@ public class AmountManagementServiceImpl implements AmountManagementService {
         amountInfo.put("remainingSessions", mapping.getRemainingSessions());
         amountInfo.put("mappingStatusDisplay", toMappingStatusDisplay(mapping.getStatus()));
         amountInfo.put("mappingPaymentStatusDisplay", toMappingPaymentStatusDisplay(mapping.getPaymentStatus()));
+        // 결제 참조 — 컨트롤러에서 PaymentReferenceVisibility 로 역할별 스크럽
+        amountInfo.put("paymentReference", mapping.getPaymentReference());
         
         // 정확한 거래 금액 결정
         Long accurateAmount = getAccurateTransactionAmount(mapping);

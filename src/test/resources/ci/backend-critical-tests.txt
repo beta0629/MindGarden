@@ -178,3 +178,9 @@
 # 2026-12-08 PR-I item6 — ops onboarding 메서드 PreAuthorize·빈 바디 403·missing 404
 **/OnboardingControllerAuthzTest.java
 **/PrfAuthzCleanupMvcTest.java
+
+# 2026-12-09 PR-J — admin mappings list/stats manager-only · client mapping ownership
+**/AdminOpsEndpointsRoleGuardTest.java
+**/AdminMappingsListAuthzTest.java
+**/AdminControllerGetMappingsByClientOwnershipGuardTest.java
+**/AdminApiGuardCoverageTest.java

@@ -20,7 +20,6 @@ PUBLIC CssThemeController#getThemeColorsByCategory # CSS 테마 색상 조회(Se
 # --- TODO (2026-10-04 release/dev 기준 미가드)
 TODO AdminController#checkEmailDuplicate # TODO 공통 가드(requireTenantManager 등) 추가 [GET /api/v1/admin/duplicate-check/email]
 TODO AdminController#checkPhoneDuplicate # TODO 공통 가드(requireTenantManager 등) 추가 [GET /api/v1/admin/duplicate-check/phone]
-TODO AdminController#getMappingsByClient # TODO 공통 가드(requireTenantManager 등) 추가 [GET /api/v1/admin/mappings/client]
 TODO AmountManagementController#checkAmountConsistency # TODO 공통 가드(requireTenantManager 등) 추가 [GET /api/v1/admin/amount-management/mappings/{mappingId}/consistency-check]
 TODO AmountManagementController#getIntegratedAmountInfo # TODO 공통 가드(requireTenantManager 등) 추가 [GET /api/v1/admin/amount-management/mappings/{mappingId}/amount-info]
 TODO AmountManagementController#recordAmountChange # TODO 공통 가드(requireTenantManager 등) 추가 [POST /api/v1/admin/amount-management/mappings/{mappingId}/record-change]

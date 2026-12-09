@@ -150,6 +150,8 @@ public class PermissionInitializationServiceImpl implements PermissionInitializa
         List<String> adminPermissions = getPermissionsFromCommonCode("ADMIN_PERMISSIONS");
 
         // CONSULTANT 권한 (제한적) — CREATE/MODIFY_SCHEDULES·MANAGE_SCHEDULE 시드 제외(PR-F)
+        // MAPPING_VIEW 유지: 센터 전체 GET /admin/mappings 는 manager 게이트로 403 이지만,
+        // self-scoped GET /admin/mappings/consultant/{id}/clients 에 필요. 시드 revoke Flyway 금지.
         List<String> consultantPermissions = List.of(
             "ACCESS_SCHEDULE_MANAGEMENT",
             "ACCESS_CONSULTATION_RECORDS", "CREATE_CONSULTATION_RECORDS",

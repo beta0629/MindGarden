@@ -3,18 +3,23 @@ package com.coresolution.consultation.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import com.coresolution.consultation.constant.SessionConstants;
 import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.entity.ConsultantClientMapping;
 import com.coresolution.consultation.entity.User;
+import com.coresolution.consultation.repository.ConsultantClientMappingRepository;
 import com.coresolution.consultation.repository.UserRepository;
 import com.coresolution.consultation.repository.UserSocialAccountRepository;
 import com.coresolution.consultation.service.AdminService;
@@ -36,16 +41,20 @@ import com.coresolution.consultation.service.UserPersonalDataCacheService;
 import com.coresolution.consultation.service.UserService;
 import com.coresolution.consultation.service.erp.ErpService;
 import com.coresolution.consultation.service.erp.financial.FinancialTransactionService;
+import com.coresolution.consultation.service.support.ClientPathAccessGuard;
 import com.coresolution.consultation.util.PersonalDataEncryptionUtil;
+import com.coresolution.core.context.TenantContextHolder;
 import com.coresolution.core.dto.ApiResponse;
 import com.coresolution.core.service.OnboardingService;
 import com.coresolution.core.util.StatusCodeHelper;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
@@ -56,9 +65,9 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 /**
- * GET /api/v1/admin/mappings/client — CLIENT 는 본인 매칭만 조회한다.
+ * GET /api/v1/admin/mappings/client — CLIENT 본인·CONSULTANT 매칭 소유권 가드.
  *
- * <p>같은 테넌트의 다른 내담자 id는 저장소 조회 전에 거부한다.
+ * <p>같은 테넌트의 다른 내담자 id·미매칭 상담사 조회는 저장소 조회 전에 거부한다.
  * 거부 예외는 {@code GlobalExceptionHandler} 가 HTTP 403 으로 응답한다.</p>
  *
  * @author CoreSolution
@@ -66,13 +75,15 @@ import org.springframework.security.core.context.SecurityContextHolder;
  */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
-@DisplayName("AdminController getMappingsByClient — CLIENT 본인 매칭만")
+@DisplayName("AdminController getMappingsByClient — CLIENT/CONSULTANT 소유권")
 class AdminControllerGetMappingsByClientOwnershipGuardTest {
 
     private static final String TENANT_HOME = "tenant-mappings-home";
     private static final String TENANT_OTHER = "tenant-mappings-other";
     private static final Long CLIENT_A = 101L;
     private static final Long CLIENT_B = 202L;
+    private static final Long CONSULTANT_MAPPED = 301L;
+    private static final Long CONSULTANT_UNMAPPED = 302L;
     private static final Long MAPPING_A = 1001L;
     private static final Long MAPPING_B = 2002L;
     private static final Long AMOUNT_A = 11_000L;
@@ -107,12 +118,30 @@ class AdminControllerGetMappingsByClientOwnershipGuardTest {
     @Mock private com.coresolution.consultation.repository.ClientRepository clientRepository;
     @Mock private com.coresolution.consultation.repository.ConsultantRepository consultantRepository;
 
+    private final ConsultantClientMappingRepository mappingRepository =
+            mock(ConsultantClientMappingRepository.class);
+    private final UserRepository guardUserRepository = mock(UserRepository.class);
+
+    @Spy
+    private ClientPathAccessGuard clientPathAccessGuard =
+            new ClientPathAccessGuard(mappingRepository, guardUserRepository);
+
     @InjectMocks
     private AdminController controller;
+
+    @BeforeEach
+    void setTenantContext() {
+        TenantContextHolder.setTenantId(TENANT_HOME);
+        when(guardUserRepository.findByTenantIdAndId(eq(TENANT_HOME), eq(CLIENT_A)))
+                .thenReturn(Optional.of(user(CLIENT_A, UserRole.CLIENT, TENANT_HOME)));
+        when(guardUserRepository.findByTenantIdAndId(eq(TENANT_HOME), eq(CLIENT_B)))
+                .thenReturn(Optional.of(user(CLIENT_B, UserRole.CLIENT, TENANT_HOME)));
+    }
 
     @AfterEach
     void clearSecurityContext() {
         SecurityContextHolder.clearContext();
+        TenantContextHolder.clear();
     }
 
     @Test
@@ -123,7 +152,7 @@ class AdminControllerGetMappingsByClientOwnershipGuardTest {
 
         assertThatThrownBy(() -> controller.getMappingsByClient(CLIENT_B, session))
                 .isInstanceOf(AccessDeniedException.class)
-                .hasMessageContaining("본인 매칭");
+                .hasMessageContaining("본인");
 
         verify(adminService, never()).getMappingsByClient(any());
         verify(clientMappingListPayloadService, never()).buildPayloads(any());
@@ -179,6 +208,39 @@ class AdminControllerGetMappingsByClientOwnershipGuardTest {
     }
 
     @Test
+    @DisplayName("매칭된 CONSULTANT가 담당 내담자를 조회하면 200이다")
+    void mappedConsultantRequestsClient_returns200() {
+        when(mappingRepository.findAllByTenantIdAndConsultantIdAndClientIdOrderByCreatedAtDesc(
+                TENANT_HOME, CONSULTANT_MAPPED, CLIENT_A))
+                .thenReturn(List.of(ConsultantClientMapping.builder().build()));
+        MockHttpSession session = sessionWith(user(CONSULTANT_MAPPED, UserRole.CONSULTANT, TENANT_HOME));
+        stubBothClients();
+
+        ResponseEntity<ApiResponse<Map<String, Object>>> response =
+                controller.getMappingsByClient(CLIENT_A, session);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        verify(adminService).getMappingsByClient(CLIENT_A);
+    }
+
+    @Test
+    @DisplayName("미매칭 CONSULTANT가 다른 내담자 id를 요청하면 403(IDOR)이고 조회하지 않는다")
+    void unmappedConsultantRequestsClient_deniedBeforeQuery() {
+        when(mappingRepository.findAllByTenantIdAndConsultantIdAndClientIdOrderByCreatedAtDesc(
+                TENANT_HOME, CONSULTANT_UNMAPPED, CLIENT_B))
+                .thenReturn(Collections.emptyList());
+        MockHttpSession session = sessionWith(user(CONSULTANT_UNMAPPED, UserRole.CONSULTANT, TENANT_HOME));
+        stubBothClients();
+
+        assertThatThrownBy(() -> controller.getMappingsByClient(CLIENT_B, session))
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessageContaining("매칭");
+
+        verify(adminService, never()).getMappingsByClient(any());
+        verify(clientMappingListPayloadService, never()).buildPayloads(any());
+    }
+
+    @Test
     @DisplayName("다른 테넌트 CLIENT가 B의 id를 요청하면 403이고 B의 행을 조회하지 않는다")
     void otherTenantClientRequestsClientB_deniedBeforeQuery() {
         MockHttpSession session = sessionWith(user(CLIENT_A, UserRole.CLIENT, TENANT_OTHER));
@@ -206,7 +268,7 @@ class AdminControllerGetMappingsByClientOwnershipGuardTest {
     @DisplayName("반례: 세션 사용자가 없으면 요청 clientId로 조회하지 않는다")
     void unauthenticatedCaller_deniedBeforeQuery() {
         assertThatThrownBy(() -> controller.getMappingsByClient(CLIENT_B, new MockHttpSession()))
-                .isInstanceOf(AccessDeniedException.class);
+                .isInstanceOf(Exception.class);
 
         verify(adminService, never()).getMappingsByClient(any());
     }

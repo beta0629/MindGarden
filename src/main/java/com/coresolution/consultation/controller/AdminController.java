@@ -163,13 +163,6 @@ public class AdminController extends BaseApiController {
     private static final int ADMIN_LIST_MAX_PAGE_SIZE = 200;
 
     /**
-     * CLIENT 가 본인 매칭이 아닌 clientId 를 조회할 때의 거부 사유.
-     * {@link com.coresolution.consultation.exception.GlobalExceptionHandler} 가 HTTP 403 으로 매핑한다.
-     */
-    private static final String DENIAL_MESSAGE_CLIENT_MAPPING_OWNERSHIP =
-            "본인 매칭 정보만 조회할 수 있습니다.";
-
-    /**
      * 목록 envelope — {@code {listKey: 현재 페이지, count: 전체 건수, page, size}} ({@link AdminListPaging}).
      */
     private static <T> Map<String, Object> toPagedListData(String listKey, List<T> all, Integer page,
@@ -899,41 +892,30 @@ public class AdminController extends BaseApiController {
     }
 
     /**
-     * 매칭 목록 조회에 사용할 내담자 id를 호출자 역할로 정한다.
+     * 매칭 목록 조회에 사용할 내담자 id를 호출자 역할·소유권으로 정한다.
      *
-     * <p>CLIENT 는 요청 값을 쓰지 않고 세션 사용자 id만 허용한다.
-     * 불일치이거나 호출자를 식별할 수 없으면 조회 전에 거부한다.</p>
+     * <p>{@link ClientPathAccessGuard#requireClientAccess} 로 검증한다.
+     * CLIENT 는 본인 id만, CONSULTANT 는 매칭된 내담자만, ADMIN·STAFF 는 같은 테넌트만 허용한다.
+     * CLIENT 는 요청 값을 쓰지 않고 세션 사용자 id로만 조회한다.</p>
      *
      * @param session           현재 세션
      * @param requestedClientId 쿼리 clientId
      * @return 조회에 사용할 내담자 id
-     * @throws org.springframework.security.access.AccessDeniedException 본인 외 조회
+     * @throws org.springframework.security.access.AccessDeniedException 소유권·매칭·테넌트 위반
      */
     private Long resolveMappingsClientIdForCaller(HttpSession session, Long requestedClientId) {
-        User currentUser = SessionUtils.getCurrentUser(session);
-        if (currentUser == null || currentUser.getRole() == null) {
-            throw new org.springframework.security.access.AccessDeniedException(
-                    DENIAL_MESSAGE_CLIENT_MAPPING_OWNERSHIP);
+        User caller = clientPathAccessGuard.requireClientAccess(session, requestedClientId);
+        if (caller.getRole() != null && caller.getRole().isClient()) {
+            return caller.getId();
         }
-        if (!currentUser.getRole().isClient()) {
-            return requestedClientId;
-        }
-        Long ownId = currentUser.getId();
-        if (ownId == null || !ownId.equals(requestedClientId)) {
-            log.warn("[security] client mapping ownership denied: userId={}, requestedClientId={}",
-                    ownId, requestedClientId);
-            throw new org.springframework.security.access.AccessDeniedException(
-                    DENIAL_MESSAGE_CLIENT_MAPPING_OWNERSHIP);
-        }
-        return ownId;
+        return requestedClientId;
     }
 
     /**
      * 내담자별 매칭 조회.
      *
-     * <p>CLIENT 역할은 쿼리 {@code clientId}를 신뢰하지 않는다. 세션 사용자 id와 다르면
-     * 저장소 조회 전에 거부하고, 같으면 세션 id로만 조회한다.
-     * ADMIN·STAFF·CONSULTANT 등 비내담자는 요청 id를 그대로 조회한다.
+     * <p>CLIENT 는 본인 id만, CONSULTANT 는 매칭된 내담자만, ADMIN·STAFF 는 같은 테넌트만
+     * {@link ClientPathAccessGuard#requireClientAccess} 로 허용한다.
      * 다른 테넌트 행은 {@link AdminService#getMappingsByClient(Long)} 가
      * 호출자 테넌트({@code TenantContextHolder})로만 조회하는 기존 경로를 유지한다.</p>
      *
@@ -941,11 +923,11 @@ public class AdminController extends BaseApiController {
      * {@code lineTotalMinor}, {@code paymentProvider})는
      * {@link ClientMappingListPayloadService} 가 채운다.</p>
      *
-     * @param clientId 요청 내담자 ID. CLIENT 호출 시 본인 id와 같아야 한다
+     * @param clientId 요청 내담자 ID
      * @param session  현재 세션
      * @return 매핑 목록·건수
      * @throws org.springframework.security.access.AccessDeniedException
-     *         호출자를 식별할 수 없거나 CLIENT 가 본인이 아닌 id를 요청한 경우
+     *         소유권·매칭·테넌트 조건을 만족하지 않을 때
      * @author CoreSolution
      * @since 2026-09-17
      */
@@ -977,6 +959,8 @@ public class AdminController extends BaseApiController {
         if (permissionResponse != null) {
             throw new org.springframework.security.access.AccessDeniedException("권한이 없습니다.");
         }
+        // 센터 전체 매칭 집계 — CONSULTANT/CLIENT 는 403 (self-scoped clients API 와 분리)
+        clientPathAccessGuard.requireTenantManager(session);
 
         List<ConsultantClientMapping> mappings = adminService.getAllMappings();
 
@@ -1161,6 +1145,8 @@ public class AdminController extends BaseApiController {
         if (permissionResponse != null) {
             throw new org.springframework.security.access.AccessDeniedException("권한이 없습니다.");
         }
+        // 입금 대기 금액 집계 — 관리자·사무원만 (money-path)
+        clientPathAccessGuard.requireTenantManager(session);
 
         List<ConsultantClientMapping> pendingDeposits =
                 adminService.getPendingDepositMappings();
@@ -1273,11 +1259,9 @@ public class AdminController extends BaseApiController {
         if (permissionResponse != null) {
             throw new org.springframework.security.access.AccessDeniedException("권한이 없습니다.");
         }
-
-        User currentUser = SessionUtils.getCurrentUser(session);
-        if (currentUser == null) {
-            throw new org.springframework.security.access.AccessDeniedException("로그인이 필요합니다.");
-        }
+        // 센터 전체 매칭 목록 — CONSULTANT/CLIENT 는 403.
+        // 상담사 self-scoped 는 GET /mappings/consultant/{id}/clients (MAPPING_VIEW 유지).
+        User currentUser = clientPathAccessGuard.requireTenantManager(session);
 
         // 표준화 원칙: SessionUtils.getTenantId() 사용 (세션 → User 객체 순서로 확인)
         String tenantId = SessionUtils.getTenantId(session);

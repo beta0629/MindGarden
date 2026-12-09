@@ -13,6 +13,8 @@ import com.coresolution.consultation.dto.ConsultantClientMappingResponse;
 import com.coresolution.consultation.dto.PackagePaymentHistoryItemResponse;
 import com.coresolution.consultation.dto.SessionExtensionRequestResponse;
 import com.coresolution.consultation.dto.shop.admin.ShopOrderAdminDetailResponse;
+import com.coresolution.consultation.dto.shop.admin.ShopOrderReconcilePaymentRequest;
+import com.coresolution.consultation.dto.shop.admin.ShopOrderReconcilePaymentResponse;
 import com.coresolution.consultation.entity.ConsultantClientMapping;
 import com.coresolution.consultation.entity.SessionExtensionRequest;
 import com.coresolution.consultation.entity.User;
@@ -41,6 +43,8 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 /**
@@ -198,7 +202,7 @@ class AdminStaffPaymentReferenceVisibilityTest {
     }
 
     @Test
-    @DisplayName("shop order detail — STAFF hides paymentId, keeps pgAmount")
+    @DisplayName("shop order detail — STAFF session hides paymentId, keeps pgAmount; ADMIN keeps paymentId")
     void shopOrderDetail_staffHidesPaymentId() {
         ShopOrderAdminDetailResponse detail = ShopOrderAdminDetailResponse.builder()
                 .orderPublicId("ord_1")
@@ -209,16 +213,70 @@ class AdminStaffPaymentReferenceVisibilityTest {
         when(adminShopOrderService.getOrderDetail(TENANT_ID, "ord_1")).thenReturn(detail);
         when(adminShopOrderLedgerService.enrichDetail(eq(TENANT_ID), any())).thenAnswer(inv -> inv.getArgument(1));
 
-        setSecurityUser(UserRole.STAFF);
         ShopOrderAdminDetailResponse staff =
-                adminShopOrderController.get("ord_1").getBody().getData();
+                adminShopOrderController.get("ord_1", sessionOf(UserRole.STAFF)).getBody().getData();
         assertThat(staff.getPgAmount()).isEqualTo(88_000L);
         assertThat(staff.getPaymentId()).isNull();
 
         detail.setPaymentId(PAYMENT_ID);
-        setSecurityUser(UserRole.ADMIN);
         ShopOrderAdminDetailResponse admin =
-                adminShopOrderController.get("ord_1").getBody().getData();
+                adminShopOrderController.get("ord_1", sessionOf(UserRole.ADMIN)).getBody().getData();
+        assertThat(admin.getPaymentId()).isEqualTo(PAYMENT_ID);
+    }
+
+    @Test
+    @DisplayName("shop order detail — JWT ROLE_STAFF without User in context fail-closes paymentId (no getRole(null) leak)")
+    void shopOrderDetail_jwtStaffAuthorityWithoutUser_hidesPaymentId() {
+        ShopOrderAdminDetailResponse detail = ShopOrderAdminDetailResponse.builder()
+                .orderPublicId("ord_1")
+                .paymentId(PAYMENT_ID)
+                .pgAmount(88_000L)
+                .cashDueMinor(88_000L)
+                .build();
+        when(adminShopOrderService.getOrderDetail(TENANT_ID, "ord_1")).thenReturn(detail);
+        when(adminShopOrderLedgerService.enrichDetail(eq(TENANT_ID), any())).thenAnswer(inv -> inv.getArgument(1));
+
+        // JWT principal 문자열 + ROLE_STAFF authority 만 — DB User / session User 없음
+        UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(
+                "jwt-staff-subject",
+                null,
+                List.of(new SimpleGrantedAuthority("ROLE_STAFF")));
+        SecurityContextHolder.getContext().setAuthentication(auth);
+
+        ShopOrderAdminDetailResponse body =
+                adminShopOrderController.get("ord_1", new MockHttpSession()).getBody().getData();
+        assertThat(body.getPgAmount()).isEqualTo(88_000L);
+        assertThat(body.getPaymentId()).isNull();
+    }
+
+    @Test
+    @DisplayName("shop reconcile-payment — STAFF session hides paymentId")
+    void shopReconcilePayment_staffHidesPaymentId() {
+        ShopOrderReconcilePaymentResponse result = ShopOrderReconcilePaymentResponse.builder()
+                .orderPublicId("ord_1")
+                .paymentId(PAYMENT_ID)
+                .recovered(true)
+                .build();
+        when(adminShopOrderReconcileService.reconcilePayment(
+                        eq(TENANT_ID), eq("ord_1"), eq(PAYMENT_ID), eq(null)))
+                .thenReturn(result);
+
+        ShopOrderReconcilePaymentRequest request =
+                new ShopOrderReconcilePaymentRequest(PAYMENT_ID, null);
+
+        ShopOrderReconcilePaymentResponse staff =
+                adminShopOrderController
+                        .reconcilePayment("ord_1", request, sessionOf(UserRole.STAFF))
+                        .getBody()
+                        .getData();
+        assertThat(staff.getPaymentId()).isNull();
+
+        result.setPaymentId(PAYMENT_ID);
+        ShopOrderReconcilePaymentResponse admin =
+                adminShopOrderController
+                        .reconcilePayment("ord_1", request, sessionOf(UserRole.ADMIN))
+                        .getBody()
+                        .getData();
         assertThat(admin.getPaymentId()).isEqualTo(PAYMENT_ID);
     }
 
@@ -260,15 +318,4 @@ class AdminStaffPaymentReferenceVisibilityTest {
         return session;
     }
 
-    private void setSecurityUser(UserRole role) {
-        User user = new User();
-        user.setId(role.isAdmin() ? 1L : 20L);
-        user.setRole(role);
-        user.setTenantId(TENANT_ID);
-        org.springframework.security.authentication.UsernamePasswordAuthenticationToken auth =
-                new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
-                        user, null, java.util.List.of());
-        auth.setDetails(user);
-        SecurityContextHolder.getContext().setAuthentication(auth);
-    }
 }

@@ -591,6 +591,19 @@ public class ResourceOwnerAccessGuard {
     }
 
     /**
+     * 자원 id 없이 테넌트 전체를 읽는 관리자·사무원 API(업무 시간 설정 조회 등) 검증.
+     * 세션 테넌트 관리자·사무원만 허용하며, 서비스 호출 전에 부른다.
+     *
+     * @param session HTTP 세션
+     * @return 세션 관리자·사무원
+     * @throws UnauthorizedException 로그인 사용자가 없을 때
+     * @throws AccessDeniedException 관리자·사무원이 아니거나 세션 테넌트가 없을 때
+     */
+    public User requireTenantManagerAccess(HttpSession session) {
+        return requireTenantManager(session, "tenantManager", null);
+    }
+
+    /**
      * 세션 테넌트 범위로 자원을 읽고 호출자 접근 가능 여부를 검사한다 (일정 등 자원별 접근 규칙을 서비스가 가진 자원용).
      * 없는 id·조회 실패·접근 불가를 모두 {@link #DENIAL_RESOURCE_UNAVAILABLE} 403 으로 수렴시킨다.
      *

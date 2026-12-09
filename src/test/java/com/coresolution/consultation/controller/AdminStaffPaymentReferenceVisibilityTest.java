@@ -1,9 +1,11 @@
 package com.coresolution.consultation.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 
 import com.coresolution.consultation.constant.SessionConstants;
@@ -21,6 +23,7 @@ import com.coresolution.consultation.entity.User;
 import com.coresolution.consultation.service.AdminService;
 import com.coresolution.consultation.service.AdminShopOrderLedgerService;
 import com.coresolution.consultation.service.AdminShopOrderService;
+import com.coresolution.consultation.service.AmountManagementService;
 import com.coresolution.consultation.service.ClientPackagePaymentHistoryService;
 import com.coresolution.consultation.service.SessionExtensionService;
 import com.coresolution.consultation.service.support.ClientPathAccessGuard;
@@ -29,6 +32,7 @@ import com.coresolution.core.context.TenantContextHolder;
 import com.coresolution.core.dto.ApiResponse;
 import com.coresolution.core.service.TenantComponentActivationService;
 import java.math.BigDecimal;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
@@ -43,19 +47,20 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 /**
- * PR-L item9 — STAFF 는 결제 참조번호만 숨기고 금액·매핑 정보는 유지.
+ * PR-L / PR-M — STAFF 는 결제 참조번호만 숨기고 금액·매핑 정보는 유지.
  *
  * @author CoreSolution
  * @since 2026-12-09
  */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
-@DisplayName("PR-L STAFF paymentReference / paymentId 가시성")
+@DisplayName("PR-L/M STAFF paymentReference / paymentId 가시성")
 class AdminStaffPaymentReferenceVisibilityTest {
 
     private static final String TENANT_ID = "tenant-pr-l-payref";
@@ -64,6 +69,7 @@ class AdminStaffPaymentReferenceVisibilityTest {
     private static final Long MAPPING_ID = 701L;
 
     @Mock private AdminService adminService;
+    @Mock private AmountManagementService amountManagementService;
     @Mock private ClientPackagePaymentHistoryService clientPackagePaymentHistoryService;
     @Mock private ClientPathAccessGuard clientPathAccessGuard;
     @Mock private ResourceOwnerAccessGuard resourceOwnerAccessGuard;
@@ -76,6 +82,7 @@ class AdminStaffPaymentReferenceVisibilityTest {
     @Mock private TenantComponentActivationService tenantComponentActivationService;
 
     @InjectMocks private AdminController adminController;
+    @InjectMocks private AmountManagementController amountManagementController;
     @InjectMocks private SessionExtensionController sessionExtensionController;
     @InjectMocks private AdminShopOrderController adminShopOrderController;
 
@@ -333,6 +340,61 @@ class AdminStaffPaymentReferenceVisibilityTest {
                         .getBody()
                         .getData();
         assertThat(admin.getPaymentId()).isEqualTo(PAYMENT_ID);
+    }
+
+    @Test
+    @DisplayName("amount-info — ADMIN ref present; STAFF ref null + amounts; CONSULTANT/CLIENT 403")
+    void amountInfo_fourRole_paymentReferenceVisibility() {
+        Map<String, Object> relatedTx = new HashMap<>();
+        relatedTx.put("id", 1L);
+        relatedTx.put("amount", 50_000L);
+        relatedTx.put("paymentReference", PAY_REF);
+        relatedTx.put("paymentId", PAYMENT_ID);
+
+        Map<String, Object> amountInfo = new HashMap<>();
+        amountInfo.put("mappingId", MAPPING_ID);
+        amountInfo.put("packagePrice", 500_000L);
+        amountInfo.put("paymentAmount", 500_000L);
+        amountInfo.put("accurateAmount", 500_000L);
+        amountInfo.put("paymentReference", PAY_REF);
+        amountInfo.put("relatedTransactions", List.of(relatedTx));
+        when(amountManagementService.getIntegratedAmountInfo(MAPPING_ID)).thenReturn(amountInfo);
+
+        Map<String, Object> staffBody = amountManagementController
+                .getIntegratedAmountInfo(MAPPING_ID, sessionOf(UserRole.STAFF))
+                .getBody()
+                .getData();
+        assertThat(staffBody.get("packagePrice")).isEqualTo(500_000L);
+        assertThat(staffBody.get("paymentAmount")).isEqualTo(500_000L);
+        assertThat(staffBody.get("accurateAmount")).isEqualTo(500_000L);
+        assertThat(staffBody.get("paymentReference")).isNull();
+        @SuppressWarnings("unchecked")
+        Map<String, Object> staffTx = ((List<Map<String, Object>>) staffBody.get("relatedTransactions")).get(0);
+        assertThat(staffTx.get("amount")).isEqualTo(50_000L);
+        assertThat(staffTx.get("paymentReference")).isNull();
+        assertThat(staffTx.get("paymentId")).isNull();
+
+        amountInfo.put("paymentReference", PAY_REF);
+        relatedTx.put("paymentReference", PAY_REF);
+        relatedTx.put("paymentId", PAYMENT_ID);
+        Map<String, Object> adminBody = amountManagementController
+                .getIntegratedAmountInfo(MAPPING_ID, sessionOf(UserRole.ADMIN))
+                .getBody()
+                .getData();
+        assertThat(adminBody.get("paymentReference")).isEqualTo(PAY_REF);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> adminTx = ((List<Map<String, Object>>) adminBody.get("relatedTransactions")).get(0);
+        assertThat(adminTx.get("paymentReference")).isEqualTo(PAY_REF);
+        assertThat(adminTx.get("paymentId")).isEqualTo(PAYMENT_ID);
+
+        for (UserRole denied : new UserRole[] {UserRole.CONSULTANT, UserRole.CLIENT}) {
+            doThrow(new AccessDeniedException("denied"))
+                    .when(resourceOwnerAccessGuard)
+                    .requireMappingManagerAccess(org.mockito.ArgumentMatchers.any(), eq(MAPPING_ID));
+            assertThatThrownBy(() -> amountManagementController.getIntegratedAmountInfo(
+                            MAPPING_ID, sessionOf(denied)))
+                    .isInstanceOf(AccessDeniedException.class);
+        }
     }
 
     @Test

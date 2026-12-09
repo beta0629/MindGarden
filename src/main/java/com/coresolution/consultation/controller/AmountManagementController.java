@@ -1,11 +1,14 @@
 package com.coresolution.consultation.controller;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.entity.ConsultantClientMapping;
 import com.coresolution.consultation.entity.User;
 import com.coresolution.consultation.service.AmountManagementService;
 import com.coresolution.consultation.service.support.ResourceOwnerAccessGuard;
+import com.coresolution.consultation.util.PaymentReferenceVisibility;
 import com.coresolution.consultation.utils.SessionUtils;
 import com.coresolution.core.controller.BaseApiController;
 import com.coresolution.core.dto.ApiResponse;
@@ -41,7 +44,10 @@ public class AmountManagementController extends BaseApiController {
     private final ResourceOwnerAccessGuard resourceOwnerAccessGuard;
 
     /**
-     * 매핑의 통합 금액 정보 조회
+     * 매핑의 통합 금액 정보 조회.
+     *
+     * <p>금액·회기 필드는 STAFF 에도 원문 유지. {@code paymentReference}/{@code paymentId} 만
+     * {@link PaymentReferenceVisibility} 로 역할별 스크럽(역할 null·STAFF fail-closed).</p>
      *
      * @param mappingId 매핑 ID
      * @param session   HTTP 세션
@@ -55,6 +61,7 @@ public class AmountManagementController extends BaseApiController {
         log.info("📊 통합 금액 정보 조회: MappingID={}", mappingId);
 
         Map<String, Object> amountInfo = amountManagementService.getIntegratedAmountInfo(mappingId);
+        scrubPaymentReferences(session, amountInfo);
 
         return success(amountInfo);
     }
@@ -163,5 +170,49 @@ public class AmountManagementController extends BaseApiController {
             return caller.getName();
         }
         return caller.getId() != null ? String.valueOf(caller.getId()) : null;
+    }
+
+    /**
+     * 응답 Map 및 {@code relatedTransactions} 항목의 결제 참조 키를 역할별로 스크럽한다.
+     *
+     * @param session    HTTP 세션
+     * @param amountInfo 통합 금액 정보 (null 이면 no-op)
+     */
+    private static void scrubPaymentReferences(HttpSession session, Map<String, Object> amountInfo) {
+        if (amountInfo == null) {
+            return;
+        }
+        UserRole role = SessionUtils.getRole(session);
+        scrubPaymentReferenceKeys(role, amountInfo);
+        Object related = amountInfo.get("relatedTransactions");
+        if (!(related instanceof List<?> list)) {
+            return;
+        }
+        for (Object item : list) {
+            if (item instanceof Map<?, ?> rawMap) {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> tx = (Map<String, Object>) rawMap;
+                scrubPaymentReferenceKeys(role, tx);
+            }
+        }
+    }
+
+    /**
+     * Map 내 {@code paymentReference}/{@code paymentId} 키만 가시성 적용한다.
+     *
+     * @param role 호출자 역할 (null 이면 fail-closed)
+     * @param map  대상 Map
+     */
+    private static void scrubPaymentReferenceKeys(UserRole role, Map<String, Object> map) {
+        if (map.containsKey("paymentReference")) {
+            Object raw = map.get("paymentReference");
+            map.put("paymentReference",
+                    PaymentReferenceVisibility.visibleFor(role, raw == null ? null : String.valueOf(raw)));
+        }
+        if (map.containsKey("paymentId")) {
+            Object raw = map.get("paymentId");
+            map.put("paymentId",
+                    PaymentReferenceVisibility.visibleFor(role, raw == null ? null : String.valueOf(raw)));
+        }
     }
 }

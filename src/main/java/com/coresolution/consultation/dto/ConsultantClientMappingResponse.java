@@ -89,23 +89,68 @@ public class ConsultantClientMappingResponse {
     }
 
     /**
-     * ConsultantClientMapping 엔티티로부터 변환 (결제 참조 전체 노출 — 기존 호출자 호환).
+     * ConsultantClientMapping 엔티티로부터 변환 (서비스 계층 — 결제 참조 원문 유지).
+     *
+     * <p>뷰어 역할이 없는 서비스/내부 변환용이다. API 응답 경계에서는
+     * {@link #fromEntity(ConsultantClientMapping, UserRole)} 또는
+     * {@link PaymentReferenceVisibility#visibleFor} 로 역할을 넘겨야 한다.
+     * null 역할을 {@code visibleFor} 에 넘기지 않는다(fail-closed 로 원문이 사라짐).</p>
      *
      * @param mapping ConsultantClientMapping 엔티티
      * @return ConsultantClientMappingResponse
      */
     public static ConsultantClientMappingResponse fromEntity(ConsultantClientMapping mapping) {
-        return fromEntity(mapping, null);
+        return toResponse(mapping, mapping != null ? mapping.getPaymentReference() : null);
     }
 
     /**
-     * ConsultantClientMapping 엔티티로부터 변환. STAFF 역할이면 {@code paymentReference} 를 숨긴다.
+     * ConsultantClientMapping 엔티티로부터 변환. 역할에 따라 {@code paymentReference} 를 숨긴다.
      *
      * @param mapping ConsultantClientMapping 엔티티
-     * @param viewerRole 호출자 역할 (null 이면 참조 전체 노출)
+     * @param viewerRole 호출자 역할 (null 이면 숨김 — fail-closed)
      * @return ConsultantClientMappingResponse
      */
     public static ConsultantClientMappingResponse fromEntity(ConsultantClientMapping mapping, UserRole viewerRole) {
+        if (mapping == null) {
+            return null;
+        }
+        return toResponse(mapping, PaymentReferenceVisibility.visibleFor(viewerRole, mapping.getPaymentReference()));
+    }
+
+    /**
+     * ConsultantClientMappingDto로부터 변환 (하위 호환성)
+     *
+     * <p><b>주의:</b> 이 메서드는 deprecated된 ConsultantClientMappingDto를 사용하므로
+     * 컴파일 경고가 발생할 수 있습니다. 하위 호환성을 위해 제공되며,
+     * 새로운 코드에서는 사용하지 마세요.</p>
+     *
+     * @param dto ConsultantClientMappingDto (deprecated)
+     * @return ConsultantClientMappingResponse
+     * @deprecated 하위 호환성을 위해 제공되며, 새로운 코드에서는 사용하지 마세요.
+     */
+    @Deprecated
+    public static ConsultantClientMappingResponse fromDto(ConsultantClientMappingDto dto) {
+        return toResponseFromDto(dto, dto != null ? dto.getPaymentReference() : null);
+    }
+
+    /**
+     * ConsultantClientMappingDto로부터 변환. 역할에 따라 {@code paymentReference} 를 숨긴다.
+     *
+     * @param dto ConsultantClientMappingDto (deprecated)
+     * @param viewerRole 호출자 역할 (null 이면 숨김 — fail-closed)
+     * @return ConsultantClientMappingResponse
+     * @deprecated 하위 호환성을 위해 제공되며, 새로운 코드에서는 사용하지 마세요.
+     */
+    @Deprecated
+    public static ConsultantClientMappingResponse fromDto(ConsultantClientMappingDto dto, UserRole viewerRole) {
+        if (dto == null) {
+            return null;
+        }
+        return toResponseFromDto(dto, PaymentReferenceVisibility.visibleFor(viewerRole, dto.getPaymentReference()));
+    }
+
+    private static ConsultantClientMappingResponse toResponse(
+            ConsultantClientMapping mapping, String paymentReference) {
         if (mapping == null) {
             return null;
         }
@@ -130,7 +175,7 @@ public class ConsultantClientMappingResponse {
             .packagePrice(mapping.getPackagePrice())
             .paymentAmount(mapping.getPaymentAmount())
             .paymentMethod(mapping.getPaymentMethod())
-            .paymentReference(PaymentReferenceVisibility.visibleFor(viewerRole, mapping.getPaymentReference()))
+            .paymentReference(paymentReference)
             .paymentDate(mapping.getPaymentDate())
             .adminApprovalDate(mapping.getAdminApprovalDate())
             .approvedBy(mapping.getApprovedBy())
@@ -140,32 +185,9 @@ public class ConsultantClientMappingResponse {
             .build();
     }
 
-    /**
-     * ConsultantClientMappingDto로부터 변환 (하위 호환성)
-     *
-     * <p><b>주의:</b> 이 메서드는 deprecated된 ConsultantClientMappingDto를 사용하므로
-     * 컴파일 경고가 발생할 수 있습니다. 하위 호환성을 위해 제공되며,
-     * 새로운 코드에서는 사용하지 마세요.</p>
-     *
-     * @param dto ConsultantClientMappingDto (deprecated)
-     * @return ConsultantClientMappingResponse
-     * @deprecated 하위 호환성을 위해 제공되며, 새로운 코드에서는 사용하지 마세요.
-     */
     @Deprecated
-    public static ConsultantClientMappingResponse fromDto(ConsultantClientMappingDto dto) {
-        return fromDto(dto, null);
-    }
-
-    /**
-     * ConsultantClientMappingDto로부터 변환. STAFF 역할이면 {@code paymentReference} 를 숨긴다.
-     *
-     * @param dto ConsultantClientMappingDto (deprecated)
-     * @param viewerRole 호출자 역할 (null 이면 참조 전체 노출)
-     * @return ConsultantClientMappingResponse
-     * @deprecated 하위 호환성을 위해 제공되며, 새로운 코드에서는 사용하지 마세요.
-     */
-    @Deprecated
-    public static ConsultantClientMappingResponse fromDto(ConsultantClientMappingDto dto, UserRole viewerRole) {
+    private static ConsultantClientMappingResponse toResponseFromDto(
+            ConsultantClientMappingDto dto, String paymentReference) {
         if (dto == null) {
             return null;
         }
@@ -189,7 +211,7 @@ public class ConsultantClientMappingResponse {
             .packagePrice(dto.getPackagePrice())
             .paymentAmount(dto.getPaymentAmount())
             .paymentMethod(dto.getPaymentMethod())
-            .paymentReference(PaymentReferenceVisibility.visibleFor(viewerRole, dto.getPaymentReference()))
+            .paymentReference(paymentReference)
             .paymentDate(dto.getPaymentDate())
             .adminApprovalDate(dto.getAdminApprovalDate())
             .approvedBy(dto.getApprovedBy())

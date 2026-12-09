@@ -8,7 +8,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * {@link PaymentReferenceVisibility} — STAFF 만 결제 참조 숨김.
+ * {@link PaymentReferenceVisibility} — STAFF·역할미확인 fail-closed.
  *
  * @author CoreSolution
  * @since 2026-12-09
@@ -19,18 +19,18 @@ class PaymentReferenceVisibilityTest {
     private static final String REF = "pay_ref_ABC123";
 
     @Test
-    @DisplayName("STAFF 는 null, ADMIN·CONSULTANT·CLIENT·null 역할은 원문")
-    void visibleFor_hidesOnlyStaff() {
+    @DisplayName("STAFF·null 역할은 숨김, ADMIN·CONSULTANT·CLIENT 는 원문")
+    void visibleFor_hidesStaffAndNullRole() {
         assertThat(PaymentReferenceVisibility.visibleFor(UserRole.STAFF, REF)).isNull();
         assertThat(PaymentReferenceVisibility.visibleFor(UserRole.ADMIN, REF)).isEqualTo(REF);
         assertThat(PaymentReferenceVisibility.visibleFor(UserRole.CONSULTANT, REF)).isEqualTo(REF);
         assertThat(PaymentReferenceVisibility.visibleFor(UserRole.CLIENT, REF)).isEqualTo(REF);
-        assertThat(PaymentReferenceVisibility.visibleFor((UserRole) null, REF)).isEqualTo(REF);
+        assertThat(PaymentReferenceVisibility.visibleFor((UserRole) null, REF)).isNull();
         assertThat(PaymentReferenceVisibility.visibleFor(UserRole.STAFF, null)).isNull();
     }
 
     @Test
-    @DisplayName("User 오버로드 — STAFF 사용자만 숨김")
+    @DisplayName("User 오버로드 — STAFF·null 사용자는 숨김")
     void visibleFor_userOverload() {
         User staff = new User();
         staff.setRole(UserRole.STAFF);
@@ -39,6 +39,6 @@ class PaymentReferenceVisibilityTest {
 
         assertThat(PaymentReferenceVisibility.visibleFor(staff, REF)).isNull();
         assertThat(PaymentReferenceVisibility.visibleFor(admin, REF)).isEqualTo(REF);
-        assertThat(PaymentReferenceVisibility.visibleFor((User) null, REF)).isEqualTo(REF);
+        assertThat(PaymentReferenceVisibility.visibleFor((User) null, REF)).isNull();
     }
 }

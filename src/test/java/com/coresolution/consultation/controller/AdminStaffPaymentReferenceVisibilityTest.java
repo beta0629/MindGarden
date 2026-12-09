@@ -202,6 +202,61 @@ class AdminStaffPaymentReferenceVisibilityTest {
     }
 
     @Test
+    @DisplayName("session-extension detail — JWT ROLE_STAFF without User fail-closes paymentReference")
+    void sessionExtension_jwtStaffAuthorityWithoutUser_hidesPaymentReference() {
+        SessionExtensionRequest entity = SessionExtensionRequest.builder()
+                .id(11L)
+                .tenantId(TENANT_ID)
+                .additionalSessions(3)
+                .packageName("추가 3회")
+                .packagePrice(new BigDecimal("150000"))
+                .paymentReference(PAY_REF)
+                .status(SessionExtensionRequest.ExtensionStatus.PENDING)
+                .build();
+        when(sessionExtensionService.getRequestById(11L)).thenReturn(entity);
+
+        UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(
+                "jwt-staff-subject",
+                null,
+                List.of(new SimpleGrantedAuthority("ROLE_STAFF")));
+        SecurityContextHolder.getContext().setAuthentication(auth);
+
+        SessionExtensionRequestResponse body =
+                sessionExtensionController.getRequestById(11L, new MockHttpSession())
+                        .getBody()
+                        .getData();
+        assertThat(body.getPackagePrice()).isEqualByComparingTo("150000");
+        assertThat(body.getPaymentReference()).isNull();
+    }
+
+    @Test
+    @DisplayName("package-payment-history — JWT ROLE_STAFF without User fail-closes paymentReference")
+    void packagePaymentHistory_jwtStaffAuthorityWithoutUser_hidesPaymentReference() {
+        PackagePaymentHistoryItemResponse item = PackagePaymentHistoryItemResponse.builder()
+                .amount(new BigDecimal("200000"))
+                .paymentReference(PAY_REF)
+                .build();
+        ClientPackagePaymentHistoryResponse history = ClientPackagePaymentHistoryResponse.builder()
+                .items(List.of(item))
+                .build();
+        when(clientPackagePaymentHistoryService.getPackagePaymentHistory(eq(55L), any()))
+                .thenReturn(history);
+
+        UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(
+                "jwt-staff-subject",
+                null,
+                List.of(new SimpleGrantedAuthority("ROLE_STAFF")));
+        SecurityContextHolder.getContext().setAuthentication(auth);
+
+        ClientPackagePaymentHistoryResponse body =
+                adminController.getClientPackagePaymentHistory(55L, new MockHttpSession())
+                        .getBody()
+                        .getData();
+        assertThat(body.getItems().get(0).getAmount()).isEqualByComparingTo("200000");
+        assertThat(body.getItems().get(0).getPaymentReference()).isNull();
+    }
+
+    @Test
     @DisplayName("shop order detail — STAFF session hides paymentId, keeps pgAmount; ADMIN keeps paymentId")
     void shopOrderDetail_staffHidesPaymentId() {
         ShopOrderAdminDetailResponse detail = ShopOrderAdminDetailResponse.builder()

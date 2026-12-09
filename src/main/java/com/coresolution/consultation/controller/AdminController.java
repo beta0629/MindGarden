@@ -781,7 +781,7 @@ public class AdminController extends BaseApiController {
                             data.put("packagePrice", mapping.getPackagePrice());
                             data.put("paymentMethod", mapping.getPaymentMethod());
                             data.put("paymentReference", PaymentReferenceVisibility.visibleFor(
-                                    currentUser.getRole(), mapping.getPaymentReference()));
+                                    SessionUtils.getRole(session), mapping.getPaymentReference()));
                             data.put("paymentDate", mapping.getPaymentDate());
                         }
                         data.put("mappingId", mapping.getId());
@@ -1466,7 +1466,7 @@ public class AdminController extends BaseApiController {
                 data.put("paymentAmount", mapping.getPaymentAmount());
                 data.put("paymentMethod", mapping.getPaymentMethod());
                 data.put("paymentReference", PaymentReferenceVisibility.visibleFor(
-                        currentUser.getRole(), mapping.getPaymentReference()));
+                        SessionUtils.getRole(session), mapping.getPaymentReference()));
                 data.put("paymentDate", mapping.getPaymentDate());
                 data.put("adminApprovalDate", mapping.getAdminApprovalDate());
                 data.put("approvedBy", mapping.getApprovedBy());
@@ -1612,7 +1612,9 @@ public class AdminController extends BaseApiController {
             HttpSession session) {
         resourceOwnerAccessGuard.requireTenantAdminAccess(session);
         log.info("🔍 입금 확인된 매칭 목록 조회");
+        UserRole viewerRole = SessionUtils.getRole(session);
         List<ConsultantClientMappingResponse> mappings = adminService.getPaymentConfirmedMappings();
+        applyPaymentReferenceVisibility(mappings, viewerRole);
 
         Map<String, Object> data = new HashMap<>();
         data.put("mappings", mappings);
@@ -1665,7 +1667,7 @@ public class AdminController extends BaseApiController {
             responseData.add(payload);
         }
 
-        UserRole viewerRole = currentUser.getRole();
+        UserRole viewerRole = SessionUtils.getRole(session);
         for (Map<String, Object> payload : responseData) {
             Object rawRef = payload.get("paymentReference");
             payload.put("paymentReference", PaymentReferenceVisibility.visibleFor(
@@ -2997,7 +2999,7 @@ public class AdminController extends BaseApiController {
         }
         ClientPackagePaymentHistoryResponse data =
                 clientPackagePaymentHistoryService.getPackagePaymentHistory(clientId, viewerConsultantId);
-        UserRole viewerRole = currentUser != null ? currentUser.getRole() : null;
+        UserRole viewerRole = SessionUtils.getRole(session);
         if (data != null && data.getItems() != null) {
             for (com.coresolution.consultation.dto.PackagePaymentHistoryItemResponse item : data.getItems()) {
                 item.setPaymentReference(PaymentReferenceVisibility.visibleFor(

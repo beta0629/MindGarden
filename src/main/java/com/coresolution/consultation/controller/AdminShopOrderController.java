@@ -2,7 +2,6 @@ package com.coresolution.consultation.controller;
 
 import com.coresolution.consultation.constant.ShopAdminOrderConstants;
 import com.coresolution.consultation.constant.ShopOrderReconcileConstants;
-import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.dto.shop.admin.ShopOrderAdminDetailResponse;
 import com.coresolution.consultation.dto.shop.admin.ShopOrderAdminListQuery;
 import com.coresolution.consultation.dto.shop.admin.ShopOrderAdminListResponse;
@@ -351,10 +350,8 @@ public class AdminShopOrderController extends BaseApiController {
     /**
      * STAFF 응답에서 샵 주문 PG {@code paymentId} 만 숨긴다 (금액·pgAmount 유지).
      *
-     * <p>역할은 {@link SessionUtils#getRole(HttpSession)} 로 세션 우선 조회한다.
-     * {@code getRole(null)} 금지 — JWT ROLE_STAFF 만 있고 DB {@code User} 가 없으면 role 이 null 이 되어
-     * {@link PaymentReferenceVisibility#visibleFor} 가 원문을 그대로 노출하는 누수가 난다.
-     * 역할 미확인(null) 시 fail-closed 로 paymentId 를 숨긴다. ADMIN 만 원문 노출.</p>
+     * <p>역할은 {@link SessionUtils#getRole(HttpSession)} 로 조회하고
+     * {@link PaymentReferenceVisibility#visibleFor} 에 위임한다 (역할 null·STAFF fail-closed).</p>
      *
      * @param session HTTP 세션
      * @param detail  주문 상세
@@ -386,17 +383,13 @@ public class AdminShopOrderController extends BaseApiController {
     }
 
     /**
-     * 세션(+SecurityContext User) 역할로 paymentId 가시성을 적용한다. 역할 null 이면 숨김.
+     * 세션(+SecurityContext User) 역할로 paymentId 가시성을 적용한다.
      *
      * @param session HTTP 세션
      * @param raw     PG paymentId 원문
-     * @return ADMIN 이면 원문, STAFF·역할미확인이면 null
+     * @return 해석된 비-STAFF 이면 원문, STAFF·역할미확인이면 null
      */
     private static String scrubPaymentIdForViewer(HttpSession session, String raw) {
-        UserRole role = SessionUtils.getRole(session);
-        if (role == null) {
-            return null;
-        }
-        return PaymentReferenceVisibility.visibleFor(role, raw);
+        return PaymentReferenceVisibility.visibleFor(SessionUtils.getRole(session), raw);
     }
 }

@@ -97,7 +97,7 @@ public class SessionExtensionController extends BaseApiController {
         return created(
                 "회기 추가 요청이 생성되었습니다. 입금 확인을 기다려주세요.",
                 SessionExtensionRequestResponse.fromEntity(
-                        extensionRequest, sessionUser.getRole()));
+                        extensionRequest, SessionUtils.getRole(session)));
     }
     
     /**

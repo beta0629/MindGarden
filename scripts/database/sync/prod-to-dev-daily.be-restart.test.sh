@@ -397,6 +397,33 @@ else
   fail_msg "fixtures-only KST 가드 문구 없음"
 fi
 
+# --- 9) post-dev-sync-test-fixtures.sql 소유권 fail-closed 정적 검사 ---
+FIXTURES_SQL="${DIR}/post-dev-sync-test-fixtures.sql"
+if [[ ! -f "$FIXTURES_SQL" ]]; then
+  fail_msg "post-dev-sync-test-fixtures.sql 없음: $FIXTURES_SQL"
+else
+  if grep -qE 'ON[[:space:]]+DUPLICATE[[:space:]]+KEY[[:space:]]+UPDATE' "$FIXTURES_SQL"; then
+    fail_msg "fixtures SQL 에 unguarded ON DUPLICATE KEY UPDATE 잔존"
+  else
+    ok "fixtures SQL 에 unguarded users ODKU 없음"
+  fi
+  if grep -qE "WARN: skip fixture update — non-fixture collision" "$FIXTURES_SQL"; then
+    ok "fixtures SQL 에 ownership WARN skip 패턴 존재"
+  else
+    fail_msg "fixtures SQL 에 WARN skip 패턴 없음"
+  fi
+  if grep -qE "@test\.invalid" "$FIXTURES_SQL" && grep -qE "devtest-" "$FIXTURES_SQL"; then
+    ok "fixtures SQL 에 @test.invalid / devtest- 소유권 마커 존재"
+  else
+    fail_msg "fixtures SQL 에 @test.invalid 또는 devtest- 마커 없음"
+  fi
+  if grep -qiE 'INSERT[[:space:]]+INTO[[:space:]]+users[[:space:]]*\([^)]*\bid\b' "$FIXTURES_SQL"; then
+    fail_msg "fixtures SQL users INSERT 에 id 컬럼 포함(금지)"
+  else
+    ok "fixtures SQL users INSERT 에 id 컬럼 없음"
+  fi
+fi
+
 if [[ "$fail" -eq 0 ]]; then
   echo "PASS prod-to-dev-daily.be-restart"
   exit 0

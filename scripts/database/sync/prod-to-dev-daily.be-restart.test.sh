@@ -422,6 +422,12 @@ else
   else
     ok "fixtures SQL users INSERT 에 id 컬럼 없음"
   fi
+  if grep -qF 'information_schema.COLUMNS' "$FIXTURES_SQL" \
+      && grep -qE "SET NAMES utf8mb4 COLLATE|CONCAT\('SET NAMES utf8mb4 COLLATE" "$FIXTURES_SQL"; then
+    ok "fixtures SQL 에 collation 정렬(information_schema + SET NAMES) 존재"
+  else
+    fail_msg "fixtures SQL 에 information_schema.COLUMNS / SET NAMES utf8mb4 COLLATE 패턴 없음"
+  fi
 fi
 
 if [[ "$fail" -eq 0 ]]; then

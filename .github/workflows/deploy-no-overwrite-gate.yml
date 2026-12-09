@@ -127,6 +127,9 @@ jobs:
       - name: Nightly prod-to-dev copy re-applies repo routines
         run: bash scripts/database/sync/prod-to-dev-daily.mysql.test.sh
 
+      - name: post-dev-sync fixtures collation (MySQL 8.0 unicode_ci vs 0900)
+        run: bash scripts/database/sync/post-dev-sync-test-fixtures.mysql.test.sh
+
       - name: prod-to-dev sync restarts .dev BE only after success
         run: bash scripts/database/sync/prod-to-dev-daily.be-restart.test.sh
 

@@ -6,9 +6,11 @@ import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
 
+import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.entity.ConsultantClientMapping;
 import com.coresolution.consultation.entity.SessionExtensionRequest;
 import com.coresolution.consultation.entity.User;
+import com.coresolution.consultation.util.PaymentReferenceVisibility;
 import org.hibernate.Hibernate;
 
 import lombok.AllArgsConstructor;
@@ -70,12 +72,23 @@ public class SessionExtensionRequestResponse {
     }
 
     /**
-     * 엔티티를 API 응답 DTO로 변환한다.
+     * 엔티티를 API 응답 DTO로 변환한다 (결제 참조 전체 노출 — 기존 호출자 호환).
      *
      * @param request 회기 추가 요청 엔티티
      * @return 직렬화 안전 DTO (null 입력 시 null)
      */
     public static SessionExtensionRequestResponse fromEntity(SessionExtensionRequest request) {
+        return fromEntity(request, null);
+    }
+
+    /**
+     * 엔티티를 API 응답 DTO로 변환한다. STAFF 역할이면 {@code paymentReference} 를 숨긴다.
+     *
+     * @param request 회기 추가 요청 엔티티
+     * @param viewerRole 호출자 역할 (null 이면 참조 전체 노출)
+     * @return 직렬화 안전 DTO (null 입력 시 null)
+     */
+    public static SessionExtensionRequestResponse fromEntity(SessionExtensionRequest request, UserRole viewerRole) {
         if (request == null) {
             return null;
         }
@@ -102,7 +115,7 @@ public class SessionExtensionRequestResponse {
                 .rejectedAt(request.getRejectedAt())
                 .rejectionReason(request.getRejectionReason())
                 .paymentMethod(request.getPaymentMethod())
-                .paymentReference(request.getPaymentReference())
+                .paymentReference(PaymentReferenceVisibility.visibleFor(viewerRole, request.getPaymentReference()))
                 .paymentDate(request.getPaymentDate())
                 .createdAt(request.getCreatedAt())
                 .updatedAt(request.getUpdatedAt())
@@ -117,11 +130,23 @@ public class SessionExtensionRequestResponse {
      * @return DTO 목록
      */
     public static List<SessionExtensionRequestResponse> fromEntities(List<SessionExtensionRequest> requests) {
+        return fromEntities(requests, null);
+    }
+
+    /**
+     * 엔티티 목록을 응답 DTO 목록으로 변환한다. STAFF 역할이면 {@code paymentReference} 를 숨긴다.
+     *
+     * @param requests 엔티티 목록
+     * @param viewerRole 호출자 역할 (null 이면 참조 전체 노출)
+     * @return DTO 목록
+     */
+    public static List<SessionExtensionRequestResponse> fromEntities(
+            List<SessionExtensionRequest> requests, UserRole viewerRole) {
         if (requests == null || requests.isEmpty()) {
             return Collections.emptyList();
         }
         return requests.stream()
-                .map(SessionExtensionRequestResponse::fromEntity)
+                .map(request -> fromEntity(request, viewerRole))
                 .collect(Collectors.toList());
     }
 

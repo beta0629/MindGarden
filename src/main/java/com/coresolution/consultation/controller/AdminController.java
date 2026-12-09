@@ -96,6 +96,7 @@ import com.coresolution.consultation.util.LoginIdentifierUtils;
 import com.coresolution.consultation.constant.admin.AdminServiceUserFacingMessages;
 import com.coresolution.consultation.util.LoginIdentifierUtils;
 import com.coresolution.consultation.util.AdminListPaging;
+import com.coresolution.consultation.util.PaymentReferenceVisibility;
 import com.coresolution.consultation.util.PermissionCheckUtils;
 import com.coresolution.consultation.util.PersonalDataEncryptionUtil;
 import com.coresolution.consultation.util.ClientPaymentHistorySsotUtils;
@@ -175,6 +176,26 @@ public class AdminController extends BaseApiController {
         data.put("page", resolved[0]);
         data.put("size", resolved[1]);
         return data;
+    }
+
+    /**
+     * STAFF 응답에서 매핑 DTO 의 {@code paymentReference} 만 숨긴다 (금액·연락처 유지).
+     *
+     * @param mappings 매핑 응답 목록
+     * @param viewerRole 호출자 역할
+     */
+    private static void applyPaymentReferenceVisibility(
+            List<ConsultantClientMappingResponse> mappings, UserRole viewerRole) {
+        if (mappings == null || mappings.isEmpty()) {
+            return;
+        }
+        for (ConsultantClientMappingResponse mapping : mappings) {
+            if (mapping == null) {
+                continue;
+            }
+            mapping.setPaymentReference(PaymentReferenceVisibility.visibleFor(
+                    viewerRole, mapping.getPaymentReference()));
+        }
     }
 
     /**
@@ -759,7 +780,8 @@ public class AdminController extends BaseApiController {
                         if (!isProfessionalProviderCaller(currentUser)) {
                             data.put("packagePrice", mapping.getPackagePrice());
                             data.put("paymentMethod", mapping.getPaymentMethod());
-                            data.put("paymentReference", mapping.getPaymentReference());
+                            data.put("paymentReference", PaymentReferenceVisibility.visibleFor(
+                                    currentUser.getRole(), mapping.getPaymentReference()));
                             data.put("paymentDate", mapping.getPaymentDate());
                         }
                         data.put("mappingId", mapping.getId());
@@ -1443,7 +1465,8 @@ public class AdminController extends BaseApiController {
                 data.put("packagePrice", mapping.getPackagePrice());
                 data.put("paymentAmount", mapping.getPaymentAmount());
                 data.put("paymentMethod", mapping.getPaymentMethod());
-                data.put("paymentReference", mapping.getPaymentReference());
+                data.put("paymentReference", PaymentReferenceVisibility.visibleFor(
+                        currentUser.getRole(), mapping.getPaymentReference()));
                 data.put("paymentDate", mapping.getPaymentDate());
                 data.put("adminApprovalDate", mapping.getAdminApprovalDate());
                 data.put("approvedBy", mapping.getApprovedBy());
@@ -1570,7 +1593,9 @@ public class AdminController extends BaseApiController {
             @RequestParam(required = false) Integer size) {
         clientPathAccessGuard.requireTenantManager(session);
         log.info("🔍 입금 대기 중인 매칭 목록 조회 page={} size={}", page, size);
+        UserRole viewerRole = SessionUtils.getRole(session);
         List<ConsultantClientMappingResponse> mappings = adminService.getPendingPaymentMappings();
+        applyPaymentReferenceVisibility(mappings, viewerRole);
         return success(toPagedListData("mappings", mappings, page, size));
     }
 
@@ -1638,6 +1663,13 @@ public class AdminController extends BaseApiController {
                 payload.putAll(extras);
             }
             responseData.add(payload);
+        }
+
+        UserRole viewerRole = currentUser.getRole();
+        for (Map<String, Object> payload : responseData) {
+            Object rawRef = payload.get("paymentReference");
+            payload.put("paymentReference", PaymentReferenceVisibility.visibleFor(
+                    viewerRole, rawRef != null ? rawRef.toString() : null));
         }
 
         log.info("✅ 입금 확인 대기 매칭 조회 완료: {}개", responseData.size());
@@ -1828,19 +1860,24 @@ public class AdminController extends BaseApiController {
     }
 
     /**
-     * 회기 소진된 매칭 목록 조회
+     * 회기 소진된 매칭 목록 조회.
+     *
+     * <p>raw entity 대신 {@link ConsultantClientMappingResponse} 로 변환한다.
+     * {@code username} 은 포함하지 않으며, STAFF 에게는 {@code paymentReference} 를 숨긴다.
+     * page/size 생략 시 {@link AdminListPaging} 기본값으로 자른다(전체 dump 금지).</p>
      */
     @GetMapping("/mappings/sessions-exhausted")
-    public ResponseEntity<ApiResponse<Map<String, Object>>> getSessionsExhaustedMappings(HttpSession session) {
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getSessionsExhaustedMappings(
+            HttpSession session,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size) {
         clientPathAccessGuard.requireTenantManager(session);
-        log.info("🔍 회기 소진된 매칭 목록 조회");
-        List<ConsultantClientMapping> mappings = adminService.getSessionsExhaustedMappings();
-
-        Map<String, Object> data = new HashMap<>();
-        data.put("mappings", mappings);
-        data.put("count", mappings.size());
-
-        return success(data);
+        log.info("🔍 회기 소진된 매칭 목록 조회 page={} size={}", page, size);
+        UserRole viewerRole = SessionUtils.getRole(session);
+        List<ConsultantClientMappingResponse> mappings = adminService.getSessionsExhaustedMappings().stream()
+                .map(mapping -> ConsultantClientMappingResponse.fromEntity(mapping, viewerRole))
+                .collect(Collectors.toList());
+        return success(toPagedListData("mappings", mappings, page, size));
     }
 
     /**
@@ -1855,6 +1892,8 @@ public class AdminController extends BaseApiController {
         if (mapping == null) {
             throw new EntityNotFoundException("매칭을 찾을 수 없습니다.");
         }
+        mapping.setPaymentReference(PaymentReferenceVisibility.visibleFor(
+                SessionUtils.getRole(session), mapping.getPaymentReference()));
         return success(mapping);
     }
 
@@ -1889,7 +1928,8 @@ public class AdminController extends BaseApiController {
                 mapping.getPaymentStatus() != null ? mapping.getPaymentStatus().toString()
                         : "UNKNOWN");
         mappingData.put("paymentMethod", mapping.getPaymentMethod());
-        mappingData.put("paymentReference", mapping.getPaymentReference());
+        mappingData.put("paymentReference", PaymentReferenceVisibility.visibleFor(
+                SessionUtils.getRole(session), mapping.getPaymentReference()));
         mappingData.put("paymentAmount", mapping.getPaymentAmount());
         mappingData.put("paymentDate", mapping.getPaymentDate());
         mappingData.put("totalSessions", mapping.getTotalSessions());
@@ -1991,7 +2031,8 @@ public class AdminController extends BaseApiController {
         mappingData.put("packagePrice", mapping.getPackagePrice());
         mappingData.put("paymentAmount", mapping.getPaymentAmount());
         mappingData.put("paymentMethod", mapping.getPaymentMethod());
-        mappingData.put("paymentReference", mapping.getPaymentReference());
+        mappingData.put("paymentReference", PaymentReferenceVisibility.visibleFor(
+                SessionUtils.getRole(session), mapping.getPaymentReference()));
         mappingData.put("paymentDate", mapping.getPaymentDate());
         mappingData.put("adminApprovalDate", mapping.getAdminApprovalDate());
         mappingData.put("approvedBy", mapping.getApprovedBy());
@@ -2357,7 +2398,7 @@ public class AdminController extends BaseApiController {
         log.info("🔧 생성된 매칭 지점코드: {}", mapping.getBranchCode());
 
         ConsultantClientMappingResponse response =
-                ConsultantClientMappingResponse.fromEntity(mapping);
+                ConsultantClientMappingResponse.fromEntity(mapping, SessionUtils.getRole(session));
 
         return created("매칭이 성공적으로 생성되었습니다", response);
     }
@@ -2404,7 +2445,7 @@ public class AdminController extends BaseApiController {
                 resolvedRequestId);
 
         ConsultantClientMappingResponse response =
-                ConsultantClientMappingResponse.fromEntity(mapping);
+                ConsultantClientMappingResponse.fromEntity(mapping, SessionUtils.getRole(session));
         return success("옵션 B 당일 결제가 완료되었습니다.", response);
     }
 
@@ -2447,7 +2488,7 @@ public class AdminController extends BaseApiController {
                 resolvedRequestId);
 
         ConsultantClientMappingResponse response =
-                ConsultantClientMappingResponse.fromEntity(mapping);
+                ConsultantClientMappingResponse.fromEntity(mapping, SessionUtils.getRole(session));
         return success("결제 확인 후 매칭이 활성화되었습니다.", response);
     }
 
@@ -2956,6 +2997,13 @@ public class AdminController extends BaseApiController {
         }
         ClientPackagePaymentHistoryResponse data =
                 clientPackagePaymentHistoryService.getPackagePaymentHistory(clientId, viewerConsultantId);
+        UserRole viewerRole = currentUser != null ? currentUser.getRole() : null;
+        if (data != null && data.getItems() != null) {
+            for (com.coresolution.consultation.dto.PackagePaymentHistoryItemResponse item : data.getItems()) {
+                item.setPaymentReference(PaymentReferenceVisibility.visibleFor(
+                        viewerRole, item.getPaymentReference()));
+            }
+        }
         return success("내담자 패키지 결제 이력 조회 성공", data);
     }
 
@@ -3090,7 +3138,8 @@ public class AdminController extends BaseApiController {
                 mapping.getPaymentStatus() != null ? mapping.getPaymentStatus().toString()
                         : "UNKNOWN");
         mappingData.put("paymentMethod", mapping.getPaymentMethod());
-        mappingData.put("paymentReference", mapping.getPaymentReference());
+        mappingData.put("paymentReference", PaymentReferenceVisibility.visibleFor(
+                SessionUtils.getRole(session), mapping.getPaymentReference()));
         mappingData.put("paymentAmount", mapping.getPaymentAmount());
         mappingData.put("paymentDate", mapping.getPaymentDate());
         mappingData.put("totalSessions", mapping.getTotalSessions());

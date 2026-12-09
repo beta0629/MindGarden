@@ -2,6 +2,7 @@ package com.coresolution.consultation.controller;
 
 import com.coresolution.consultation.constant.ShopAdminOrderConstants;
 import com.coresolution.consultation.constant.ShopOrderReconcileConstants;
+import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.dto.shop.admin.ShopOrderAdminDetailResponse;
 import com.coresolution.consultation.dto.shop.admin.ShopOrderAdminListQuery;
 import com.coresolution.consultation.dto.shop.admin.ShopOrderAdminListResponse;
@@ -16,6 +17,7 @@ import com.coresolution.consultation.service.AdminShopOrderLedgerService;
 import com.coresolution.consultation.service.AdminShopOrderReconcileService;
 import com.coresolution.consultation.service.AdminShopOrderRefundService;
 import com.coresolution.consultation.service.AdminShopOrderService;
+import com.coresolution.consultation.util.PaymentReferenceVisibility;
 import com.coresolution.consultation.utils.SessionUtils;
 import com.coresolution.core.constant.PlatformComponentCodes;
 import com.coresolution.core.context.TenantContextHolder;
@@ -127,8 +129,8 @@ public class AdminShopOrderController extends BaseApiController {
         if (denied != null) {
             return denied;
         }
-        return success(adminShopOrderLedgerService.enrichDetail(
-                tenantId, adminShopOrderService.getOrderDetail(tenantId, orderPublicId)));
+        return success(scrubShopOrderPaymentId(adminShopOrderLedgerService.enrichDetail(
+                tenantId, adminShopOrderService.getOrderDetail(tenantId, orderPublicId))));
     }
 
     /**
@@ -146,8 +148,8 @@ public class AdminShopOrderController extends BaseApiController {
             return denied;
         }
         try {
-            return success(adminShopOrderLedgerService.enrichDetail(
-                    tenantId, adminShopOrderService.retryOrderFulfillment(tenantId, orderPublicId)));
+            return success(scrubShopOrderPaymentId(adminShopOrderLedgerService.enrichDetail(
+                    tenantId, adminShopOrderService.retryOrderFulfillment(tenantId, orderPublicId))));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ApiResponse.error(e.getMessage()));
         } catch (IllegalStateException e) {
@@ -170,8 +172,8 @@ public class AdminShopOrderController extends BaseApiController {
             return denied;
         }
         try {
-            return success(adminShopOrderLedgerService.enrichDetail(
-                    tenantId, adminShopOrderService.repairDepositIncome(tenantId, orderPublicId)));
+            return success(scrubShopOrderPaymentId(adminShopOrderLedgerService.enrichDetail(
+                    tenantId, adminShopOrderService.repairDepositIncome(tenantId, orderPublicId))));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ApiResponse.error(e.getMessage()));
         } catch (IllegalStateException e) {
@@ -244,7 +246,7 @@ public class AdminShopOrderController extends BaseApiController {
         }
         ShopOrderReconcilePaymentResponse result = adminShopOrderReconcileService.reconcilePayment(
                 tenantId, orderPublicId, request.paymentId(), request.cardApprovalNumber());
-        return success(result);
+        return success(scrubReconcilePaymentId(result));
     }
 
     /**
@@ -278,7 +280,7 @@ public class AdminShopOrderController extends BaseApiController {
         }
         ShopOrderReconcilePaymentResponse result =
                 adminShopOrderReconcileService.reconcileRefund(tenantId, orderPublicId, force);
-        return success(result);
+        return success(scrubReconcilePaymentId(result));
     }
 
     /**
@@ -333,5 +335,36 @@ public class AdminShopOrderController extends BaseApiController {
             return null;
         }
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error(ADMIN_SHOP_DISABLED_MESSAGE));
+    }
+
+    /**
+     * STAFF 응답에서 샵 주문 PG {@code paymentId} 만 숨긴다 (금액·pgAmount 유지).
+     *
+     * @param detail 주문 상세
+     * @return 동일 인스턴스 (paymentId 가시성 적용)
+     */
+    private static ShopOrderAdminDetailResponse scrubShopOrderPaymentId(ShopOrderAdminDetailResponse detail) {
+        if (detail == null) {
+            return null;
+        }
+        UserRole role = SessionUtils.getRole(null);
+        detail.setPaymentId(PaymentReferenceVisibility.visibleFor(role, detail.getPaymentId()));
+        return detail;
+    }
+
+    /**
+     * STAFF 응답에서 reconcile 결과의 PG {@code paymentId} 만 숨긴다.
+     *
+     * @param result reconcile 응답
+     * @return 동일 인스턴스
+     */
+    private static ShopOrderReconcilePaymentResponse scrubReconcilePaymentId(
+            ShopOrderReconcilePaymentResponse result) {
+        if (result == null) {
+            return null;
+        }
+        UserRole role = SessionUtils.getRole(null);
+        result.setPaymentId(PaymentReferenceVisibility.visibleFor(role, result.getPaymentId()));
+        return result;
     }
 }

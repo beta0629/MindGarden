@@ -97,9 +97,15 @@ public class ClientPackagePaymentHistoryServiceImpl implements ClientPackagePaym
             items.add(toExtensionItem(extension, paymentByOrderId));
         }
 
+        List<ConsultantClientMapping> summaryMappings = mappings;
         if (viewerConsultantId != null) {
             items = items.stream()
                     .filter(item -> viewerConsultantId.equals(item.getConsultantId()))
+                    .collect(Collectors.toList());
+            // belt-and-suspenders: 상담사 뷰어는 본인 매핑만 요약에 반영 (컨트롤러 ACTIVE 가드가 1차)
+            summaryMappings = mappings.stream()
+                    .filter(m -> m.getConsultant() != null
+                            && viewerConsultantId.equals(m.getConsultant().getId()))
                     .collect(Collectors.toList());
         }
 
@@ -109,7 +115,7 @@ public class ClientPackagePaymentHistoryServiceImpl implements ClientPackagePaym
                 .thenComparing(PackagePaymentHistoryItemResponse::getCreatedAt,
                         Comparator.nullsLast(Comparator.reverseOrder())));
 
-        PackagePaymentHistorySummaryResponse summary = buildSummary(clientId, mappings, items);
+        PackagePaymentHistorySummaryResponse summary = buildSummary(clientId, summaryMappings, items);
         return ClientPackagePaymentHistoryResponse.builder()
                 .summary(summary)
                 .items(items)

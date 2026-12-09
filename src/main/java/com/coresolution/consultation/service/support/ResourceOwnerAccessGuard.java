@@ -9,6 +9,7 @@ import java.util.function.Supplier;
 import com.coresolution.consultation.assessment.entity.PsychAssessmentDocument;
 import com.coresolution.consultation.assessment.repository.PsychAssessmentDocumentRepository;
 import com.coresolution.consultation.constant.admin.AdminBulkMappingConstants;
+import com.coresolution.consultation.constant.admin.AdminServiceUserFacingMessages;
 import com.coresolution.consultation.entity.Account;
 import com.coresolution.consultation.entity.Budget;
 import com.coresolution.consultation.entity.ConsultantAvailability;
@@ -27,6 +28,7 @@ import com.coresolution.consultation.entity.User;
 import com.coresolution.consultation.entity.erp.accounting.AccountingEntry;
 import com.coresolution.consultation.entity.erp.financial.FinancialTransaction;
 import com.coresolution.consultation.entity.erp.settlement.Settlement;
+import com.coresolution.consultation.exception.EntityNotFoundException;
 import com.coresolution.consultation.exception.UnauthorizedException;
 import com.coresolution.consultation.repository.AccountRepository;
 import com.coresolution.consultation.repository.BranchRepository;
@@ -525,6 +527,35 @@ public class ResourceOwnerAccessGuard {
     public User requireTenantUserManagerAccess(HttpSession session, String field, Long userId) {
         User caller = requireTenantManager(session, field, userId);
         assertUserInCallerTenant(caller, field, userId);
+        return caller;
+    }
+
+    /**
+     * 상담사 id 관리자·사무원 조회 API 검증.
+     *
+     * <p>관리자·사무원만 허용한다. 세션 테넌트에 해당 사용자가 없으면 ADMIN 은
+     * {@link EntityNotFoundException}({@link AdminServiceUserFacingMessages#MSG_CONSULTANT_NOT_FOUND})
+     * 로 404 경로를 타고, STAFF·그 외는 {@link #DENIAL_RESOURCE_UNAVAILABLE} 403 으로 숨긴다.
+     * 비관리자(CONSULTANT·CLIENT)는 존재 여부와 무관하게 403 이다.</p>
+     *
+     * @param session      HTTP 세션
+     * @param consultantId 대상 상담사 ID
+     * @return 세션 사용자
+     * @throws UnauthorizedException   로그인 사용자가 없을 때
+     * @throws AccessDeniedException   관리자·사무원이 아니거나(비-ADMIN) 대상이 세션 테넌트에 없을 때
+     * @throws EntityNotFoundException ADMIN 이고 대상이 세션 테넌트에 없을 때
+     * @author CoreSolution
+     * @since 2026-12-09
+     */
+    @Transactional(readOnly = true)
+    public User requireTenantConsultantManagerAccess(HttpSession session, Long consultantId) {
+        User caller = requireTenantManager(session, "consultantId", consultantId);
+        if (!clientPathAccessGuard.isUserInCallerTenant(caller, consultantId)) {
+            if (caller.getRole() != null && caller.getRole().isAdmin()) {
+                throw new EntityNotFoundException(AdminServiceUserFacingMessages.MSG_CONSULTANT_NOT_FOUND);
+            }
+            throw denyResource(caller, "consultantId", consultantId);
+        }
         return caller;
     }
 

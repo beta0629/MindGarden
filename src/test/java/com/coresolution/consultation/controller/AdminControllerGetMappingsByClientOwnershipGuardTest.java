@@ -155,7 +155,7 @@ class AdminControllerGetMappingsByClientOwnershipGuardTest {
                 .hasMessageContaining("본인");
 
         verify(adminService, never()).getMappingsByClient(any());
-        verify(clientMappingListPayloadService, never()).buildPayloads(any());
+        verify(clientMappingListPayloadService, never()).buildPayloads(any(), any());
     }
 
     @Test
@@ -237,7 +237,7 @@ class AdminControllerGetMappingsByClientOwnershipGuardTest {
                 .hasMessageContaining("매칭");
 
         verify(adminService, never()).getMappingsByClient(any());
-        verify(clientMappingListPayloadService, never()).buildPayloads(any());
+        verify(clientMappingListPayloadService, never()).buildPayloads(any(), any());
     }
 
     @Test
@@ -250,7 +250,7 @@ class AdminControllerGetMappingsByClientOwnershipGuardTest {
                 .isInstanceOf(AccessDeniedException.class);
 
         verify(adminService, never()).getMappingsByClient(any());
-        verify(clientMappingListPayloadService, never()).buildPayloads(any());
+        verify(clientMappingListPayloadService, never()).buildPayloads(any(), any());
     }
 
     @Test
@@ -262,6 +262,7 @@ class AdminControllerGetMappingsByClientOwnershipGuardTest {
                 .isInstanceOf(AccessDeniedException.class);
 
         verify(adminService, never()).getMappingsByClient(any());
+        verify(clientMappingListPayloadService, never()).buildPayloads(any(), any());
     }
 
     @Test
@@ -285,7 +286,7 @@ class AdminControllerGetMappingsByClientOwnershipGuardTest {
 
         when(adminService.getMappingsByClient(CLIENT_A)).thenReturn(List.of(mappingA));
         when(adminService.getMappingsByClient(CLIENT_B)).thenReturn(List.of(mappingB));
-        when(clientMappingListPayloadService.buildPayloads(any())).thenAnswer(invocation -> {
+        when(clientMappingListPayloadService.buildPayloads(any(), any())).thenAnswer(invocation -> {
             @SuppressWarnings("unchecked")
             List<ConsultantClientMapping> rows = invocation.getArgument(0);
             ConsultantClientMapping mapping = rows.get(0);

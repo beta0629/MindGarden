@@ -193,3 +193,9 @@
 **/PaymentReferenceVisibilityTest.java
 **/AdminStaffPaymentReferenceVisibilityTest.java
 **/SessionsExhaustedPagingTest.java
+
+# 2026-12-09 PR-N — mapping ref visibility · package-payment-history ACTIVE · consultant wrong-id 404
+**/AdminServiceImplConsultantWrongIdNotFoundTest.java
+**/AdminMappingsClientPaymentReferenceVisibilityTest.java
+**/AdminPackagePaymentHistoryActiveMappingGuardTest.java
+**/AdminConsultantWrongIdNotFoundGuardTest.java

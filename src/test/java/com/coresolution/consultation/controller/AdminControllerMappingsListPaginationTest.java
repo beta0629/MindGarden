@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -32,6 +33,7 @@ import com.coresolution.consultation.service.UserPersonalDataCacheService;
 import com.coresolution.consultation.service.UserService;
 import com.coresolution.consultation.service.erp.ErpService;
 import com.coresolution.consultation.service.erp.financial.FinancialTransactionService;
+import com.coresolution.consultation.service.support.ClientPathAccessGuard;
 import com.coresolution.consultation.util.PersonalDataEncryptionUtil;
 import com.coresolution.consultation.utils.SessionUtils;
 import com.coresolution.core.context.TenantContextHolder;
@@ -93,6 +95,7 @@ class AdminControllerMappingsListPaginationTest {
     @Mock private OnboardingService onboardingService;
     @Mock private RealTimeStatisticsService realTimeStatisticsService;
     @Mock private UserRepository userRepository;
+    @Mock private ClientPathAccessGuard clientPathAccessGuard;
     @Mock private com.coresolution.consultation.service.ScheduleClientReminderSmsStatusService
             scheduleClientReminderSmsStatusService;
     @Mock private com.coresolution.consultation.repository.ClientRepository clientRepository;
@@ -111,8 +114,11 @@ class AdminControllerMappingsListPaginationTest {
         user.setId(1L);
         user.setEmail("admin@test.local");
         user.setRole(UserRole.ADMIN);
+        user.setTenantId("tenant-1");
         sessionUtilsMock.when(() -> SessionUtils.getCurrentUser(session)).thenReturn(user);
         sessionUtilsMock.when(() -> SessionUtils.getTenantId(session)).thenReturn("tenant-1");
+        // getAllMappings → requireTenantManagerForRead (PR-N GET read denial)
+        lenient().when(clientPathAccessGuard.requireTenantManagerForRead(session)).thenReturn(user);
     }
 
     @AfterEach

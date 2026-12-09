@@ -139,7 +139,7 @@ class AdminControllerGetMappingsByClientD8cefd40RefundedPortOneSsotTest {
         enriched.put("cashDueMinor", 100_000L);
 
         when(adminService.getMappingsByClient(eq(CLIENT_ID))).thenReturn(List.of(mappingEntity));
-        when(clientMappingListPayloadService.buildPayloads(eq(List.of(mappingEntity))))
+        when(clientMappingListPayloadService.buildPayloads(eq(List.of(mappingEntity)), any()))
                 .thenReturn(List.of(enriched));
 
         MockHttpSession session = new MockHttpSession();
@@ -175,7 +175,7 @@ class AdminControllerGetMappingsByClientD8cefd40RefundedPortOneSsotTest {
         assertThat(mappings.get(0).get("packagePrice")).isEqualTo(10_000L);
 
         verify(adminService).getMappingsByClient(CLIENT_ID);
-        verify(clientMappingListPayloadService).buildPayloads(List.of(mappingEntity));
+        verify(clientMappingListPayloadService).buildPayloads(eq(List.of(mappingEntity)), any());
 
         String json = objectMapper.writeValueAsString(body);
         JsonNode mappingNode = objectMapper.readTree(json).path("data").path("mappings").get(0);

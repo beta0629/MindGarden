@@ -47,13 +47,18 @@ public class WorkflowAutomationController {
     private String requireTenantManager(HttpSession session) {
         return clientPathAccessGuard.requireCallerTenantId(clientPathAccessGuard.requireTenantManager(session));
     }
+
+    private String requireTenantManagerForRead(HttpSession session) {
+        return clientPathAccessGuard.requireCallerTenantId(
+                clientPathAccessGuard.requireTenantManagerForRead(session));
+    }
     
     /**
      * 워크플로우 실행 상태 조회
      */
     @GetMapping("/status")
     public ResponseEntity<Map<String, Object>> getWorkflowStatus(HttpSession session) {
-        requireTenantManager(session);
+        requireTenantManagerForRead(session);
         log.info("📊 워크플로우 실행 상태 조회");
         try {
             Map<String, Object> status = workflowAutomationService.getWorkflowStatus();
@@ -73,7 +78,7 @@ public class WorkflowAutomationController {
             @RequestParam(required = false) String endDate,
             HttpSession session) {
 
-        requireTenantManager(session);
+        requireTenantManagerForRead(session);
         log.info("📋 워크플로우 실행 로그 조회: startDate={}, endDate={}", startDate, endDate);
         
         try {

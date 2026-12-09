@@ -2,6 +2,7 @@ package com.coresolution.consultation.controller;
 
 import java.util.Map;
 import com.coresolution.consultation.service.BusinessTimeService;
+import com.coresolution.consultation.service.support.ResourceOwnerAccessGuard;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -9,12 +10,15 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import jakarta.servlet.http.HttpSession;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /**
  * 업무 시간 및 정책 관리 컨트롤러
- * 
+ *
+ * <p>ADMIN 전용. STAFF·CONSULTANT·CLIENT 는 403.</p>
+ *
  * @author MindGarden
  * @version 1.0.0
  * @since 2025-01-27
@@ -24,58 +28,75 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 @Slf4j
 public class BusinessTimeController {
-    
+
     private final BusinessTimeService businessTimeService;
-    
+    private final ResourceOwnerAccessGuard resourceOwnerAccessGuard;
+
     /**
      * 모든 업무 시간 설정 조회
+     *
+     * @param session HTTP 세션
+     * @return 설정
      */
     @GetMapping("/settings")
-    public ResponseEntity<Map<String, Object>> getBusinessTimeSettings() {
+    public ResponseEntity<Map<String, Object>> getBusinessTimeSettings(HttpSession session) {
+        resourceOwnerAccessGuard.requireTenantAdminAccess(session);
         Map<String, Object> settings = businessTimeService.getAllBusinessTimeSettings();
-        
+
         log.info("🕐 업무 시간 설정 조회 성공: {}", settings);
-        
+
         return ResponseEntity.ok(Map.of(
             "success", true,
             "data", settings,
             "message", "업무 시간 설정을 성공적으로 조회했습니다."
         ));
     }
-    
+
     /**
      * 업무 시간 설정 업데이트
+     *
+     * @param settings 설정 본문
+     * @param session  HTTP 세션
+     * @return 업데이트 결과
      */
     @PostMapping("/settings")
     public ResponseEntity<Map<String, Object>> updateBusinessTimeSettings(
-            @RequestBody Map<String, Object> settings) {
+            @RequestBody Map<String, Object> settings,
+            HttpSession session) {
+        resourceOwnerAccessGuard.requireTenantAdminAccess(session);
         log.info("🕐 업무 시간 설정 업데이트 요청: {}", settings);
-        
+
         // 입력값 검증
         validateBusinessTimeSettings(settings);
-        
+
         // 설정 업데이트
         businessTimeService.updateBusinessTimeSettings(settings);
-        
+
         log.info("✅ 업무 시간 설정 업데이트 성공");
-        
+
         return ResponseEntity.ok(Map.of(
             "success", true,
             "message", "업무 시간 설정이 성공적으로 업데이트되었습니다.",
             "data", businessTimeService.getAllBusinessTimeSettings()
         ));
     }
-    
+
     /**
      * 특정 시간이 업무 시간인지 확인
+     *
+     * @param time    시각 (HH:mm)
+     * @param session HTTP 세션
+     * @return 업무 시간 여부
      */
     @GetMapping("/check-time")
     public ResponseEntity<Map<String, Object>> checkBusinessTime(
-            @RequestParam String time) {
+            @RequestParam String time,
+            HttpSession session) {
+        resourceOwnerAccessGuard.requireTenantAdminAccess(session);
         boolean isBusinessTime = businessTimeService.isBusinessTime(
             java.time.LocalTime.parse(time)
         );
-        
+
         return ResponseEntity.ok(Map.of(
             "success", true,
             "data", Map.of(

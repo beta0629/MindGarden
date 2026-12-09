@@ -16,6 +16,7 @@ import com.coresolution.consultation.service.AdminShopOrderLedgerService;
 import com.coresolution.consultation.service.AdminShopOrderReconcileService;
 import com.coresolution.consultation.service.AdminShopOrderRefundService;
 import com.coresolution.consultation.service.AdminShopOrderService;
+import com.coresolution.consultation.util.PaymentReferenceVisibility;
 import com.coresolution.consultation.utils.SessionUtils;
 import com.coresolution.core.constant.PlatformComponentCodes;
 import com.coresolution.core.context.TenantContextHolder;
@@ -23,6 +24,7 @@ import com.coresolution.core.controller.BaseApiController;
 import com.coresolution.core.dto.ApiResponse;
 import com.coresolution.core.service.TenantComponentActivationService;
 import com.coresolution.core.util.PaginationUtils;
+import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import java.time.LocalDate;
 import java.util.List;
@@ -117,37 +119,41 @@ public class AdminShopOrderController extends BaseApiController {
      * 주문 상세(라인·이행 이벤트 요약).
      *
      * @param orderPublicId 주문 공개 ID
+     * @param session       HTTP 세션 (결제 참조 가시성용 역할 조회)
      * @return 상세
      */
     @GetMapping("/{orderPublicId}")
     public ResponseEntity<ApiResponse<ShopOrderAdminDetailResponse>> get(
-            @PathVariable String orderPublicId) {
+            @PathVariable String orderPublicId,
+            HttpSession session) {
         String tenantId = TenantContextHolder.getRequiredTenantId();
         ResponseEntity<ApiResponse<ShopOrderAdminDetailResponse>> denied = requireAdminShopCatalog(tenantId);
         if (denied != null) {
             return denied;
         }
-        return success(adminShopOrderLedgerService.enrichDetail(
-                tenantId, adminShopOrderService.getOrderDetail(tenantId, orderPublicId)));
+        return success(scrubShopOrderPaymentId(session, adminShopOrderLedgerService.enrichDetail(
+                tenantId, adminShopOrderService.getOrderDetail(tenantId, orderPublicId))));
     }
 
     /**
      * PAID 주문 이행 재시도 (FAILED·retryable 라인만). 주문 상태는 PAID 유지.
      *
      * @param orderPublicId 주문 공개 ID
+     * @param session       HTTP 세션 (결제 참조 가시성용 역할 조회)
      * @return 재시도 후 주문 상세
      */
     @PostMapping("/{orderPublicId}/fulfill-retry")
     public ResponseEntity<ApiResponse<ShopOrderAdminDetailResponse>> retryFulfillment(
-            @PathVariable String orderPublicId) {
+            @PathVariable String orderPublicId,
+            HttpSession session) {
         String tenantId = TenantContextHolder.getRequiredTenantId();
         ResponseEntity<ApiResponse<ShopOrderAdminDetailResponse>> denied = requireAdminShopCatalog(tenantId);
         if (denied != null) {
             return denied;
         }
         try {
-            return success(adminShopOrderLedgerService.enrichDetail(
-                    tenantId, adminShopOrderService.retryOrderFulfillment(tenantId, orderPublicId)));
+            return success(scrubShopOrderPaymentId(session, adminShopOrderLedgerService.enrichDetail(
+                    tenantId, adminShopOrderService.retryOrderFulfillment(tenantId, orderPublicId))));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ApiResponse.error(e.getMessage()));
         } catch (IllegalStateException e) {
@@ -159,19 +165,21 @@ public class AdminShopOrderController extends BaseApiController {
      * PAID 주문 상담 입금 INCOME 수리 — COMPLETED 이행이어도 posted 합≠cashDue 이면 ensure(멱등).
      *
      * @param orderPublicId 주문 공개 ID
+     * @param session       HTTP 세션 (결제 참조 가시성용 역할 조회)
      * @return 수리 후 주문 상세
      */
     @PostMapping("/{orderPublicId}/repair-deposit-income")
     public ResponseEntity<ApiResponse<ShopOrderAdminDetailResponse>> repairDepositIncome(
-            @PathVariable String orderPublicId) {
+            @PathVariable String orderPublicId,
+            HttpSession session) {
         String tenantId = TenantContextHolder.getRequiredTenantId();
         ResponseEntity<ApiResponse<ShopOrderAdminDetailResponse>> denied = requireAdminShopCatalog(tenantId);
         if (denied != null) {
             return denied;
         }
         try {
-            return success(adminShopOrderLedgerService.enrichDetail(
-                    tenantId, adminShopOrderService.repairDepositIncome(tenantId, orderPublicId)));
+            return success(scrubShopOrderPaymentId(session, adminShopOrderLedgerService.enrichDetail(
+                    tenantId, adminShopOrderService.repairDepositIncome(tenantId, orderPublicId))));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ApiResponse.error(e.getMessage()));
         } catch (IllegalStateException e) {
@@ -230,12 +238,14 @@ public class AdminShopOrderController extends BaseApiController {
      *
      * @param orderPublicId 주문 공개 ID
      * @param request       PortOne paymentId 및/또는 cardApprovalNumber
+     * @param session       HTTP 세션 (결제 참조 가시성용 역할 조회)
      * @return 정합 결과
      */
     @PostMapping("/{orderPublicId}/reconcile-payment")
     public ResponseEntity<ApiResponse<ShopOrderReconcilePaymentResponse>> reconcilePayment(
             @PathVariable String orderPublicId,
-            @Valid @RequestBody ShopOrderReconcilePaymentRequest request) {
+            @Valid @RequestBody ShopOrderReconcilePaymentRequest request,
+            HttpSession session) {
         String tenantId = TenantContextHolder.getRequiredTenantId();
         ResponseEntity<ApiResponse<ShopOrderReconcilePaymentResponse>> denied =
                 requireAdminShopCatalog(tenantId);
@@ -244,7 +254,7 @@ public class AdminShopOrderController extends BaseApiController {
         }
         ShopOrderReconcilePaymentResponse result = adminShopOrderReconcileService.reconcilePayment(
                 tenantId, orderPublicId, request.paymentId(), request.cardApprovalNumber());
-        return success(result);
+        return success(scrubReconcilePaymentId(session, result));
     }
 
     /**
@@ -261,6 +271,7 @@ public class AdminShopOrderController extends BaseApiController {
      *
      * @param orderPublicId 주문 공개 ID
      * @param force         관리자 기취소 attest (기본 false)
+     * @param session       HTTP 세션 (결제 참조 가시성용 역할 조회)
      * @return 정합 결과 ({@code recovered} = APPROVED/PAID 불일치에서 복구 여부)
      */
     @PostMapping("/{orderPublicId}" + ShopAdminOrderConstants.RECONCILE_REFUND_PATH_SUFFIX)
@@ -269,7 +280,8 @@ public class AdminShopOrderController extends BaseApiController {
             @RequestParam(
                     value = ShopOrderReconcileConstants.REQUEST_PARAM_FORCE,
                     defaultValue = "false")
-                    boolean force) {
+                    boolean force,
+            HttpSession session) {
         String tenantId = TenantContextHolder.getRequiredTenantId();
         ResponseEntity<ApiResponse<ShopOrderReconcilePaymentResponse>> denied =
                 requireAdminShopCatalog(tenantId);
@@ -278,7 +290,7 @@ public class AdminShopOrderController extends BaseApiController {
         }
         ShopOrderReconcilePaymentResponse result =
                 adminShopOrderReconcileService.reconcileRefund(tenantId, orderPublicId, force);
-        return success(result);
+        return success(scrubReconcilePaymentId(session, result));
     }
 
     /**
@@ -333,5 +345,51 @@ public class AdminShopOrderController extends BaseApiController {
             return null;
         }
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error(ADMIN_SHOP_DISABLED_MESSAGE));
+    }
+
+    /**
+     * STAFF 응답에서 샵 주문 PG {@code paymentId} 만 숨긴다 (금액·pgAmount 유지).
+     *
+     * <p>역할은 {@link SessionUtils#getRole(HttpSession)} 로 조회하고
+     * {@link PaymentReferenceVisibility#visibleFor} 에 위임한다 (역할 null·STAFF fail-closed).</p>
+     *
+     * @param session HTTP 세션
+     * @param detail  주문 상세
+     * @return 동일 인스턴스 (paymentId 가시성 적용)
+     */
+    private static ShopOrderAdminDetailResponse scrubShopOrderPaymentId(
+            HttpSession session, ShopOrderAdminDetailResponse detail) {
+        if (detail == null) {
+            return null;
+        }
+        detail.setPaymentId(scrubPaymentIdForViewer(session, detail.getPaymentId()));
+        return detail;
+    }
+
+    /**
+     * STAFF 응답에서 reconcile 결과의 PG {@code paymentId} 만 숨긴다.
+     *
+     * @param session HTTP 세션
+     * @param result  reconcile 응답
+     * @return 동일 인스턴스
+     */
+    private static ShopOrderReconcilePaymentResponse scrubReconcilePaymentId(
+            HttpSession session, ShopOrderReconcilePaymentResponse result) {
+        if (result == null) {
+            return null;
+        }
+        result.setPaymentId(scrubPaymentIdForViewer(session, result.getPaymentId()));
+        return result;
+    }
+
+    /**
+     * 세션(+SecurityContext User) 역할로 paymentId 가시성을 적용한다.
+     *
+     * @param session HTTP 세션
+     * @param raw     PG paymentId 원문
+     * @return 해석된 비-STAFF 이면 원문, STAFF·역할미확인이면 null
+     */
+    private static String scrubPaymentIdForViewer(HttpSession session, String raw) {
+        return PaymentReferenceVisibility.visibleFor(SessionUtils.getRole(session), raw);
     }
 }

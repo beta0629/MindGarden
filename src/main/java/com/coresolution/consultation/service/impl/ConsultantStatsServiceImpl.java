@@ -6,8 +6,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import com.coresolution.consultation.constant.admin.AdminServiceUserFacingMessages;
 import com.coresolution.consultation.entity.Consultant;
 import com.coresolution.consultation.entity.ConsultantClientMapping;
+import com.coresolution.consultation.exception.EntityNotFoundException;
 import com.coresolution.consultation.repository.ConsultantClientMappingRepository;
 import com.coresolution.consultation.repository.ConsultantRepository;
 import com.coresolution.consultation.repository.ScheduleRepository;
@@ -50,7 +52,8 @@ public class ConsultantStatsServiceImpl implements ConsultantStatsService {
         
         String tenantId = TenantContextHolder.getRequiredTenantId();
         Consultant consultant = consultantRepository.findByTenantIdAndId(tenantId, consultantId)
-                .orElseThrow(() -> new RuntimeException("상담사를 찾을 수 없습니다: " + consultantId));
+                .orElseThrow(() -> new EntityNotFoundException(
+                        AdminServiceUserFacingMessages.MSG_CONSULTANT_NOT_FOUND));
         
         long currentClients = calculateCurrentClients(consultantId);
         

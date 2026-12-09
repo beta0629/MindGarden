@@ -43,6 +43,7 @@ public class ClientPathAccessGuard {
     public static final String DENIAL_OWN_CONSULTANT_ONLY = "본인 상담사 정보만 조회할 수 있습니다.";
     public static final String DENIAL_OTHER_TENANT = "같은 기관의 사용자 정보만 조회할 수 있습니다.";
     public static final String DENIAL_MANAGER_ONLY = "관리자만 변경할 수 있습니다.";
+    public static final String DENIAL_MANAGER_READ_ONLY = "관리자만 조회할 수 있습니다.";
     public static final String DENIAL_STAFF_OR_CONSULTANT_ONLY = "상담사 또는 관리자만 이용할 수 있습니다.";
     public static final String DENIAL_ASSIGNED_CONSULTANT_ONLY = "담당 상담사만 예약을 확정할 수 있습니다.";
     public static final String DENIAL_UNKNOWN_CALLER = "접근 권한이 없습니다.";
@@ -144,6 +145,24 @@ public class ClientPathAccessGuard {
         resolveTenantId(caller);
         if (!isTenantManager(caller)) {
             deny(DENIAL_MANAGER_ONLY, caller, "userId", caller.getId());
+        }
+        return caller;
+    }
+
+    /**
+     * 같은 테넌트 관리자·사무원만 허용한다 (조회 전용 API용. 거부 문구는 {@link #DENIAL_MANAGER_READ_ONLY}).
+     *
+     * @param session HTTP 세션
+     * @return 세션 사용자
+     * @throws UnauthorizedException 로그인 사용자가 없을 때
+     * @throws AccessDeniedException ADMIN·STAFF 가 아니거나 테넌트가 맞지 않을 때
+     */
+    public User requireTenantManagerForRead(HttpSession session) {
+        User caller = requireCaller(session);
+        requireRole(caller);
+        resolveTenantId(caller);
+        if (!isTenantManager(caller)) {
+            deny(DENIAL_MANAGER_READ_ONLY, caller, "userId", caller.getId());
         }
         return caller;
     }

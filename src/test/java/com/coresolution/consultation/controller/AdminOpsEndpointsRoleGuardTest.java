@@ -109,7 +109,7 @@ class AdminOpsEndpointsRoleGuardTest {
             MockHttpSession session = sessionOf(denied);
             assertDenied(() -> adminController.getActiveMappings(session));
             assertDenied(() -> adminController.getPendingPaymentMappings(session, null, null));
-            assertDenied(() -> adminController.getSessionsExhaustedMappings(session));
+            assertDenied(() -> adminController.getSessionsExhaustedMappings(session, null, null));
         }
         assertThatThrownBy(() -> adminController.getActiveMappings(new MockHttpSession()))
                 .isInstanceOf(UnauthorizedException.class);

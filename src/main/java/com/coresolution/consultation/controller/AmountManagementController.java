@@ -2,13 +2,16 @@ package com.coresolution.consultation.controller;
 
 import java.util.HashMap;
 import java.util.Map;
-import com.coresolution.consultation.repository.ConsultantClientMappingRepository;
+import com.coresolution.consultation.entity.ConsultantClientMapping;
+import com.coresolution.consultation.entity.User;
 import com.coresolution.consultation.service.AmountManagementService;
+import com.coresolution.consultation.service.support.ResourceOwnerAccessGuard;
 import com.coresolution.consultation.utils.SessionUtils;
 import com.coresolution.core.controller.BaseApiController;
 import com.coresolution.core.dto.ApiResponse;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -22,7 +25,7 @@ import lombok.extern.slf4j.Slf4j;
 /**
  * 금액 관리 중앙화 컨트롤러
  * 모든 금액 관련 API를 통합 관리
- * 
+ *
  * @author MindGarden
  * @version 1.0.0
  * @since 2025-09-19
@@ -33,102 +36,132 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 @PreAuthorize("isAuthenticated()")
 public class AmountManagementController extends BaseApiController {
-    
+
     private final AmountManagementService amountManagementService;
-    private final ConsultantClientMappingRepository mappingRepository;
-    
+    private final ResourceOwnerAccessGuard resourceOwnerAccessGuard;
+
     /**
      * 매핑의 통합 금액 정보 조회
+     *
+     * @param mappingId 매핑 ID
+     * @param session   HTTP 세션
+     * @return 통합 금액 정보
      */
     @GetMapping("/mappings/{mappingId}/amount-info")
-    public ResponseEntity<ApiResponse<Map<String, Object>>> getIntegratedAmountInfo(@PathVariable Long mappingId) {
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getIntegratedAmountInfo(
+            @PathVariable Long mappingId,
+            HttpSession session) {
+        resourceOwnerAccessGuard.requireMappingManagerAccess(session, mappingId);
         log.info("📊 통합 금액 정보 조회: MappingID={}", mappingId);
-        
+
         Map<String, Object> amountInfo = amountManagementService.getIntegratedAmountInfo(mappingId);
-        
+
         return success(amountInfo);
     }
-    
+
     /**
      * 금액 일관성 검사
+     *
+     * @param mappingId 매핑 ID
+     * @param session   HTTP 세션
+     * @return 일관성 검사 결과
      */
     @GetMapping("/mappings/{mappingId}/consistency-check")
-    public ResponseEntity<ApiResponse<Map<String, Object>>> checkAmountConsistency(@PathVariable Long mappingId) {
+    public ResponseEntity<ApiResponse<Map<String, Object>>> checkAmountConsistency(
+            @PathVariable Long mappingId,
+            HttpSession session) {
+        resourceOwnerAccessGuard.requireMappingManagerAccess(session, mappingId);
         log.info("🔍 금액 일관성 검사: MappingID={}", mappingId);
-        
-        AmountManagementService.AmountConsistencyResult result = 
+
+        AmountManagementService.AmountConsistencyResult result =
             amountManagementService.checkAmountConsistency(mappingId);
-        
+
         Map<String, Object> data = new HashMap<>();
         data.put("isConsistent", result.isConsistent());
         data.put("reason", result.getInconsistencyReason());
         data.put("amountBreakdown", result.getAmountBreakdown());
         data.put("recommendation", result.getRecommendation());
-        
+
         return success(data);
     }
-    
+
     /**
      * 금액 검증
+     *
+     * @param mappingId 매핑 ID
+     * @param request   요청 본문
+     * @param session   HTTP 세션
+     * @return 검증 결과
      */
     @PostMapping("/mappings/{mappingId}/validate-amount")
     public ResponseEntity<ApiResponse<Map<String, Object>>> validateAmount(
             @PathVariable Long mappingId,
             @RequestBody Map<String, Object> request,
             HttpSession session) {
-        Long inputAmount = request.get("amount") != null ? 
+        ConsultantClientMapping mapping =
+                resourceOwnerAccessGuard.requireMappingManagerAccess(session, mappingId);
+        Long inputAmount = request.get("amount") != null ?
             ((Number) request.get("amount")).longValue() : null;
-        
-        log.info("🔍 금액 검증: MappingID={}, InputAmount={}", mappingId, inputAmount);
-        
-        String tenantId = SessionUtils.getTenantId(session);
-        if (tenantId == null || tenantId.isEmpty()) {
-            var user = SessionUtils.getCurrentUser(session);
-            if (user != null) {
-                tenantId = user.getTenantId();
-            }
-        }
-        if (tenantId == null || tenantId.isEmpty()) {
-            throw new IllegalStateException("테넌트 ID를 확인할 수 없습니다.");
-        }
 
-        // 매핑 조회
-        var mappingOpt = mappingRepository.findByTenantIdAndId(tenantId, mappingId);
-        if (mappingOpt.isEmpty()) {
-            throw new RuntimeException("매핑을 찾을 수 없습니다.");
-        }
-        
-        AmountManagementService.AmountValidationResult result = 
-            amountManagementService.validateAmount(mappingOpt.get(), inputAmount);
-        
+        log.info("🔍 금액 검증: MappingID={}, InputAmount={}", mappingId, inputAmount);
+
+        AmountManagementService.AmountValidationResult result =
+            amountManagementService.validateAmount(mapping, inputAmount);
+
         Map<String, Object> data = new HashMap<>();
         data.put("isValid", result.isValid());
         data.put("message", result.getMessage());
         data.put("recommendedAmount", result.getRecommendedAmount());
         data.put("detectedAmounts", result.getDetectedAmounts());
-        
+
         return success(data);
     }
-    
+
     /**
-     * 금액 변경 이력 기록
+     * 금액 변경 이력 기록.
+     * {@code changedBy} 는 요청 본문을 무시하고 세션 사용자에서만 채운다.
+     *
+     * @param mappingId 매핑 ID
+     * @param request   요청 본문
+     * @param session   HTTP 세션
+     * @return 빈 성공 응답
      */
     @PostMapping("/mappings/{mappingId}/record-change")
     public ResponseEntity<ApiResponse<Void>> recordAmountChange(
             @PathVariable Long mappingId,
-            @RequestBody Map<String, Object> request) {
-        Long oldAmount = request.get("oldAmount") != null ? 
+            @RequestBody Map<String, Object> request,
+            HttpSession session) {
+        resourceOwnerAccessGuard.requireMappingManagerAccess(session, mappingId);
+        User caller = SessionUtils.getCurrentUser(session);
+
+        Long oldAmount = request.get("oldAmount") != null ?
             ((Number) request.get("oldAmount")).longValue() : null;
-        Long newAmount = request.get("newAmount") != null ? 
+        Long newAmount = request.get("newAmount") != null ?
             ((Number) request.get("newAmount")).longValue() : null;
         String changeReason = (String) request.get("changeReason");
-        String changedBy = (String) request.get("changedBy");
-        
-        log.info("📝 금액 변경 이력 기록: MappingID={}, Old={}, New={}", 
+        String changedBy = resolveChangedBy(caller);
+
+        log.info("📝 금액 변경 이력 기록: MappingID={}, Old={}, New={}",
             mappingId, oldAmount, newAmount);
-        
+
         amountManagementService.recordAmountChange(mappingId, oldAmount, newAmount, changeReason, changedBy);
-        
+
         return success("금액 변경 이력이 기록되었습니다.");
+    }
+
+    /**
+     * 세션 사용자의 표시명(없으면 id)을 변경자로 쓴다. 요청 본문 {@code changedBy} 는 쓰지 않는다.
+     *
+     * @param caller 세션 사용자
+     * @return 변경자 문자열
+     */
+    private static String resolveChangedBy(User caller) {
+        if (caller == null) {
+            return null;
+        }
+        if (StringUtils.hasText(caller.getName())) {
+            return caller.getName();
+        }
+        return caller.getId() != null ? String.valueOf(caller.getId()) : null;
     }
 }

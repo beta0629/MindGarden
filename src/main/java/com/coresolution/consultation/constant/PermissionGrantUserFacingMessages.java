@@ -4,7 +4,8 @@ package com.coresolution.consultation.constant;
  * 권한 부여·회수 거부 시 사용자에게 노출하는 메시지 SSOT.
  *
  * <p>OpsExclusive 와 AdminOnly/ErpRestricted 거부를 분리한다.
- * 컨트롤러는 코드 목록을 붙일 때 본 상수 + {@code ": " + codes} 형태를 사용한다.</p>
+ * 컨트롤러는 코드 목록을 붙일 때 마침표 뒤 콜론 이중 구두점이 나지 않게
+ * (마침표 제거 후 {@code ": " + codes}) 이어 붙인다.</p>
  *
  * @author CoreSolution
  * @since 2026-12-09

@@ -15,6 +15,12 @@ import java.util.regex.Pattern;
  */
 public final class ClientMessageSanitizer {
 
+    /**
+     * Spring Security 기본 AccessDeniedException 메시지 (영문).
+     * 대소문자 무시 exact match 시 한국어 읽기 거부로 치환한다.
+     */
+    public static final String SPRING_ACCESS_DENIED_ENGLISH = "Access Denied";
+
     /** {@code xxxId=값} 형태의 내부 식별자 (앞의 구분자 포함해 통째로 제거) */
     private static final Pattern INTERNAL_IDENTIFIER = Pattern.compile(
             "(?<![A-Za-z0-9_])[A-Za-z_][A-Za-z0-9_]*[Ii][Dd]\\s*[=:]\\s*[^,;)\\]\\s]*");
@@ -51,6 +57,9 @@ public final class ClientMessageSanitizer {
             return fallback;
         }
         String trimmed = message.trim();
+        if (SPRING_ACCESS_DENIED_ENGLISH.equalsIgnoreCase(trimmed)) {
+            return fallback;
+        }
         if (containsTechnicalText(trimmed)) {
             return fallback;
         }

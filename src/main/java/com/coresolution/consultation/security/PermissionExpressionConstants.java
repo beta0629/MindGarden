@@ -41,6 +41,13 @@ public final class PermissionExpressionConstants {
     public static final String HAS_SYSTEM_CONFIGURATION =
             "hasPermission(null, '" + AdminCatalogPermissions.SYSTEM_CONFIGURATION + "')";
 
+    /**
+     * 관리자·사무원 조회 게이트 (의도적 HARDCODED_ROLE).
+     * Domain-2 공통코드 GET 등 AdminOnly 카탈로그 없이 STAFF 읽기를 열 때 사용.
+     */
+    public static final String HAS_ADMIN_OR_STAFF =
+            "hasAnyRole('ADMIN','STAFF')";
+
     /** 테넌트 알림(SMS·알림톡) 설정 */
     public static final String HAS_SYSTEM_NOTIFICATION_MANAGE =
             "hasPermission(null, '" + AdminCatalogPermissions.SYSTEM_NOTIFICATION_MANAGE + "')";

@@ -108,6 +108,17 @@ class Domain2EndpointPermissionScanTest {
             "TenantPgConfigurationController#patchWebhookSecret"
     );
 
+    /**
+     * PR-O — 테넌트 공통코드 GET 은 ADMIN·STAFF 역할 게이트
+     * ({@link com.coresolution.consultation.security.PermissionExpressionConstants#HAS_ADMIN_OR_STAFF}).
+     * SYSTEM_CONFIGURATION 은 AdminOnly 라 STAFF 읽기에 쓸 수 없어 의도적 HARDCODED_ROLE.
+     * mutating 은 계속 HAS_SYSTEM_CONFIGURATION(DECLARED).
+     */
+    private static final Set<String> MANAGER_READ_HARDCODED_HANDLERS = Set.of(
+            "TenantCommonCodeController#getTenantCodeGroups",
+            "TenantCommonCodeController#getTenantCodesByGroup"
+    );
+
     @Test
     @DisplayName("domain2 경로 핸들러는 DECLARED 만 (NONE=0, HARDCODED_ROLE=0)")
     void domain2Handlers_areDeclared_hardcodedRoleZero() throws Exception {
@@ -131,6 +142,7 @@ class Domain2EndpointPermissionScanTest {
 
         List<String> serviceEnforced = new ArrayList<>();
         List<String> opsOnlyHardcoded = new ArrayList<>();
+        List<String> managerReadHardcoded = new ArrayList<>();
         for (Map.Entry<String, HandlerMethod> e : domain2.entrySet()) {
             EndpointPermissionDeclaration decl =
                     EndpointPermissionDeclarationReportTest.classify(e.getValue());
@@ -150,6 +162,13 @@ class Domain2EndpointPermissionScanTest {
                 opsOnlyHardcoded.add(e.getKey() + " :: " + handler + " => OPS_ONLY_HARDCODED");
                 continue;
             }
+            if (MANAGER_READ_HARDCODED_HANDLERS.contains(handler)) {
+                assertThat(decl)
+                        .as("관리자·스태프 조회 HARDCODED_ROLE: " + handler)
+                        .isEqualTo(EndpointPermissionDeclaration.HARDCODED_ROLE);
+                managerReadHardcoded.add(e.getKey() + " :: " + handler + " => MANAGER_READ_HARDCODED");
+                continue;
+            }
             String line = e.getKey() + " :: " + handler + " => " + decl.name();
             byClass.get(decl).add(line);
         }
@@ -159,6 +178,9 @@ class Domain2EndpointPermissionScanTest {
         assertThat(opsOnlyHardcoded)
                 .as("PG OPS-only 허용 목록은 실제 핸들러와 일치해야 함")
                 .hasSize(OPS_ONLY_HARDCODED_HANDLERS.size());
+        assertThat(managerReadHardcoded)
+                .as("관리자·스태프 조회 HARDCODED 허용 목록은 실제 핸들러와 일치해야 함")
+                .hasSize(MANAGER_READ_HARDCODED_HANDLERS.size());
 
         int declared = byClass.get(EndpointPermissionDeclaration.DECLARED).size();
         int pub = byClass.get(EndpointPermissionDeclaration.PUBLIC).size();
@@ -171,6 +193,7 @@ class Domain2EndpointPermissionScanTest {
                 + "\nNONE=" + none
                 + "\nSERVICE_ENFORCED=" + serviceEnforced.size()
                 + "\nOPS_ONLY_HARDCODED=" + opsOnlyHardcoded.size()
+                + "\nMANAGER_READ_HARDCODED=" + managerReadHardcoded.size()
                 + "\nTOTAL_DOMAIN2=" + domain2.size()
                 + "\n";
         System.out.println(counts);
@@ -193,6 +216,10 @@ class Domain2EndpointPermissionScanTest {
         }
         report.append("## OPS_ONLY_HARDCODED\n");
         for (String line : opsOnlyHardcoded) {
+            report.append(line).append('\n');
+        }
+        report.append("## MANAGER_READ_HARDCODED\n");
+        for (String line : managerReadHardcoded) {
             report.append(line).append('\n');
         }
         Files.createDirectories(REPORT_OUT.getParent());

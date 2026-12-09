@@ -234,7 +234,7 @@ class AdminControllerGetMappingsByClientOwnershipGuardTest {
 
         assertThatThrownBy(() -> controller.getMappingsByClient(CLIENT_B, session))
                 .isInstanceOf(AccessDeniedException.class)
-                .hasMessageContaining("매칭");
+                .hasMessage(ClientPathAccessGuard.DENIAL_UNMAPPED_CLIENT);
 
         verify(adminService, never()).getMappingsByClient(any());
         verify(clientMappingListPayloadService, never()).buildPayloads(any(), any());

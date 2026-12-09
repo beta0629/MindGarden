@@ -218,6 +218,33 @@ class ScheduleControllerStaffPermissionTest {
     // POST /schedules/auto-complete 의 역할·테넌트 분기는 ScheduleControllerAutoCompleteAuthTest 가 담당한다.
     // create/update/delete 일정 API 의 관리자 전용·본인 스코프는 기존 컨트롤러 권한·PreAuthorize 테스트가 담당한다.
 
+    @Test
+    @DisplayName("PR-O STAFF — GET /today/statistics 서비스 도달 (STATISTICS_VIEW)")
+    void staffTodayStatistics_reachesService() {
+        when(dynamicPermissionService.hasPermission(any(User.class), eq("STATISTICS_VIEW")))
+                .thenReturn(true);
+        when(scheduleService.getTodayScheduleStatistics()).thenReturn(new HashMap<>());
+
+        ResponseEntity<ApiResponse<Map<String, Object>>> response =
+                controller.getTodayScheduleStatistics(UserRole.STAFF.name(), null, sessionOf(2L, UserRole.STAFF));
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        verify(scheduleService).getTodayScheduleStatistics();
+    }
+
+    @Test
+    @DisplayName("PR-O CLIENT — GET /today/statistics 권한 없으면 DENIAL_MANAGER_READ_ONLY")
+    void clientTodayStatistics_readDenialCopy() {
+        when(dynamicPermissionService.hasPermission(any(User.class), eq("STATISTICS_VIEW")))
+                .thenReturn(false);
+
+        assertThatThrownBy(() -> controller.getTodayScheduleStatistics(
+                        UserRole.CLIENT.name(), null, sessionOf(4L, UserRole.CLIENT)))
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessage(ClientPathAccessGuard.DENIAL_MANAGER_READ_ONLY);
+        verify(scheduleService, never()).getTodayScheduleStatistics();
+    }
+
     private void stubScheduleLookup(Long scheduleId, Long consultantId) {
         Schedule schedule = new Schedule();
         schedule.setId(scheduleId);

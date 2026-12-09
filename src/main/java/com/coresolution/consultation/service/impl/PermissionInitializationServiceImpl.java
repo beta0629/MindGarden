@@ -172,11 +172,13 @@ public class PermissionInitializationServiceImpl implements PermissionInitializa
             log.error("❌ ADMIN 권한 매핑 실패 (계속 진행): {}", e.getMessage(), e);
         }
         
-        // STAFF: 관리 메뉴 접근, 메시지 관리/조회 (SYSTEM_NOTIFICATION_MANAGE 는 AdminOnly — 시드 제외)
+        // STAFF: 관리 메뉴 접근, 메시지 관리/조회, 매핑·통계 조회
+        // (SYSTEM_CONFIGURATION / REFUND_MANAGE / MAPPING_MANAGE 는 AdminOnly — 시드 제외)
         List<String> staffPermissions = List.of(
             "MENU_GROUP_COMMON", "MENU_GROUP_ADMIN",
             "API_ACCESS_AUTH", "API_ACCESS_MENU", "API_ACCESS_USER", "VIEW_OWN_PROFILE",
-            "MESSAGE_MANAGE", "MESSAGE_VIEW"
+            "MESSAGE_MANAGE", "MESSAGE_VIEW",
+            "MAPPING_VIEW", "STATISTICS_VIEW"
         );
         try {
             createRolePermissions(UserRole.STAFF.name(), staffPermissions);

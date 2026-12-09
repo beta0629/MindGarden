@@ -981,7 +981,8 @@ public class AdminController extends BaseApiController {
         ResponseEntity<?> permissionResponse = PermissionCheckUtils.checkPermission(session,
                 "MAPPING_VIEW", dynamicPermissionService);
         if (permissionResponse != null) {
-            throw new org.springframework.security.access.AccessDeniedException("권한이 없습니다.");
+            throw new org.springframework.security.access.AccessDeniedException(
+                    ClientPathAccessGuard.DENIAL_MANAGER_READ_ONLY);
         }
         // 센터 전체 매칭 집계 — CONSULTANT/CLIENT 는 403 (self-scoped clients API 와 분리)
         clientPathAccessGuard.requireTenantManagerForRead(session);
@@ -1167,7 +1168,8 @@ public class AdminController extends BaseApiController {
         ResponseEntity<?> permissionResponse = PermissionCheckUtils.checkPermission(session,
                 "MAPPING_VIEW", dynamicPermissionService);
         if (permissionResponse != null) {
-            throw new org.springframework.security.access.AccessDeniedException("권한이 없습니다.");
+            throw new org.springframework.security.access.AccessDeniedException(
+                    ClientPathAccessGuard.DENIAL_MANAGER_READ_ONLY);
         }
         // 입금 대기 금액 집계 — 관리자·사무원만 (money-path)
         clientPathAccessGuard.requireTenantManagerForRead(session);
@@ -1281,7 +1283,8 @@ public class AdminController extends BaseApiController {
         ResponseEntity<?> permissionResponse = PermissionCheckUtils.checkPermission(session,
                 "MAPPING_VIEW", dynamicPermissionService);
         if (permissionResponse != null) {
-            throw new org.springframework.security.access.AccessDeniedException("권한이 없습니다.");
+            throw new org.springframework.security.access.AccessDeniedException(
+                    ClientPathAccessGuard.DENIAL_MANAGER_READ_ONLY);
         }
         // 센터 전체 매칭 목록 — CONSULTANT/CLIENT 는 403.
         // 상담사 self-scoped 는 GET /mappings/consultant/{id}/clients (MAPPING_VIEW 유지).
@@ -1646,7 +1649,8 @@ public class AdminController extends BaseApiController {
 
         // STAFF == ADMIN 동등(1.0.5): 매핑 조회는 STAFF 도 허용
         if (!(currentUser.getRole().isAdmin() || currentUser.getRole().isStaff())) {
-            throw new org.springframework.security.access.AccessDeniedException("관리자 권한이 필요합니다.");
+            throw new org.springframework.security.access.AccessDeniedException(
+                    ClientPathAccessGuard.DENIAL_MANAGER_READ_ONLY);
         }
 
         List<ConsultantClientMapping> pendingMappings = adminService.getPendingDepositMappings();

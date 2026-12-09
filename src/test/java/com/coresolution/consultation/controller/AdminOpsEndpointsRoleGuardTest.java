@@ -2,6 +2,8 @@ package com.coresolution.consultation.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -10,12 +12,15 @@ import static org.mockito.Mockito.when;
 
 import com.coresolution.consultation.constant.SessionConstants;
 import com.coresolution.consultation.constant.UserRole;
+import com.coresolution.consultation.dto.AdminListPageResult;
 import com.coresolution.consultation.entity.User;
 import com.coresolution.consultation.exception.UnauthorizedException;
 import com.coresolution.consultation.repository.ConsultantClientMappingRepository;
 import com.coresolution.consultation.repository.UserRepository;
 import com.coresolution.consultation.service.AdminService;
+import com.coresolution.consultation.service.ClientMappingListPayloadService;
 import com.coresolution.consultation.service.DynamicPermissionService;
+import com.coresolution.consultation.service.ScheduleClientReminderSmsStatusService;
 import com.coresolution.consultation.service.support.ClientPathAccessGuard;
 import com.coresolution.consultation.service.support.ResourceOwnerAccessGuard;
 import com.coresolution.core.context.TenantContextHolder;
@@ -67,6 +72,8 @@ class AdminOpsEndpointsRoleGuardTest {
     @Mock private CacheStatsService cacheStatsService;
     @Mock private DataSource dataSource;
     @Mock private DynamicPermissionService dynamicPermissionService;
+    @Mock private ClientMappingListPayloadService clientMappingListPayloadService;
+    @Mock private ScheduleClientReminderSmsStatusService scheduleClientReminderSmsStatusService;
 
     @Spy
     private ClientPathAccessGuard clientPathAccessGuard = new ClientPathAccessGuard(
@@ -85,6 +92,8 @@ class AdminOpsEndpointsRoleGuardTest {
         SecurityContextHolder.clearContext();
         TenantContextHolder.setTenantId(TENANT_ID);
         ReflectionTestUtils.setField(resourceOwnerAccessGuard, "clientPathAccessGuard", clientPathAccessGuard);
+        when(dynamicPermissionService.hasPermission(any(User.class), eq("MAPPING_VIEW")))
+                .thenReturn(true);
     }
 
     @AfterEach
@@ -110,6 +119,52 @@ class AdminOpsEndpointsRoleGuardTest {
         adminController.getPendingPaymentMappings(sessionOf(UserRole.STAFF), null, null);
         adminController.getPendingPaymentMappings(sessionOf(UserRole.ADMIN), null, null);
         verify(adminService, times(2)).getPendingPaymentMappings();
+    }
+
+    @Test
+    @DisplayName("센터 전체 매칭 목록·통계·입금대기통계 — 상담사·내담자 403(조회 없음), 사무원·관리자 허용")
+    void centerWideMappingsAndStats_managerOnly() {
+        for (UserRole denied : new UserRole[] {UserRole.CLIENT, UserRole.CONSULTANT}) {
+            MockHttpSession session = sessionOf(denied);
+            assertDenied(() -> adminController.getAllMappings(session, null, null));
+            assertDenied(() -> adminController.getMappingStats(session));
+            assertDenied(() -> adminController.getPendingDepositStats(session));
+        }
+        verifyNoInteractions(adminService);
+
+        when(adminService.getMappingsPage(any()))
+                .thenReturn(new AdminListPageResult<>(Collections.emptyList(), 0L));
+        when(adminService.getAllMappings()).thenReturn(Collections.emptyList());
+        when(adminService.getPendingDepositMappings()).thenReturn(Collections.emptyList());
+        when(clientMappingListPayloadService.buildPayloads(any())).thenReturn(Collections.emptyList());
+        when(adminService.getConsultantClientKeysWithOccupyingSchedulesOnOrAfter(any(), any()))
+                .thenReturn(Collections.emptySet());
+        when(adminService.getMappingIdsWithOccupyingConsultationSchedules(any()))
+                .thenReturn(Collections.emptySet());
+        when(adminService.getConsultantClientKeysWithOccupyingConsultationSchedules(any()))
+                .thenReturn(Collections.emptySet());
+        when(adminService.getMappingIdsWithOpenOccupyingConsultationSchedules(any()))
+                .thenReturn(Collections.emptySet());
+        when(adminService.getNextConsultationDateByMappingId(any(), any()))
+                .thenReturn(Collections.emptyMap());
+        when(adminService.getConsultationSchedulesByMappingId(any(), any()))
+                .thenReturn(Collections.emptyMap());
+        when(scheduleClientReminderSmsStatusService
+                .resolveForNextConsultationByMappingIds(any(), any(), any()))
+                .thenReturn(Collections.emptyMap());
+        when(adminService.resolveMergedPackageDisplayMap(any(), any()))
+                .thenReturn(Collections.emptyMap());
+
+        adminController.getAllMappings(sessionOf(UserRole.STAFF), null, null);
+        adminController.getAllMappings(sessionOf(UserRole.ADMIN), null, null);
+        adminController.getMappingStats(sessionOf(UserRole.STAFF));
+        adminController.getMappingStats(sessionOf(UserRole.ADMIN));
+        adminController.getPendingDepositStats(sessionOf(UserRole.STAFF));
+        adminController.getPendingDepositStats(sessionOf(UserRole.ADMIN));
+
+        verify(adminService, times(2)).getMappingsPage(any());
+        verify(adminService, times(2)).getAllMappings();
+        verify(adminService, times(2)).getPendingDepositMappings();
     }
 
     @Test

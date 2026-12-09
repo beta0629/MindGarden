@@ -225,94 +225,9 @@ public class ConsultantController extends BaseApiController {
     
     // === 스케줄 관리 ===
     // deprecated stub(POST/PUT/DELETE /{id}/schedule...) 제거 — ScheduleController 사용.
+    // deprecated stub(GET/POST /{id}/consultations…) 제거 — ConsultationController 사용.
     
     // === 상담 관리 ===
-    
-    /**
-     * 상담사별 상담 예약 목록 조회
-     * GET /api/v1/consultants/{id}/consultations?status=REQUESTED
-     */
-    @GetMapping("/{id}/consultations")
-    public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getConsultationBookings(
-            @PathVariable Long id,
-            @RequestParam(required = false) String status) {
-        
-        log.info("상담사별 상담 예약 목록 조회 - ID: {}, status: {}", id, status);
-        
-        List<Map<String, Object>> consultations = consultantService.getConsultationBookings(id, status);
-        
-        return success(consultations);
-    }
-    
-    /**
-     * 상담 예약 확정
-     * POST /api/v1/consultants/{id}/consultations/{consultationId}/confirm
-     */
-    @PostMapping("/{id}/consultations/{consultationId}/confirm")
-    public ResponseEntity<ApiResponse<Void>> confirmConsultation(
-            @PathVariable Long id,
-            @PathVariable Long consultationId) {
-        
-        log.info("상담 예약 확정 - ID: {}, consultationId: {}", id, consultationId);
-        
-        consultantService.confirmConsultation(id, consultationId);
-        
-        return success("상담 예약이 확정되었습니다.");
-    }
-    
-    /**
-     * 상담 예약 취소
-     * POST /api/v1/consultants/{id}/consultations/{consultationId}/cancel
-     */
-    @PostMapping("/{id}/consultations/{consultationId}/cancel")
-    public ResponseEntity<ApiResponse<Void>> cancelConsultation(
-            @PathVariable Long id,
-            @PathVariable Long consultationId) {
-        
-        log.info("상담 예약 취소 - ID: {}, consultationId: {}", id, consultationId);
-        
-        consultantService.cancelConsultation(id, consultationId);
-        
-        return success("상담 예약이 취소되었습니다.");
-    }
-    
-    /**
-     * 상담 완료 처리 (상담사 전용 - 상담일지 작성)
-     * POST /api/v1/consultants/{id}/consultations/{consultationId}/complete
-     */
-    @PostMapping("/{id}/consultations/{consultationId}/complete")
-    public ResponseEntity<ApiResponse<Map<String, Object>>> completeConsultation(
-            @PathVariable Long id,
-            @PathVariable Long consultationId,
-            @RequestParam String notes,
-            @RequestParam int rating,
-            HttpServletRequest request) {
-        
-        // 상담사 권한 체크
-        String userRole = (String) request.getAttribute("userRole");
-        Long userId = (Long) request.getAttribute("userId");
-        
-        if (!UserRole.CONSULTANT.name().equals(userRole) || !id.equals(userId)) {
-            throw new org.springframework.security.access.AccessDeniedException("상담 완료는 해당 상담사만 가능합니다.");
-        }
-        
-        // 상담일지 필수 작성 체크
-        if (notes == null || notes.trim().isEmpty()) {
-            throw new IllegalArgumentException("상담일지는 필수 작성 항목입니다.");
-        }
-        
-        log.info("상담 완료 처리 - ID: {}, consultationId: {}, rating: {}", id, consultationId, rating);
-        
-        consultantService.completeConsultation(id, consultationId, notes, rating);
-        
-        Map<String, Object> data = Map.of(
-            "consultationId", consultationId,
-            "notes", notes,
-            "rating", rating
-        );
-        
-        return success("상담이 완료되었습니다.", data);
-    }
     
     /**
      * 상담 일지 작성 (상담사 전용)

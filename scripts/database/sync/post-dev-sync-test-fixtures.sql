@@ -2,6 +2,8 @@
 -- 운영 DB WRITE 금지. prod-to-dev-daily.sh 후처리에서만 실행.
 -- password 플레이스홀더는 스크립트가 env 해시로 치환한다(값 로그 금지).
 -- 로그인 ID: admin@test.invalid / staff@test.invalid / consultant@test.invalid / client@test.invalid
+-- 소유권: user_id LIKE 'devtest-%' AND email LIKE '%@test.invalid' (name '[TEST]%' 권장).
+-- 숫자 id 키·INSERT id 컬럼 금지. 비픽스처 충돌 시 WARN SELECT 후 skip(UPDATE 없음).
 -- @author MindGarden
 -- @since 2026-12-08
 
@@ -29,15 +31,41 @@ SELECT CASE
     ELSE 'WARN: tenant-incheon-counseling-001 absent — test fixtures no-op'
 END AS mg_dev_fixture_tenant_status;
 
--- ADMIN
+-- ---------------------------------------------------------------------------
+-- ADMIN (devtest-admin-001)
+-- ---------------------------------------------------------------------------
+SET @fx_tenant := 'tenant-incheon-counseling-001';
+SET @fx_user_id := 'devtest-admin-001';
+SET @fx_existing_id := NULL;
+SET @fx_existing_user_id := NULL;
+SET @fx_existing_email := NULL;
+SET @fx_existing_name := NULL;
+
+SELECT u.id, u.user_id, u.email, u.name
+  INTO @fx_existing_id, @fx_existing_user_id, @fx_existing_email, @fx_existing_name
+  FROM users u
+ WHERE u.tenant_id = @fx_tenant
+   AND u.user_id = @fx_user_id
+ LIMIT 1;
+
+SELECT CASE
+    WHEN @fx_existing_id IS NOT NULL
+     AND NOT (
+         @fx_existing_user_id LIKE 'devtest-%'
+         AND IFNULL(@fx_existing_email, '') LIKE '%@test.invalid'
+     )
+    THEN CONCAT('WARN: skip fixture update — non-fixture collision for user_id=', @fx_user_id)
+    ELSE CONCAT('fixture ownership check ok: ', @fx_user_id)
+END AS mg_dev_fixture_ownership_admin;
+
 INSERT INTO users (
     tenant_id, user_id, email, name, phone, password, role,
     is_active, is_email_verified, is_social_account, lifecycle_state,
     is_deleted, version, counseling_enabled, created_at, updated_at
 )
 SELECT
-    'tenant-incheon-counseling-001',
-    'devtest-admin-001',
+    @fx_tenant,
+    @fx_user_id,
     'admin@test.invalid',
     '[TEST] Admin',
     NULL,
@@ -46,34 +74,66 @@ SELECT
     1, 1, 0, 'ACTIVE',
     0, 0, 0, NOW(), NOW()
 FROM DUAL
-WHERE EXISTS (
-    SELECT 1 FROM tenants
-     WHERE tenant_id = 'tenant-incheon-counseling-001'
-       AND IFNULL(is_deleted, 0) = 0
-)
-ON DUPLICATE KEY UPDATE
-    email = VALUES(email),
-    name = VALUES(name),
-    phone = VALUES(phone),
-    password = VALUES(password),
-    role = VALUES(role),
-    is_active = VALUES(is_active),
-    is_email_verified = VALUES(is_email_verified),
-    is_social_account = VALUES(is_social_account),
-    lifecycle_state = VALUES(lifecycle_state),
-    is_deleted = VALUES(is_deleted),
-    counseling_enabled = VALUES(counseling_enabled),
-    updated_at = NOW();
+WHERE @fx_existing_id IS NULL
+  AND EXISTS (
+      SELECT 1 FROM tenants
+       WHERE tenant_id = @fx_tenant
+         AND IFNULL(is_deleted, 0) = 0
+  );
 
--- STAFF
+UPDATE users
+   SET email = 'admin@test.invalid',
+       name = '[TEST] Admin',
+       phone = NULL,
+       password = '__DEV_TEST_ADMIN_PW_HASH__',
+       role = 'ADMIN',
+       is_active = 1,
+       is_email_verified = 1,
+       is_social_account = 0,
+       lifecycle_state = 'ACTIVE',
+       is_deleted = 0,
+       counseling_enabled = 0,
+       updated_at = NOW()
+ WHERE id = @fx_existing_id
+   AND @fx_existing_id IS NOT NULL
+   AND @fx_existing_user_id LIKE 'devtest-%'
+   AND IFNULL(@fx_existing_email, '') LIKE '%@test.invalid'
+   AND IFNULL(@fx_existing_name, '') LIKE '[TEST]%';
+
+-- ---------------------------------------------------------------------------
+-- STAFF (devtest-staff-001)
+-- ---------------------------------------------------------------------------
+SET @fx_user_id := 'devtest-staff-001';
+SET @fx_existing_id := NULL;
+SET @fx_existing_user_id := NULL;
+SET @fx_existing_email := NULL;
+SET @fx_existing_name := NULL;
+
+SELECT u.id, u.user_id, u.email, u.name
+  INTO @fx_existing_id, @fx_existing_user_id, @fx_existing_email, @fx_existing_name
+  FROM users u
+ WHERE u.tenant_id = @fx_tenant
+   AND u.user_id = @fx_user_id
+ LIMIT 1;
+
+SELECT CASE
+    WHEN @fx_existing_id IS NOT NULL
+     AND NOT (
+         @fx_existing_user_id LIKE 'devtest-%'
+         AND IFNULL(@fx_existing_email, '') LIKE '%@test.invalid'
+     )
+    THEN CONCAT('WARN: skip fixture update — non-fixture collision for user_id=', @fx_user_id)
+    ELSE CONCAT('fixture ownership check ok: ', @fx_user_id)
+END AS mg_dev_fixture_ownership_staff;
+
 INSERT INTO users (
     tenant_id, user_id, email, name, phone, password, role,
     is_active, is_email_verified, is_social_account, lifecycle_state,
     is_deleted, version, counseling_enabled, created_at, updated_at
 )
 SELECT
-    'tenant-incheon-counseling-001',
-    'devtest-staff-001',
+    @fx_tenant,
+    @fx_user_id,
     'staff@test.invalid',
     '[TEST] Staff',
     NULL,
@@ -82,34 +142,66 @@ SELECT
     1, 1, 0, 'ACTIVE',
     0, 0, 0, NOW(), NOW()
 FROM DUAL
-WHERE EXISTS (
-    SELECT 1 FROM tenants
-     WHERE tenant_id = 'tenant-incheon-counseling-001'
-       AND IFNULL(is_deleted, 0) = 0
-)
-ON DUPLICATE KEY UPDATE
-    email = VALUES(email),
-    name = VALUES(name),
-    phone = VALUES(phone),
-    password = VALUES(password),
-    role = VALUES(role),
-    is_active = VALUES(is_active),
-    is_email_verified = VALUES(is_email_verified),
-    is_social_account = VALUES(is_social_account),
-    lifecycle_state = VALUES(lifecycle_state),
-    is_deleted = VALUES(is_deleted),
-    counseling_enabled = VALUES(counseling_enabled),
-    updated_at = NOW();
+WHERE @fx_existing_id IS NULL
+  AND EXISTS (
+      SELECT 1 FROM tenants
+       WHERE tenant_id = @fx_tenant
+         AND IFNULL(is_deleted, 0) = 0
+  );
 
--- CONSULTANT (users + consultants JOINED 자식)
+UPDATE users
+   SET email = 'staff@test.invalid',
+       name = '[TEST] Staff',
+       phone = NULL,
+       password = '__DEV_TEST_STAFF_PW_HASH__',
+       role = 'STAFF',
+       is_active = 1,
+       is_email_verified = 1,
+       is_social_account = 0,
+       lifecycle_state = 'ACTIVE',
+       is_deleted = 0,
+       counseling_enabled = 0,
+       updated_at = NOW()
+ WHERE id = @fx_existing_id
+   AND @fx_existing_id IS NOT NULL
+   AND @fx_existing_user_id LIKE 'devtest-%'
+   AND IFNULL(@fx_existing_email, '') LIKE '%@test.invalid'
+   AND IFNULL(@fx_existing_name, '') LIKE '[TEST]%';
+
+-- ---------------------------------------------------------------------------
+-- CONSULTANT (devtest-consultant-001) + consultants child
+-- ---------------------------------------------------------------------------
+SET @fx_user_id := 'devtest-consultant-001';
+SET @fx_existing_id := NULL;
+SET @fx_existing_user_id := NULL;
+SET @fx_existing_email := NULL;
+SET @fx_existing_name := NULL;
+
+SELECT u.id, u.user_id, u.email, u.name
+  INTO @fx_existing_id, @fx_existing_user_id, @fx_existing_email, @fx_existing_name
+  FROM users u
+ WHERE u.tenant_id = @fx_tenant
+   AND u.user_id = @fx_user_id
+ LIMIT 1;
+
+SELECT CASE
+    WHEN @fx_existing_id IS NOT NULL
+     AND NOT (
+         @fx_existing_user_id LIKE 'devtest-%'
+         AND IFNULL(@fx_existing_email, '') LIKE '%@test.invalid'
+     )
+    THEN CONCAT('WARN: skip fixture update — non-fixture collision for user_id=', @fx_user_id)
+    ELSE CONCAT('fixture ownership check ok: ', @fx_user_id)
+END AS mg_dev_fixture_ownership_consultant;
+
 INSERT INTO users (
     tenant_id, user_id, email, name, phone, password, role,
     is_active, is_email_verified, is_social_account, lifecycle_state,
     is_deleted, version, counseling_enabled, created_at, updated_at
 )
 SELECT
-    'tenant-incheon-counseling-001',
-    'devtest-consultant-001',
+    @fx_tenant,
+    @fx_user_id,
     'consultant@test.invalid',
     '[TEST] Consultant',
     NULL,
@@ -118,47 +210,93 @@ SELECT
     1, 1, 0, 'ACTIVE',
     0, 0, 0, NOW(), NOW()
 FROM DUAL
-WHERE EXISTS (
-    SELECT 1 FROM tenants
-     WHERE tenant_id = 'tenant-incheon-counseling-001'
-       AND IFNULL(is_deleted, 0) = 0
-)
-ON DUPLICATE KEY UPDATE
-    email = VALUES(email),
-    name = VALUES(name),
-    phone = VALUES(phone),
-    password = VALUES(password),
-    role = VALUES(role),
-    is_active = VALUES(is_active),
-    is_email_verified = VALUES(is_email_verified),
-    is_social_account = VALUES(is_social_account),
-    lifecycle_state = VALUES(lifecycle_state),
-    is_deleted = VALUES(is_deleted),
-    counseling_enabled = VALUES(counseling_enabled),
-    updated_at = NOW();
-
-INSERT INTO consultants (id, specialty)
-SELECT u.id, 'DEV_TEST'
-FROM users u
-WHERE u.tenant_id = 'tenant-incheon-counseling-001'
-  AND u.user_id = 'devtest-consultant-001'
+WHERE @fx_existing_id IS NULL
   AND EXISTS (
       SELECT 1 FROM tenants
-       WHERE tenant_id = 'tenant-incheon-counseling-001'
+       WHERE tenant_id = @fx_tenant
          AND IFNULL(is_deleted, 0) = 0
-  )
-ON DUPLICATE KEY UPDATE
-    specialty = VALUES(specialty);
+  );
 
--- CLIENT (users + clients, PK=users.id)
+UPDATE users
+   SET email = 'consultant@test.invalid',
+       name = '[TEST] Consultant',
+       phone = NULL,
+       password = '__DEV_TEST_CONSULTANT_PW_HASH__',
+       role = 'CONSULTANT',
+       is_active = 1,
+       is_email_verified = 1,
+       is_social_account = 0,
+       lifecycle_state = 'ACTIVE',
+       is_deleted = 0,
+       counseling_enabled = 0,
+       updated_at = NOW()
+ WHERE id = @fx_existing_id
+   AND @fx_existing_id IS NOT NULL
+   AND @fx_existing_user_id LIKE 'devtest-%'
+   AND IFNULL(@fx_existing_email, '') LIKE '%@test.invalid'
+   AND IFNULL(@fx_existing_name, '') LIKE '[TEST]%';
+
+-- 자식: 부모 픽스처 소유일 때만 (JOINED PK = users.id, 하드코딩 id 금지)
+INSERT INTO consultants (id, specialty)
+SELECT u.id, 'DEV_TEST'
+  FROM users u
+ WHERE u.tenant_id = @fx_tenant
+   AND u.user_id = 'devtest-consultant-001'
+   AND u.user_id LIKE 'devtest-%'
+   AND IFNULL(u.email, '') LIKE '%@test.invalid'
+   AND IFNULL(u.name, '') LIKE '[TEST]%'
+   AND EXISTS (
+       SELECT 1 FROM tenants
+        WHERE tenant_id = @fx_tenant
+          AND IFNULL(is_deleted, 0) = 0
+   )
+   AND NOT EXISTS (
+       SELECT 1 FROM consultants c WHERE c.id = u.id
+   );
+
+UPDATE consultants c
+  INNER JOIN users u ON u.id = c.id
+   SET c.specialty = 'DEV_TEST'
+ WHERE u.tenant_id = @fx_tenant
+   AND u.user_id = 'devtest-consultant-001'
+   AND u.user_id LIKE 'devtest-%'
+   AND IFNULL(u.email, '') LIKE '%@test.invalid'
+   AND IFNULL(u.name, '') LIKE '[TEST]%';
+
+-- ---------------------------------------------------------------------------
+-- CLIENT (devtest-client-001) + clients child
+-- ---------------------------------------------------------------------------
+SET @fx_user_id := 'devtest-client-001';
+SET @fx_existing_id := NULL;
+SET @fx_existing_user_id := NULL;
+SET @fx_existing_email := NULL;
+SET @fx_existing_name := NULL;
+
+SELECT u.id, u.user_id, u.email, u.name
+  INTO @fx_existing_id, @fx_existing_user_id, @fx_existing_email, @fx_existing_name
+  FROM users u
+ WHERE u.tenant_id = @fx_tenant
+   AND u.user_id = @fx_user_id
+ LIMIT 1;
+
+SELECT CASE
+    WHEN @fx_existing_id IS NOT NULL
+     AND NOT (
+         @fx_existing_user_id LIKE 'devtest-%'
+         AND IFNULL(@fx_existing_email, '') LIKE '%@test.invalid'
+     )
+    THEN CONCAT('WARN: skip fixture update — non-fixture collision for user_id=', @fx_user_id)
+    ELSE CONCAT('fixture ownership check ok: ', @fx_user_id)
+END AS mg_dev_fixture_ownership_client;
+
 INSERT INTO users (
     tenant_id, user_id, email, name, phone, password, role,
     is_active, is_email_verified, is_social_account, lifecycle_state,
     is_deleted, version, counseling_enabled, created_at, updated_at
 )
 SELECT
-    'tenant-incheon-counseling-001',
-    'devtest-client-001',
+    @fx_tenant,
+    @fx_user_id,
     'client@test.invalid',
     '[TEST] Client',
     NULL,
@@ -167,24 +305,31 @@ SELECT
     1, 1, 0, 'ACTIVE',
     0, 0, 0, NOW(), NOW()
 FROM DUAL
-WHERE EXISTS (
-    SELECT 1 FROM tenants
-     WHERE tenant_id = 'tenant-incheon-counseling-001'
-       AND IFNULL(is_deleted, 0) = 0
-)
-ON DUPLICATE KEY UPDATE
-    email = VALUES(email),
-    name = VALUES(name),
-    phone = VALUES(phone),
-    password = VALUES(password),
-    role = VALUES(role),
-    is_active = VALUES(is_active),
-    is_email_verified = VALUES(is_email_verified),
-    is_social_account = VALUES(is_social_account),
-    lifecycle_state = VALUES(lifecycle_state),
-    is_deleted = VALUES(is_deleted),
-    counseling_enabled = VALUES(counseling_enabled),
-    updated_at = NOW();
+WHERE @fx_existing_id IS NULL
+  AND EXISTS (
+      SELECT 1 FROM tenants
+       WHERE tenant_id = @fx_tenant
+         AND IFNULL(is_deleted, 0) = 0
+  );
+
+UPDATE users
+   SET email = 'client@test.invalid',
+       name = '[TEST] Client',
+       phone = NULL,
+       password = '__DEV_TEST_CLIENT_PW_HASH__',
+       role = 'CLIENT',
+       is_active = 1,
+       is_email_verified = 1,
+       is_social_account = 0,
+       lifecycle_state = 'ACTIVE',
+       is_deleted = 0,
+       counseling_enabled = 0,
+       updated_at = NOW()
+ WHERE id = @fx_existing_id
+   AND @fx_existing_id IS NOT NULL
+   AND @fx_existing_user_id LIKE 'devtest-%'
+   AND IFNULL(@fx_existing_email, '') LIKE '%@test.invalid'
+   AND IFNULL(@fx_existing_name, '') LIKE '[TEST]%';
 
 INSERT INTO clients (
     id, tenant_id, name, email, phone,
@@ -201,18 +346,31 @@ SELECT
     0,
     NOW(),
     NOW()
-FROM users u
-WHERE u.tenant_id = 'tenant-incheon-counseling-001'
-  AND u.user_id = 'devtest-client-001'
-  AND EXISTS (
-      SELECT 1 FROM tenants
-       WHERE tenant_id = 'tenant-incheon-counseling-001'
-         AND IFNULL(is_deleted, 0) = 0
-  )
-ON DUPLICATE KEY UPDATE
-    name = VALUES(name),
-    email = VALUES(email),
-    phone = VALUES(phone),
-    engagement_type = VALUES(engagement_type),
-    is_deleted = VALUES(is_deleted),
-    updated_at = NOW();
+  FROM users u
+ WHERE u.tenant_id = @fx_tenant
+   AND u.user_id = 'devtest-client-001'
+   AND u.user_id LIKE 'devtest-%'
+   AND IFNULL(u.email, '') LIKE '%@test.invalid'
+   AND IFNULL(u.name, '') LIKE '[TEST]%'
+   AND EXISTS (
+       SELECT 1 FROM tenants
+        WHERE tenant_id = @fx_tenant
+          AND IFNULL(is_deleted, 0) = 0
+   )
+   AND NOT EXISTS (
+       SELECT 1 FROM clients c WHERE c.id = u.id
+   );
+
+UPDATE clients c
+  INNER JOIN users u ON u.id = c.id
+   SET c.name = u.name,
+       c.email = u.email,
+       c.phone = NULL,
+       c.engagement_type = 'SESSION_TICKET',
+       c.is_deleted = 0,
+       c.updated_at = NOW()
+ WHERE u.tenant_id = @fx_tenant
+   AND u.user_id = 'devtest-client-001'
+   AND u.user_id LIKE 'devtest-%'
+   AND IFNULL(u.email, '') LIKE '%@test.invalid'
+   AND IFNULL(u.name, '') LIKE '[TEST]%';

@@ -3,6 +3,7 @@ package com.coresolution.core.service.impl;
 import com.coresolution.consultation.constant.AdminOnlyCatalogPermissions;
 import com.coresolution.consultation.constant.ErpRestrictedPermissions;
 import com.coresolution.consultation.constant.OpsExclusiveCatalogPermissions;
+import com.coresolution.consultation.constant.PermissionGrantUserFacingMessages;
 import com.coresolution.consultation.exception.EntityNotFoundException;
 import com.coresolution.consultation.service.DynamicPermissionService;
 import com.coresolution.core.domain.RolePermission;
@@ -162,13 +163,16 @@ public class RolePermissionServiceImpl implements RolePermissionService {
         if (permissionCode == null) {
             return;
         }
-        if (OpsExclusiveCatalogPermissions.isOpsExclusive(permissionCode)
-                || ErpRestrictedPermissions.isErpRestricted(permissionCode)
-                || AdminOnlyCatalogPermissions.isAdminOnlyRestricted(permissionCode)) {
-            log.warn("테넌트 역할 권한 쓰기 거부: OpsExclusive/ErpRestricted/AdminOnly code={}",
-                    permissionCode);
+        if (OpsExclusiveCatalogPermissions.isOpsExclusive(permissionCode)) {
+            log.warn("테넌트 역할 권한 쓰기 거부: OpsExclusive code={}", permissionCode);
             throw new AccessDeniedException(
-                    "운영재무·ADMIN·플랫폼 OPS 전용 권한은 테넌트 역할에 부여할 수 없습니다.");
+                    PermissionGrantUserFacingMessages.MSG_OPS_EXCLUSIVE_NOT_GRANTABLE_TO_TENANT_ROLE);
+        }
+        if (ErpRestrictedPermissions.isErpRestricted(permissionCode)
+                || AdminOnlyCatalogPermissions.isAdminOnlyRestricted(permissionCode)) {
+            log.warn("테넌트 역할 권한 쓰기 거부: ErpRestricted/AdminOnly code={}", permissionCode);
+            throw new AccessDeniedException(
+                    PermissionGrantUserFacingMessages.MSG_ADMIN_ONLY_NOT_GRANTABLE_TO_NON_ADMIN_ROLE);
         }
     }
 

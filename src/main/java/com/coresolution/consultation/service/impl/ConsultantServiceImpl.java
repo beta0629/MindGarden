@@ -725,68 +725,6 @@ public class ConsultantServiceImpl extends BaseTenantEntityServiceImpl<Consultan
     
     
     @Override
-    public List<Map<String, Object>> getConsultationBookings(Long consultantId, String status) {
-        log.info("상담사별 상담 예약 조회: consultantId={}, status={}", consultantId, status);
-        
-        Consultant consultant = requireConsultantInCurrentTenant(consultantId);
-        
-        log.debug("상담사 정보 확인: consultantId={}, name={}", consultant.getId(), consultant.getName());
-        
-        List<Map<String, Object>> bookings = new ArrayList<>();
-        
-        Map<String, Object> sampleBooking = new HashMap<>();
-        sampleBooking.put("consultationId", 1L);
-        sampleBooking.put("clientId", 1L);
-        sampleBooking.put("clientName", "내담자1");
-        sampleBooking.put("scheduledDate", "2024-12-20");
-        sampleBooking.put("scheduledTime", "14:00");
-        sampleBooking.put("status", status != null ? status : "SCHEDULED");
-        sampleBooking.put("consultationType", "INDIVIDUAL");
-        bookings.add(sampleBooking);
-        
-        log.info("상담 예약 조회 완료: {}건", bookings.size());
-        return bookings;
-    }
-    
-    @Override
-    public void confirmConsultation(Long consultationId, Long consultantId) {
-        log.info("상담 확정: consultationId={}, consultantId={}", consultationId, consultantId);
-        
-        Consultant consultant = requireConsultantInCurrentTenant(consultantId);
-        
-        log.debug("상담사 정보 확인: consultantId={}, name={}", consultant.getId(), consultant.getName());
-        
-        log.info("상담이 확정되었습니다: consultationId={}", consultationId);
-    }
-    
-    @Override
-    public void cancelConsultation(Long consultationId, Long consultantId) {
-        log.info("상담 취소: consultationId={}, consultantId={}", consultationId, consultantId);
-        
-        Consultant consultant = requireConsultantInCurrentTenant(consultantId);
-        
-        log.debug("상담사 정보 확인: consultantId={}, name={}", consultant.getId(), consultant.getName());
-        
-        log.info("상담이 취소되었습니다: consultationId={}", consultationId);
-    }
-    
-    @Override
-    public void completeConsultation(Long consultationId, Long consultantId, String notes, int rating) {
-        log.info("상담 완료: consultationId={}, consultantId={}, rating={}", consultationId, consultantId, rating);
-        
-        Consultant consultant = requireConsultantInCurrentTenant(consultantId);
-        
-        log.debug("상담사 정보 확인: consultantId={}, name={}", consultant.getId(), consultant.getName());
-        
-        if (rating < ConsultantConstants.MIN_RATING || rating > ConsultantConstants.MAX_RATING) {
-            throw new IllegalArgumentException(ConsultantConstants.ERROR_INVALID_RATING);
-        }
-        
-        log.info("상담이 완료되었습니다: consultationId={}, notes={}, rating={}", consultationId, notes, rating);
-    }
-    
-    
-    @Override
     public Map<String, Object> getConsultationStatistics(Long consultantId, LocalDate startDate, LocalDate endDate) {
         log.info("상담사별 상담 통계 조회: consultantId={}, startDate={}, endDate={}", consultantId, startDate, endDate);
         

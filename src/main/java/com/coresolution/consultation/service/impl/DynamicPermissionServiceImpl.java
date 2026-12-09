@@ -11,6 +11,7 @@ import java.util.stream.Collectors;
 import com.coresolution.consultation.constant.AdminOnlyCatalogPermissions;
 import com.coresolution.consultation.constant.OpsExclusiveCatalogPermissions;
 import com.coresolution.consultation.constant.ErpRestrictedPermissions;
+import com.coresolution.consultation.constant.PermissionGrantUserFacingMessages;
 import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.entity.Permission;
 import com.coresolution.consultation.entity.RolePermission;
@@ -275,7 +276,7 @@ public class DynamicPermissionServiceImpl implements DynamicPermissionService {
             log.warn("grantPermission 거부: OpsExclusive 코드 부여 차단 role={}, code={}",
                     roleName, permissionCode);
             throw new org.springframework.security.access.AccessDeniedException(
-                    "플랫폼 OPS 전용 권한은 테넌트 역할에 부여할 수 없습니다.");
+                    PermissionGrantUserFacingMessages.MSG_OPS_EXCLUSIVE_NOT_GRANTABLE_TO_TENANT_ROLE);
         }
         if (UserRole.ADMIN.name().equalsIgnoreCase(roleName)) {
             return;
@@ -285,7 +286,7 @@ public class DynamicPermissionServiceImpl implements DynamicPermissionService {
             log.warn("grantPermission 거부: 비관리자({})에 ADMIN-only/ErpRestricted 부여 시도 code={}",
                     roleName, permissionCode);
             throw new org.springframework.security.access.AccessDeniedException(
-                    "관리자가 아닌 역할에는 운영재무·ADMIN 전용 권한을 부여할 수 없습니다.");
+                    PermissionGrantUserFacingMessages.MSG_ADMIN_ONLY_NOT_GRANTABLE_TO_NON_ADMIN_ROLE);
         }
     }
 
@@ -855,7 +856,7 @@ public class DynamicPermissionServiceImpl implements DynamicPermissionService {
                     log.warn("setRolePermissions 거부: OpsExclusive 부여 차단 role={}, codes={}",
                             roleName, opsExclusiveCodes);
                     throw new org.springframework.security.access.AccessDeniedException(
-                            "플랫폼 OPS 전용 권한은 테넌트 역할에 부여할 수 없습니다.");
+                            PermissionGrantUserFacingMessages.MSG_OPS_EXCLUSIVE_NOT_GRANTABLE_TO_TENANT_ROLE);
                 }
             }
             // 비관리자에 운영재무·ADMIN-only 코드 쓰기 차단 (컨트롤러 가드와 이중 방어)
@@ -868,7 +869,7 @@ public class DynamicPermissionServiceImpl implements DynamicPermissionService {
                     log.warn("setRolePermissions 거부: 비관리자({})에 ADMIN-only/ErpRestricted 부여 시도 codes={}",
                             roleName, restrictedCodes);
                     throw new org.springframework.security.access.AccessDeniedException(
-                            "관리자가 아닌 역할에는 운영재무·ADMIN 전용 권한을 부여할 수 없습니다.");
+                            PermissionGrantUserFacingMessages.MSG_ADMIN_ONLY_NOT_GRANTABLE_TO_NON_ADMIN_ROLE);
                 }
             }
 

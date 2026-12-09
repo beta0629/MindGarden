@@ -1,6 +1,7 @@
 package com.coresolution.consultation.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -34,6 +35,7 @@ import com.coresolution.consultation.service.UserPersonalDataCacheService;
 import com.coresolution.consultation.service.UserService;
 import com.coresolution.consultation.service.erp.ErpService;
 import com.coresolution.consultation.service.erp.financial.FinancialTransactionService;
+import com.coresolution.consultation.service.support.ClientPathAccessGuard;
 import com.coresolution.consultation.util.PersonalDataEncryptionUtil;
 import com.coresolution.core.dto.ApiResponse;
 import com.coresolution.core.service.OnboardingService;
@@ -96,6 +98,7 @@ class AdminControllerGetMappingsByClientD8cefd40RefundedPortOneSsotTest {
             scheduleClientReminderSmsStatusService;
     @Mock private com.coresolution.consultation.repository.ClientRepository clientRepository;
     @Mock private com.coresolution.consultation.repository.ConsultantRepository consultantRepository;
+    @Mock private ClientPathAccessGuard clientPathAccessGuard;
 
     @InjectMocks
     private AdminController controller;
@@ -148,6 +151,7 @@ class AdminControllerGetMappingsByClientD8cefd40RefundedPortOneSsotTest {
         admin.setId(1L);
         admin.setTenantId("tenant-ssot-fixture");
         session.setAttribute(SessionConstants.USER_OBJECT, admin);
+        when(clientPathAccessGuard.requireClientAccess(any(), any())).thenReturn(admin);
 
         ResponseEntity<ApiResponse<Map<String, Object>>> response =
                 controller.getMappingsByClient(CLIENT_ID, session);

@@ -3,9 +3,11 @@ package com.coresolution.consultation.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
 import com.coresolution.consultation.constant.SessionConstants;
@@ -28,6 +30,7 @@ import com.coresolution.consultation.service.ClientPackagePaymentHistoryService;
 import com.coresolution.consultation.service.SessionExtensionService;
 import com.coresolution.consultation.service.support.ClientPathAccessGuard;
 import com.coresolution.consultation.service.support.ResourceOwnerAccessGuard;
+import com.coresolution.consultation.utils.SessionUtils;
 import com.coresolution.core.context.TenantContextHolder;
 import com.coresolution.core.dto.ApiResponse;
 import com.coresolution.core.service.TenantComponentActivationService;
@@ -91,6 +94,19 @@ class AdminStaffPaymentReferenceVisibilityTest {
         SecurityContextHolder.clearContext();
         TenantContextHolder.setTenantId(TENANT_ID);
         when(tenantComponentActivationService.isComponentActive(eq(TENANT_ID), anyString())).thenReturn(true);
+        // package-payment-history 는 ACTIVE 매핑 가드 후 진행 — mock 가드는 세션 사용자를 그대로 통과
+        lenient().when(clientPathAccessGuard.requireActiveMappedClientAccess(any(), anyLong()))
+                .thenAnswer(invocation -> {
+                    User fromSession = SessionUtils.getCurrentUser(invocation.getArgument(0));
+                    if (fromSession != null) {
+                        return fromSession;
+                    }
+                    User staffShell = new User();
+                    staffShell.setId(99L);
+                    staffShell.setRole(UserRole.STAFF);
+                    staffShell.setTenantId(TENANT_ID);
+                    return staffShell;
+                });
     }
 
     @AfterEach

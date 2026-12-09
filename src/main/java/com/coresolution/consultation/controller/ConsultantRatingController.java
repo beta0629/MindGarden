@@ -123,7 +123,7 @@ public class ConsultantRatingController extends BaseApiController {
      */
     @GetMapping("/admin/statistics")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getAdminRatingStatistics(HttpSession session) {
-        clientPathAccessGuard.requireTenantManager(session);
+        clientPathAccessGuard.requireTenantManagerForRead(session);
         Map<String, Object> stats = ratingService.getAdminRatingStatistics();
         return success(stats);
     }

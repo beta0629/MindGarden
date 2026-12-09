@@ -25,6 +25,7 @@ import com.coresolution.consultation.dto.ConsultantTransferRequest;
 import com.coresolution.consultation.dto.admin.BulkMappingPaymentResult;
 import com.coresolution.consultation.entity.ConsultantClientMapping;
 import com.coresolution.consultation.entity.User;
+import com.coresolution.consultation.exception.EntityNotFoundException;
 import com.coresolution.consultation.exception.UnauthorizedException;
 import com.coresolution.consultation.repository.ConsultantClientMappingRepository;
 import com.coresolution.consultation.repository.UserRepository;
@@ -251,10 +252,19 @@ class AdminControllerWriteAndSingleReadRoleGuardTest {
     }
 
     @Test
-    @DisplayName("같은 기관 관리자라도 다른 기관 매핑·사용자 id — 403(공통 자원 거부 문구), 서비스 호출 없음")
+    @DisplayName("같은 기관 관리자라도 다른 기관 매핑·사용자 id — 403(공통 자원 거부), 상담사 wrong-id 조회는 404")
     void sameTenantAdmin_foreignResource_forbidden() {
         MockHttpSession admin = sessionOf(UserRole.ADMIN, TENANT_ID);
         for (Case c : cases()) {
+            // consultants with-stats/{id} · deletion-status — ADMIN + 테넌트에 없는 id → EntityNotFoundException(404)
+            if ("GET consultants/{id}/deletion-status".equals(c.name())
+                    || "GET consultants/with-stats/{id}".equals(c.name())) {
+                assertThatThrownBy(() -> c.invokeOnForeignResource(admin))
+                        .as(c.name())
+                        .isInstanceOf(EntityNotFoundException.class)
+                        .hasMessage(AdminServiceUserFacingMessages.MSG_CONSULTANT_NOT_FOUND);
+                continue;
+            }
             assertResourceDenied(c.name(), () -> c.invokeOnForeignResource(admin));
         }
         assertNoServiceCalls();

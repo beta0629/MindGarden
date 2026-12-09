@@ -473,7 +473,7 @@ public class ConsultantRecordsController {
     @GetMapping("/{consultantId}/data-consistency-check")
     public ResponseEntity<Map<String, Object>> checkDataConsistency(@PathVariable Long consultantId,
             HttpSession session) {
-        User caller = clientPathAccessGuard.requireTenantManager(session);
+        User caller = clientPathAccessGuard.requireTenantManagerForRead(session);
         clientPathAccessGuard.assertCanAccessConsultant(caller, consultantId);
         
         log.info("데이터 일관성 검증: consultantId={}", consultantId);

@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import com.coresolution.consultation.constant.ShopClientOrderStatus;
+import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.entity.Consultant;
 import com.coresolution.consultation.entity.ConsultantClientMapping;
 import com.coresolution.consultation.entity.Payment;
@@ -614,6 +615,37 @@ class ClientMappingListPayloadServiceImplTest {
         assertThat(row.get("effectivePaymentStatus")).isEqualTo("CONFIRMED");
         assertThat(row.get("paymentStatus")).isEqualTo("CONFIRMED");
         assertThat(row.get("paymentMethod")).isEqualTo("CREDIT_CARD");
+    }
+
+    @Test
+    @DisplayName("viewerRole 오버로드 — STAFF는 paymentReference 숨김·금액 유지, ADMIN은 유지, null 역할 fail-closed")
+    void buildPayloads_withViewerRole_scrubsPaymentReference() {
+        ConsultantClientMapping mapping = ConsultantClientMapping.builder()
+                .paymentMethod("CREDIT_CARD")
+                .paymentReference("ref-visible-check")
+                .paymentAmount(77_000L)
+                .packagePrice(77_000L)
+                .totalSessions(1)
+                .usedSessions(0)
+                .remainingSessions(1)
+                .build();
+        mapping.setId(808L);
+
+        Map<String, Object> staffRow =
+                service.buildPayloads(List.of(mapping), UserRole.STAFF).get(0);
+        assertThat(staffRow.get("paymentReference")).isNull();
+        assertThat(staffRow.get("paymentAmount")).isEqualTo(77_000L);
+        assertThat(staffRow.get("packagePrice")).isEqualTo(77_000L);
+
+        Map<String, Object> adminRow =
+                service.buildPayloads(List.of(mapping), UserRole.ADMIN).get(0);
+        assertThat(adminRow.get("paymentReference")).isEqualTo("ref-visible-check");
+        assertThat(adminRow.get("paymentAmount")).isEqualTo(77_000L);
+
+        Map<String, Object> nullRoleRow =
+                service.buildPayloads(List.of(mapping), (UserRole) null).get(0);
+        assertThat(nullRoleRow.get("paymentReference")).isNull();
+        assertThat(nullRoleRow.get("paymentAmount")).isEqualTo(77_000L);
     }
 
     @Test

@@ -4,12 +4,14 @@
 # 바이트코드에 하나라도 있으면 "가드 통과" 로 본다. 새 공통 가드를 만들면 여기에 한 줄 추가한다.
 ClientPathAccessGuard#requireTenantManager* # 같은 테넌트 관리자/사무원(또는 상담사) 강제
 ClientPathAccessGuard#requireClientAccess # 내담자 본인·매칭 상담사·같은 테넌트 관리자
+ClientPathAccessGuard#requireActiveMappedClientAccess # ACTIVE 매핑 필수 내담자 접근(패키지 결제 이력 등)
 ClientPathAccessGuard#requireConsultantAccess # 상담사 본인·같은 테넌트 관리자
 ClientPathAccessGuard#requireConsultantClientAccess # 상담사-내담자 쌍 접근
 ClientPathAccessGuard#requireSelf # 본인 id 강제
 ClientPathAccessGuard#assertCanAccess* # 자원 소유자 검사
 ClientPathAccessGuard#isTenantManager # 관리자 여부 분기
 ResourceOwnerAccessGuard#require* # 자원 id 소유자/테넌트 관리자 가드
+ResourceOwnerAccessGuard#requireTenantConsultantManagerAccess # ADMIN 404 / STAFF 403 for missing consultant id
 ConsultationRecordAccessGuard#require* # 상담일지 열람/작성 가드
 ConsultationRecordDraftAccessGuard#require* # 상담일지 초안 가드
 ConsultationMessageAccessGuard#require* # 상담 메시지 가드

@@ -12,9 +12,11 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import com.coresolution.consultation.dto.PaymentSource;
+import com.coresolution.consultation.util.PaymentReferenceVisibility;
 import com.coresolution.consultation.util.PaymentSourceResolver;
 import com.coresolution.consultation.constant.MappingStatusConstants;
 import com.coresolution.consultation.constant.ShopClientOrderStatus;
+import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.entity.ConsultantClientMapping;
 import com.coresolution.consultation.entity.Payment;
 import com.coresolution.consultation.entity.ShopClientOrder;
@@ -93,6 +95,45 @@ public class ClientMappingListPayloadServiceImpl implements ClientMappingListPay
                     mergedDisplay));
         }
         return payloads;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public List<Map<String, Object>> buildPayloads(
+            List<ConsultantClientMapping> mappings, UserRole viewerRole) {
+        List<Map<String, Object>> payloads = buildPayloads(mappings);
+        for (Map<String, Object> payload : payloads) {
+            scrubPaymentReferences(payload, viewerRole);
+        }
+        return payloads;
+    }
+
+    /**
+     * 응답 Map 의 결제 참조만 역할별 가시성으로 덮어쓴다 (금액 유지).
+     *
+     * @param payload    매핑 페이로드
+     * @param viewerRole 호출자 역할 (null 이면 fail-closed)
+     */
+    private static void scrubPaymentReferences(Map<String, Object> payload, UserRole viewerRole) {
+        if (payload == null) {
+            return;
+        }
+        if (payload.containsKey("paymentReference")) {
+            Object rawRef = payload.get("paymentReference");
+            payload.put(
+                    "paymentReference",
+                    PaymentReferenceVisibility.visibleFor(
+                            viewerRole, rawRef != null ? rawRef.toString() : null));
+        }
+        if (payload.containsKey("paymentId")) {
+            Object rawId = payload.get("paymentId");
+            payload.put(
+                    "paymentId",
+                    PaymentReferenceVisibility.visibleFor(
+                            viewerRole, rawId != null ? rawId.toString() : null));
+        }
     }
 
     private static Set<String> collectPaymentReferences(List<ConsultantClientMapping> mappings) {

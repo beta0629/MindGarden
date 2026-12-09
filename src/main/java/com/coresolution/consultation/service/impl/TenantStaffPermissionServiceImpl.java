@@ -7,6 +7,7 @@ import com.coresolution.consultation.constant.AdminOnlyCatalogPermissions;
 import com.coresolution.consultation.constant.OpsExclusiveCatalogPermissions;
 import com.coresolution.consultation.constant.AuditAction;
 import com.coresolution.consultation.constant.ErpRestrictedPermissions;
+import com.coresolution.consultation.constant.PermissionGrantUserFacingMessages;
 import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.entity.AuditLog;
 import com.coresolution.consultation.entity.User;
@@ -49,8 +50,6 @@ public class TenantStaffPermissionServiceImpl implements TenantStaffPermissionSe
     private static final String ACTION_GRANT_DENIED = "GRANT_DENIED";
     private static final String ACTION_REVOKE_DENIED = "REVOKE_DENIED";
     private static final String MSG_ADMIN_ONLY = "관리자만 STAFF 권한을 부여·회수할 수 있습니다.";
-    private static final String MSG_STAFF_RESTRICTED =
-            "관리자가 아닌 역할에는 운영재무·ADMIN 전용 권한을 부여할 수 없습니다.";
 
     /** 거부 감사 중복 억제 윈도우 (ms) — (userId, permissionCode, action) 키 */
     private static final long DENIAL_AUDIT_SUPPRESS_WINDOW_MS = 60_000L;
@@ -81,10 +80,18 @@ public class TenantStaffPermissionServiceImpl implements TenantStaffPermissionSe
         }
 
         // 카탈로그에 시드된 제한 코드(예: OPS_SYSTEM_CONFIG)도 400 이 아닌 403 이 되도록 존재 검사보다 먼저 판정
-        if (isStaffRestricted(code)) {
+        if (OpsExclusiveCatalogPermissions.isOpsExclusive(code)) {
             recordDenialAudit(actor, normalizedTenant, code,
                     AuditAction.PERMISSION_GRANT, ACTION_GRANT_DENIED);
-            throw new AccessDeniedException(MSG_STAFF_RESTRICTED);
+            throw new AccessDeniedException(
+                    PermissionGrantUserFacingMessages.MSG_OPS_EXCLUSIVE_NOT_GRANTABLE_TO_TENANT_ROLE);
+        }
+        if (ErpRestrictedPermissions.isErpRestricted(code)
+                || AdminOnlyCatalogPermissions.isAdminOnlyRestricted(code)) {
+            recordDenialAudit(actor, normalizedTenant, code,
+                    AuditAction.PERMISSION_GRANT, ACTION_GRANT_DENIED);
+            throw new AccessDeniedException(
+                    PermissionGrantUserFacingMessages.MSG_ADMIN_ONLY_NOT_GRANTABLE_TO_NON_ADMIN_ROLE);
         }
 
         if (!dynamicPermissionService.permissionExists(code)) {
@@ -164,12 +171,6 @@ public class TenantStaffPermissionServiceImpl implements TenantStaffPermissionSe
             AuditAction action, String actionLabel) {
         AuditLog entry = buildAuditEntry(actor, tenantId, permissionCode, action, actionLabel);
         auditLogService.record(entry);
-    }
-
-    private static boolean isStaffRestricted(String permissionCode) {
-        return ErpRestrictedPermissions.isErpRestricted(permissionCode)
-                || AdminOnlyCatalogPermissions.isAdminOnlyRestricted(permissionCode)
-                || OpsExclusiveCatalogPermissions.isOpsExclusive(permissionCode);
     }
 
     /**

@@ -19,6 +19,7 @@ import com.coresolution.consultation.constant.AdminOnlyCatalogPermissions;
 import com.coresolution.consultation.constant.OpsExclusiveCatalogPermissions;
 import com.coresolution.consultation.constant.AuditAction;
 import com.coresolution.consultation.constant.ErpRestrictedPermissions;
+import com.coresolution.consultation.constant.PermissionGrantUserFacingMessages;
 import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.entity.AuditLog;
 import com.coresolution.consultation.entity.User;
@@ -91,14 +92,17 @@ class TenantStaffPermissionGrantRevokeMvcTest {
         lenient().when(dynamicPermissionService.revokePermissionIfPresent(eq("STAFF"), anyString()))
                 .thenReturn(true);
 
-        // 실 DPS 와 동일: STAFF + ErpRestricted/AdminOnly 부여 → AccessDeniedException
+        // 실 DPS 와 동일: OpsExclusive / ErpRestricted·AdminOnly 부여 → AccessDeniedException
         doAnswer(inv -> {
             String code = inv.getArgument(1);
-            if (OpsExclusiveCatalogPermissions.isOpsExclusive(code)
-                    || ErpRestrictedPermissions.isErpRestricted(code)
+            if (OpsExclusiveCatalogPermissions.isOpsExclusive(code)) {
+                throw new AccessDeniedException(
+                        PermissionGrantUserFacingMessages.MSG_OPS_EXCLUSIVE_NOT_GRANTABLE_TO_TENANT_ROLE);
+            }
+            if (ErpRestrictedPermissions.isErpRestricted(code)
                     || AdminOnlyCatalogPermissions.isAdminOnlyRestricted(code)) {
                 throw new AccessDeniedException(
-                        "관리자가 아닌 역할에는 운영재무·ADMIN·OPS 전용 권한을 부여할 수 없습니다.");
+                        PermissionGrantUserFacingMessages.MSG_ADMIN_ONLY_NOT_GRANTABLE_TO_NON_ADMIN_ROLE);
             }
             return true;
         }).when(dynamicPermissionService).grantPermission(eq("STAFF"), anyString(), anyString());
@@ -263,6 +267,8 @@ class TenantStaffPermissionGrantRevokeMvcTest {
                 .andReturn();
 
         assertThat(result.getResponse().getStatus()).isEqualTo(403);
+        assertThat(result.getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8))
+                .contains(PermissionGrantUserFacingMessages.MSG_OPS_EXCLUSIVE_NOT_GRANTABLE_TO_TENANT_ROLE);
         verify(dynamicPermissionService, never()).permissionExists(anyString());
         verify(dynamicPermissionService, never())
                 .grantPermission(anyString(), anyString(), anyString());

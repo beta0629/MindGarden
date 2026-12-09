@@ -13,6 +13,7 @@ import com.coresolution.consultation.constant.AdminOnlyCatalogPermissions;
 import com.coresolution.consultation.constant.OpsExclusiveCatalogPermissions;
 import com.coresolution.consultation.constant.AuditAction;
 import com.coresolution.consultation.constant.ErpRestrictedPermissions;
+import com.coresolution.consultation.constant.PermissionGrantUserFacingMessages;
 import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.entity.AuditLog;
 import com.coresolution.consultation.entity.User;
@@ -96,8 +97,12 @@ class TenantStaffPermissionServiceImplRestrictedGuardOrderTest {
     })
     @DisplayName("ADMIN 이 제한 코드 부여 → 존재검사 전에 403 + GRANT_DENIED 감사")
     void restrictedCode_deniedBeforeExistenceCheck(String code) {
+        String expectedMessage = OpsExclusiveCatalogPermissions.isOpsExclusive(code)
+                ? PermissionGrantUserFacingMessages.MSG_OPS_EXCLUSIVE_NOT_GRANTABLE_TO_TENANT_ROLE
+                : PermissionGrantUserFacingMessages.MSG_ADMIN_ONLY_NOT_GRANTABLE_TO_NON_ADMIN_ROLE;
         assertThatThrownBy(() -> service.grantStaffPermission(admin(), TENANT, code))
-                .isInstanceOf(AccessDeniedException.class);
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessage(expectedMessage);
 
         verify(dynamicPermissionService, never()).permissionExists(anyString());
         verify(dynamicPermissionService, never()).grantPermission(anyString(), anyString(), anyString());

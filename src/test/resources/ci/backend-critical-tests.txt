@@ -184,3 +184,7 @@
 **/AdminMappingsListAuthzTest.java
 **/AdminControllerGetMappingsByClientOwnershipGuardTest.java
 **/AdminApiGuardCoverageTest.java
+
+# 2026-12-09 PR-L — admin API authz hotfix (amount/plsql/stats/business-time/wellness/duplicate/wrong-id)
+**/AdminApiAuthzHotfixRoleGuardTest.java
+**/AdminApiGuardCoverageTest.java

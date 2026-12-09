@@ -1,6 +1,7 @@
 package com.coresolution.consultation.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -11,11 +12,13 @@ import static org.mockito.Mockito.when;
 
 import com.coresolution.consultation.constant.SessionConstants;
 import com.coresolution.consultation.constant.UserRole;
+import com.coresolution.consultation.constant.admin.AdminServiceUserFacingMessages;
 import com.coresolution.consultation.dto.ClientPackagePaymentHistoryResponse;
 import com.coresolution.consultation.dto.PackagePaymentHistoryItemResponse;
 import com.coresolution.consultation.dto.PackagePaymentHistorySummaryResponse;
 import com.coresolution.consultation.entity.ConsultantClientMapping;
 import com.coresolution.consultation.entity.User;
+import com.coresolution.consultation.exception.EntityNotFoundException;
 import com.coresolution.consultation.repository.ConsultantClientMappingRepository;
 import com.coresolution.consultation.repository.UserRepository;
 import com.coresolution.consultation.service.ClientPackagePaymentHistoryService;
@@ -179,6 +182,50 @@ class AdminPackagePaymentHistoryActiveMappingGuardTest {
         assertThat(staffResponse.getBody().getData().getItems().get(0).getPaymentReference()).isNull();
         verify(clientPackagePaymentHistoryService, org.mockito.Mockito.times(2))
                 .getPackagePaymentHistory(eq(CLIENT_ID), any());
+    }
+
+    @Test
+    @DisplayName("ADMIN·STAFF — 없는 clientId → 404 MSG_CLIENT_NOT_FOUND")
+    void adminAndStaff_missingClient_notFound() {
+        when(userRepository.findByTenantIdAndId(TENANT_ID, MISSING_CLIENT_ID))
+                .thenReturn(Optional.empty());
+        when(userRepository.findById(MISSING_CLIENT_ID)).thenReturn(Optional.empty());
+
+        for (UserRole manager : new UserRole[] {UserRole.ADMIN, UserRole.STAFF}) {
+            assertThatThrownBy(() -> adminController.getClientPackagePaymentHistory(
+                            MISSING_CLIENT_ID, sessionOf(manager.isAdmin() ? 1L : 2L, manager)))
+                    .isInstanceOf(EntityNotFoundException.class)
+                    .hasMessage(AdminServiceUserFacingMessages.MSG_CLIENT_NOT_FOUND);
+        }
+        verify(clientPackagePaymentHistoryService, never()).getPackagePaymentHistory(anyLong(), any());
+    }
+
+    @Test
+    @DisplayName("ADMIN·STAFF — 다른 테넌트 내담자 → 403 DENIAL_OTHER_TENANT")
+    void adminAndStaff_otherTenant_forbidden() {
+        Long otherTenantClientId = 888L;
+        User otherTenantClient = userOf(otherTenantClientId, UserRole.CLIENT);
+        otherTenantClient.setTenantId("tenant-other-pkg-hist");
+        when(userRepository.findByTenantIdAndId(TENANT_ID, otherTenantClientId))
+                .thenReturn(Optional.empty());
+        when(userRepository.findById(otherTenantClientId)).thenReturn(Optional.of(otherTenantClient));
+
+        for (UserRole manager : new UserRole[] {UserRole.ADMIN, UserRole.STAFF}) {
+            AccessDeniedException denied = assertDenied(() -> adminController.getClientPackagePaymentHistory(
+                    otherTenantClientId, sessionOf(manager.isAdmin() ? 1L : 2L, manager)));
+            assertThat(denied.getMessage()).isEqualTo(ClientPathAccessGuard.DENIAL_OTHER_TENANT);
+        }
+        verify(clientPackagePaymentHistoryService, never()).getPackagePaymentHistory(anyLong(), any());
+    }
+
+    @Test
+    @DisplayName("CLIENT — package-payment-history 403 (영문 Access Denied 아님)")
+    void client_forbiddenWithoutEnglishAccessDenied() {
+        AccessDeniedException denied = assertDenied(() -> adminController.getClientPackagePaymentHistory(
+                CLIENT_ID, sessionOf(CLIENT_ID, UserRole.CLIENT)));
+        assertThat(denied.getMessage()).isNotEqualToIgnoringCase("Access Denied");
+        assertThat(denied.getMessage()).doesNotContain("Access Denied");
+        verify(clientPackagePaymentHistoryService, never()).getPackagePaymentHistory(anyLong(), any());
     }
 
     private static AccessDeniedException assertDenied(Runnable call) {

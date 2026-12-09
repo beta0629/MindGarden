@@ -1,9 +1,12 @@
 package com.coresolution.consultation.service.support;
 
 import java.util.Objects;
+import java.util.Optional;
 import com.coresolution.consultation.constant.UserRole;
+import com.coresolution.consultation.constant.admin.AdminServiceUserFacingMessages;
 import com.coresolution.consultation.entity.ConsultantClientMapping;
 import com.coresolution.consultation.entity.User;
+import com.coresolution.consultation.exception.EntityNotFoundException;
 import com.coresolution.consultation.exception.UnauthorizedException;
 import com.coresolution.consultation.repository.ConsultantClientMappingRepository;
 import com.coresolution.consultation.repository.UserRepository;
@@ -40,7 +43,7 @@ public class ClientPathAccessGuard {
 
     public static final String LOGIN_REQUIRED = "로그인이 필요합니다.";
     public static final String DENIAL_OWN_CLIENT_ONLY = "본인 정보만 조회할 수 있습니다.";
-    public static final String DENIAL_UNMAPPED_CLIENT = "매칭된 내담자의 정보만 조회할 수 있습니다.";
+    public static final String DENIAL_UNMAPPED_CLIENT = "배정된 내담자의 정보만 조회할 수 있습니다.";
     public static final String DENIAL_OWN_CONSULTANT_ONLY = "본인 상담사 정보만 조회할 수 있습니다.";
     public static final String DENIAL_OTHER_TENANT = "같은 기관의 사용자 정보만 조회할 수 있습니다.";
     public static final String DENIAL_MANAGER_ONLY = "관리자만 변경할 수 있습니다.";
@@ -104,7 +107,9 @@ public class ClientPathAccessGuard {
      * 패키지 결제 이력 등 ACTIVE 매핑이 필요한 내담자 경로 접근을 검증한다.
      *
      * <ul>
-     *   <li>ADMIN·STAFF — 같은 테넌트 내담자만 ({@link #requireClientAccess} 관리자 경로와 동일).</li>
+     *   <li>ADMIN·STAFF — 같은 테넌트 내담자만. 사용자 행이 전혀 없으면 404
+     *       ({@link AdminServiceUserFacingMessages#MSG_CLIENT_NOT_FOUND}),
+     *       다른 테넌트면 {@link #DENIAL_OTHER_TENANT}.</li>
      *   <li>CONSULTANT — 같은 테넌트에서 호출자–내담자 {@code ACTIVE} 매핑이 있을 때만.
      *       미배정·없는 clientId 모두 {@link #DENIAL_UNMAPPED_CLIENT} (존재 열거 방지).</li>
      *   <li>CLIENT·기타 — 거부.</li>
@@ -113,8 +118,9 @@ public class ClientPathAccessGuard {
      * @param session  HTTP 세션
      * @param clientId 경로 내담자 ID
      * @return 세션 사용자
-     * @throws UnauthorizedException 로그인 사용자가 없을 때
-     * @throws AccessDeniedException 역할·ACTIVE 매핑·테넌트 조건을 만족하지 않을 때
+     * @throws UnauthorizedException   로그인 사용자가 없을 때
+     * @throws AccessDeniedException   역할·ACTIVE 매핑·테넌트 조건을 만족하지 않을 때
+     * @throws EntityNotFoundException ADMIN·STAFF 이고 clientId 사용자 행이 없을 때
      * @author CoreSolution
      * @since 2026-12-09
      */
@@ -123,7 +129,7 @@ public class ClientPathAccessGuard {
         UserRole role = requireRole(caller);
         String tenantId = resolveTenantId(caller);
         if (isTenantManager(caller)) {
-            assertUserInTenant(caller, tenantId, "clientId", clientId);
+            assertManagerClientExistsInTenant(caller, tenantId, clientId);
             return caller;
         }
         if (role.isConsultant()) {
@@ -402,6 +408,26 @@ public class ClientPathAccessGuard {
         if (userRepository.findByTenantIdAndId(tenantId, targetId).isEmpty()) {
             deny(DENIAL_OTHER_TENANT, caller, field, targetId);
         }
+    }
+
+    /**
+     * 관리자·사무원 패키지 이력 등: 같은 테넌트면 통과, 미존재 404, 타 테넌트 403.
+     *
+     * @param caller   세션 사용자
+     * @param tenantId 세션 테넌트
+     * @param clientId 대상 내담자 ID
+     * @throws EntityNotFoundException 사용자 행이 전혀 없을 때
+     * @throws AccessDeniedException   다른 테넌트 사용자일 때
+     */
+    private void assertManagerClientExistsInTenant(User caller, String tenantId, Long clientId) {
+        if (userRepository.findByTenantIdAndId(tenantId, clientId).isPresent()) {
+            return;
+        }
+        Optional<User> anyUser = userRepository.findById(clientId);
+        if (anyUser.isEmpty()) {
+            throw new EntityNotFoundException(AdminServiceUserFacingMessages.MSG_CLIENT_NOT_FOUND);
+        }
+        deny(DENIAL_OTHER_TENANT, caller, "clientId", clientId);
     }
 
     private static UserRole requireRole(User caller) {

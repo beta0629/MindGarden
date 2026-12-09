@@ -997,7 +997,8 @@ public class ScheduleController extends BaseApiController {
         } else {
             ResponseEntity<?> permissionResponse = PermissionCheckUtils.checkStatisticsPermission(session, dynamicPermissionService);
             if (permissionResponse != null) {
-                throw new org.springframework.security.access.AccessDeniedException("통계 조회 권한이 없습니다.");
+                throw new org.springframework.security.access.AccessDeniedException(
+                        ClientPathAccessGuard.DENIAL_MANAGER_READ_ONLY);
             }
             if (tenantId != null && !tenantId.isEmpty()) {
                 String callerTenantId = clientPathAccessGuard.requireCallerTenantId(

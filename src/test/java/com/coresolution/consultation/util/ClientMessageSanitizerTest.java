@@ -53,4 +53,11 @@ class ClientMessageSanitizerTest {
         assertThat(ClientMessageSanitizer.toClientMessage("tenantId=t-1, roleId=null", FALLBACK))
             .isEqualTo(FALLBACK);
     }
+
+    @ParameterizedTest(name = "[{index}] Spring Access Denied → fallback")
+    @ValueSource(strings = {"Access Denied", "access denied", "ACCESS DENIED", "Access denied"})
+    @DisplayName("Spring 기본 Access Denied 영문은 fallback(한국어)으로 치환")
+    void springAccessDeniedBecomesFallback(String raw) {
+        assertThat(ClientMessageSanitizer.toClientMessage(raw, FALLBACK)).isEqualTo(FALLBACK);
+    }
 }

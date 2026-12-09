@@ -80,13 +80,13 @@ class AdminMappingsListAuthzTest {
     }
 
     @Test
-    @DisplayName("CONSULTANT·CLIENT — getAllMappings/getMappingStats/getPendingDepositStats 403, 서비스 미호출")
+    @DisplayName("CONSULTANT·CLIENT — getAllMappings/getMappingStats/getPendingDepositStats 403 DENIAL_MANAGER_READ_ONLY, 서비스 미호출")
     void consultantAndClient_deniedBeforeService() {
         for (UserRole denied : new UserRole[] {UserRole.CONSULTANT, UserRole.CLIENT}) {
             MockHttpSession session = sessionOf(denied);
-            assertDenied(() -> adminController.getAllMappings(session, 0, 20));
-            assertDenied(() -> adminController.getMappingStats(session));
-            assertDenied(() -> adminController.getPendingDepositStats(session));
+            assertReadDenied(() -> adminController.getAllMappings(session, 0, 20));
+            assertReadDenied(() -> adminController.getMappingStats(session));
+            assertReadDenied(() -> adminController.getPendingDepositStats(session));
         }
         verifyNoInteractions(adminService);
     }
@@ -129,8 +129,10 @@ class AdminMappingsListAuthzTest {
         verify(adminService, times(2)).getPendingDepositMappings();
     }
 
-    private static void assertDenied(Runnable call) {
-        assertThatThrownBy(call::run).isInstanceOf(AccessDeniedException.class);
+    private static void assertReadDenied(Runnable call) {
+        assertThatThrownBy(call::run)
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessage(ClientPathAccessGuard.DENIAL_MANAGER_READ_ONLY);
     }
 
     private MockHttpSession sessionOf(UserRole role) {

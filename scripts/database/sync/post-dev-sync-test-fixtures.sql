@@ -21,6 +21,26 @@ PREPARE mg_dev_fixture_guard_stmt FROM @mg_dev_fixture_guard_sql;
 EXECUTE mg_dev_fixture_guard_stmt;
 DEALLOCATE PREPARE mg_dev_fixture_guard_stmt;
 
+-- ERROR 1267 방지: MySQL 8 기본 collation_connection(utf8mb4_0900_ai_ci) 와
+-- users 컬럼(utf8mb4_unicode_ci 등) 혼용을 막기 위해, information_schema 에서
+-- 실제 컬럼 collation 을 조회한 뒤 SET NAMES 로 세션을 맞춘다.
+-- (하드코딩 utf8mb4_unicode_ci 금지 — 스키마 실측 값만 사용)
+SELECT COLLATION_NAME INTO @mg_fx_col_collation
+  FROM information_schema.COLUMNS
+ WHERE TABLE_SCHEMA = DATABASE()
+   AND TABLE_NAME = 'users'
+   AND COLUMN_NAME = 'tenant_id'
+ LIMIT 1;
+
+SET @mg_fx_set_names_sql := IF(
+  @mg_fx_col_collation IS NULL OR @mg_fx_col_collation = '',
+  'SELECT ''WARN: users.tenant_id collation missing — SET NAMES skipped'' AS msg',
+  CONCAT('SET NAMES utf8mb4 COLLATE ', @mg_fx_col_collation)
+);
+PREPARE mg_fx_set_names_stmt FROM @mg_fx_set_names_sql;
+EXECUTE mg_fx_set_names_stmt;
+DEALLOCATE PREPARE mg_fx_set_names_stmt;
+
 -- 테넌트 없으면 no-op (경고용 SELECT 만)
 SELECT CASE
     WHEN EXISTS (

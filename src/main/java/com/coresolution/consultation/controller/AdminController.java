@@ -1261,7 +1261,7 @@ public class AdminController extends BaseApiController {
         }
         // 센터 전체 매칭 목록 — CONSULTANT/CLIENT 는 403.
         // 상담사 self-scoped 는 GET /mappings/consultant/{id}/clients (MAPPING_VIEW 유지).
-        User currentUser = clientPathAccessGuard.requireTenantManager(session);
+        User currentUser = clientPathAccessGuard.requireTenantManagerForRead(session);
 
         // 표준화 원칙: SessionUtils.getTenantId() 사용 (세션 → User 객체 순서로 확인)
         String tenantId = SessionUtils.getTenantId(session);
@@ -2244,14 +2244,12 @@ public class AdminController extends BaseApiController {
     public ResponseEntity<ApiResponse<Map<String, Object>>> checkEmailDuplicate(
             @RequestParam String email,
             HttpSession session) {
+        User currentUser = clientPathAccessGuard.requireTenantManagerForRead(session);
         log.info("🔍 이메일 중복 확인 요청: email={}", EmailLogMasking.maskForLog(email));
-        
+
         String tenantId = com.coresolution.core.context.TenantContextHolder.getTenantId();
         if (tenantId == null) {
-            User currentUser = SessionUtils.getCurrentUser(session);
-            if (currentUser != null) {
-                tenantId = currentUser.getTenantId();
-            }
+            tenantId = currentUser.getTenantId();
         }
         
         if (tenantId == null) {
@@ -2283,14 +2281,12 @@ public class AdminController extends BaseApiController {
             @RequestParam(required = false) String phone,
             @RequestParam(required = false) Long excludeUserId,
             HttpSession session) {
+        User currentUser = clientPathAccessGuard.requireTenantManagerForRead(session);
         log.info("🔍 휴대폰 중복 확인 요청");
 
         String tenantId = com.coresolution.core.context.TenantContextHolder.getTenantId();
         if (tenantId == null) {
-            User currentUser = SessionUtils.getCurrentUser(session);
-            if (currentUser != null) {
-                tenantId = currentUser.getTenantId();
-            }
+            tenantId = currentUser.getTenantId();
         }
 
         if (tenantId == null || tenantId.isEmpty()) {

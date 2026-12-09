@@ -330,8 +330,9 @@ public class PermissionManagementController extends BaseApiController {
                 .toList();
         if (!opsExclusiveCodes.isEmpty()) {
             throw new org.springframework.security.access.AccessDeniedException(
-                    PermissionGrantUserFacingMessages.MSG_OPS_EXCLUSIVE_NOT_GRANTABLE_TO_TENANT_ROLE
-                            + ": " + opsExclusiveCodes);
+                    appendCodesWithoutDoublePunctuation(
+                            PermissionGrantUserFacingMessages.MSG_OPS_EXCLUSIVE_NOT_GRANTABLE_TO_TENANT_ROLE,
+                            opsExclusiveCodes));
         }
 
         UserRole targetRole = UserRole.fromString(roleName);
@@ -342,8 +343,9 @@ public class PermissionManagementController extends BaseApiController {
                     .toList();
             if (!restrictedCodes.isEmpty()) {
                 throw new org.springframework.security.access.AccessDeniedException(
-                        PermissionGrantUserFacingMessages.MSG_ADMIN_ONLY_NOT_GRANTABLE_TO_NON_ADMIN_ROLE
-                                + ": " + restrictedCodes);
+                        appendCodesWithoutDoublePunctuation(
+                                PermissionGrantUserFacingMessages.MSG_ADMIN_ONLY_NOT_GRANTABLE_TO_NON_ADMIN_ROLE,
+                                restrictedCodes));
             }
         }
         
@@ -381,7 +383,21 @@ public class PermissionManagementController extends BaseApiController {
         Map<String, Object> data = new HashMap<>();
         data.put("roleName", roleName);
         data.put("permissionCount", permissionCodes.size());
-        
+
         return success("역할별 권한이 성공적으로 설정되었습니다.", data);
+    }
+
+    /**
+     * 메시지 끝의 마침표 뒤에 {@code : codes} 가 붙지 않도록 이어 붙인다.
+     *
+     * @param message 사용자 메시지 (마침표로 끝날 수 있음)
+     * @param codes   권한 코드 목록
+     * @return {@code 메시지(마침표 제거): [codes]} 형태
+     */
+    private static String appendCodesWithoutDoublePunctuation(String message, List<String> codes) {
+        String base = message != null && message.endsWith(".")
+                ? message.substring(0, message.length() - 1)
+                : message;
+        return base + ": " + codes;
     }
 }

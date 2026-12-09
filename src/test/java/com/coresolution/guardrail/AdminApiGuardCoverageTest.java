@@ -55,8 +55,9 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
  * PUBLIC allowlist 에 넣지 않는다. 소스 정규식 대신 바이트코드를 보는 이유: 주석·문자열 오탐이 없고, 헬퍼로
  * 감싼 가드 호출도 따라갈 수 있다. 서비스 계층 안쪽의 검사는 추적하지 않는다(그런 핸들러는 베이스라인에 사유와 함께 둔다).</p>
  *
- * <p><b>예외/베이스라인</b>: {@code guardrails/admin-api-guard-allowlist.txt} 한 파일. {@code PUBLIC} 은 의도된
- * 공개 API(라벨·메뉴·브랜딩 등), {@code TODO} 는 현재 미가드(정리 대상). 둘 다 사유 필수, 줄어들기만 한다.</p>
+ * <p><b>예외/베이스라인</b>: {@code guardrails/admin-api-guard-allowlist.txt} 한 파일.
+ * {@code PUBLIC} 만 허용(의도된 공개 API: 라벨·메뉴·브랜딩 등). {@code TODO} 종류는 허용하지 않으며
+ * allowlist 에 남아 있으면 FAIL 한다. 사유 필수, 줄어들기만 한다.</p>
  *
  * @author CoreSolution
  * @since 2026-10-04
@@ -76,7 +77,7 @@ class AdminApiGuardCoverageTest {
         Pattern.compile("has(Any)?(Role|Authority)\\s*\\(|hasPermission\\s*\\(|denyAll");
 
     @Test
-    @DisplayName("미가드 관리자 핸들러는 allowlist(PUBLIC/TODO) 와 정확히 일치해야 한다 (신규 FAIL · 정리된 항목 삭제 FAIL)")
+    @DisplayName("미가드 관리자 핸들러는 allowlist(PUBLIC만) 와 정확히 일치해야 한다 (TODO 잔존·신규 FAIL · 정리된 항목 삭제 FAIL)")
     void everyAdminHandlerIsGuardedOrListed() throws Exception {
         List<GuardSpec> specs = loadGuardSpecs();
         Map<String, String> unguarded = new TreeMap<>();
@@ -94,7 +95,8 @@ class AdminApiGuardCoverageTest {
             .map(x -> "TODO " + x.getKey() + " # " + x.getValue()).collect(Collectors.toList()),
             StandardCharsets.UTF_8);
 
-        GuardrailBaseline baseline = GuardrailBaseline.load(ALLOWLIST, Set.of("PUBLIC", "TODO"));
+        // PUBLIC 만 허용 — allowlist 에 TODO 줄이 남아 있으면 형식 오류로 FAIL
+        GuardrailBaseline baseline = GuardrailBaseline.load(ALLOWLIST, Set.of("PUBLIC"));
         List<String> failures = baseline.diff(unguarded.keySet(),
             "핸들러에서 공통 가드(ClientPathAccessGuard.requireTenantManager 등, admin-api-guard-methods.txt)를 호출하거나"
                 + " @PreAuthorize(hasRole…/hasPermission…) 를 붙이세요. 공개 API 면 allowlist 에 'PUBLIC <key> # 사유' 추가");

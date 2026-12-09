@@ -350,6 +350,30 @@ public class PermissionInitializationServiceImpl implements PermissionInitializa
         }
         
         for (String permissionCode : uniqueCodes) {
+            // STAFF MAPPING_VIEW/STATISTICS_VIEW: baseline만 시드·재활성화 (tenant override 비활성 유지)
+            boolean staffViewBaselineOnly = UserRole.STAFF.name().equals(roleName)
+                    && ("MAPPING_VIEW".equals(permissionCode) || "STATISTICS_VIEW".equals(permissionCode));
+            if (staffViewBaselineOnly) {
+                var baselinePermission = rolePermissionRepository
+                        .findBaselineByRoleNameAndPermissionCode(roleName, permissionCode);
+                if (baselinePermission.isEmpty()) {
+                    RolePermission rolePermission = RolePermission.grant(roleName, permissionCode, "SYSTEM");
+                    permissionsToSave.add(rolePermission);
+                    createdCount++;
+                    log.debug("역할권한 baseline 생성 예정: {} - {}", roleName, permissionCode);
+                } else if (!Boolean.TRUE.equals(baselinePermission.get().getIsActive())) {
+                    baselinePermission.get().setIsActive(true);
+                    baselinePermission.get().setUpdatedAt(java.time.LocalDateTime.now());
+                    permissionsToSave.add(baselinePermission.get());
+                    createdCount++;
+                    log.debug("역할권한 baseline 활성화 예정: {} - {}", roleName, permissionCode);
+                } else {
+                    skippedCount++;
+                    log.debug("역할권한 baseline 이미 존재: {} - {}", roleName, permissionCode);
+                }
+                continue;
+            }
+
             // 권한이 존재하는지 확인 (is_active 상태와 관계없이)
             boolean exists = rolePermissionRepository.existsByRoleNameAndPermissionCode(roleName, permissionCode);
             

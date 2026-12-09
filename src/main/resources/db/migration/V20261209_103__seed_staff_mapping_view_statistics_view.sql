@@ -14,12 +14,13 @@ SELECT 'STATISTICS_VIEW', '통계 조회', '통계 조회 권한', 'STATISTICS',
 FROM (SELECT 1) t
 WHERE NOT EXISTS (SELECT 1 FROM permissions WHERE permission_code = 'STATISTICS_VIEW');
 
--- 기존 STAFF 행이 비활성이면 baseline·override 모두 재활성화 (tenant id 하드코딩 없음)
+-- 기존 STAFF 행이 비활성이면 baseline만 재활성화 (tenant override는 의도적 비활성 유지)
 UPDATE role_permissions
 SET is_active = TRUE, updated_at = NOW()
 WHERE role_name = 'STAFF'
   AND permission_code IN ('MAPPING_VIEW', 'STATISTICS_VIEW')
-  AND (is_active = 0 OR is_active = FALSE);
+  AND (is_active = 0 OR is_active = FALSE)
+  AND (tenant_id IS NULL OR tenant_id = '');
 
 INSERT INTO role_permissions (role_name, permission_code, tenant_role_id, granted_by, granted_at, is_active, created_at, updated_at, tenant_id)
 SELECT 'STAFF', 'MAPPING_VIEW', NULL, 'SYSTEM', NOW(), TRUE, NOW(), NOW(), NULL

@@ -13,6 +13,7 @@ import com.coresolution.consultation.entity.Consultant;
 import com.coresolution.consultation.entity.User;
 import com.coresolution.consultation.service.ConsultantService;
 import com.coresolution.consultation.service.support.ClientPathAccessGuard;
+import com.coresolution.consultation.utils.SessionUtils;
 import com.coresolution.core.annotation.RequireBusinessType;
 import com.coresolution.core.controller.BaseApiController;
 import com.coresolution.core.dto.ApiResponse;
@@ -30,7 +31,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -238,13 +238,13 @@ public class ConsultantController extends BaseApiController {
             @PathVariable Long id,
             @PathVariable Long consultationId,
             @RequestParam String notes,
-            HttpServletRequest request) {
+            HttpSession session) {
         
-        // 상담사 권한 체크
-        String userRole = (String) request.getAttribute("userRole");
-        Long userId = (Long) request.getAttribute("userId");
-        
-        if (!UserRole.CONSULTANT.name().equals(userRole) || !id.equals(userId)) {
+        // 상담사 권한 체크 (세션 역할·사용자만 — request attribute userRole/userId 는 신뢰하지 않음)
+        User currentUser = SessionUtils.getCurrentUser(session);
+        UserRole sessionRole = currentUser != null ? currentUser.getRole() : null;
+        Long userId = currentUser != null ? currentUser.getId() : null;
+        if (sessionRole != UserRole.CONSULTANT || !id.equals(userId)) {
             throw new org.springframework.security.access.AccessDeniedException("상담 일지 작성은 해당 상담사만 가능합니다.");
         }
         

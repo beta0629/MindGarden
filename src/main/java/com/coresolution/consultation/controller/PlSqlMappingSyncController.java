@@ -40,7 +40,7 @@ public class PlSqlMappingSyncController {
      */
     @GetMapping("/status")
     public ResponseEntity<Map<String, Object>> getStatus(HttpSession session) {
-        resourceOwnerAccessGuard.requireTenantAdminAccess(session);
+        resourceOwnerAccessGuard.requireTenantAdminForRead(session);
         log.info("🔍 PL/SQL 매핑 동기화 상태 확인");
 
         boolean isAvailable = plSqlMappingSyncService.isProcedureAvailable();
@@ -66,7 +66,7 @@ public class PlSqlMappingSyncController {
     public ResponseEntity<Map<String, Object>> validateMappingIntegrity(
             @PathVariable Long mappingId,
             HttpSession session) {
-        resourceOwnerAccessGuard.requireTenantAdminAccess(session);
+        resourceOwnerAccessGuard.requireTenantAdminForRead(session);
         log.info("🔍 매핑 무결성 검증 요청: MappingID={}", mappingId);
 
         Map<String, Object> result = plSqlMappingSyncService.validateMappingIntegrity(mappingId);
@@ -105,7 +105,7 @@ public class PlSqlMappingSyncController {
             @RequestParam String startDate,
             @RequestParam String endDate,
             HttpSession session) {
-        resourceOwnerAccessGuard.requireTenantAdminAccess(session);
+        resourceOwnerAccessGuard.requireTenantAdminForRead(session);
         log.info("📊 환불 통계 조회 요청: BranchCode={}, Period={} ~ {}", branchCode, startDate, endDate);
 
         Map<String, Object> result = plSqlMappingSyncService.getRefundStatistics(

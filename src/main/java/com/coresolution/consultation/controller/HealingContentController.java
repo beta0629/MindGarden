@@ -32,12 +32,20 @@ public class HealingContentController extends BaseApiController {
     private final HealingContentService healingContentService;
     
     /**
-     * 오늘의 힐링 컨텐츠 조회
+     * 오늘의 힐링 컨텐츠 조회.
+     *
+     * <p>컨텐츠 역할 스코프는 세션 사용자 역할만 사용한다. {@code userRole} 파라미터는 FE 호환용으로
+     * 받기만 하고 무시한다.</p>
+     *
+     * @param category        카테고리 (선택)
+     * @param ignoredUserRole 신뢰하지 않는 요청 파라미터 (호환용, 무시)
+     * @param session         HTTP 세션
+     * @return 힐링 컨텐츠
      */
     @GetMapping("/content")
     public ResponseEntity<ApiResponse<Object>> getHealingContent(
             @RequestParam(required = false) String category,
-            @RequestParam(required = false) String userRole,
+            @RequestParam(name = "userRole", required = false) String ignoredUserRole,
             HttpSession session) {
         User currentUser = SessionUtils.getCurrentUser(session);
         
@@ -45,26 +53,30 @@ public class HealingContentController extends BaseApiController {
             throw new org.springframework.security.access.AccessDeniedException("로그인이 필요합니다.");
         }
         
-        // 사용자 역할이 지정되지 않은 경우 세션에서 가져오기
-        if (userRole == null) {
-            userRole = currentUser.getRole().name();
-        }
+        String sessionRole = currentUser.getRole().name();
+        log.info("💚 힐링 컨텐츠 조회 - 사용자 ID: {}, 역할: {}, ignoredUserRole={}, 카테고리: {}", 
+                currentUser.getId(), sessionRole, ignoredUserRole, category);
         
-        log.info("💚 힐링 컨텐츠 조회 - 사용자 ID: {}, 역할: {}, 카테고리: {}", 
-                currentUser.getId(), userRole, category);
-        
-        var content = healingContentService.getHealingContent(userRole, category);
+        var content = healingContentService.getHealingContent(sessionRole, category);
         
         return success("힐링 컨텐츠를 성공적으로 조회했습니다.", content);
     }
     
     /**
-     * 힐링 컨텐츠 새로고침
+     * 힐링 컨텐츠 새로고침.
+     *
+     * <p>컨텐츠 역할 스코프는 세션 사용자 역할만 사용한다. {@code userRole} 파라미터는 FE 호환용으로
+     * 받기만 하고 무시한다.</p>
+     *
+     * @param category        카테고리 (선택)
+     * @param ignoredUserRole 신뢰하지 않는 요청 파라미터 (호환용, 무시)
+     * @param session         HTTP 세션
+     * @return 새 힐링 컨텐츠
      */
     @PostMapping("/refresh")
     public ResponseEntity<ApiResponse<Object>> refreshHealingContent(
             @RequestParam(required = false) String category,
-            @RequestParam(required = false) String userRole,
+            @RequestParam(name = "userRole", required = false) String ignoredUserRole,
             HttpSession session) {
         User currentUser = SessionUtils.getCurrentUser(session);
         
@@ -72,14 +84,11 @@ public class HealingContentController extends BaseApiController {
             throw new org.springframework.security.access.AccessDeniedException("로그인이 필요합니다.");
         }
         
-        if (userRole == null) {
-            userRole = currentUser.getRole().name();
-        }
+        String sessionRole = currentUser.getRole().name();
+        log.info("🔄 힐링 컨텐츠 새로고침 - 사용자 ID: {}, 역할: {}, ignoredUserRole={}, 카테고리: {}", 
+                currentUser.getId(), sessionRole, ignoredUserRole, category);
         
-        log.info("🔄 힐링 컨텐츠 새로고침 - 사용자 ID: {}, 역할: {}, 카테고리: {}", 
-                currentUser.getId(), userRole, category);
-        
-        var content = healingContentService.generateNewHealingContent(userRole, category);
+        var content = healingContentService.generateNewHealingContent(sessionRole, category);
         
         return success("새로운 힐링 컨텐츠를 생성했습니다.", content);
     }

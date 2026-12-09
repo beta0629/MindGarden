@@ -38,7 +38,7 @@ public class SessionSyncController extends BaseApiController {
      */
     @GetMapping("/validate")
     public ResponseEntity<ApiResponse<Map<String, Object>>> validateAllSessions(HttpSession session) {
-        resourceOwnerAccessGuard.requireTenantAdminAccess(session);
+        resourceOwnerAccessGuard.requireTenantAdminForRead(session);
         log.info("🔍 전체 시스템 회기 수 검증 요청");
         
         Map<String, Object> result = sessionSyncService.validateAllSessions();
@@ -81,7 +81,7 @@ public class SessionSyncController extends BaseApiController {
      */
     @GetMapping("/status")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getSyncStatus(HttpSession session) {
-        resourceOwnerAccessGuard.requireTenantAdminAccess(session);
+        resourceOwnerAccessGuard.requireTenantAdminForRead(session);
         log.info("📊 회기 동기화 상태 조회 요청");
         
         Map<String, Object> status = sessionSyncService.getSyncStatus();

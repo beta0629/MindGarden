@@ -1615,7 +1615,7 @@ public class AdminController extends BaseApiController {
     @GetMapping("/mappings/payment-confirmed")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getPaymentConfirmedMappings(
             HttpSession session) {
-        resourceOwnerAccessGuard.requireTenantAdminAccess(session);
+        resourceOwnerAccessGuard.requireTenantAdminForRead(session);
         log.info("🔍 입금 확인된 매칭 목록 조회");
         UserRole viewerRole = SessionUtils.getRole(session);
         List<ConsultantClientMappingResponse> mappings = adminService.getPaymentConfirmedMappings();
@@ -2884,7 +2884,7 @@ public class AdminController extends BaseApiController {
     @PreAuthorize(PermissionExpressionConstants.HAS_REFUND_MANAGE)
     public ResponseEntity<ApiResponse<Map<String, Object>>> getRefundStatistics(
             @RequestParam(defaultValue = "month") String period, HttpSession session) {
-        User currentUser = resourceOwnerAccessGuard.requireTenantAdminAccess(session);
+        User currentUser = resourceOwnerAccessGuard.requireTenantAdminForRead(session);
         log.info("📊 환불 통계 조회: period={}", period);
 
         String currentBranchCode = currentUser.getBranchCode();
@@ -2905,7 +2905,7 @@ public class AdminController extends BaseApiController {
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size,
             @RequestParam(required = false) String period,
             @RequestParam(required = false) String status, HttpSession session) {
-        User currentUser = resourceOwnerAccessGuard.requireTenantAdminAccess(session);
+        User currentUser = resourceOwnerAccessGuard.requireTenantAdminForRead(session);
         log.info("📋 환불 이력 조회: page={}, size={}, period={}, status={}", page, size, period, status);
 
         String currentBranchCode = currentUser.getBranchCode();
@@ -2922,7 +2922,7 @@ public class AdminController extends BaseApiController {
      */
     @GetMapping("/erp-sync-status")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getErpSyncStatus(HttpSession session) {
-        resourceOwnerAccessGuard.requireTenantAdminAccess(session);
+        resourceOwnerAccessGuard.requireTenantAdminForRead(session);
         log.info("🔄 ERP 동기화 상태 확인");
         Map<String, Object> status = adminService.getErpSyncStatus();
 
@@ -3548,7 +3548,7 @@ public class AdminController extends BaseApiController {
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<List<ScheduleReassignMappingCandidateResponse>>>
             getReassignMappingCandidates(@PathVariable("id") Long id, HttpSession session) {
-        resourceOwnerAccessGuard.requireTenantAdminAccess(session);
+        resourceOwnerAccessGuard.requireTenantAdminForRead(session);
         List<ScheduleReassignMappingCandidateResponse> candidates =
                 scheduleService.findReassignMappingCandidates(id);
         return success(candidates);
@@ -3591,7 +3591,7 @@ public class AdminController extends BaseApiController {
             @PathVariable("id") Long id,
             @RequestParam("targetMappingId") Long targetMappingId,
             HttpSession session) {
-        resourceOwnerAccessGuard.requireTenantAdminAccess(session);
+        resourceOwnerAccessGuard.requireTenantAdminForRead(session);
         ScheduleReassignMappingPreviewResponse preview =
                 scheduleService.previewReassignMapping(id, targetMappingId);
         return success(preview);
@@ -3610,7 +3610,7 @@ public class AdminController extends BaseApiController {
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<List<ScheduleReassignMappingHistoryResponse>>>
             getReassignMappingHistory(@PathVariable("id") Long id, HttpSession session) {
-        resourceOwnerAccessGuard.requireTenantAdminAccess(session);
+        resourceOwnerAccessGuard.requireTenantAdminForRead(session);
         List<ScheduleReassignMappingHistoryResponse> history =
                 scheduleService.findReassignMappingHistory(id);
         return success(history);
@@ -3683,7 +3683,7 @@ public class AdminController extends BaseApiController {
             @RequestParam(required = false) String userRole, HttpSession session) {
         log.info("📊 스케줄 상태별 통계 조회 요청 - 사용자 역할: {}", userRole);
 
-        User currentUser = resourceOwnerAccessGuard.requireTenantAdminAccess(session);
+        User currentUser = resourceOwnerAccessGuard.requireTenantAdminForRead(session);
 
         log.info("👤 현재 사용자: {} (역할: {}, 지점코드: {})", currentUser.getUserId(), currentUser.getRole(),
                 currentUser.getBranchCode());
@@ -3982,7 +3982,7 @@ public class AdminController extends BaseApiController {
             @RequestParam(required = false) String category,
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate, HttpSession session) {
-        User currentUser = resourceOwnerAccessGuard.requireTenantAdminAccess(session);
+        User currentUser = resourceOwnerAccessGuard.requireTenantAdminForRead(session);
         try {
             log.info("🔍 재무 거래 목록 조회: 유형={}, 카테고리={}, startDate={}, endDate={}", transactionType,
                     category, startDate, endDate);
@@ -4054,7 +4054,7 @@ public class AdminController extends BaseApiController {
     public ResponseEntity<Map<String, Object>> getBudgets(
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size,
             HttpSession session) {
-        resourceOwnerAccessGuard.requireTenantAdminAccess(session);
+        resourceOwnerAccessGuard.requireTenantAdminForRead(session);
         try {
             log.info("🔍 예산 목록 조회");
 

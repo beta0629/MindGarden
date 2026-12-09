@@ -153,7 +153,7 @@ public class SalaryBatchController {
     public ResponseEntity<Map<String, Object>> getBatchStatus(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate targetDate,
             HttpSession session) {
-        resourceOwnerAccessGuard.requireTenantAdminAccess(session);
+        resourceOwnerAccessGuard.requireTenantAdminForRead(session);
         try {
             SalaryBatchService.BatchStatus status = salaryBatchService.getBatchStatus(
                 targetDate.getYear(), targetDate.getMonthValue());
@@ -183,7 +183,7 @@ public class SalaryBatchController {
     public ResponseEntity<Map<String, Object>> canExecuteBatch(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate targetDate,
             HttpSession session) {
-        resourceOwnerAccessGuard.requireTenantAdminAccess(session);
+        resourceOwnerAccessGuard.requireTenantAdminForRead(session);
         try {
             boolean canExecute = salaryBatchService.canExecuteBatch(targetDate);
             

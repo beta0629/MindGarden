@@ -28,7 +28,7 @@ import lombok.extern.slf4j.Slf4j;
  * ({@link ResourceOwnerAccessGuard#requireMappingAdminActor}). 적용자·처리자·변경자는 세션 관리자로 기록하고
  * 본문 {@code appliedBy}·{@code processedBy}·{@code updatedBy} 는 무시한다.</p>
  *
- * <p>프로시저 상태·통계는 세션 테넌트 관리자만({@link ResourceOwnerAccessGuard#requireTenantAdminAccess}), 통계 테넌트는
+ * <p>프로시저 상태·통계 GET 은 세션 테넌트 관리자만({@link ResourceOwnerAccessGuard#requireTenantAdminForRead}), 통계 테넌트는
  * 세션 테넌트 컨텍스트다. 무결성 검증은 지점이 세션 테넌트 소속일 때만 허용한다
  * ({@link ResourceOwnerAccessGuard#requireTenantBranchAdminAccess}). 지점이 없는 테넌트 관리자는 200 이지만 지점 코드만
  * 받는(테넌트로 거르지 않는) 프로시저는 호출하지 않는다. 가드가 서비스·프로시저 호출보다 먼저 실행된다.</p>
@@ -52,7 +52,7 @@ public class PlSqlDiscountAccountingController {
      */
     @GetMapping("/status")
     public ResponseEntity<Map<String, Object>> getPlSqlStatus(HttpSession session) {
-        resourceOwnerAccessGuard.requireTenantAdminAccess(session);
+        resourceOwnerAccessGuard.requireTenantAdminForRead(session);
         log.info("🔍 PL/SQL 할인 회계 프로시저 상태 확인");
         
         try {
@@ -156,7 +156,7 @@ public class PlSqlDiscountAccountingController {
             @RequestParam String endDate,
             HttpSession session) {
         
-        resourceOwnerAccessGuard.requireTenantAdminAccess(session);
+        resourceOwnerAccessGuard.requireTenantAdminForRead(session);
         log.info("📊 PL/SQL 할인 통계 조회: BranchCode={}, Period={} ~ {}", branchCode, startDate, endDate);
         
         return ResponseEntity.ok(ProcedureResults.callRequiringSuccess(

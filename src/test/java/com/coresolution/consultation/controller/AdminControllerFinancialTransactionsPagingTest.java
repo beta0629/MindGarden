@@ -109,7 +109,7 @@ class AdminControllerFinancialTransactionsPagingTest {
         adminUser.setId(1L);
         adminUser.setEmail("admin@test.local");
         adminUser.setRole(UserRole.ADMIN);
-        when(resourceOwnerAccessGuard.requireTenantAdminAccess(session)).thenReturn(adminUser);
+        when(resourceOwnerAccessGuard.requireTenantAdminForRead(session)).thenReturn(adminUser);
         sessionUtilsMock.when(() -> SessionUtils.getTenantId(session)).thenReturn("tenant-1");
     }
 

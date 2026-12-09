@@ -46,7 +46,7 @@ public class StatisticsManagementController {
      */
     @GetMapping("/plsql/status")
     public ResponseEntity<Map<String, Object>> checkPlSqlStatus(HttpSession session) {
-        resourceOwnerAccessGuard.requireTenantAdminAccess(session);
+        resourceOwnerAccessGuard.requireTenantAdminForRead(session);
         log.info("🔍 PL/SQL 프로시저 상태 확인 요청");
         
         Map<String, Object> response = new HashMap<>();
@@ -258,7 +258,7 @@ public class StatisticsManagementController {
      */
     @GetMapping("/scheduler/status")
     public ResponseEntity<Map<String, Object>> getSchedulerStatus(HttpSession session) {
-        resourceOwnerAccessGuard.requireTenantAdminAccess(session);
+        resourceOwnerAccessGuard.requireTenantAdminForRead(session);
         log.info("🔍 스케줄러 상태 확인 요청");
         
         Map<String, Object> response = new HashMap<>();

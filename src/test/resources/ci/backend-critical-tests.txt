@@ -199,3 +199,12 @@
 **/AdminMappingsClientPaymentReferenceVisibilityTest.java
 **/AdminPackagePaymentHistoryActiveMappingGuardTest.java
 **/AdminConsultantWrongIdNotFoundGuardTest.java
+
+# 2026-12-09 PR-P — session-role today/statistics · ADMIN-only GET DENIAL_ADMIN_READ_ONLY (+ PR-O critical carry)
+**/AdminStaffReadAuthzPrOTest.java
+**/TenantCommonCodeStaffReadAuthzTest.java
+**/AdminMappingCleanupControllerTest.java
+**/ClientMessageSanitizerTest.java
+**/ScheduleControllerTodayStatisticsSessionRoleAuthzTest.java
+**/ResourceOwnerAccessGuardAdminReadDenialTest.java
+**/ScheduleControllerStaffPermissionTest.java

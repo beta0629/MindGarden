@@ -272,7 +272,88 @@ else
   fail_msg "본문 호출 순서 불일치"
 fi
 
-# --- 7) 운영 가드: DEV_DB_NAME=mind_garden ---
+# --- 7) 운영 가드 (호스트 정규화 + 동일 호스트일 때만 금지 스키마) ---
+# 7a) same name + different host → pass (.dev 동명 스키마 허용)
+export DEV_MYSQL_HOST=dev.example
+export PROD_MYSQL_HOST=prod.example
+export DEV_DB_NAME=mind_garden
+export PROD_DB_NAME=mind_garden
+export FORBIDDEN_PROD_LIKE_DB_NAMES=mind_garden
+set +e
+out="$(assert_dev_target_safe 2>&1)"
+rc=$?
+set -e
+if [[ "$rc" -eq 0 ]]; then
+  ok "assert_dev_target_safe same name + different host pass"
+else
+  fail_msg "same name + different host 는 pass 여야 함 rc=$rc out=$out"
+fi
+
+# 7b) same host + same name → die (pre-PR-H 의미, 대소문자·공백 정규화)
+export DEV_MYSQL_HOST='  Db.Example  '
+export PROD_MYSQL_HOST='db.example'
+export DEV_DB_NAME=mind_garden
+export PROD_DB_NAME=mind_garden
+set +e
+out="$(assert_dev_target_safe 2>&1)"
+rc=$?
+set -e
+if [[ "$rc" -ne 0 ]] && printf '%s\n' "$out" | grep -q '호스트·스키마가 운영과 같습니다'; then
+  ok "assert_dev_target_safe same host + same name die"
+else
+  fail_msg "same host + same name 는 die 여야 함 rc=$rc out=$out"
+fi
+
+# 7c) empty DEV host → die (값 미출력)
+unset DEV_MYSQL_HOST || true
+export PROD_MYSQL_HOST=prod.example
+export DEV_DB_NAME=mind_garden_dev
+export PROD_DB_NAME=mind_garden
+set +e
+out="$(assert_dev_target_safe 2>&1)"
+rc=$?
+set -e
+if [[ "$rc" -ne 0 ]] && printf '%s\n' "$out" | grep -q '비어 있습니다' \
+  && ! printf '%s\n' "$out" | grep -Eq 'prod\.example|mind_garden'; then
+  ok "assert_dev_target_safe empty DEV host die"
+else
+  fail_msg "empty DEV host 가드 실패 rc=$rc out=$out"
+fi
+
+# 7d) empty PROD host → die (값 미출력)
+export DEV_MYSQL_HOST=dev.example
+export PROD_MYSQL_HOST=
+export DEV_DB_NAME=mind_garden_dev
+export PROD_DB_NAME=mind_garden
+set +e
+out="$(assert_dev_target_safe 2>&1)"
+rc=$?
+set -e
+if [[ "$rc" -ne 0 ]] && printf '%s\n' "$out" | grep -q '비어 있습니다' \
+  && ! printf '%s\n' "$out" | grep -Eq 'dev\.example|mind_garden'; then
+  ok "assert_dev_target_safe empty PROD host die"
+else
+  fail_msg "empty PROD host 가드 실패 rc=$rc out=$out"
+fi
+
+# 7e) 금지 스키마명 + 동일 호스트 → die (호스트 값 미출력)
+export DEV_MYSQL_HOST=db.example
+export PROD_MYSQL_HOST=db.example
+export DEV_DB_NAME=mind_garden
+export PROD_DB_NAME=mind_garden_prod
+export FORBIDDEN_PROD_LIKE_DB_NAMES=mind_garden
+set +e
+out="$(assert_dev_target_safe 2>&1)"
+rc=$?
+set -e
+if [[ "$rc" -ne 0 ]] && printf '%s\n' "$out" | grep -q '운영 금지 목록' \
+  && ! printf '%s\n' "$out" | grep -Eq 'db\.example|mind_garden'; then
+  ok "assert_dev_target_safe 금지 스키마명(동일 호스트)"
+else
+  fail_msg "금지 스키마 가드(동일 호스트) 실패 rc=$rc out=$out"
+fi
+
+# 7f) 금지 스키마명 + 다른 호스트 → pass (기존 기대값 수정)
 export DEV_MYSQL_HOST=dev.example
 export PROD_MYSQL_HOST=prod.example
 export DEV_DB_NAME=mind_garden
@@ -282,10 +363,10 @@ set +e
 out="$(assert_dev_target_safe 2>&1)"
 rc=$?
 set -e
-if [[ "$rc" -ne 0 ]] && printf '%s\n' "$out" | grep -q '운영 금지 목록'; then
-  ok "assert_dev_target_safe 금지 스키마명"
+if [[ "$rc" -eq 0 ]]; then
+  ok "assert_dev_target_safe 금지 스키마명(다른 호스트) pass"
 else
-  fail_msg "금지 스키마 가드 실패 rc=$rc out=$out"
+  fail_msg "금지 스키마+다른 호스트는 pass 여야 함 rc=$rc out=$out"
 fi
 
 # --- 8) fixtures-only 정적: run_post_sync_test_fixtures 만, DROP/BE stop 없음 ---

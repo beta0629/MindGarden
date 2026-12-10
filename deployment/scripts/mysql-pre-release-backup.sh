@@ -36,9 +36,22 @@ export MG_DEPLOY_CLEAR_PRESET=1
 source "$HELPER_DIR/load-deploy-db-env.sh"
 # shellcheck source=/dev/null
 source "$HELPER_DIR/mysql-deploy-client.sh"
-mysql_deploy_prepare "$DB_USERNAME" "$DB_PASSWORD" "$DB_HOST" "${DB_PORT:-3306}" "$DB_NAME"
+BACKUP_DB_NAME="${DB_NAME:?DB_NAME is required}"
+case "$BACKUP_DB_NAME" in
+  *[!A-Za-z0-9_]*) echo "::error::DB 이름 형식 오류 (영숫자·_ 만 허용)"; exit 1 ;;
+esac
+# cnf 의 [client] 에 database= 를 쓰지 않는다: mysqldump 는 이 옵션을 거부한다(unknown variable 'database').
+# mysql_deploy_prepare 는 5번째 인자가 비면 DB_NAME 으로 폴백하므로 호출 동안만 DB_NAME 을 비운다.
+DB_NAME=""
+mysql_deploy_prepare "$DB_USERNAME" "$DB_PASSWORD" "$DB_HOST" "${DB_PORT:-3306}" ""
+DB_NAME="$BACKUP_DB_NAME"
 CNF="${MYSQL_DEPLOY_CNF:?mysql_deploy_prepare did not set MYSQL_DEPLOY_CNF}"
+if grep -q '^database=' "$CNF"; then
+  echo "::error::mysql cnf 에 database= 가 남아 있음 — 백업 중단"
+  exit 1
+fi
 
+# 기본 DB 없이 접속하므로 사전 조회는 DB 이름을 명시한다.
 q() {
   mysql --defaults-extra-file="$CNF" -N -B -e "$1"
 }
@@ -104,7 +117,7 @@ q "SELECT COUNT(*),
           ROUND(COALESCE(SUM(data_length + index_length), 0) / 1024 / 1024, 1),
           ROUND(COALESCE(SUM(data_length), 0) / 1024 / 1024, 1)
      FROM information_schema.tables
-    WHERE table_schema = DATABASE()
+    WHERE table_schema = '${BACKUP_DB_NAME}'
       AND table_type = 'BASE TABLE';" >"$SIZE_TMP"
 read -r TBL_CNT SIZE_BYTES TOTAL_MB DATA_MB <"$SIZE_TMP"
 rm -f "$SIZE_TMP"
@@ -115,8 +128,8 @@ SIZE_TMP=""
 TOTAL_MB="${TOTAL_MB:-0}"
 DATA_MB="${DATA_MB:-0}"
 
-FLYWAY_BEFORE="$(q "SELECT version FROM flyway_schema_history WHERE success = 1 ORDER BY installed_rank DESC LIMIT 1;" || true)"
-FLYWAY_FAILED="$(q "SELECT COUNT(*) FROM flyway_schema_history WHERE success = 0;" || true)"
+FLYWAY_BEFORE="$(q "SELECT version FROM \`${BACKUP_DB_NAME}\`.flyway_schema_history WHERE success = 1 ORDER BY installed_rank DESC LIMIT 1;" || true)"
+FLYWAY_FAILED="$(q "SELECT COUNT(*) FROM \`${BACKUP_DB_NAME}\`.flyway_schema_history WHERE success = 0;" || true)"
 FLYWAY_BEFORE="${FLYWAY_BEFORE:-unknown}"
 FLYWAY_FAILED="${FLYWAY_FAILED:-unknown}"
 

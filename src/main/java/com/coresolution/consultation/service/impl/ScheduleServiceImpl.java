@@ -3145,13 +3145,11 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
                 cancelledSchedules = scheduleRepository.countByStatusAndDateLessThanEqual(tenantId, ScheduleStatus.CANCELLED, end);
                 inProgressSchedules = scheduleRepository.countByStatusAndDateLessThanEqual(tenantId, ScheduleStatus.IN_PROGRESS, end);
             } else {
-                // ⚠️ 표준화 2025-12-05: 하드코딩된 상태값을 공통코드에서 동적 조회하세요. CommonCodeService 사용
-                bookedSchedules = scheduleRepository.countByStatus(tenantId, ScheduleStatus.BOOKED.name());
-                // ⚠️ 표준화 2025-12-05: 하드코딩된 상태값을 공통코드에서 동적 조회하세요. CommonCodeService 사용
-                completedSchedules = scheduleRepository.countByStatus(tenantId, ScheduleStatus.COMPLETED.name());
-                // ⚠️ 표준화 2025-12-05: 하드코딩된 상태값을 공통코드에서 동적 조회하세요. CommonCodeService 사용
-                cancelledSchedules = scheduleRepository.countByStatus(tenantId, ScheduleStatus.CANCELLED.name());
-                inProgressSchedules = scheduleRepository.countByStatus(tenantId, ScheduleStatus.IN_PROGRESS.name());
+                // 날짜 없음(FE 기본 호출): enum 바인딩 (String .name() 금지 — JPQL 타입 불일치 500)
+                bookedSchedules = scheduleRepository.countByStatus(tenantId, ScheduleStatus.BOOKED);
+                completedSchedules = scheduleRepository.countByStatus(tenantId, ScheduleStatus.COMPLETED);
+                cancelledSchedules = scheduleRepository.countByStatus(tenantId, ScheduleStatus.CANCELLED);
+                inProgressSchedules = scheduleRepository.countByStatus(tenantId, ScheduleStatus.IN_PROGRESS);
             }
             
             statistics.put("bookedSchedules", bookedSchedules);

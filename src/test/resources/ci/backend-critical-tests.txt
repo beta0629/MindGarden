@@ -216,3 +216,7 @@
 **/AccessDeniedFallbackResolverTest.java
 **/ClientMessageSanitizerTest.java
 **/AdminApiGuardCoverageTest.java
+
+# 2026-12-10 — schedules admin/statistics no-date countByStatus enum bind (500 fix)
+**/ScheduleRepositoryCountByStatusTest.java
+**/ScheduleServiceImplAdminStatisticsNoDateTest.java

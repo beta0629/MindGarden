@@ -158,8 +158,9 @@ test('새 기능 테스트', async ({ page }) => {
   // 자동 로그인
   await page.goto('/login');
   // SSOT: `.cursor/skills/core-solution-testing/SKILL.md` — E2E_TEST_EMAIL / E2E_TEST_PASSWORD 또는 TEST_USERNAME / TEST_PASSWORD
+  // 비밀번호 값은 문서·코드에 기재하지 말고 `E2E_TEST_PASSWORD` / `TEST_PASSWORD` 환경 변수 또는 CI Secrets에서만 주입한다.
   await page.fill('input[name="username"]', process.env.E2E_TEST_EMAIL || process.env.TEST_USERNAME || 'agisunny@daum.net');
-  await page.fill('input[name="password"]', process.env.E2E_TEST_PASSWORD || process.env.TEST_PASSWORD || 'godgod826!');
+  await page.fill('input[name="password"]', process.env.E2E_TEST_PASSWORD || process.env.TEST_PASSWORD);
   await page.click('button[type="submit"]');
   
   // 테스트 실행

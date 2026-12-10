@@ -1,7 +1,7 @@
 /**
  * 내담자 메시지 화면 스모크: `/client/messages` 진입·목록/빈 상태·모달(E2E용 testid)
  *
- * 자격 증명 SSOT: `getClientWebLogin()` — 기본 `01086322121` / `godgod826!` (`.cursor/skills/core-solution-testing/SKILL.md`)
+ * 자격 증명 SSOT: `getClientWebLogin()` — 비밀번호는 `E2E_CLIENT_PASSWORD` / `TEST_CLIENT_PASSWORD` (`.cursor/skills/core-solution-testing/SKILL.md`, 값 기재 금지)
  *
  * 로컬 실행 예:
  *   cd tests/e2e && BASE_URL=http://localhost:3000 npm run test:client

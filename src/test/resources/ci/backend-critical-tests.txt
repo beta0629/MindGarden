@@ -223,3 +223,6 @@
 
 # 2026-12-11 — admin user-management 목록 isActive=users.is_active · isDeleted 분리 (#2042)
 **/AdminUserControllerListStatusTest.java
+
+# 2026-12-11 — ops aggregate endpoints role guard (#2043)
+**/OpsAggregateEndpointsRoleGuardTest.java

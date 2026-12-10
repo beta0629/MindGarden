@@ -275,7 +275,7 @@ class AdminApiAuthzHotfixRoleGuardTest {
             MockHttpSession session = sessionOf(denied);
             assertThatThrownBy(() -> wellnessAdminController.getTemplates(session))
                     .isInstanceOf(AccessDeniedException.class)
-                    .hasMessageContaining("권한이 없습니다.");
+                    .hasMessage(ClientPathAccessGuard.DENIAL_ADMIN_READ_ONLY);
             assertThatThrownBy(() -> wellnessAdminController.testWellnessContent(Map.of(), session))
                     .isInstanceOf(AccessDeniedException.class);
         }
@@ -337,6 +337,30 @@ class AdminApiAuthzHotfixRoleGuardTest {
         assertThatThrownBy(() -> adminController.getAllMappings(client, null, null))
                 .isInstanceOf(AccessDeniedException.class)
                 .hasMessage(ClientPathAccessGuard.DENIAL_MANAGER_READ_ONLY);
+    }
+
+    @Test
+    @DisplayName("STAFF — ADMIN 전용 조회(GET) 거부 문구는 DENIAL_ADMIN_READ_ONLY 로 통일")
+    void staffAdminOnlyReads_useAdminReadDenialCopy() {
+        MockHttpSession staff = sessionOf(UserRole.STAFF);
+        assertThatThrownBy(() -> wellnessAdminController.getTemplates(staff))
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessage(ClientPathAccessGuard.DENIAL_ADMIN_READ_ONLY);
+        assertThatThrownBy(() -> wellnessAdminController.getUsageStats(null, null, staff))
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessage(ClientPathAccessGuard.DENIAL_ADMIN_READ_ONLY);
+        assertThatThrownBy(() -> wellnessAdminController.getExchangeRate(staff))
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessage(ClientPathAccessGuard.DENIAL_ADMIN_READ_ONLY);
+        assertThatThrownBy(() -> adminController.getSessions(staff))
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessage(ClientPathAccessGuard.DENIAL_ADMIN_READ_ONLY);
+        assertThatThrownBy(() -> adminController.getSessionStatistics(staff))
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessage(ClientPathAccessGuard.DENIAL_ADMIN_READ_ONLY);
+        assertThatThrownBy(() -> adminController.getAllConsultants(staff))
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessage(ClientPathAccessGuard.DENIAL_ADMIN_READ_ONLY);
     }
 
     @Test

@@ -15,6 +15,7 @@ import com.coresolution.consultation.service.ExchangeRateService;
 import com.coresolution.consultation.service.WellnessAiService;
 import com.coresolution.consultation.service.SystemConfigService;
 import com.coresolution.consultation.service.WellnessTemplateService;
+import com.coresolution.consultation.service.support.ClientPathAccessGuard;
 import com.coresolution.consultation.utils.SessionUtils;
 import com.coresolution.core.context.TenantContextHolder;
 import com.coresolution.core.controller.BaseApiController;
@@ -92,11 +93,26 @@ public class WellnessAdminController extends BaseApiController {
      * @throws AccessDeniedException 관리자가 아닐 때
      */
     private User requireAdmin(HttpSession session) {
+        return requireAdmin(session, "권한이 없습니다.");
+    }
+
+    private User requireAdmin(HttpSession session, String denialMessage) {
         User currentUser = SessionUtils.getCurrentUser(session);
         if (!hasAdminPermission(currentUser)) {
-            throw new AccessDeniedException("권한이 없습니다.");
+            throw new AccessDeniedException(denialMessage);
         }
         return currentUser;
+    }
+
+    /**
+     * 조회(GET) 전용 관리자 가드. 거부 문구는 {@link ClientPathAccessGuard#DENIAL_ADMIN_READ_ONLY}.
+     *
+     * @param session HTTP 세션
+     * @return 세션 관리자
+     * @throws AccessDeniedException 관리자가 아닐 때
+     */
+    private User requireAdminRead(HttpSession session) {
+        return requireAdmin(session, ClientPathAccessGuard.DENIAL_ADMIN_READ_ONLY);
     }
 
     /**
@@ -126,7 +142,7 @@ public class WellnessAdminController extends BaseApiController {
      */
     @GetMapping("/templates")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getTemplates(HttpSession session) {
-        requireAdmin(session);
+        requireAdminRead(session);
 
         List<WellnessTemplate> templates = wellnessTemplateService.getAllActiveTemplates();
         
@@ -153,18 +169,6 @@ public class WellnessAdminController extends BaseApiController {
     }
     
     /**
-     * 웰니스 템플릿 상세 조회
-     */
-    @GetMapping("/templates/{id}")
-    public ResponseEntity<ApiResponse<String>> getTemplateDetail(@PathVariable Long id, HttpSession session) {
-        requireAdmin(session);
-
-        // TODO: 템플릿 상세 조회 로직 추가
-
-        return success("템플릿 상세 조회 (구현 예정)");
-    }
-    
-    /**
      * API 사용 통계 조회
      */
     @GetMapping("/usage-stats")
@@ -172,7 +176,7 @@ public class WellnessAdminController extends BaseApiController {
             @RequestParam(required = false) String year,
             @RequestParam(required = false) String month,
             HttpSession session) {
-        requireAdmin(session);
+        requireAdminRead(session);
 
         // 기본값: 이번 달
         YearMonth targetMonth = (year != null && month != null) 
@@ -238,7 +242,7 @@ public class WellnessAdminController extends BaseApiController {
      */
     @GetMapping("/exchange-rate")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getExchangeRate(HttpSession session) {
-        requireAdmin(session);
+        requireAdminRead(session);
 
         Double exchangeRate = exchangeRateService.getUsdToKrwRate();
         String lastUpdateTime = exchangeRateService.getLastUpdateTime();

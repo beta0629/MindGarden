@@ -76,7 +76,7 @@
 	<key>NAVER_CLIENT_ID</key>
 	<string>vTKNlxYKIfo1uCCXaDfk</string>
 	<key>NAVER_CLIENT_SECRET</key>
-	<string>V_b3omW5pu</string>
+	<string>$(NAVER_CLIENT_SECRET)</string>
 	<key>NAVER_APP_NAME</key>
 	<string>MindGardenMobileApp</string>
 	<key>LSApplicationQueriesSchemes</key>

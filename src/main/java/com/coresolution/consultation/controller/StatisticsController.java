@@ -3,6 +3,7 @@ package com.coresolution.consultation.controller;
 import java.util.Map;
 import com.coresolution.consultation.service.DynamicPermissionService;
 import com.coresolution.consultation.service.StatisticsService;
+import com.coresolution.consultation.service.support.ClientPathAccessGuard;
 import com.coresolution.consultation.util.PermissionCheckUtils;
 import com.coresolution.core.controller.BaseApiController;
 import com.coresolution.core.dto.ApiResponse;
@@ -42,7 +43,7 @@ public class StatisticsController extends BaseApiController {
             dynamicPermissionService
         );
         if (permissionCheck != null) {
-            throw new org.springframework.security.access.AccessDeniedException("통계 조회 권한이 없습니다.");
+            throw new org.springframework.security.access.AccessDeniedException(ClientPathAccessGuard.DENIAL_ADMIN_READ_ONLY);
         }
         
         Map<String, Object> statistics = statisticsService.getOverallStatistics();
@@ -61,7 +62,7 @@ public class StatisticsController extends BaseApiController {
             dynamicPermissionService
         );
         if (permissionCheck != null) {
-            throw new org.springframework.security.access.AccessDeniedException("통계 조회 권한이 없습니다.");
+            throw new org.springframework.security.access.AccessDeniedException(ClientPathAccessGuard.DENIAL_ADMIN_READ_ONLY);
         }
         
         Map<String, Object> trends = statisticsService.getTrendStatistics();
@@ -80,7 +81,7 @@ public class StatisticsController extends BaseApiController {
             dynamicPermissionService
         );
         if (permissionCheck != null) {
-            throw new org.springframework.security.access.AccessDeniedException("통계 조회 권한이 없습니다.");
+            throw new org.springframework.security.access.AccessDeniedException(ClientPathAccessGuard.DENIAL_ADMIN_READ_ONLY);
         }
         
         Map<String, Object> chartData = statisticsService.getChartData();
@@ -99,7 +100,7 @@ public class StatisticsController extends BaseApiController {
             dynamicPermissionService
         );
         if (permissionCheck != null) {
-            throw new org.springframework.security.access.AccessDeniedException("통계 조회 권한이 없습니다.");
+            throw new org.springframework.security.access.AccessDeniedException(ClientPathAccessGuard.DENIAL_ADMIN_READ_ONLY);
         }
         
         Map<String, Object> activities = statisticsService.getRecentActivity();

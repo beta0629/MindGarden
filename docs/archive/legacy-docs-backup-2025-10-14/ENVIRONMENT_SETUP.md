@@ -93,7 +93,7 @@ isDevelopment: true
           redirect-uri: "http://localhost:8080/api/auth/kakao/callback"
         naver:
           client-id: "vTKNlxYKIfo1uCCXaDfk"
-          client-secret: "V_b3omW5pu"
+          client-secret: "<NAVER_CLIENT_SECRET>"
           redirect-uri: "http://localhost:8080/api/auth/naver/callback"
       jwt:
         secret: "dev-secret-key-for-local-testing-only"

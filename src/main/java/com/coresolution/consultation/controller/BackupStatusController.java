@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import com.coresolution.core.security.OpsAccessGuard;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -35,7 +36,23 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 public class BackupStatusController {
 
+    /**
+     * 백업 조회 3종(status·logs·directory-info) 거부 문구. 허용 대상은 본사 테넌트 + ROLE_OPS 뿐이라
+     * 기관 ADMIN·STAFF·외부 기관 Ops 모두에게 정확하다. 공용 {@link OpsAccessGuard#DENIAL_HQ_OPS_ONLY} 는
+     * 쓰기 엔드포인트(CSS 테마·성능 통계 초기화 등)도 쓰므로 여기서만 바꾼다.
+     */
+    static final String DENIAL_BACKUP_HQ_OPS_ONLY = "본사 운영 담당자만 사용할 수 있습니다.";
+
     private final OpsAccessGuard opsAccessGuard;
+
+    /** 미인증(401)은 그대로 전파하고, 권한 거부(403)만 백업 전용 문구로 바꾼다. */
+    private void requireBackupHqOps() {
+        try {
+            opsAccessGuard.requireHqOps();
+        } catch (AccessDeniedException e) {
+            throw new AccessDeniedException(DENIAL_BACKUP_HQ_OPS_ONLY);
+        }
+    }
 
     @Value("${backup.directory:/home/backup/database}")
     private String backupDirectory;
@@ -48,7 +65,7 @@ public class BackupStatusController {
      */
     @GetMapping("/status")
     public Map<String, Object> getBackupStatus() {
-        opsAccessGuard.requireHqOps();
+        requireBackupHqOps();
         Map<String, Object> result = new HashMap<>();
         
         // 백업 디렉토리 확인
@@ -143,7 +160,7 @@ public class BackupStatusController {
      */
     @GetMapping("/logs")
     public Map<String, Object> getBackupLogs() {
-        opsAccessGuard.requireHqOps();
+        requireBackupHqOps();
         Map<String, Object> result = new HashMap<>();
         
         Path logPath = Paths.get(logDirectory);
@@ -193,7 +210,7 @@ public class BackupStatusController {
      */
     @GetMapping("/directory-info")
     public Map<String, Object> getDirectoryInfo() {
-        opsAccessGuard.requireHqOps();
+        requireBackupHqOps();
         Map<String, Object> result = new HashMap<>();
         
         // 백업 디렉토리 정보

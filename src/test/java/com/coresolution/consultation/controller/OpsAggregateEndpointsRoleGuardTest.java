@@ -231,6 +231,24 @@ class OpsAggregateEndpointsRoleGuardTest {
     }
 
     @Test
+    @DisplayName("백업 조회 3종 거부 문구 — 기관 관리자·외부 기관 Ops 모두 「본사 운영 담당자만 사용할 수 있습니다.」, 성능 통계 초기화는 공용 문구 유지")
+    void backupReads_denialCopyIsHqOpsStaff() {
+        String expected = BackupStatusController.DENIAL_BACKUP_HQ_OPS_ONLY;
+        assertThat(expected).isEqualTo("본사 운영 담당자만 사용할 수 있습니다.");
+
+        authenticate(SecurityRoleConstants.ROLE_ADMIN);
+        assertDeniedWith(() -> backupStatusController.getBackupStatus(), expected);
+        assertDeniedWith(() -> backupStatusController.getBackupLogs(), expected);
+        assertDeniedWith(() -> backupStatusController.getDirectoryInfo(), expected);
+
+        authenticate(SecurityRoleConstants.ROLE_OPS);
+        assertDeniedWith(() -> backupStatusController.getBackupStatus(), expected);
+        assertDeniedWith(() -> backupStatusController.getBackupLogs(), expected);
+        assertDeniedWith(() -> backupStatusController.getDirectoryInfo(), expected);
+        assertDeniedWith(() -> apiPerformanceController.clearPerformanceStats(), OpsAccessGuard.DENIAL_HQ_OPS_ONLY);
+    }
+
+    @Test
     @DisplayName("기관 전체 환불·결제확인 매칭·예산·재무 거래 — 내담자·상담사·사무원·다른 기관 관리자 403, 서비스 호출 없음 / 같은 기관 관리자 200")
     void tenantWideFinanceReads_adminOnly() {
         for (UserRole role : new UserRole[] {UserRole.CLIENT, UserRole.CONSULTANT, UserRole.STAFF}) {
@@ -303,6 +321,12 @@ class OpsAggregateEndpointsRoleGuardTest {
 
     private static void assertDenied(Runnable call) {
         assertThatThrownBy(call::run).isInstanceOf(AccessDeniedException.class);
+    }
+
+    private static void assertDeniedWith(Runnable call, String message) {
+        assertThatThrownBy(call::run)
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessage(message);
     }
 
     private static void assertOk(ResponseEntity<?> response) {

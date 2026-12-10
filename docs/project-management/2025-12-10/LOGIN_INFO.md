@@ -10,7 +10,7 @@
 
 ### 관리자 계정
 - **이메일**: `beta0629@gmail.com`
-- **비밀번호**: `godgod826!` ✅ **온보딩 요청 시 입력한 비밀번호 그대로 사용**
+- **비밀번호**: `<문서 기재 금지 — 온보딩 adminPassword / 비밀 저장소 참조>` ✅ **온보딩 요청 시 입력한 비밀번호 그대로 사용**
 - **user_id**: `beta0629`
 - **역할**: ADMIN
 - **할당된 역할**: 원장 (Principal)
@@ -33,13 +33,13 @@
 - **URL**: `http://localhost:4300/auth/login` (로컬 개발 환경)
 - **입력값**:
   - Username: `beta0629@gmail.com`
-  - Password: `godgod826!`
+  - Password: `<문서 기재 금지 — 온보딩 adminPassword / 비밀 저장소 참조>`
 
 ### 2. CoreSolution 로그인
 - **URL**: `http://localhost:3000/login` (로컬 개발 환경)
 - **입력값**:
   - Email: `beta0629@gmail.com`
-  - Password: `godgod826!`
+  - Password: `<문서 기재 금지 — 온보딩 adminPassword / 비밀 저장소 참조>`
 
 ---
 

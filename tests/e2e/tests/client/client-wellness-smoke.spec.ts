@@ -1,7 +1,7 @@
 /**
  * 내담자 웰니스·마음챙김 스모크: `/client/wellness`, `/client/mindfulness-guide`, `/client/wellness/:id`
  *
- * 자격 증명 SSOT: `loginClientWeb()` — 기본 `01086322121` / `godgod826!` (`.cursor/skills/core-solution-testing/SKILL.md`)
+ * 자격 증명 SSOT: `tests/e2e/helpers/erpAuth.ts` · `loginClientWeb()` / `getClientWebLogin()` — 비밀번호는 `E2E_CLIENT_PASSWORD` / `TEST_CLIENT_PASSWORD` (값 기재 금지)
  *
  * testid:
  * - `WellnessNotificationList.js`: `client-wellness-list-page`

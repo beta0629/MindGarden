@@ -5,7 +5,7 @@ import { getMindGardenWebLogin } from '../../helpers/erpAuth';
 /**
  * 재로그인 후 심리검사 최근 업로드 목록 노출 확인
  * - 새 세션으로 로그인 → /admin/psych-assessments 이동 → 목록 영역이 정상 노출되는지 검증
- * 기본 계정: SSOT `.cursor/skills/core-solution-testing/SKILL.md` (agisunny@daum.net / godgod826!)
+ * 기본 계정 이메일: SSOT `.cursor/skills/core-solution-testing/SKILL.md` (비밀번호는 E2E_TEST_PASSWORD / TEST_PASSWORD — 문서·주석에 값 기재 금지)
  * 덮어쓰기: E2E_TEST_EMAIL·E2E_TEST_PASSWORD 또는 TEST_USERNAME·TEST_PASSWORD
  * 실행: npm run test:dev (개발 서버) 또는 BASE_URL=... npx playwright test ...
  */

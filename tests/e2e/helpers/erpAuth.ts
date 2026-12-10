@@ -39,7 +39,7 @@ const POST_LOGIN_PATH_PREFIXES: string[] = [
 ];
 
 const DEFAULT_E2E_EMAIL = 'agisunny@daum.net';
-const DEFAULT_E2E_PASSWORD = 'godgod826!';
+const DEFAULT_E2E_PASSWORD = ''; // 값은 커밋 금지 — E2E_TEST_PASSWORD / TEST_PASSWORD Secrets·env만
 
 /** 상담사 통합 로그인 식별자(전화번호) — `.cursor/skills/core-solution-testing/SKILL.md` 와 동일 */
 const DEFAULT_CONSULTANT_LOGIN_ID = '01042858570';
@@ -48,18 +48,15 @@ const DEFAULT_CONSULTANT_LOGIN_ID = '01042858570';
 const DEFAULT_CLIENT_LOGIN_ID = '01086322121';
 
 /**
- * 상담사·내담자 **로컬 시드 계정** 전용 기본 비밀번호.
- * 관리자 E2E(`DEFAULT_E2E_PASSWORD`)와 값이 같더라도 상수를 분리해, 각 역할을
- * `E2E_CONSULTANT_PASSWORD` / `E2E_CLIENT_PASSWORD` 로 **독립적으로 override** 할 수 있게 한다.
+ * 상담사·내담자 비밀번호 폴백(커밋된 평문 없음).
+ * 값은 `E2E_CONSULTANT_PASSWORD` / `E2E_CLIENT_PASSWORD`(또는 CONSULTANT_PASSWORD / TEST_CLIENT_PASSWORD) 등
+ * Secrets·env로만 주입한다. 평문 비밀번호는 커밋 금지.
  *
- * ⚠️ 재발 방지(중요): 이 기본값은 **로컬에서 시드된 테스트 계정**에만 유효하다.
- * dev·스테이징 등 **실계정**(예: `01042858570`)의 실제 비밀번호와 다를 수 있으며,
- * 그 경우 반드시 `E2E_CONSULTANT_PASSWORD` / `E2E_CLIENT_PASSWORD` 환경 변수로 실제 값을 주입한다.
- * **로그인 실패를 이유로 DB 비밀번호 해시를 이 기본값으로 덮어써서는 안 된다** —
- * E2E/Playwright 는 UI **읽기 로그인만** 수행하며, 사용자 자격 증명을 변경하지 않는다.
+ * ⚠️ 재발 방지: 로그인 실패를 이유로 DB 비밀번호 해시를 덮어쓰지 않는다 —
+ * E2E/Playwright 는 UI 읽기 로그인만 수행한다.
  */
-const DEFAULT_CONSULTANT_PASSWORD = DEFAULT_E2E_PASSWORD;
-const DEFAULT_CLIENT_PASSWORD = DEFAULT_E2E_PASSWORD;
+const DEFAULT_CONSULTANT_PASSWORD = '';
+const DEFAULT_CLIENT_PASSWORD = '';
 
 /**
  * OAuth(카카오·네이버) E2E 골격 — `tests/e2e/tests/auth/oauth-preregistered-kakao-naver.spec.ts`.
@@ -197,7 +194,7 @@ export function isPostLoginPath(url: URL): boolean {
 
 /**
  * E2E 자격 증명 (.cursor/skills/core-solution-testing/SKILL.md).
- * 우선순위: E2E_TEST_EMAIL / E2E_TEST_PASSWORD → 레거시 TEST_USERNAME / TEST_PASSWORD → 스킬 기본값.
+ * 우선순위: E2E_TEST_EMAIL / E2E_TEST_PASSWORD → 레거시 TEST_USERNAME / TEST_PASSWORD → 빈 문자열(평문 기본값 커밋 금지).
  */
 function trimEnv(key: string): string | undefined {
   const v = process.env[key];
@@ -326,10 +323,10 @@ export function getMindGardenWebLogin(): { username: string; password: string } 
 /**
  * 상담사 웹 로그인 (`/login` — username 필드에 전화번호 또는 이메일).
  * 우선순위(아이디): `CONSULTANT_USERNAME` → `E2E_CONSULTANT_LOGIN_ID` → 기본 `01042858570`.
- * 우선순위(비밀번호): `CONSULTANT_PASSWORD` → `E2E_CONSULTANT_PASSWORD` → 로컬 시드 기본값(`DEFAULT_CONSULTANT_PASSWORD`).
+ * 우선순위(비밀번호): `CONSULTANT_PASSWORD` → `E2E_CONSULTANT_PASSWORD` → 빈 폴백(`DEFAULT_CONSULTANT_PASSWORD`, 커밋 평문 없음).
  *
  * env override 가 **항상 우선**한다. dev·실계정을 대상으로 실행할 때는 반드시 위 환경 변수로 실제 비밀번호를 주입하고,
- * 기본값(로컬 시드용)을 실계정에 맞추려고 DB 비밀번호를 변경하지 않는다. 자세한 내용은 상단 `DEFAULT_CONSULTANT_PASSWORD` 주석 참고.
+ * env 미설정 시 빈 비밀번호가 된다. DB 비밀번호를 E2E 기본값에 맞추려고 변경하지 않는다. 상단 `DEFAULT_CONSULTANT_PASSWORD` 주석 참고.
  */
 export function getConsultantWebLogin(): { username: string; password: string } {
   const username =
@@ -346,10 +343,10 @@ export function getConsultantWebLogin(): { username: string; password: string } 
 /**
  * 내담자 웹 로그인 (`/login` — 아이디에 전화번호 또는 이메일).
  * 우선순위(아이디): `TEST_CLIENT_USERNAME` → `E2E_CLIENT_LOGIN_ID` → 기본 `01086322121`.
- * 우선순위(비밀번호): `TEST_CLIENT_PASSWORD` → `E2E_CLIENT_PASSWORD` → 로컬 시드 기본값(`DEFAULT_CLIENT_PASSWORD`).
+ * 우선순위(비밀번호): `TEST_CLIENT_PASSWORD` → `E2E_CLIENT_PASSWORD` → 빈 폴백(`DEFAULT_CLIENT_PASSWORD`, 커밋 평문 없음).
  *
  * env override 가 **항상 우선**한다. dev·실계정을 대상으로 실행할 때는 반드시 위 환경 변수로 실제 비밀번호를 주입하고,
- * 기본값(로컬 시드용)을 실계정에 맞추려고 DB 비밀번호를 변경하지 않는다. 자세한 내용은 상단 `DEFAULT_CLIENT_PASSWORD` 주석 참고.
+ * env 미설정 시 빈 비밀번호가 된다. DB 비밀번호를 E2E 기본값에 맞추려고 변경하지 않는다. 상단 `DEFAULT_CLIENT_PASSWORD` 주석 참고.
  */
 export function getClientWebLogin(): { username: string; password: string } {
   const username =

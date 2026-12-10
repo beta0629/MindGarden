@@ -116,8 +116,19 @@ jobs:
           echo "ℹ️ 키스토어가 설정되지 않음 - Debug 빌드로 진행"
         fi
         
+    - name: 🔐 NAVER_CLIENT_SECRET 확인 (값 미출력)
+      env:
+        NAVER_CLIENT_SECRET: ${{ secrets.NAVER_CLIENT_SECRET }}
+      run: |
+        if [ -z "${NAVER_CLIENT_SECRET}" ]; then
+          echo "::warning title=NAVER_CLIENT_SECRET 미등록::GitHub Secret NAVER_CLIENT_SECRET 이 비어 있습니다. 네이버 로그인 Client Secret 없이 빌드를 계속합니다."
+        else
+          echo "✅ NAVER_CLIENT_SECRET 주입됨 (값 미출력)"
+        fi
+
     - name: 🏗️ Android Release 빌드
       env:
+        NAVER_CLIENT_SECRET: ${{ secrets.NAVER_CLIENT_SECRET }}
         GRADLE_OPTS: -Xmx4096m -XX:MaxMetaspaceSize=1024m
       run: |
         cd mobile/android
@@ -196,6 +207,8 @@ jobs:
           }
         
     - name: 📦 Android AAB 빌드 (Google Play 업로드용)
+      env:
+        NAVER_CLIENT_SECRET: ${{ secrets.NAVER_CLIENT_SECRET }}
       run: |
         cd mobile/android
         ./gradlew bundleRelease --stacktrace
@@ -265,9 +278,22 @@ jobs:
         sudo gem install cocoapods
         pod install
         
+    - name: 🔐 NAVER_CLIENT_SECRET 확인 (값 미출력)
+      env:
+        NAVER_CLIENT_SECRET: ${{ secrets.NAVER_CLIENT_SECRET }}
+      run: |
+        if [ -z "${NAVER_CLIENT_SECRET}" ]; then
+          echo "::warning title=NAVER_CLIENT_SECRET 미등록::GitHub Secret NAVER_CLIENT_SECRET 이 비어 있습니다. 네이버 로그인 Client Secret 없이 빌드를 계속합니다."
+        else
+          echo "✅ NAVER_CLIENT_SECRET 주입됨 (값 미출력)"
+        fi
+
     - name: 🏗️ iOS Archive 빌드
+      env:
+        NAVER_CLIENT_SECRET: ${{ secrets.NAVER_CLIENT_SECRET }}
       run: |
         cd mobile/ios
+        # 빌드 설정 NAVER_CLIENT_SECRET → Info.plist $(NAVER_CLIENT_SECRET) 치환, env → RN 번들(babel 인라인)
         xcodebuild -workspace MindGardenMobile.xcworkspace \
           -scheme MindGardenMobile \
           -configuration Release \
@@ -276,7 +302,8 @@ jobs:
           archive \
           CODE_SIGN_IDENTITY="" \
           CODE_SIGNING_REQUIRED=NO \
-          CODE_SIGNING_ALLOWED=NO
+          CODE_SIGNING_ALLOWED=NO \
+          NAVER_CLIENT_SECRET="$NAVER_CLIENT_SECRET"
           
     - name: 📦 IPA 생성
       run: |

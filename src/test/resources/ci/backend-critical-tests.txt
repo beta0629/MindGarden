@@ -208,3 +208,11 @@
 **/ScheduleControllerTodayStatisticsSessionRoleAuthzTest.java
 **/ResourceOwnerAccessGuardAdminReadDenialTest.java
 **/ScheduleControllerStaffPermissionTest.java
+
+# 2026-12-10 — schedules admin/statistics ADMIN|STAFF · STAFF denial copy · date CLIENT 4xx
+**/ScheduleControllerAdminStatisticsAuthzTest.java
+**/ScheduleControllerDateQueryUnsupportedRoleAuthzTest.java
+**/ScheduleServiceImplUnsupportedQueryRoleTest.java
+**/AccessDeniedFallbackResolverTest.java
+**/ClientMessageSanitizerTest.java
+**/AdminApiGuardCoverageTest.java

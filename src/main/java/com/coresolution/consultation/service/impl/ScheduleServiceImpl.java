@@ -3030,8 +3030,8 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
             log.info("👨‍⚕️ 상담사 권한으로 자신의 스케줄만 조회: {}", userId);
             return scheduleRepository.findByTenantIdAndConsultantId(tenantId, userId);
         } else {
-            log.warn("❌ 권한 없음: 사용자 {}, 역할 {}", userId, userRole);
-            throw new RuntimeException("스케줄 조회 권한이 없습니다.");
+            rejectUnsupportedScheduleQueryRole(userId, userRole);
+            return new ArrayList<>();
         }
     }
 
@@ -3046,7 +3046,8 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         } else if (scheduleUsesConsultantOwnScope(userId, userRole)) {
             return scheduleRepository.findByTenantIdAndConsultantIdAndDate(tenantId, userId, date);
         } else {
-            throw new RuntimeException("스케줄 조회 권한이 없습니다.");
+            rejectUnsupportedScheduleQueryRole(userId, userRole);
+            return new ArrayList<>();
         }
     }
 
@@ -3061,7 +3062,8 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         } else if (scheduleUsesConsultantOwnScope(userId, userRole)) {
             return scheduleRepository.findByTenantIdAndConsultantIdAndDateBetween(tenantId, userId, startDate, endDate);
         } else {
-            throw new RuntimeException("스케줄 조회 권한이 없습니다.");
+            rejectUnsupportedScheduleQueryRole(userId, userRole);
+            return new ArrayList<>();
         }
     }
 
@@ -3096,6 +3098,9 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
             LocalDate end = endDate != null ? LocalDate.parse(endDate) : null;
             
             String tenantId = TenantContextHolder.getTenantId();
+            if (tenantId == null || tenantId.isEmpty()) {
+                throw new IllegalArgumentException("테넌트 정보가 없습니다. 로그아웃 후 다시 로그인해 주세요.");
+            }
             
             log.info("📊 전체 스케줄 수 조회 중...");
             long totalSchedules;
@@ -3106,7 +3111,8 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
             } else if (end != null) {
                 totalSchedules = scheduleRepository.countByDateLessThanEqual(tenantId, end);
             } else {
-                totalSchedules = scheduleRepository.count();
+                // 날짜 없음(FE 기본 호출): 테넌트 스코프 카운트 (전역 count() 금지)
+                totalSchedules = scheduleRepository.countByTenantId(tenantId);
             }
             statistics.put("totalSchedules", totalSchedules);
             log.info("📊 전체 스케줄 수: {}", totalSchedules);
@@ -3235,6 +3241,8 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
             log.info("✅ 관리자용 스케줄 통계 조회 완료: 총 {}개 스케줄", totalSchedules);
             return statistics;
             
+        } catch (IllegalArgumentException e) {
+            throw e;
         } catch (Exception e) {
             log.error("❌ 관리자용 스케줄 통계 조회 실패: {}", e.getMessage(), e);
             throw new RuntimeException("통계 조회 중 오류가 발생했습니다: " + e.getMessage(), e);
@@ -5256,6 +5264,18 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
                 || clientRoleCode.equalsIgnoreCase(userRole);
     }
 
+    /**
+     * date/date-range 등 CLIENT·미지원 조회 역할을 HTTP 500 대신 400으로 표면화한다.
+     *
+     * @param userId 요청 사용자 PK
+     * @param userRole 요청 역할 문자열
+     * @throws IllegalArgumentException 항상 (호출부가 분기 끝에서만 사용)
+     */
+    private void rejectUnsupportedScheduleQueryRole(Long userId, String userRole) {
+        log.warn("❌ 지원하지 않는 스케줄 조회 역할: 사용자 {}, 역할 {}", userId, userRole);
+        throw new IllegalArgumentException("지원하지 않는 조회 역할입니다.");
+    }
+
      /**
      * 권한 기반 스케줄 조회 (상담사 이름 포함)
      */
@@ -5276,7 +5296,8 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
             log.info("👤 내담자 권한으로 자신의 스케줄만 조회: {}", userId);
             schedules = scheduleRepository.findByTenantIdAndClientId(tenantId, userId);
         } else {
-            throw new RuntimeException("스케줄 조회 권한이 없습니다.");
+            rejectUnsupportedScheduleQueryRole(userId, userRole);
+            schedules = new ArrayList<>();
         }
 
         return toScheduleResponsesWithVacations(
@@ -5340,7 +5361,8 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
             );
             schedulePage = scheduleRepository.findByTenantIdAndClientId(tenantId, userId, clientPageable);
         } else {
-            throw new RuntimeException("스케줄 조회 권한이 없습니다.");
+            rejectUnsupportedScheduleQueryRole(userId, userRole);
+            schedulePage = Page.empty(pageable);
         }
 
         Map<String, ConsultantClientMapping> mappingLookup =

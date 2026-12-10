@@ -1230,6 +1230,15 @@ public interface ScheduleRepository extends BaseRepository<Schedule, Long> {
     long countByDateDeprecated(@Param("date") LocalDate date);
     
     /**
+     * 테넌트 전체 스케줄 개수 조회 (삭제 제외).
+     *
+     * @param tenantId 테넌트 ID
+     * @return 스케줄 수
+     */
+    @Query("SELECT COUNT(s) FROM Schedule s WHERE s.tenantId = :tenantId AND s.isDeleted = false")
+    long countByTenantId(@Param("tenantId") String tenantId);
+
+    /**
      * 특정 상태의 스케줄 개수 조회 (tenantId 필터링)
      */
     @Query("SELECT COUNT(s) FROM Schedule s WHERE s.tenantId = :tenantId AND s.status = :status AND s.isDeleted = false")

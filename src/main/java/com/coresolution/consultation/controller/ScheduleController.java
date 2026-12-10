@@ -921,27 +921,51 @@ public class ScheduleController extends BaseApiController {
     }
 
     /**
-     /**
-     * 관리자용 전체 스케줄 통계 조회
+     * 관리자용 전체 스케줄 통계 조회.
+     *
+     * <p>가드: 세션 테넌트 {@link ClientPathAccessGuard#requireTenantManagerForRead} (ADMIN|STAFF).
+     * CONSULTANT 시드에 {@code STATISTICS_VIEW} 가 있어도 센터 전체 집계는 열지 않는다.
+     * 요청 {@code userRole} 은 호환용으로만 받고 인가에 쓰지 않는다.
+     * {@code startDate}/{@code endDate} 는 선택 — FE(위젯·대시보드)는 날짜 없이 호출한다.</p>
+     *
+     * <p>통계형 GET 가드 요약({@code /api/v1/schedules/**}):
+     * {@code /admin/statistics} → Fixed(requireTenantManagerForRead);
+     * {@code /today/statistics} → Leave(세션 상담사 본인 또는 STATISTICS_VIEW+매니저 거부, 상담사 본인 의도적);
+     * count 엔드포인트({@code @PreAuthorize} ADMIN,STAFF) → Leave;
+     * {@code AdminController} {@code GET /api/v1/admin/schedules/statistics} → Leave(requireTenantAdminForRead).</p>
+     *
+     * @param ignoredUserRole 신뢰하지 않는 요청 파라미터 (호환용, 무시)
+     * @param startDate       선택 시작일
+     * @param endDate         선택 종료일
+     * @param status          선택 상태 필터(호환)
+     * @param dateRange       선택 날짜범위(호환)
+     * @param chartType       선택 차트타입(호환)
+     * @param session         HTTP 세션
+     * @return 관리자용 스케줄 통계
      */
     @GetMapping("/admin/statistics")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getScheduleStatisticsForAdmin(
-            @RequestParam String userRole,
+            @RequestParam(name = "userRole", required = false) String ignoredUserRole,
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String dateRange,
             @RequestParam(required = false) String chartType,
             HttpSession session) {
-        
-        log.info("📊 관리자용 스케줄 통계 조회 요청: 역할 {}, 시작일: {}, 종료일: {}, 상태: {}, 날짜범위: {}, 차트타입: {}", 
-                userRole, startDate, endDate, status, dateRange, chartType);
-        
-        ResponseEntity<?> permissionResponse = PermissionCheckUtils.checkStatisticsPermission(session, dynamicPermissionService);
-        if (permissionResponse != null) {
-            throw new org.springframework.security.access.AccessDeniedException("통계 조회 권한이 없습니다.");
+
+        clientPathAccessGuard.requireTenantManagerForRead(session);
+        ensureTenantContextFromSession(session);
+
+        log.info("📊 관리자용 스케줄 통계 조회 요청: sessionGate=ADMIN|STAFF, ignoredUserRole={}, 시작일: {}, 종료일: {}, 상태: {}, 날짜범위: {}, 차트타입: {}",
+                ignoredUserRole, startDate, endDate, status, dateRange, chartType);
+
+        String contextTenantId = TenantContextHolder.getTenantId();
+        if (contextTenantId == null || contextTenantId.isEmpty()) {
+            log.warn("❌ 테넌트 정보 없음 - 관리자 스케줄 통계 조회 거부 (400)");
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(ApiResponse.error("테넌트 정보가 없습니다. 로그아웃 후 다시 로그인해 주세요."));
         }
-        
+
         Map<String, Object> statistics = scheduleService.getScheduleStatisticsForAdmin(startDate, endDate);
         log.info("✅ 관리자용 스케줄 통계 조회 완료");
         return success(statistics);

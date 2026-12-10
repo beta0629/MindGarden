@@ -12,6 +12,7 @@ import com.coresolution.consultation.constant.LifecycleState;
 import com.coresolution.consultation.constant.ServerErrorMessages;
 import com.coresolution.consultation.constant.ShopRefundConstants;
 import com.coresolution.consultation.service.support.ClientPathAccessGuard;
+import com.coresolution.consultation.util.AccessDeniedFallbackResolver;
 import com.coresolution.consultation.util.ClientMessageSanitizer;
 import com.coresolution.consultation.util.ScheduleSessionStartGate;
 import com.coresolution.consultation.util.ServerErrorResponses;
@@ -595,16 +596,19 @@ public class GlobalExceptionHandler {
      * AccessDeniedException 처리 (권한 없음)
      * HTTP 403 Forbidden 응답
      * 예외 메시지가 있으면 정제해 전달, Spring 기본 "Access Denied" 및 빈 메시지는
+     * GET 의 {@code @PreAuthorize} 에 따라
+     * {@link ClientPathAccessGuard#DENIAL_ADMIN_READ_ONLY} 또는
      * {@link ClientPathAccessGuard#DENIAL_MANAGER_READ_ONLY} 로 치환한다.
+     * 명시적 DENIAL_* 한국어 메시지는 sanitizer 를 통과해 그대로 나간다.
      */
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<ErrorResponse> handleAccessDenied(AccessDeniedException e, HttpServletRequest request) {
         log.warn("Access denied: path={}, message={}", ApiUriSanitizer.forLogging(request.getRequestURI()), e.getMessage());
 
-        // Spring 기본 "Access Denied" → 관리자·스태프 조회 거부 한국어 (CLIENT PreAuthorize 포함)
-        String message = clientSafeMessage(
-                e.getMessage(),
-                ClientPathAccessGuard.DENIAL_MANAGER_READ_ONLY);
+        String preAuthorize = AccessDeniedFallbackResolver.extractPreAuthorizeExpression(request);
+        String fallback = AccessDeniedFallbackResolver.resolveSpringAccessDeniedFallback(
+                request.getMethod(), preAuthorize);
+        String message = clientSafeMessage(e.getMessage(), fallback);
 
         ErrorResponse error = ErrorResponse.of(
             message,

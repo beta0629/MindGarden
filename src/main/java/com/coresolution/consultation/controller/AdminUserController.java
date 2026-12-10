@@ -120,7 +120,8 @@ public class AdminUserController {
                 userInfo.put("name", name);
                 userInfo.put("phone", phone);
                 userInfo.put("role", user.getRole());
-                userInfo.put("isActive", !user.getIsDeleted());
+                userInfo.put("isActive", Boolean.TRUE.equals(user.getIsActive()));
+                userInfo.put("isDeleted", Boolean.TRUE.equals(user.getIsDeleted()));
                 userInfo.put("createdAt", user.getCreatedAt());
                 userInfo.put("updatedAt", user.getUpdatedAt());
                 

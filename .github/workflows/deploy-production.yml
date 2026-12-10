@@ -344,6 +344,8 @@ jobs:
         overwrite: true
 
     - name: 🗄️ 운영 DB 백업 (반영 직전, 실패 시 배포 중단)
+      # .dev 리허설(5.9GB) 덤프+검증 901초 기준 운영(6.1GB) 약 16분 예상 → 여유 4배
+      timeout-minutes: 70
       uses: appleboy/ssh-action@c4f70287fc37c43b14b30b407224bbbc8e8c6327
       env:
         RELEASE_SHA: ${{ github.sha }}
@@ -352,7 +354,7 @@ jobs:
         username: ${{ secrets.PRODUCTION_USER }}
         key: ${{ secrets.PRODUCTION_SSH_KEY }}
         port: 22
-        command_timeout: 30m
+        command_timeout: 60m
         envs: RELEASE_SHA,PRODUCTION_DB_PASSWORD
         script: |
           set -euo pipefail

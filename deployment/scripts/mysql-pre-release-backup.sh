@@ -197,7 +197,9 @@ fi
 
 # mysqldump CREATE TABLE 라인의 백틱 식별자를 그대로 매칭 (의도적 리터럴)
 # shellcheck disable=SC2016
-if ! zcat "$FULL" | grep -q '^CREATE TABLE `flyway_schema_history`'; then
+# grep -q 는 첫 매치에서 종료해 zcat 이 SIGPIPE(141)로 끝나고 pipefail 이 이를 실패로 만든다 → 전체를 읽는 grep -c 사용
+FLYWAY_DDL="$(zcat "$FULL" | grep -c '^CREATE TABLE `flyway_schema_history`' || true)"
+if [ "${FLYWAY_DDL:-0}" -lt 1 ]; then
   echo "::error::flyway_schema_history 누락"
   fail=1
 fi

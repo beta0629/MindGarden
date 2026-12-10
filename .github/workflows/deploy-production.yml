@@ -353,10 +353,15 @@ jobs:
         key: ${{ secrets.PRODUCTION_SSH_KEY }}
         port: 22
         command_timeout: 30m
-        envs: RELEASE_SHA
+        envs: RELEASE_SHA,PRODUCTION_DB_PASSWORD
         script: |
           set -euo pipefail
           chmod +x /var/www/mindgarden/mysql-pre-release-backup.sh
+          # DB_* 해석은 Flyway 전환 전 게이트와 동일: sticky 세션 DB_* 제거 → prod.env → systemd(blue/green) → PRODUCTION_DB_PASSWORD
+          unset DB_HOST DB_PORT DB_USERNAME DB_PASSWORD DB_NAME
+          export MG_DEPLOY_ENV_FILE_REQUIRED=1
+          export MG_DEPLOY_SYSTEMD_UNITS="mindgarden-core-blue.service mindgarden-core-green.service"
+          export MG_DEPLOY_DB_PASSWORD_FALLBACK="${PRODUCTION_DB_PASSWORD:-}"
           MG_DEPLOY_HELPER_DIR=/var/www/mindgarden bash /var/www/mindgarden/mysql-pre-release-backup.sh
 
     - name: 🚀 서버 배포

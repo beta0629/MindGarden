@@ -30,6 +30,8 @@ trap cleanup EXIT
 
 # DB_* 해석: 기존 헬퍼(값 echo 없음 — 헬퍼 자체 로그는 소스 태그 수준)
 export MG_DEPLOY_ENV_FILE="${PROD_ENV_FILE:-/etc/mindgarden/prod.env}"
+# sticky 세션 DB_* 가 prod.env 를 덮지 않도록 헬퍼가 먼저 비우고 다시 해석 (Flyway 게이트와 동일)
+export MG_DEPLOY_CLEAR_PRESET=1
 # shellcheck source=/dev/null
 source "$HELPER_DIR/load-deploy-db-env.sh"
 # shellcheck source=/dev/null

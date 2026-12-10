@@ -329,6 +329,36 @@ jobs:
         CLOCK_SKEW_LABEL: 운영 서버
       run: bash scripts/deployment/check-server-clock-skew.sh
 
+    # 운영 반영 직전 DB 백업 (실패 시 이후 배포 step 자동 skip — continue-on-error 없음)
+    # strip_components: 2 → deployment/scripts/* 와 scripts/deployment/* 모두 /var/www/mindgarden/ 바로 아래.
+    - name: 📤 DB 백업 스크립트 업로드
+      uses: appleboy/scp-action@v0.1.7
+      with:
+        host: ${{ secrets.PRODUCTION_HOST }}
+        username: ${{ secrets.PRODUCTION_USER }}
+        key: ${{ secrets.PRODUCTION_SSH_KEY }}
+        port: 22
+        source: "deployment/scripts/mysql-pre-release-backup.sh,scripts/deployment/load-deploy-db-env.sh,scripts/deployment/mysql-deploy-client.sh"
+        target: "/var/www/mindgarden/"
+        strip_components: 2
+        overwrite: true
+
+    - name: 🗄️ 운영 DB 백업 (반영 직전, 실패 시 배포 중단)
+      uses: appleboy/ssh-action@c4f70287fc37c43b14b30b407224bbbc8e8c6327
+      env:
+        RELEASE_SHA: ${{ github.sha }}
+      with:
+        host: ${{ secrets.PRODUCTION_HOST }}
+        username: ${{ secrets.PRODUCTION_USER }}
+        key: ${{ secrets.PRODUCTION_SSH_KEY }}
+        port: 22
+        command_timeout: 30m
+        envs: RELEASE_SHA
+        script: |
+          set -euo pipefail
+          chmod +x /var/www/mindgarden/mysql-pre-release-backup.sh
+          MG_DEPLOY_HELPER_DIR=/var/www/mindgarden bash /var/www/mindgarden/mysql-pre-release-backup.sh
+
     - name: 🚀 서버 배포
       uses: appleboy/ssh-action@c4f70287fc37c43b14b30b407224bbbc8e8c6327 # master 2026-08-16 (v1.2.5+10) 고정
       with:

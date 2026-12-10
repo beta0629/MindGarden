@@ -30,7 +30,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -265,11 +264,11 @@ public class ConsultationController extends BaseApiController {
             @PathVariable Long id,
             @RequestParam String notes,
             @RequestParam int rating,
-            HttpServletRequest request) {
+            HttpSession session) {
         
-        // 어드민 권한 체크 (ADMIN만)
-        String userRole = (String) request.getAttribute("userRole");
-        if (!UserRole.ADMIN.name().equals(userRole)) {
+        // 어드민 권한 체크 (세션 역할만 — request attribute userRole 은 신뢰하지 않음)
+        UserRole sessionRole = SessionUtils.getRole(session);
+        if (sessionRole != UserRole.ADMIN) {
             throw new AccessDeniedException("상담 완료는 어드민만 가능합니다.");
         }
         

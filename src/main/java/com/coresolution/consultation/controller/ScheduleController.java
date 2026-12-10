@@ -69,7 +69,6 @@ import com.coresolution.consultation.util.PermissionCheckUtils;
 import com.coresolution.consultation.util.ScheduleSlotGuard;
 import com.coresolution.consultation.util.ScheduleSlotTimes;
 import com.coresolution.consultation.util.ScheduleStatusTransitionPolicy;
-import com.coresolution.consultation.util.UserRoleCapabilityUtils;
 import com.coresolution.consultation.utils.SessionUtils;
 import com.coresolution.core.context.TenantContextHolder;
 import com.coresolution.core.controller.BaseApiController;
@@ -949,21 +948,32 @@ public class ScheduleController extends BaseApiController {
     }
 
     /**
-     /**
-     * 오늘의 스케줄 통계 조회
+     * 오늘의 스케줄 통계 조회.
+     *
+     * <p>역할·스코프는 <b>세션 사용자</b>에서만 판정한다. 요청 파라미터 {@code userRole} 은 기존 프론트
+     * 호환을 위해 받기만 하고 무시한다 (위장 역할로 센터 전체/본인 스코프를 바꿀 수 없다).</p>
+     *
+     * @param ignoredUserRole 신뢰하지 않는 요청 파라미터 (호환용, 무시)
+     * @param tenantId        선택 테넌트 필터 (관리자·사무원 센터 조회 시)
+     * @param session         HTTP 세션
+     * @return 오늘 스케줄 통계
      */
     @GetMapping("/today/statistics")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getTodayScheduleStatistics(
-            @RequestParam String userRole,
+            @RequestParam(name = "userRole", required = false) String ignoredUserRole,
             @RequestParam(required = false) String tenantId,
             HttpSession session) {
         
         ensureTenantContextFromSession(session);
-        log.info("📊 오늘의 스케줄 통계 조회 요청: 역할 {}, 테넌트 ID(파라미터): {}, tenantContext={}", userRole, tenantId, TenantContextHolder.getTenantId());
+        User currentUser = SessionUtils.getCurrentUser(session);
+        log.info("📊 오늘의 스케줄 통계 조회 요청: sessionRole={}, ignoredUserRole={}, 테넌트 ID(파라미터): {}, tenantContext={}",
+                currentUser != null ? currentUser.getRole() : null,
+                ignoredUserRole,
+                tenantId,
+                TenantContextHolder.getTenantId());
         
         Map<String, Object> statistics;
-        User currentUser = SessionUtils.getCurrentUser(session);
-        boolean isConsultantSelf = isTodayStatisticsConsultantSelfScope(userRole, currentUser);
+        boolean isConsultantSelf = isTodayStatisticsConsultantSelfScope(currentUser);
 
         if (isConsultantSelf) {
             // 상담사 본인 대시보드: 로그인만 확인, STATISTICS_VIEW 불필요
@@ -1910,21 +1920,17 @@ public class ScheduleController extends BaseApiController {
     /**
      * 오늘 통계 API에서 상담사 본인 스코프인지 판별한다.
      *
-     * <p>CONSULTANT 역할이거나, ADMIN 역할이면서 세션 사용자가 상담 겸직({@code counselingEnabled})인 경우
-     * {@link ScheduleServiceImpl#adminCounselingOwnSchedulesOnly} 와 동일하게 본인 통계만 조회한다.</p>
+     * <p>세션 사용자 역할이 {@link UserRole#isProfessionalProvider()}(CONSULTANT)일 때만 본인 스코프다.
+     * ADMIN·STAFF 는 센터 전체, CLIENT 는 권한 검사에서 거부한다. 요청 파라미터 역할은 쓰지 않는다.</p>
+     *
+     * @param currentUser 세션 사용자
+     * @return 상담사 본인 스코프이면 true
      */
-    private boolean isTodayStatisticsConsultantSelfScope(String userRole, User currentUser) {
-        if (userRole == null) {
+    private boolean isTodayStatisticsConsultantSelfScope(User currentUser) {
+        if (currentUser == null || currentUser.getRole() == null) {
             return false;
         }
-        UserRole parsedRole = UserRole.fromString(userRole);
-        if (parsedRole.isProfessionalProvider()) {
-            return true;
-        }
-        if (parsedRole == UserRole.ADMIN) {
-            return UserRoleCapabilityUtils.hasCounselorRole(currentUser);
-        }
-        return false;
+        return currentUser.getRole().isProfessionalProvider();
     }
 
     /**

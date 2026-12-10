@@ -40,7 +40,7 @@ public class ApiPerformanceController {
      */
     @GetMapping("/stats")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getAllPerformanceStats(HttpSession session) {
-        resourceOwnerAccessGuard.requireTenantAdminAccess(session);
+        resourceOwnerAccessGuard.requireTenantAdminForRead(session);
         log.info("📊 API 성능 통계 조회 요청");
         
         ConcurrentHashMap<String, ApiPerformanceInterceptor.ApiStats> allStats = 
@@ -112,7 +112,7 @@ public class ApiPerformanceController {
     @GetMapping("/stats/{endpoint}")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getEndpointStats(@PathVariable String endpoint,
             HttpSession session) {
-        resourceOwnerAccessGuard.requireTenantAdminAccess(session);
+        resourceOwnerAccessGuard.requireTenantAdminForRead(session);
         log.info("📊 특정 API 성능 통계 조회: {}", endpoint);
         
         // URL 디코딩 (공백을 + 또는 %20으로 인코딩된 경우 처리)
@@ -160,7 +160,7 @@ public class ApiPerformanceController {
     @GetMapping("/slow-apis")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getSlowApis(
             @RequestParam(defaultValue = "500") long thresholdMs, HttpSession session) {
-        resourceOwnerAccessGuard.requireTenantAdminAccess(session);
+        resourceOwnerAccessGuard.requireTenantAdminForRead(session);
         log.info("🐌 느린 API 목록 조회 (임계값: {}ms)", thresholdMs);
         
         ConcurrentHashMap<String, ApiPerformanceInterceptor.ApiStats> allStats = 
@@ -200,7 +200,7 @@ public class ApiPerformanceController {
     @GetMapping("/error-prone-apis")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getErrorProneApis(
             @RequestParam(defaultValue = "5.0") double errorRateThreshold, HttpSession session) {
-        resourceOwnerAccessGuard.requireTenantAdminAccess(session);
+        resourceOwnerAccessGuard.requireTenantAdminForRead(session);
         log.info("🚨 에러율 높은 API 목록 조회 (임계값: {}%)", errorRateThreshold);
         
         ConcurrentHashMap<String, ApiPerformanceInterceptor.ApiStats> allStats = 

@@ -36,7 +36,7 @@ public class SecurityMonitoringController {
      */
     @GetMapping("/stats")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getSecurityStatistics(HttpSession session) {
-        resourceOwnerAccessGuard.requireTenantAdminAccess(session);
+        resourceOwnerAccessGuard.requireTenantAdminForRead(session);
         log.info("🔒 보안 통계 조회 요청");
         
         Map<String, Object> stats = securityAuditService.getSecurityStatistics();
@@ -50,7 +50,7 @@ public class SecurityMonitoringController {
      */
     @GetMapping("/blocked-ips")
     public ResponseEntity<ApiResponse<List<String>>> getBlockedIPs(HttpSession session) {
-        resourceOwnerAccessGuard.requireTenantAdminAccess(session);
+        resourceOwnerAccessGuard.requireTenantAdminForRead(session);
         log.info("🚫 차단된 IP 목록 조회 요청");
         
         List<String> blockedIPs = securityAuditService.getBlockedIPs();
@@ -64,7 +64,7 @@ public class SecurityMonitoringController {
      */
     @GetMapping("/audit-report")
     public ResponseEntity<ApiResponse<SecurityAuditReport>> generateAuditReport(HttpSession session) {
-        resourceOwnerAccessGuard.requireTenantAdminAccess(session);
+        resourceOwnerAccessGuard.requireTenantAdminForRead(session);
         log.info("📋 보안 감사 보고서 생성 요청");
         
         SecurityAuditReport report = securityAuditService.generateAuditReport();
@@ -92,7 +92,7 @@ public class SecurityMonitoringController {
      */
     @GetMapping("/status")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getSecurityStatus(HttpSession session) {
-        resourceOwnerAccessGuard.requireTenantAdminAccess(session);
+        resourceOwnerAccessGuard.requireTenantAdminForRead(session);
         log.info("📊 실시간 보안 상태 조회 요청");
         
         Map<String, Object> stats = securityAuditService.getSecurityStatistics();
@@ -114,7 +114,7 @@ public class SecurityMonitoringController {
      */
     @GetMapping("/recommendations")
     public ResponseEntity<ApiResponse<List<String>>> getSecurityRecommendations(HttpSession session) {
-        resourceOwnerAccessGuard.requireTenantAdminAccess(session);
+        resourceOwnerAccessGuard.requireTenantAdminForRead(session);
         log.info("💡 보안 권장사항 조회 요청");
         
         SecurityAuditReport report = securityAuditService.generateAuditReport();
@@ -142,7 +142,7 @@ public class SecurityMonitoringController {
      */
     @GetMapping("/alert-settings")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getAlertSettings(HttpSession session) {
-        resourceOwnerAccessGuard.requireTenantAdminAccess(session);
+        resourceOwnerAccessGuard.requireTenantAdminForRead(session);
         log.info("🔔 보안 알림 설정 조회 요청");
         
         Map<String, Object> alertSettings = Map.of(

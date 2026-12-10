@@ -38,7 +38,7 @@ public class SystemToolsController {
 
     @GetMapping("/logs/recent")
     public ResponseEntity<Map<String, Object>> getRecentLogs(HttpSession session) {
-        resourceOwnerAccessGuard.requireTenantAdminAccess(session);
+        resourceOwnerAccessGuard.requireTenantAdminForRead(session);
         Map<String, Object> response = new HashMap<>();
         try {
             // 로그 파일 경로들

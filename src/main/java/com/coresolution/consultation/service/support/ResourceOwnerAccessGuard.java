@@ -622,6 +622,28 @@ public class ResourceOwnerAccessGuard {
     }
 
     /**
+     * 자원 id 없이 테넌트 전체를 읽는 관리자 전용 GET API 검증.
+     * 세션 테넌트 관리자만 허용하며, 거부 문구는 {@link ClientPathAccessGuard#DENIAL_ADMIN_READ_ONLY}.
+     * 쓰기(POST/PUT/DELETE/PATCH)는 {@link #requireTenantAdminAccess} 를 유지한다.
+     *
+     * @param session HTTP 세션
+     * @return 세션 관리자
+     * @throws UnauthorizedException 로그인 사용자가 없을 때
+     * @throws AccessDeniedException 관리자가 아니거나 세션 테넌트가 없을 때
+     * @author CoreSolution
+     * @since 2026-12-09
+     */
+    public User requireTenantAdminForRead(HttpSession session) {
+        User caller = clientPathAccessGuard.requireCaller(session);
+        clientPathAccessGuard.requireCallerTenantId(caller);
+        if (!caller.getRole().isAdmin()) {
+            throw ClientPathAccessGuard.denied(
+                    ClientPathAccessGuard.DENIAL_ADMIN_READ_ONLY, caller, "tenantAdmin", null);
+        }
+        return caller;
+    }
+
+    /**
      * 자원 id 없이 테넌트 전체를 읽는 관리자·사무원 API(업무 시간 설정 조회 등) 검증.
      * 세션 테넌트 관리자·사무원만 허용하며, 서비스 호출 전에 부른다.
      *

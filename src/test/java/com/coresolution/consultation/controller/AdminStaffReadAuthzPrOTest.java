@@ -84,15 +84,23 @@ class AdminStaffReadAuthzPrOTest {
     }
 
     @Test
-    @DisplayName("STAFF — refund-statistics requireTenantAdminAccess 거부")
+    @DisplayName("STAFF — refund-statistics requireTenantAdminForRead 거부 (DENIAL_ADMIN_READ_ONLY)")
     void staff_refundStatistics_forbidden() {
-        when(resourceOwnerAccessGuard.requireTenantAdminAccess(any()))
-                .thenThrow(new AccessDeniedException(ClientPathAccessGuard.DENIAL_MANAGER_ONLY));
+        when(resourceOwnerAccessGuard.requireTenantAdminForRead(any()))
+                .thenThrow(new AccessDeniedException(ClientPathAccessGuard.DENIAL_ADMIN_READ_ONLY));
         ReflectionTestUtils.setField(adminController, "resourceOwnerAccessGuard", resourceOwnerAccessGuard);
 
         assertThatThrownBy(() -> adminController.getRefundStatistics("month", sessionOf(UserRole.STAFF)))
-                .isInstanceOf(AccessDeniedException.class);
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessage(ClientPathAccessGuard.DENIAL_ADMIN_READ_ONLY);
         verify(adminService, never()).getRefundStatistics(any(), any());
+    }
+
+    @Test
+    @DisplayName("DENIAL_ADMIN_READ_ONLY 문구는 관리자만 조회 복사본")
+    void denialAdminReadOnly_copy() {
+        assertThat(ClientPathAccessGuard.DENIAL_ADMIN_READ_ONLY)
+                .isEqualTo("관리자만 조회할 수 있습니다.");
     }
 
     @Test

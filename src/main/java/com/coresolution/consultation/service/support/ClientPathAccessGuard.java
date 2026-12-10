@@ -48,6 +48,7 @@ public class ClientPathAccessGuard {
     public static final String DENIAL_OTHER_TENANT = "같은 기관의 사용자 정보만 조회할 수 있습니다.";
     public static final String DENIAL_MANAGER_ONLY = "관리자만 변경할 수 있습니다.";
     public static final String DENIAL_MANAGER_READ_ONLY = "관리자 또는 스태프만 조회할 수 있습니다.";
+    public static final String DENIAL_ADMIN_READ_ONLY = "관리자만 조회할 수 있습니다.";
     public static final String DENIAL_STAFF_OR_CONSULTANT_ONLY = "상담사 또는 관리자만 이용할 수 있습니다.";
     public static final String DENIAL_ASSIGNED_CONSULTANT_ONLY = "담당 상담사만 예약을 확정할 수 있습니다.";
     public static final String DENIAL_UNKNOWN_CALLER = "접근 권한이 없습니다.";

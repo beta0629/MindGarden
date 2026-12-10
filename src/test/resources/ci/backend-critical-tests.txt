@@ -63,6 +63,10 @@
 **/PortOneWebhookSignatureVerifierTest.java
 **/TenantPgConfigurationServiceImplTest.java
 
+# 2026-12-08 공개 permitAll 축소 — 웹훅·ops/plans HTTP 메서드 제한
+**/PublicPermitAllNarrowingMvcTest.java
+**/SecurityConfigCsrfIgnoredMatchersTest.java
+
 # 2026-10-15 5xx 응답 원문 삭제 — 기존 Payment/Session/Erp 패턴에 걸리지 않음
 **/GlobalExceptionHandlerServerErrorSanitizeTest.java
 
@@ -125,3 +129,94 @@
 **/PiiKeyringRotationDecryptTest.java
 **/EnvironmentValidationConfigHmacTest.java
 **/NotificationDispatchHelperSmsTestModeTest.java
+
+# 2026-12-08 Domain-2 authz — STAFF privilege escalation · AdminOnly 권한관리 · audit fail-closed
+**/Domain2EndpointPermissionScanTest.java
+**/Domain2RoleMatrixMvcTest.java
+**/TenantStaffPermissionGrantRevokeMvcTest.java
+**/DynamicPermissionServiceImplStaffGrantGuardTest.java
+**/PermissionManagementRolePermissionsForbiddenMvcTest.java
+**/PermissionCodesRoleReadForbiddenMvcTest.java
+**/RolePermissionServiceImplRestrictedCodeTest.java
+**/TenantStaffPermissionServiceImplAuditFailClosedTest.java
+**/CatalogPermissionEvaluatorTest.java
+**/AdminEmptyCatalogLockoutTest.java
+**/TenantPermissionManagementRbacMvcTest.java
+**/TenantPermissionManagementUnauthenticatedMvcTest.java
+**/RolePermissionServiceImplCrossTenantTest.java
+
+# 2026-12-08 PR D — 비관리자 STAFF grant/revoke 거부 감사·제한 코드 가드 순서·permissionExists 음성 캐시 금지
+**/TenantStaffPermissionServiceImplRestrictedGuardOrderTest.java
+**/DynamicPermissionServiceImplPermissionExistsCacheTest.java
+# 2026-12-08 PR D — 역할·권한 미존재 입력 500 → 404 ENTITY_NOT_FOUND
+**/RoleDomainEntityNotFoundMvcTest.java
+# 2026-12-08 PR D — /legal/terms Accept: application/json 500 → 406
+**/PublicLegalTermsContentNegotiationMvcTest.java
+# 2026-12-08 PR D — 인천 SESSION_ENDING_SOON slash-display (V20261208_104)
+**/TenantIncheonSessionEndingSoonSlashDisplayMigrationSmokeTest.java
+
+# 2026-12-08 PR E — 비관리자 제한코드 가드·AdminOnly 확장·baseline revoke·PG OPS-only·CSRF·SMS V105
+**/DynamicPermissionServiceImplNonAdminRestrictedGuardTest.java
+**/PermissionManagementNonAdminRestrictedForbiddenMvcTest.java
+**/DynamicPermissionServiceImplSetRolePermissionsBaselineRevokeTest.java
+**/EntityNotFoundExceptionParticleTest.java
+**/TenantIncheonSessionEndingSoonVariablesMigrationSmokeTest.java
+**/TenantStaffPermissionServiceImplDenialAuditRateLimitTest.java
+**/DevCsrfEnforcementMvcTest.java
+**/SmsTemplateServiceImplTenantVariablesTest.java
+
+# 2026-12-08 PR E item4 — platform OPS SSOT · OpsExclusive · ROLE_OPS matrix
+**/OpsPermissionUtilsTest.java
+**/OpsExclusiveCatalogPermissionsTest.java
+**/PlatformOpsAuthorityTest.java
+**/TenantPgConfigurationControllerIntegrationTest.java
+**/PermissionManagementRolePermissionsForbiddenMvcTest.java
+**/DynamicPermissionServiceImplStaffGrantGuardTest.java
+**/TenantStaffPermissionServiceImplRestrictedGuardOrderTest.java
+**/OnboardingOpsIntegrationTest.java
+
+# 2026-12-08 PR-I item6 — ops onboarding 메서드 PreAuthorize·빈 바디 403·missing 404
+**/OnboardingControllerAuthzTest.java
+**/PrfAuthzCleanupMvcTest.java
+
+# 2026-12-09 PR-J — admin mappings list/stats manager-only · client mapping ownership
+**/AdminOpsEndpointsRoleGuardTest.java
+**/AdminMappingsListAuthzTest.java
+**/AdminControllerGetMappingsByClientOwnershipGuardTest.java
+**/AdminApiGuardCoverageTest.java
+
+# 2026-12-09 PR-L — admin API authz hotfix (amount/plsql/stats/business-time/wellness/duplicate/wrong-id)
+**/AdminApiAuthzHotfixRoleGuardTest.java
+**/AdminApiGuardCoverageTest.java
+
+# 2026-12-09 PR-L item9–10 — STAFF paymentReference 숨김 · sessions-exhausted 페이징
+**/PaymentReferenceVisibilityTest.java
+**/AdminStaffPaymentReferenceVisibilityTest.java
+**/SessionsExhaustedPagingTest.java
+
+# 2026-12-09 PR-N — mapping ref visibility · package-payment-history ACTIVE · consultant wrong-id 404
+**/AdminServiceImplConsultantWrongIdNotFoundTest.java
+**/AdminMappingsClientPaymentReferenceVisibilityTest.java
+**/AdminPackagePaymentHistoryActiveMappingGuardTest.java
+**/AdminConsultantWrongIdNotFoundGuardTest.java
+
+# 2026-12-09 PR-P — session-role today/statistics · ADMIN-only GET DENIAL_ADMIN_READ_ONLY (+ PR-O critical carry)
+**/AdminStaffReadAuthzPrOTest.java
+**/TenantCommonCodeStaffReadAuthzTest.java
+**/AdminMappingCleanupControllerTest.java
+**/ClientMessageSanitizerTest.java
+**/ScheduleControllerTodayStatisticsSessionRoleAuthzTest.java
+**/ResourceOwnerAccessGuardAdminReadDenialTest.java
+**/ScheduleControllerStaffPermissionTest.java
+
+# 2026-12-10 — schedules admin/statistics ADMIN|STAFF · STAFF denial copy · date CLIENT 4xx
+**/ScheduleControllerAdminStatisticsAuthzTest.java
+**/ScheduleControllerDateQueryUnsupportedRoleAuthzTest.java
+**/ScheduleServiceImplUnsupportedQueryRoleTest.java
+**/AccessDeniedFallbackResolverTest.java
+**/ClientMessageSanitizerTest.java
+**/AdminApiGuardCoverageTest.java
+
+# 2026-12-10 — schedules admin/statistics no-date countByStatus enum bind (500 fix)
+**/ScheduleRepositoryCountByStatusTest.java
+**/ScheduleServiceImplAdminStatisticsNoDateTest.java

@@ -90,7 +90,7 @@ public class ConsultationRecordAlertController {
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
             HttpSession session) {
 
-        requireTenantManager(session);
+        requireTenantManagerForRead(session);
         log.info("📝 상담일지 미작성 알림 조회 API 호출: 지점={}, 기간={}~{}", branchCode, startDate, endDate);
 
         try {
@@ -142,7 +142,7 @@ public class ConsultationRecordAlertController {
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
             HttpSession session) {
 
-        requireTenantManager(session);
+        requireTenantManagerForRead(session);
         log.info("📊 상담일지 미작성 통계 조회 API 호출: 지점={}, 기간={}~{}", branchCode, startDate, endDate);
 
         try {
@@ -169,7 +169,7 @@ public class ConsultationRecordAlertController {
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
             HttpSession session) {
 
-        User caller = requireTenantManager(session);
+        User caller = requireTenantManagerForRead(session);
         // 대상 상담사가 같은 테넌트에 있을 때만 (타 테넌트 id 는 403).
         clientPathAccessGuard.assertCanAccessConsultant(caller, consultantId);
         log.info("👤 상담사별 상담일지 미작성 현황 조회 API 호출: 상담사ID={}, 기간={}~{}",
@@ -249,7 +249,7 @@ public class ConsultationRecordAlertController {
      */
     @GetMapping("/status")
     public ResponseEntity<Map<String, Object>> getSystemStatus(HttpSession session) {
-        requireTenantManager(session);
+        requireTenantManagerForRead(session);
         log.info("🔍 상담일지 알림 시스템 상태 확인 API 호출");
 
         try {
@@ -294,6 +294,12 @@ public class ConsultationRecordAlertController {
 
     private User requireTenantManager(HttpSession session) {
         User caller = clientPathAccessGuard.requireTenantManager(session);
+        clientPathAccessGuard.requireCallerTenantId(caller);
+        return caller;
+    }
+
+    private User requireTenantManagerForRead(HttpSession session) {
+        User caller = clientPathAccessGuard.requireTenantManagerForRead(session);
         clientPathAccessGuard.requireCallerTenantId(caller);
         return caller;
     }

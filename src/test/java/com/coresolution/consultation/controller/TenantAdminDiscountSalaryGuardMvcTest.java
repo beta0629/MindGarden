@@ -143,7 +143,7 @@ class TenantAdminDiscountSalaryGuardMvcTest {
         for (User caller : List.of(user(CLIENT_A, UserRole.CLIENT, TENANT_A),
                 user(CONSULTANT_A, UserRole.CONSULTANT, TENANT_A))) {
             for (String[] e : endpoints()) {
-                assertSharedDenial(mockMvc.perform(req(e, caller, null)));
+                assertDenialForEndpoint(mockMvc.perform(req(e, caller, null)), e);
             }
         }
         verifyNoServiceCalls();
@@ -303,6 +303,31 @@ class TenantAdminDiscountSalaryGuardMvcTest {
     private void verifyNoServiceCalls() {
         verifyNoInteractions(plSqlDiscountAccountingService, salaryBatchService, commonCodeService,
             salaryScheduleService);
+    }
+
+    /**
+     * GET + requireTenantAdminForRead 경로는 DENIAL_ADMIN_READ_ONLY,
+     * 쓰기·지점 무결성(validate-integrity) 등 기존 가드는 DENIAL_RESOURCE_UNAVAILABLE.
+     */
+    private ResultActions assertDenialForEndpoint(ResultActions result, String[] endpoint) throws Exception {
+        if (isAdminReadOnlyGet(endpoint)) {
+            return assertAdminReadDenial(result);
+        }
+        return assertSharedDenial(result);
+    }
+
+    private static boolean isAdminReadOnlyGet(String[] endpoint) {
+        if (!"GET".equals(endpoint[0])) {
+            return false;
+        }
+        // requireTenantBranchAdminAccess — 자원/지점 가드 문구 유지
+        return !endpoint[1].contains("/validate-integrity");
+    }
+
+    private ResultActions assertAdminReadDenial(ResultActions result) throws Exception {
+        return result.andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.message").value(ClientPathAccessGuard.DENIAL_ADMIN_READ_ONLY))
+            .andExpect(jsonPath("$.data").doesNotExist());
     }
 
     private ResultActions assertSharedDenial(ResultActions result) throws Exception {

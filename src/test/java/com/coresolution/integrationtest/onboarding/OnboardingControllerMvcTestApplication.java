@@ -2,6 +2,7 @@ package com.coresolution.integrationtest.onboarding;
 
 import com.coresolution.consultation.exception.GlobalExceptionHandler;
 import com.coresolution.core.controller.OnboardingController;
+import com.coresolution.core.controller.ops.OpsOnboardingController;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration;
 import org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration;
@@ -12,7 +13,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 
 /**
- * {@link OnboardingController} MockMvc 전용 최소 부트스트랩.
+ * 공개/OPS 온보딩 컨트롤러 MockMvc 전용 최소 부트스트랩.
  * <p>
  * {@code com.coresolution.consultation} 이하에 두면 메인 애플리케이션 스캔에 흡수될 수 있어
  * {@code com.coresolution.integrationtest} 패키지에 둔다.
@@ -28,6 +29,6 @@ import org.springframework.context.annotation.Import;
         RedisAutoConfiguration.class,
         RedisRepositoriesAutoConfiguration.class
 })
-@Import({OnboardingController.class, GlobalExceptionHandler.class})
+@Import({OnboardingController.class, OpsOnboardingController.class, GlobalExceptionHandler.class})
 public class OnboardingControllerMvcTestApplication {
 }

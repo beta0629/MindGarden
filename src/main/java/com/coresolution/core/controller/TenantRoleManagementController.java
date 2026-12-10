@@ -7,6 +7,8 @@ import com.coresolution.core.dto.TenantRoleResponse;
 import com.coresolution.core.service.TenantRoleService;
 import com.coresolution.core.domain.RoleTemplate;
 import com.coresolution.core.repository.RoleTemplateRepository;
+import com.coresolution.consultation.security.PermissionExpressionConstants;
+import com.coresolution.consultation.util.AdminRoleUtils;
 import com.coresolution.consultation.utils.SessionUtils;
 import com.coresolution.consultation.entity.User;
 import com.coresolution.core.context.TenantContextHolder;
@@ -15,6 +17,8 @@ import jakarta.servlet.http.HttpSession;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -25,17 +29,20 @@ import java.util.stream.Collectors;
 /**
  * 테넌트별 역할 관리 컨트롤러
  * 테넌트 관리자가 자신의 테넌트에서 역할을 동적으로 관리
- * 
- * 표준화 완료: BaseApiController 상속, ApiResponse 사용, GlobalExceptionHandler에 위임
- * 
+ *
+ * <p>Domain-2 / P1: 클래스 {@code HAS_USER_ROLE_MANAGEMENT} (hasPermission, AdminOnly).
+ * 쓰기 API는 {@link #requireAdminWriter} / {@link AdminRoleUtils#isAdmin} 이중 가드(fail-closed).
+ * 테넌트 격리는 서비스 {@code validateTenantAccess} 가 유지한다.
+ *
  * @author CoreSolution
- * @version 2.0.0
+ * @version 2.1.0
  * @since 2025-01-XX
  */
 @Slf4j
 @RestController
 @RequestMapping("/api/v1/tenant/roles")
 @RequiredArgsConstructor
+@PreAuthorize(PermissionExpressionConstants.HAS_USER_ROLE_MANAGEMENT)
 public class TenantRoleManagementController extends BaseApiController {
     
     private final TenantRoleService tenantRoleService;
@@ -114,13 +121,13 @@ public class TenantRoleManagementController extends BaseApiController {
     @PostMapping
     public ResponseEntity<ApiResponse<TenantRoleResponse>> createRole(
             @RequestBody TenantRoleRequest request, HttpSession session) {
+        User currentUser = requireAdminWriter(session);
         String tenantId = TenantContextHolder.getTenantId();
         if (tenantId == null) {
             throw new IllegalArgumentException("테넌트 정보가 없습니다.");
         }
         
-        User currentUser = SessionUtils.getCurrentUser(session);
-        String createdBy = currentUser != null && currentUser.getId() != null
+        String createdBy = currentUser.getId() != null
                 ? currentUser.getId().toString()
                 : "system";
         
@@ -135,13 +142,13 @@ public class TenantRoleManagementController extends BaseApiController {
     public ResponseEntity<ApiResponse<TenantRoleResponse>> createRoleFromTemplate(
             @PathVariable String roleTemplateId,
             HttpSession session) {
+        User currentUser = requireAdminWriter(session);
         String tenantId = TenantContextHolder.getTenantId();
         if (tenantId == null) {
             throw new IllegalArgumentException("테넌트 정보가 없습니다.");
         }
         
-        User currentUser = SessionUtils.getCurrentUser(session);
-        String createdBy = currentUser != null && currentUser.getId() != null
+        String createdBy = currentUser.getId() != null
                 ? currentUser.getId().toString()
                 : "system";
         
@@ -157,13 +164,13 @@ public class TenantRoleManagementController extends BaseApiController {
             @PathVariable String tenantRoleId,
             @RequestBody TenantRoleRequest request,
             HttpSession session) {
+        User currentUser = requireAdminWriter(session);
         String tenantId = TenantContextHolder.getTenantId();
         if (tenantId == null) {
             throw new IllegalArgumentException("테넌트 정보가 없습니다.");
         }
         
-        User currentUser = SessionUtils.getCurrentUser(session);
-        String updatedBy = currentUser != null && currentUser.getId() != null
+        String updatedBy = currentUser.getId() != null
                 ? currentUser.getId().toString()
                 : "system";
         
@@ -176,18 +183,32 @@ public class TenantRoleManagementController extends BaseApiController {
      */
     @DeleteMapping("/{tenantRoleId}")
     public ResponseEntity<ApiResponse<Void>> deleteRole(@PathVariable String tenantRoleId, HttpSession session) {
+        User currentUser = requireAdminWriter(session);
         String tenantId = TenantContextHolder.getTenantId();
         if (tenantId == null) {
             throw new IllegalArgumentException("테넌트 정보가 없습니다.");
         }
         
-        User currentUser = SessionUtils.getCurrentUser(session);
-        String deletedBy = currentUser != null && currentUser.getId() != null
+        String deletedBy = currentUser.getId() != null
                 ? currentUser.getId().toString()
                 : "system";
         
         tenantRoleService.deleteRole(tenantId, tenantRoleId, deletedBy);
         return deleted("역할이 삭제되었습니다.");
     }
-}
 
+    /**
+     * 쓰기 API ADMIN fail-closed (PreAuthorize AdminOnly + 이중 가드).
+     *
+     * @param session HTTP 세션
+     * @return 관리자 사용자
+     * @throws AccessDeniedException 미인증·비관리자
+     */
+    private static User requireAdminWriter(HttpSession session) {
+        User currentUser = SessionUtils.getCurrentUser(session);
+        if (!AdminRoleUtils.isAdmin(currentUser)) {
+            throw new AccessDeniedException("관리자만 역할을 변경할 수 있습니다.");
+        }
+        return currentUser;
+    }
+}

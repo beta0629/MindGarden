@@ -100,6 +100,8 @@ class AdminControllerConsultationRecordsDateRangeIntegrationTest {
         adminUser.setName("테스트관리자");
         adminUser.setTenantId(TEST_TENANT_ID);
         adminUser.setRole(UserRole.ADMIN);
+        // @WithMockAdminSecurityContext 기본 "test-tenant" 를 세션과 동일한 TEST_TENANT_ID 로 덮어쓴다.
+        TenantContextHolder.setTenantId(TEST_TENANT_ID);
 
         when(roleCommonCodeAuthorizationService.isAdminOrStaffRoleFromCommonCode(any(UserRole.class)))
                 .thenReturn(true);

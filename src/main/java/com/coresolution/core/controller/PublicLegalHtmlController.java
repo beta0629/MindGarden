@@ -1,5 +1,6 @@
 package com.coresolution.core.controller;
 
+import com.coresolution.consultation.security.PublicEndpoint;
 import com.coresolution.consultation.service.PublicConsultationPackageService;
 import com.coresolution.consultation.service.PublicCounselingServiceGuideService;
 import com.coresolution.consultation.util.PublicCounselingServiceGuideHtml;
@@ -29,6 +30,7 @@ import org.springframework.web.bind.annotation.RestController;
  * @author CoreSolution
  * @since 2026-09-10
  */
+@PublicEndpoint(reason = "크롤러·PG용 공개 법적 HTML GET /legal/**")
 @Slf4j
 @RestController
 @RequiredArgsConstructor

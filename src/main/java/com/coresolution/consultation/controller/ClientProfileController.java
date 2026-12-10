@@ -1,24 +1,27 @@
 package com.coresolution.consultation.controller;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 import com.coresolution.consultation.dto.EmailRequest;
 import com.coresolution.consultation.dto.MyPageEmailChangeRequest;
 import com.coresolution.consultation.dto.MyPagePhoneChangeRequest;
 import com.coresolution.consultation.dto.MyPageResponse;
 import com.coresolution.consultation.dto.MyPageUpdateRequest;
-import com.coresolution.consultation.dto.ProfileImageInfo;
 import com.coresolution.consultation.entity.User;
 import com.coresolution.consultation.repository.UserRepository;
 import com.coresolution.consultation.repository.UserSocialAccountRepository;
 import com.coresolution.consultation.service.EmailOtpVerificationService;
 import com.coresolution.consultation.service.EmailService;
 import com.coresolution.consultation.service.MyPageService;
+import com.coresolution.consultation.service.PasswordValidationService;
 import com.coresolution.consultation.service.UserService;
 import com.coresolution.consultation.util.EmailLogMasking;
 import com.coresolution.consultation.utils.SessionUtils;
 import com.coresolution.core.controller.BaseApiController;
 import com.coresolution.core.dto.ApiResponse;
+import com.coresolution.core.security.PasswordService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -51,6 +54,8 @@ public class ClientProfileController extends BaseApiController {
     private final UserSocialAccountRepository userSocialAccountRepository;
     private final EmailOtpVerificationService emailOtpVerificationService;
     private final EmailService emailService;
+    private final PasswordValidationService passwordValidationService;
+    private final PasswordService passwordService;
 
     @GetMapping
     public ResponseEntity<MyPageResponse> getMyProfile(HttpSession session) {
@@ -222,42 +227,96 @@ public class ClientProfileController extends BaseApiController {
         private String email;
     }
 
-    @PostMapping("/password")
-    public ResponseEntity<String> changePassword(
-            HttpSession session,
-            @RequestBody String newPassword) {
-        try {
-            User currentUser = SessionUtils.getCurrentUser(session);
-            if (currentUser == null) {
-                log.error("❌ 로그인된 사용자 정보가 없습니다");
-                return ResponseEntity.status(401).build();
-            }
-            
-            log.info("🔧 클라이언트 비밀번호 변경: userId={}, userId={}", currentUser.getId(), currentUser.getUserId());
-            myPageService.changePassword(currentUser.getId(), newPassword);
-            return ResponseEntity.ok("비밀번호가 성공적으로 변경되었습니다.");
-        } catch (Exception e) {
-            log.error("❌ 클라이언트 비밀번호 변경 실패: {}", e.getMessage(), e);
-            return ResponseEntity.internalServerError().body("비밀번호 변경에 실패했습니다.");
-        }
+    /**
+     * {@code POST /password} 요청 본문 — 현재·새 비밀번호.
+     */
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class ClientProfilePasswordChangeRequest {
+
+        @NotBlank(message = "현재 비밀번호를 입력해주세요.")
+        private String currentPassword;
+
+        @NotBlank(message = "새 비밀번호를 입력해주세요.")
+        private String newPassword;
     }
 
-    @GetMapping("/image")
-    public ResponseEntity<ProfileImageInfo> getProfileImage(HttpSession session) {
-        try {
-            User currentUser = SessionUtils.getCurrentUser(session);
-            if (currentUser == null) {
-                log.error("❌ 로그인된 사용자 정보가 없습니다");
-                return ResponseEntity.status(401).build();
-            }
-            
-            log.info("🖼️ 클라이언트 프로필 이미지 조회: userId={}, userId={}", currentUser.getId(), currentUser.getUserId());
-            ProfileImageInfo profileImageInfo = userService.getProfileImageInfo(currentUser.getId());
-            return ResponseEntity.ok(profileImageInfo);
-        } catch (Exception e) {
-            log.error("❌ 클라이언트 프로필 이미지 조회 실패: {}", e.getMessage(), e);
-            return ResponseEntity.internalServerError().build();
+    private static String trimPassword(String value) {
+        return value == null ? "" : value.trim();
+    }
+
+    private static String firstPasswordPolicyMessage(Map<String, String> errors) {
+        if (errors == null || errors.isEmpty()) {
+            return null;
         }
+        return errors.values().iterator().next();
+    }
+
+    /**
+     * 클라이언트 프로필 비밀번호 변경.
+     *
+     * <p>세션 해시가 아니라 DB User 를 재조회해 현재 비밀번호를 검증하고,
+     * 새 비밀번호는 {@link PasswordValidationService} 정책으로 검사한다.
+     * FE 주 경로는 {@code /api/v1/auth/password/change} 이며, 본 엔드포인트는 가드 강화만 유지한다.</p>
+     *
+     * @param session HTTP 세션
+     * @param request 현재·새 비밀번호
+     * @return 성공 200 / 검증 실패 400 / 미인증 401
+     */
+    @PostMapping("/password")
+    public ResponseEntity<Map<String, Object>> changePassword(
+            HttpSession session,
+            @Valid @RequestBody ClientProfilePasswordChangeRequest request) {
+        User currentUser = SessionUtils.getCurrentUser(session);
+        if (currentUser == null || currentUser.getId() == null) {
+            return ResponseEntity.status(401).body(Map.of(
+                    "success", false,
+                    "message", "로그인이 필요합니다."));
+        }
+
+        String currentPassword = trimPassword(request != null ? request.getCurrentPassword() : null);
+        String newPassword = trimPassword(request != null ? request.getNewPassword() : null);
+
+        log.info("🔧 클라이언트 비밀번호 변경 요청: userId={}", currentUser.getId());
+
+        User dbUser = userService.findById(currentUser.getId()).orElse(null);
+        if (dbUser == null) {
+            return ResponseEntity.status(401).body(Map.of(
+                    "success", false,
+                    "message", "로그인이 필요합니다."));
+        }
+
+        Map<String, Object> validationResult = passwordValidationService.validatePassword(newPassword);
+        if (!(Boolean) validationResult.get("isValid")) {
+            @SuppressWarnings("unchecked")
+            Map<String, String> errMap = (Map<String, String>) validationResult.get("errors");
+            String detail = firstPasswordPolicyMessage(errMap);
+            Map<String, Object> body = new HashMap<>();
+            body.put("success", false);
+            body.put("message", detail != null ? detail : "비밀번호가 정책을 만족하지 않습니다.");
+            body.put("errors", validationResult.get("errors"));
+            return ResponseEntity.badRequest().body(body);
+        }
+
+        if (currentPassword.isEmpty()
+                || !passwordService.matches(currentPassword, dbUser.getPassword())) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "success", false,
+                    "message", "현재 비밀번호가 올바르지 않습니다."));
+        }
+
+        if (passwordService.matches(newPassword, dbUser.getPassword())) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "success", false,
+                    "message", "새 비밀번호는 현재 비밀번호와 달라야 합니다."));
+        }
+
+        userService.changePassword(dbUser.getId(), currentPassword, newPassword);
+        log.info("✅ 클라이언트 비밀번호 변경 성공: userId={}", dbUser.getId());
+        return ResponseEntity.ok(Map.of(
+                "success", true,
+                "message", "비밀번호가 성공적으로 변경되었습니다."));
     }
 
     /**

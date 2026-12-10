@@ -66,7 +66,7 @@ public class ConsultationRecordAccessLogAdminController extends BaseApiControlle
             @PageableDefault(size = 20) Pageable pageable,
             HttpSession session) {
 
-        User caller = clientPathAccessGuard.requireTenantManager(session);
+        User caller = clientPathAccessGuard.requireTenantManagerForRead(session);
         String tenantId = clientPathAccessGuard.requireCallerTenantId(caller);
         log.info("🧾 상담일지 열람 감사 로그 조회: recordId={}, actorId={}, action={}, page={}",
                 recordId, actorId, action, pageable.getPageNumber());

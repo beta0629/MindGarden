@@ -146,6 +146,7 @@ case "${mode}" in
       *"SELECT 1"*) echo "1"; exit 0 ;;
       *"information_schema.tables"*|*"table_name = 'flyway_schema_history'"*) echo "1"; exit 0 ;;
       *"WHERE success = 0;"*) echo "0"; exit 0 ;;
+      *"WHERE success = 1 ORDER BY installed_rank DESC LIMIT 1"*) echo "20261016.002"; exit 0 ;;
       *"ORDER BY installed_rank DESC LIMIT"*) echo -e "20261016.002\\t1\\n20261016.001\\t1"; exit 0 ;;
       *"version = '20261016.001'"*|*"20261016_001"*|*"version = '20261016.002'"*|*"20261016_002"*) echo "1"; exit 0 ;;
       *"information_schema.columns"*|*"verify_unknown_exhausted_last_polled_at"*) echo "1"; exit 0 ;;
@@ -157,9 +158,22 @@ case "${mode}" in
       *"SELECT 1"*) echo "1"; exit 0 ;;
       *"information_schema.tables"*|*"table_name = 'flyway_schema_history'"*) echo "1"; exit 0 ;;
       *"WHERE success = 0;"*) echo "0"; exit 0 ;;
+      *"WHERE success = 1 ORDER BY installed_rank DESC LIMIT 1"*) echo "20261016.002"; exit 0 ;;
       *"ORDER BY installed_rank DESC LIMIT"*) echo -e "20261016.002\\t1"; exit 0 ;;
       *"script LIKE '%20261016_001%'"*|*"script LIKE '%20261016_002%'"*) echo "1"; exit 0 ;;
       *"version = '20261016.001'"*|*"version = '20261016.002'"*) echo "0"; exit 0 ;;
+      *"information_schema.columns"*|*"verify_unknown_exhausted_last_polled_at"*) echo "1"; exit 0 ;;
+      *) echo "unexpected sql: \$sql" >&2; exit 2 ;;
+    esac
+    ;;
+  db_ahead)
+    case "\$sql" in
+      *"SELECT 1"*) echo "1"; exit 0 ;;
+      *"information_schema.tables"*|*"table_name = 'flyway_schema_history'"*) echo "1"; exit 0 ;;
+      *"WHERE success = 0;"*) echo "0"; exit 0 ;;
+      *"WHERE success = 1 ORDER BY installed_rank DESC LIMIT 1"*) echo "20991231.999"; exit 0 ;;
+      *"ORDER BY installed_rank DESC LIMIT"*) echo -e "20991231.999\\t1"; exit 0 ;;
+      *"version = '20261016.001'"*|*"20261016_001"*|*"version = '20261016.002'"*|*"20261016_002"*) echo "1"; exit 0 ;;
       *"information_schema.columns"*|*"verify_unknown_exhausted_last_polled_at"*) echo "1"; exit 0 ;;
       *) echo "unexpected sql: \$sql" >&2; exit 2 ;;
     esac
@@ -274,6 +288,23 @@ check "Flyway bare column(table. 접두사 없음) 은 치명(exit 1)" 1 \
   FLYWAY_HEALTH_REQUIRED_COLUMN="verify_unknown_exhausted_last_polled_at" \
   bash "$FLYWAY"
 echo "$LAST_OUT" | grep -q "bare column" || { echo "not ok - bare column 메시지 없음"; fail=1; }
+
+write_mock_mysql healthy
+check "Flyway ahead-check: repo>=DB 는 통과(exit 0)" 0 \
+  "${FLYWAY_ENV[@]}" FLYWAY_HEALTH_REPO_MAX_VERSION=20261016.002 bash "$FLYWAY"
+echo "$LAST_OUT" | grep -q "레포 max version" || { echo "not ok - ahead-check 레포 max 보고 없음"; fail=1; }
+echo "$LAST_OUT" | grep -q "DB 최신 version" || { echo "not ok - ahead-check DB version 보고 없음"; fail=1; }
+
+write_mock_mysql db_ahead
+check "Flyway ahead-check: DB ahead + fail-off 는 보고만(exit 0)" 0 \
+  "${FLYWAY_ENV[@]}" FLYWAY_HEALTH_REPO_MAX_VERSION=20261016.002 bash "$FLYWAY"
+echo "$LAST_OUT" | grep -q "DB version 이 레포 max 보다 앞섬" || { echo "not ok - DB ahead 경고 없음"; fail=1; }
+
+write_mock_mysql db_ahead
+check "Flyway ahead-check: DB ahead + FAIL_ON=1 은 치명(exit 1)" 1 \
+  "${FLYWAY_ENV[@]}" FLYWAY_HEALTH_REPO_MAX_VERSION=20261016.002 \
+  FLYWAY_HEALTH_FAIL_ON_DB_AHEAD=1 bash "$FLYWAY"
+echo "$LAST_OUT" | grep -q "DB ahead 치명" || { echo "not ok - DB ahead 치명 메시지 없음"; fail=1; }
 
 # --- load-deploy-db-env.sh 단위 테스트 ---
 HELPER_ENV_FILE="$HELPER_FIXTURE/test.env"
@@ -1219,13 +1250,35 @@ else
   ' "$PROD_WF")"
   assert_unset_before_load "deploy-production.yml V20260829_003 repair" "$REPAIR_REGION"
 
-  # Flyway health step: LOAD_DB_ENV= … . "$LOAD_DB_ENV"
+  # Flyway 전환 전 게이트: unset before load
+  FLYWAY_PRESWITCH_REGION="$(awk '
+    /name:.*Flyway 스키마 전환 전 게이트/ { capturing=1 }
+    capturing && /LOAD_DB_ENV=\/var\/www\/mindgarden\/load-deploy-db-env\.sh/ { found=1 }
+    found { print }
+    found && /\. "\$LOAD_DB_ENV"/ { exit }
+  ' "$PROD_WF")"
+  assert_unset_before_load "deploy-production.yml Flyway pre-switch gate" "$FLYWAY_PRESWITCH_REGION"
+
+  # Flyway post-switch health (🏥 헬스체크): unset before load
   FLYWAY_HEALTH_REGION="$(awk '
-    /LOAD_DB_ENV=\/var\/www\/mindgarden\/load-deploy-db-env\.sh/ { capturing=1 }
-    capturing { print }
-    capturing && /\. "\$LOAD_DB_ENV"/ { exit }
+    /name: 🏥 헬스체크/ { capturing=1 }
+    capturing && /LOAD_DB_ENV=\/var\/www\/mindgarden\/load-deploy-db-env\.sh/ { found=1 }
+    found { print }
+    found && /\. "\$LOAD_DB_ENV"/ { exit }
   ' "$PROD_WF")"
   assert_unset_before_load "deploy-production.yml Flyway health" "$FLYWAY_HEALTH_REGION"
+
+  # 순서 회귀: 업로드 < 전환 전 Flyway 게이트 < 블루그린 적용
+  UPLOAD_LINE="$(grep -n 'name:.*전환 게이트 스크립트 업로드' "$PROD_WF" | head -1 | cut -d: -f1 || true)"
+  PRESWITCH_LINE="$(grep -n 'name:.*Flyway 스키마 전환 전 게이트' "$PROD_WF" | head -1 | cut -d: -f1 || true)"
+  BG_APPLY_LINE="$(grep -n 'name:.*블루그린 백엔드·Nginx 적용' "$PROD_WF" | head -1 | cut -d: -f1 || true)"
+  if [ -n "${UPLOAD_LINE:-}" ] && [ -n "${PRESWITCH_LINE:-}" ] && [ -n "${BG_APPLY_LINE:-}" ] \
+    && [ "$UPLOAD_LINE" -lt "$PRESWITCH_LINE" ] && [ "$PRESWITCH_LINE" -lt "$BG_APPLY_LINE" ]; then
+    echo "ok - deploy-production.yml order: upload($UPLOAD_LINE) < pre-switch Flyway($PRESWITCH_LINE) < blue-green($BG_APPLY_LINE)"
+  else
+    echo "not ok - deploy-production.yml order must be upload < pre-switch Flyway < blue-green (upload=${UPLOAD_LINE:-?} pre=${PRESWITCH_LINE:-?} bg=${BG_APPLY_LINE:-?})"
+    fail=1
+  fi
 fi
 
 # deploy-backend-dev.yml Flyway health: unset before load

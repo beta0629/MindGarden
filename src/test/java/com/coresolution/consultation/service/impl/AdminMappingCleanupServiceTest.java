@@ -206,14 +206,14 @@ class AdminMappingCleanupServiceTest {
                 .thenReturn(Arrays.asList(later, earlier));
         when(mappingRepository.save(any(ConsultantClientMapping.class))).thenAnswer(inv -> inv.getArgument(0));
         when(scheduleRepository.save(any(Schedule.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(notificationService.sendConsultationCancelled(any(User.class), anyString(), anyString()))
+        when(notificationService.sendConsultationCancelled(any(User.class), anyString(), anyString(), anyString()))
                 .thenReturn(true);
 
         PendingPaymentCleanupResult result = service.cleanupPendingPaymentMapping(
                 MAPPING_ID, CLEANUP_REASON, Boolean.TRUE, ACTOR);
 
         verify(notificationService, times(1)).sendConsultationCancelled(
-                any(User.class), eq("김상담"), eq("2026-12-15 10:30"));
+                any(User.class), eq("김상담"), eq(""), eq("2026-12-15 10:30"));
         assertThat(result.getNotifiedClientCount()).isEqualTo(1);
     }
 
@@ -232,7 +232,7 @@ class AdminMappingCleanupServiceTest {
                 MAPPING_ID, CLEANUP_REASON, Boolean.TRUE, ACTOR);
 
         verify(notificationService, never()).sendConsultationCancelled(
-                any(User.class), anyString(), anyString());
+                any(User.class), anyString(), anyString(), anyString());
         assertThat(result.getNotifiedClientCount()).isZero();
     }
 
@@ -256,7 +256,7 @@ class AdminMappingCleanupServiceTest {
         service.cleanupPendingPaymentMapping(MAPPING_ID, CLEANUP_REASON, Boolean.TRUE, ACTOR);
 
         verify(notificationService).sendConsultationCancelled(
-                any(User.class), eq("담당 상담사"), eq("2026-12-15"));
+                any(User.class), eq("담당 상담사"), eq(""), eq("2026-12-15"));
     }
 
     @Test

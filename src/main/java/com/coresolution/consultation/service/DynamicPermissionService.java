@@ -57,6 +57,18 @@ public interface DynamicPermissionService {
      * @return 성공 여부
      */
     boolean revokePermission(String roleName, String permissionCode);
+
+    /**
+     * 테넌트 오버라이드가 있을 때만 회수한다.
+     *
+     * <p>오버라이드가 없으면 {@code false} 를 반환하며 inactive 행을 만들지 않는다
+     * (베이스라인 NULL 행은 건드리지 않음). STAFF 단일 회수 API 의 404 경로용.</p>
+     *
+     * @param roleName 역할명
+     * @param permissionCode 권한 코드
+     * @return 오버라이드가 있어 회수했으면 true, 없으면 false
+     */
+    boolean revokePermissionIfPresent(String roleName, String permissionCode);
     
     /**
      * 권한 존재 여부 확인
@@ -65,18 +77,7 @@ public interface DynamicPermissionService {
      */
     boolean permissionExists(String permissionCode);
     
-    /**
-     * 모든 권한 목록 조회
-     * @return 권한 목록
-     */
-    List<Map<String, Object>> getAllPermissions();
     
-    /**
-     * 카테고리별 권한 목록 조회
-     * @param category 카테고리
-     * @return 권한 목록
-     */
-    List<Map<String, Object>> getPermissionsByCategory(String category);
     
     /**
      * 권한 캐시 초기화
@@ -139,37 +140,4 @@ public interface DynamicPermissionService {
      */
     void clearUserPermissionCache(String roleName);
     
-    // ==================== PermissionMatrix 마이그레이션 메서드 ====================
-    
-    /**
-     * 사용자가 특정 메뉴 그룹에 접근할 수 있는지 확인
-     * @param user 사용자 객체
-     * @param menuGroup 메뉴 그룹 (예: "COMMON_MENU", "ADMIN_MENU")
-     * @return 메뉴 그룹 접근 권한 여부
-     */
-    boolean hasMenuGroupAccess(User user, String menuGroup);
-    
-    /**
-     * 역할이 특정 메뉴 그룹에 접근할 수 있는지 확인
-     * @param roleName 역할명
-     * @param menuGroup 메뉴 그룹 (예: "COMMON_MENU", "ADMIN_MENU")
-     * @return 메뉴 그룹 접근 권한 여부
-     */
-    boolean hasMenuGroupAccess(String roleName, String menuGroup);
-    
-    /**
-     * 사용자가 특정 API 경로에 접근할 수 있는지 확인
-     * @param user 사용자 객체
-     * @param apiPath API 경로 (예: "/api/admin/users", "/api/hq/branches")
-     * @return API 접근 권한 여부
-     */
-    boolean hasApiAccess(User user, String apiPath);
-    
-    /**
-     * 역할이 특정 API 경로에 접근할 수 있는지 확인
-     * @param roleName 역할명
-     * @param apiPath API 경로 (예: "/api/admin/users", "/api/hq/branches")
-     * @return API 접근 권한 여부
-     */
-    boolean hasApiAccess(String roleName, String apiPath);
 }

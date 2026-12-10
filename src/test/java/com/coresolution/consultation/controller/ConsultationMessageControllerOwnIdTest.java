@@ -187,9 +187,8 @@ class ConsultationMessageControllerOwnIdTest {
     }
 
     @Test
-    @DisplayName("내담자가 hasApiAccess=true 여도 타인 id → 403 (기존 우회 차단)")
-    void client_otherId_withApiAccess_stillForbidden() throws Exception {
-        when(dynamicPermissionService.hasApiAccess(any(User.class), any())).thenReturn(true);
+    @DisplayName("내담자가 hasPermission=true 여도 타인 id → 403 (기존 API 우회 차단)")
+    void client_otherId_withPermission_stillForbidden() throws Exception {
         when(dynamicPermissionService.hasPermission(any(User.class), any())).thenReturn(true);
         mockMvc.perform(get(BASE + "/client/" + CLIENT_OTHER)
                 .session(session(user(CLIENT_SELF, UserRole.CLIENT, TENANT_A))))

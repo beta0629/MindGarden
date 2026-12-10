@@ -17,14 +17,8 @@ import java.util.Map;
  * 
  * <h3>마이그레이션 가이드:</h3>
  * <ul>
- *   <li>{@code PermissionMatrix.hasMenuAccess(role, menuGroup)} 
- *       → {@code dynamicPermissionService.hasMenuGroupAccess(roleName, menuGroup)}</li>
- *   <li>{@code PermissionMatrix.hasApiAccess(role, apiPath)} 
- *       → {@code dynamicPermissionService.hasApiAccess(roleName, apiPath)}</li>
- *   <li>{@code PermissionMatrix.hasFeature(role, feature)} 
- *       → {@code dynamicPermissionService.hasPermission(roleName, feature)}</li>
- *   <li>{@code PermissionMatrix.getRolePermissions(role)} 
- *       → {@code dynamicPermissionService.getRolePermissions(roleName)}</li>
+ *   <li>메뉴·기능·API 정적 맵 대신 {@code dynamicPermissionService.hasPermission(roleName, permissionCode)}</li>
+ *   <li>역할 권한 목록은 {@code dynamicPermissionService.getRolePermissions(roleName)}</li>
  * </ul>
  * 
  * <p><b>변경 사항:</b> Phase 3.4에서 모든 권한 정보가 데이터베이스로 마이그레이션되었습니다.
@@ -214,117 +208,5 @@ public class PermissionMatrix {
         
         // 표준 관리자 역할 (ADMIN, TENANT_ADMIN, PRINCIPAL, OWNER) - 모든 기능 접근 가능
         // ROLE_FEATURES.put는 이미 위에서 ADMIN에 대해 정의됨
-    }
-    
-    /**
-     * 특정 역할이 메뉴 그룹에 접근 가능한지 확인
-     * 
-     * @deprecated 정적 권한 매트릭스는 데이터베이스 기반 동적 권한 시스템으로 마이그레이션되었습니다.
-     *             {@link com.coresolution.consultation.service.DynamicPermissionService#hasMenuGroupAccess}를 사용하세요.
-     *             
-     * <p><b>마이그레이션 예시:</b></p>
-     * <pre>{@code
-     * // 기존 코드
-     * PermissionMatrix.hasMenuAccess(role, "ADMIN_MENU");
-     * 
-     * // 새 코드
-     * dynamicPermissionService.hasMenuGroupAccess(role.name(), "ADMIN_MENU");
-     * }</pre>
-     */
-    @Deprecated
-    public static boolean hasMenuAccess(UserRole role, String menuGroup) {
-        List<String> allowedGroups = ROLE_MENU_GROUPS.get(role);
-        return allowedGroups != null && allowedGroups.contains(menuGroup);
-    }
-    
-    /**
-     * 특정 역할이 API 패턴에 접근 가능한지 확인
-     * 
-     * @deprecated 정적 권한 매트릭스는 데이터베이스 기반 동적 권한 시스템으로 마이그레이션되었습니다.
-     *             {@link com.coresolution.consultation.service.DynamicPermissionService#hasApiAccess}를 사용하세요.
-     *             
-     * <p><b>마이그레이션 예시:</b></p>
-     * <pre>{@code
-     * // 기존 코드
-     * PermissionMatrix.hasApiAccess(role, "/api/admin/users");
-     * 
-     * // 새 코드
-     * dynamicPermissionService.hasApiAccess(role.name(), "/api/admin/users");
-     * }</pre>
-     */
-    @Deprecated
-    public static boolean hasApiAccess(UserRole role, String apiPath) {
-        List<String> allowedPatterns = ROLE_API_PATTERNS.get(role);
-        if (allowedPatterns == null) return false;
-        
-        // 와일드카드 패턴(/api/**) 보유 역할은 모든 API 접근 가능
-        // (ops-portal-migration Phase 4: 레거시 HQ_MASTER 주석 정리.
-        // 본 정적 매트릭스는 deprecated 이며 DynamicPermissionService 로 마이그됨)
-        if (allowedPatterns.contains("/api/**")) {
-            return true;
-        }
-        
-        // 패턴 매칭 확인
-        for (String pattern : allowedPatterns) {
-            if (apiPath.matches(pattern.replace("/**", ".*"))) {
-                return true;
-            }
-        }
-        
-        return false;
-    }
-    
-    /**
-     * 특정 역할이 기능을 사용할 수 있는지 확인
-     * 
-     * @deprecated 정적 권한 매트릭스는 데이터베이스 기반 동적 권한 시스템으로 마이그레이션되었습니다.
-     *             {@link com.coresolution.consultation.service.DynamicPermissionService#hasPermission}을 사용하세요.
-     *             
-     * <p><b>마이그레이션 예시:</b></p>
-     * <pre>{@code
-     * // 기존 코드
-     * PermissionMatrix.hasFeature(role, "MANAGE_USERS");
-     * 
-     * // 새 코드
-     * dynamicPermissionService.hasPermission(role.name(), "MANAGE_USERS");
-     * }</pre>
-     */
-    @Deprecated
-    public static boolean hasFeature(UserRole role, String feature) {
-        List<String> allowedFeatures = ROLE_FEATURES.get(role);
-        if (allowedFeatures == null) return false;
-        
-        // 표준화 2025-12-05: 레거시 역할 제거
-        // 표준 관리자 역할은 모든 기능 접근 가능
-        if (allowedFeatures.contains("ALL_FEATURES")) {
-            return true;
-        }
-        
-        return allowedFeatures.contains(feature);
-    }
-    
-    /**
-     * 역할별 권한 정보 조회
-     * 
-     * @deprecated 정적 권한 매트릭스는 데이터베이스 기반 동적 권한 시스템으로 마이그레이션되었습니다.
-     *             {@link com.coresolution.consultation.service.DynamicPermissionService#getRolePermissions}을 사용하세요.
-     *             
-     * <p><b>마이그레이션 예시:</b></p>
-     * <pre>{@code
-     * // 기존 코드
-     * PermissionMatrix.getRolePermissions(role);
-     * 
-     * // 새 코드
-     * dynamicPermissionService.getRolePermissions(role.name());
-     * }</pre>
-     */
-    @Deprecated
-    public static Map<String, Object> getRolePermissions(UserRole role) {
-        Map<String, Object> permissions = new HashMap<>();
-        permissions.put("role", role);
-        permissions.put("menuGroups", ROLE_MENU_GROUPS.get(role));
-        permissions.put("apiPatterns", ROLE_API_PATTERNS.get(role));
-        permissions.put("features", ROLE_FEATURES.get(role));
-        return permissions;
     }
 }

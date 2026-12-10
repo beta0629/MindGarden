@@ -16,7 +16,8 @@ public class EntityNotFoundException extends RuntimeException {
     }
     
     public EntityNotFoundException(String entityName, Object identifier) {
-        super(String.format("%s를 찾을 수 없습니다. ID: %s", entityName, identifier));
+        super(String.format("%s%s 찾을 수 없습니다. ID: %s",
+                entityName, objectParticle(entityName), identifier));
         this.entityName = entityName;
         this.identifier = identifier;
     }
@@ -34,7 +35,8 @@ public class EntityNotFoundException extends RuntimeException {
     }
     
     public EntityNotFoundException(String entityName, Object identifier, Throwable cause) {
-        super(String.format("%s를 찾을 수 없습니다. ID: %s", entityName, identifier), cause);
+        super(String.format("%s%s 찾을 수 없습니다. ID: %s",
+                entityName, objectParticle(entityName), identifier), cause);
         this.entityName = entityName;
         this.identifier = identifier;
     }
@@ -45,5 +47,25 @@ public class EntityNotFoundException extends RuntimeException {
     
     public Object getIdentifier() {
         return identifier;
+    }
+
+    /**
+     * 한글 목적격 조사(을/를) — 마지막 음절 받침 유무로 선택.
+     *
+     * <p>예: {@code 권한} → {@code 을}, {@code PG 설정} → {@code 을}, {@code 역할} → {@code 을},
+     * {@code 사용자} → {@code 를}.</p>
+     *
+     * @param noun 명사 (null/빈문자면 {@code 를})
+     * @return {@code 을} 또는 {@code 를}
+     */
+    static String objectParticle(String noun) {
+        if (noun == null || noun.isEmpty()) {
+            return "를";
+        }
+        char last = noun.charAt(noun.length() - 1);
+        if (last < 0xAC00 || last > 0xD7A3) {
+            return "를";
+        }
+        return ((last - 0xAC00) % 28 == 0) ? "를" : "을";
     }
 }

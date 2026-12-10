@@ -1,5 +1,6 @@
 package com.coresolution.consultation.sct.controller;
 
+import com.coresolution.consultation.security.PublicEndpoint;
 import com.coresolution.consultation.sct.constant.SctConsentKeys;
 import com.coresolution.consultation.sct.constant.SctConstants;
 import com.coresolution.consultation.sct.dto.SctConsentRequest;
@@ -40,6 +41,7 @@ import org.springframework.web.bind.annotation.RestController;
  * @author MindGarden
  * @since 2026-11-23
  */
+@PublicEndpoint(reason = "SCT 초대 링크·OTP 공개 플로우 /api/v1/public/sct/**")
 @Slf4j
 @RestController
 @RequestMapping("/api/v1/public/sct")

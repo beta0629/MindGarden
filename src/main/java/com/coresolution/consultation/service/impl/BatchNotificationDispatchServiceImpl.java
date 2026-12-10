@@ -31,12 +31,13 @@ import com.coresolution.consultation.repository.UserPrivacyConsentRepository;
 import com.coresolution.consultation.repository.UserRepository;
 import com.coresolution.consultation.service.BatchNotificationDispatchService;
 import com.coresolution.consultation.service.CommonCodeService;
+import com.coresolution.consultation.service.ConsultantTitleResolver;
 import com.coresolution.consultation.service.ScheduleMappingContextResolver;
 import com.coresolution.consultation.service.SmsTemplateService;
+import com.coresolution.consultation.util.ConsultantTitleFormatter;
 import com.coresolution.consultation.util.PersonalDataEncryptionUtil;
 import com.coresolution.consultation.util.PhoneLogMasking;
 import com.coresolution.consultation.util.ReservationSmsBusinessHours;
-import com.coresolution.consultation.util.SmsTemplateRenderer;
 import com.coresolution.core.context.TenantContextHolder;
 import com.coresolution.core.domain.Tenant;
 import com.coresolution.core.repository.TenantRepository;
@@ -96,6 +97,7 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
     private final TenantRepository tenantRepository;
     private final SmsTemplateService smsTemplateService;
     private final CommonCodeService commonCodeService;
+    private final ConsultantTitleResolver consultantTitleResolver;
     private final Clock reservationSmsClock;
     private final ScheduleChangeNotificationPendingRepository scheduleChangeHistoryRepository;
 
@@ -115,6 +117,7 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
      * @param tenantRepository                테넌트 (merchant legal businessLandline SSOT)
      * @param smsTemplateService              SMS 템플릿
      * @param commonCodeService               공통코드 (회기 라이프사이클 임계값)
+     * @param consultantTitleResolver         상담사 직함(전문가 유형) 라벨 해석
      * @param scheduleChangeHistoryRepository 일정 변경 이력 (슬롯 미기록 발송 로그의 발송 당시 슬롯 추정)
      */
     @Autowired
@@ -132,6 +135,7 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
             TenantRepository tenantRepository,
             SmsTemplateService smsTemplateService,
             CommonCodeService commonCodeService,
+            ConsultantTitleResolver consultantTitleResolver,
             ScheduleChangeNotificationPendingRepository scheduleChangeHistoryRepository) {
         this(
                 scheduleRepository,
@@ -147,6 +151,7 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
                 tenantRepository,
                 smsTemplateService,
                 commonCodeService,
+                consultantTitleResolver,
                 Clock.system(ReservationSmsBusinessHours.ZONE_SEOUL),
                 scheduleChangeHistoryRepository);
     }
@@ -196,7 +201,9 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
                 tenantRepository,
                 smsTemplateService,
                 commonCodeService,
-                Clock.system(ReservationSmsBusinessHours.ZONE_SEOUL));
+                /* consultantTitleResolver */ null,
+                Clock.system(ReservationSmsBusinessHours.ZONE_SEOUL),
+                /* scheduleChangeHistoryRepository */ null);
     }
 
     /**
@@ -233,6 +240,7 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
                 tenantRepository,
                 smsTemplateService,
                 commonCodeService,
+                /* consultantTitleResolver */ null,
                 reservationSmsClock,
                 /* scheduleChangeHistoryRepository */ null);
     }
@@ -259,6 +267,49 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
             CommonCodeService commonCodeService,
             Clock reservationSmsClock,
             ScheduleChangeNotificationPendingRepository scheduleChangeHistoryRepository) {
+        this(
+                scheduleRepository,
+                mappingRepository,
+                userRepository,
+                userPrivacyConsentRepository,
+                sendLogRepository,
+                sendLogger,
+                dispatchHelper,
+                templateMappingResolver,
+                encryptionUtil,
+                properties,
+                tenantRepository,
+                smsTemplateService,
+                commonCodeService,
+                /* consultantTitleResolver */ null,
+                reservationSmsClock,
+                scheduleChangeHistoryRepository);
+    }
+
+    /**
+     * 전체 의존성 주입 생성자.
+     *
+     * @param consultantTitleResolver         상담사 직함 해석 ({@code null} 이면 직함 생략)
+     * @param reservationSmsClock             당일 윈도우 판정용 시계
+     * @param scheduleChangeHistoryRepository 일정 변경 이력 ({@code null} 이면 이력 추정 생략)
+     */
+    BatchNotificationDispatchServiceImpl(
+            ScheduleRepository scheduleRepository,
+            ConsultantClientMappingRepository mappingRepository,
+            UserRepository userRepository,
+            UserPrivacyConsentRepository userPrivacyConsentRepository,
+            NotificationBatchSendLogRepository sendLogRepository,
+            NotificationBatchSendLogger sendLogger,
+            NotificationDispatchHelper dispatchHelper,
+            AlimtalkTemplateMappingResolver templateMappingResolver,
+            PersonalDataEncryptionUtil encryptionUtil,
+            BatchNotificationProperties properties,
+            TenantRepository tenantRepository,
+            SmsTemplateService smsTemplateService,
+            CommonCodeService commonCodeService,
+            ConsultantTitleResolver consultantTitleResolver,
+            Clock reservationSmsClock,
+            ScheduleChangeNotificationPendingRepository scheduleChangeHistoryRepository) {
         this.scheduleRepository = scheduleRepository;
         this.mappingRepository = mappingRepository;
         this.userRepository = userRepository;
@@ -272,6 +323,7 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
         this.tenantRepository = tenantRepository;
         this.smsTemplateService = smsTemplateService;
         this.commonCodeService = commonCodeService;
+        this.consultantTitleResolver = consultantTitleResolver;
         this.reservationSmsClock = reservationSmsClock;
         this.scheduleChangeHistoryRepository = scheduleChangeHistoryRepository;
     }
@@ -483,9 +535,7 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
         params.put(BatchNotificationTemplateCodes.VAR_CONTACT_PHONE,
             orFallback(landline, BatchNotificationTemplateCodes.FALLBACK_CONTACT_PHONE));
 
-        // 테넌트가 본문에 {{scheduleDate}}/{{scheduleTime}} 자리표시자를 추가한 경우 대비
-        // (예: 인천 테넌트의 환영 + 첫 상담 일정 통합 메시지). 매칭 직후 일정이 아직 안 잡힌
-        // 경우 빈 문자열 fallback — 호출자 동작에 영향 없음.
+        // 첫 일정 일자·시각이 없으면 템플릿 본문과 무관하게 환영 발송을 하지 않는다.
         scheduleRepository
             .findFirstByTenantIdAndMappingIdAndIsDeletedFalseOrderByDateAscStartTimeAsc(tenantId, mappingId)
             .ifPresent(firstSchedule -> {
@@ -499,9 +549,10 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
                 }
             });
 
-        // 본문이 일정 일자·시각 자리표시자를 쓰는데 값이 비어 있으면 어색한 문구 대신 발송하지 않는다.
-        if (templateRequiresMissingSchedule(
-                BatchNotificationTemplateCodes.CLIENT_WELCOME_FIRST, tenantId, params)) {
+        String scheduleDate = params.get(BatchNotificationTemplateCodes.VAR_SCHEDULE_DATE);
+        String scheduleTime = params.get(BatchNotificationTemplateCodes.VAR_SCHEDULE_TIME);
+        if (scheduleDate == null || scheduleDate.isBlank()
+                || scheduleTime == null || scheduleTime.isBlank()) {
             return skipWithReason(BatchNotificationTemplateCodes.CLIENT_WELCOME_FIRST, tenantId, mappingId,
                 BatchNotificationTemplateCodes.ERROR_CODE_SCHEDULE_DATETIME_MISSING);
         }
@@ -1214,7 +1265,8 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
     }
 
     /**
-     * 변수 추출 공통 — clientName/consultantName. null/blank 시 fallback 적용.
+     * 변수 추출 공통 — clientName/consultantName/consultantTitle/consultantSlashDisplay.
+     * null/blank 시 fallback 적용. 직함은 테넌트 공통코드에서 해석하며 없으면 빈 문자열.
      *
      * @param client     내담자
      * @param consultant 상담사
@@ -1225,10 +1277,35 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
         params.put(BatchNotificationTemplateCodes.VAR_CLIENT_NAME,
             orFallback(decryptSafely(client.getName()),
                 BatchNotificationTemplateCodes.FALLBACK_CLIENT_NAME));
-        params.put(BatchNotificationTemplateCodes.VAR_CONSULTANT_NAME,
-            orFallback(decryptSafely(consultant.getName()),
-                BatchNotificationTemplateCodes.FALLBACK_CONSULTANT_NAME));
+        String consultantName = orFallback(decryptSafely(consultant.getName()),
+            BatchNotificationTemplateCodes.FALLBACK_CONSULTANT_NAME);
+        params.put(BatchNotificationTemplateCodes.VAR_CONSULTANT_NAME, consultantName);
+        String consultantTitle = resolveConsultantTitle(consultant);
+        params.put(BatchNotificationTemplateCodes.VAR_CONSULTANT_TITLE, consultantTitle);
+        params.put(BatchNotificationTemplateCodes.VAR_CONSULTANT_SLASH_DISPLAY,
+            ConsultantTitleFormatter.formatSlashDisplay(consultantName, consultantTitle));
         return params;
+    }
+
+    /**
+     * 상담사 직함 라벨 — 테넌트 컨텍스트 + User. 해석기 미주입·실패 시 빈 문자열.
+     *
+     * @param consultant 상담사
+     * @return 직함 라벨 (never null)
+     */
+    private String resolveConsultantTitle(User consultant) {
+        if (consultantTitleResolver == null || consultant == null) {
+            return "";
+        }
+        try {
+            String title = consultantTitleResolver.resolveTitleLabel(
+                TenantContextHolder.getTenantId(), consultant);
+            return title != null ? title : "";
+        } catch (Exception e) {
+            log.warn("상담사 직함 해석 실패: consultantId={}, error={}",
+                consultant.getId(), e.getMessage());
+            return "";
+        }
     }
 
     /**
@@ -1272,11 +1349,9 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
      * @return SMS 본문
      */
     private String buildSmsBodyClientWelcome(Map<String, String> params) {
-        Map<String, String> vars = new HashMap<>(params != null ? params : new HashMap<>());
+        Map<String, String> vars = ensureFallbackConsultantName(params);
         vars.computeIfAbsent(BatchNotificationTemplateCodes.VAR_CLIENT_NAME,
             k -> BatchNotificationTemplateCodes.FALLBACK_CLIENT_NAME);
-        vars.computeIfAbsent(BatchNotificationTemplateCodes.VAR_CONSULTANT_NAME,
-            k -> BatchNotificationTemplateCodes.FALLBACK_CONSULTANT_NAME);
         vars.computeIfAbsent(BatchNotificationTemplateCodes.VAR_CONTACT_PHONE,
             k -> BatchNotificationTemplateCodes.FALLBACK_CONTACT_PHONE);
         return renderSmsBody(BatchNotificationTemplateCodes.CLIENT_WELCOME_FIRST, vars);
@@ -1370,24 +1445,25 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
         Map<String, String> safe = vars != null ? vars : new HashMap<>();
         String consultant = safe.getOrDefault(BatchNotificationTemplateCodes.VAR_CONSULTANT_NAME,
             BatchNotificationTemplateCodes.FALLBACK_CONSULTANT_NAME);
+        String slashDisplay = resolveSlashDisplayForFallback(safe, consultant);
         String scheduleDate = safe.getOrDefault(BatchNotificationTemplateCodes.VAR_SCHEDULE_DATE, "");
         String scheduleTime = safe.getOrDefault(BatchNotificationTemplateCodes.VAR_SCHEDULE_TIME, "");
         if (BatchNotificationTemplateCodes.RESERVATION_REMINDER_D2.equals(templateCode)) {
-            return String.format("%s %s 상담 예약 안내입니다. (%s 상담사) 변경/취소 시 미리 연락 부탁드립니다.",
-                scheduleDate, scheduleTime, consultant);
+            return String.format("%s %s 상담 예약 안내입니다. (%s) 변경/취소 시 미리 연락 부탁드립니다.",
+                scheduleDate, scheduleTime, slashDisplay);
         }
         if (BatchNotificationTemplateCodes.RESERVATION_IMMEDIATE_SINGLE.equals(templateCode)) {
-            return String.format("상담 예약 확정: %s %s (%s 상담사). 편안하게 오시기 바랍니다.",
-                scheduleDate, scheduleTime, consultant);
+            return String.format("상담 예약 확정: %s %s (%s). 편안하게 오시기 바랍니다.",
+                scheduleDate, scheduleTime, slashDisplay);
         }
         if (BatchNotificationTemplateCodes.RESERVATION_IMMEDIATE_LATE.equals(templateCode)) {
-            return String.format("상담 예약 확정: %s %s (%s 상담사). 예약일이 임박하니 일정 확인 부탁드립니다.",
-                scheduleDate, scheduleTime, consultant);
+            return String.format("상담 예약 확정: %s %s (%s). 예약일이 임박하니 일정 확인 부탁드립니다.",
+                scheduleDate, scheduleTime, slashDisplay);
         }
         if (BatchNotificationTemplateCodes.SESSION_ENDING_SOON.equals(templateCode)) {
             String remaining = safe.getOrDefault(BatchNotificationTemplateCodes.VAR_REMAINING_SESSIONS, "");
-            return String.format("패키지 마지막 %s회기가 남았습니다. (%s 상담사) 좋은 마무리 되시길 바랍니다.",
-                remaining, consultant);
+            return String.format("패키지 마지막 %s회기가 남았습니다. (%s) 좋은 마무리 되시길 바랍니다.",
+                remaining, slashDisplay);
         }
         if (BatchNotificationTemplateCodes.SESSION_RENEW_PROMPT.equals(templateCode)) {
             // 마케팅 문자는 실제 수신거부 번호가 필요하다. 코드에 임의 번호를 두지 않으므로
@@ -1397,28 +1473,50 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
             return null;
         }
         if (BatchNotificationTemplateCodes.CLIENT_WELCOME_FIRST.equals(templateCode)) {
+            // 조사(와/과)는 slashDisplay(이름/직함) 뒤에 붙이지 않는다 — 님+과 고정.
             String client = safe.getOrDefault(BatchNotificationTemplateCodes.VAR_CLIENT_NAME,
                 BatchNotificationTemplateCodes.FALLBACK_CLIENT_NAME);
             String contact = safe.getOrDefault(BatchNotificationTemplateCodes.VAR_CONTACT_PHONE,
                 BatchNotificationTemplateCodes.FALLBACK_CONTACT_PHONE);
-            return String.format("%s님, 마인드가든에 오신 것을 환영합니다. %s 상담사와 함께 시작합니다. 문의: %s",
+            return String.format("%s님, 마인드가든에 오신 것을 환영합니다. %s님과 함께 시작합니다. 문의: %s",
                 client, consultant, contact);
         }
         if (BatchNotificationTemplateCodes.INITIAL_GUIDE_OFFLINE.equals(templateCode)) {
-            return String.format("첫 상담: %s %s (%s 상담사). 15분 전 도착 권장, 변경 시 24h 전 연락 부탁드립니다.",
-                scheduleDate, scheduleTime, consultant);
+            return String.format("첫 상담: %s %s (%s). 15분 전 도착 권장, 변경 시 24h 전 연락 부탁드립니다.",
+                scheduleDate, scheduleTime, slashDisplay);
         }
         if (BatchNotificationTemplateCodes.INITIAL_GUIDE_ONLINE.equals(templateCode)) {
-            return String.format("첫 상담: %s %s (%s 상담사). 10분 전 접속 권장, 화상 링크는 알림톡을 참고해 주세요.",
-                scheduleDate, scheduleTime, consultant);
+            return String.format("첫 상담: %s %s (%s). 10분 전 접속 권장, 화상 링크는 알림톡을 참고해 주세요.",
+                scheduleDate, scheduleTime, slashDisplay);
         }
         return "";
+    }
+
+    /**
+     * static fallback 용 slash 표시 — 변수에 있으면 사용, 없으면 이름만으로 조합.
+     *
+     * @param safe       변수 맵
+     * @param consultant 이름 fallback
+     * @return slash 표시 문자열
+     */
+    private String resolveSlashDisplayForFallback(Map<String, String> safe, String consultant) {
+        String existing = safe.get(BatchNotificationTemplateCodes.VAR_CONSULTANT_SLASH_DISPLAY);
+        if (existing != null && !existing.isBlank()) {
+            return existing;
+        }
+        String title = safe.getOrDefault(BatchNotificationTemplateCodes.VAR_CONSULTANT_TITLE, "");
+        return ConsultantTitleFormatter.formatSlashDisplay(consultant, title);
     }
 
     private Map<String, String> ensureFallbackConsultantName(Map<String, String> params) {
         Map<String, String> vars = new HashMap<>(params != null ? params : new HashMap<>());
         vars.computeIfAbsent(BatchNotificationTemplateCodes.VAR_CONSULTANT_NAME,
             k -> BatchNotificationTemplateCodes.FALLBACK_CONSULTANT_NAME);
+        vars.computeIfAbsent(BatchNotificationTemplateCodes.VAR_CONSULTANT_TITLE, k -> "");
+        vars.computeIfAbsent(BatchNotificationTemplateCodes.VAR_CONSULTANT_SLASH_DISPLAY,
+            k -> ConsultantTitleFormatter.formatSlashDisplay(
+                vars.get(BatchNotificationTemplateCodes.VAR_CONSULTANT_NAME),
+                vars.get(BatchNotificationTemplateCodes.VAR_CONSULTANT_TITLE)));
         return vars;
     }
 
@@ -1532,26 +1630,49 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
      * {@code NOTIFICATION_BATCH_THRESHOLD} 공통코드 임계값 조회 (테넌트 → 코어).
      * {@code extra_data.value} 우선, 없으면 {@code code_label} 정수 파싱. 기본값 없음.
      *
+     * <p>{@code getCommonCodeByGroupAndValue} 는 행 없을 때 throw 하여 REQUIRES_NEW TX 를
+     * rollback-only 로 만들 수 있으므로, throw 없는 Optional 조회만 사용한다.
+     *
      * @param codeValue 공통코드 값 ({@link NotificationBatchThresholdCodes})
      * @return 0 이상 정수 임계값, 코드 없음/비활성/파싱 실패 시 empty
      */
     private Optional<Integer> readThreshold(String codeValue) {
-        try {
-            CommonCode code = commonCodeService.getCommonCodeByGroupAndValue(
+        Optional<CommonCode> codeOpt = findThresholdCode(codeValue);
+        if (codeOpt.isEmpty()) {
+            log.warn("알림 임계값 공통코드 없음: group={}, code={}",
                 NotificationBatchThresholdCodes.CODE_GROUP, codeValue);
-            if (code == null || Boolean.FALSE.equals(code.getIsActive())) {
-                return Optional.empty();
-            }
-            Optional<Integer> fromExtra = parseThresholdFromExtraData(code.getExtraData());
-            if (fromExtra.isPresent()) {
-                return fromExtra;
-            }
-            return parseNonNegativeInt(code.getCodeLabel());
-        } catch (RuntimeException e) {
-            log.warn("알림 임계값 공통코드 조회 실패: group={}, code={}, error={}",
-                NotificationBatchThresholdCodes.CODE_GROUP, codeValue, e.getClass().getSimpleName());
             return Optional.empty();
         }
+        CommonCode code = codeOpt.get();
+        if (Boolean.FALSE.equals(code.getIsActive())) {
+            log.warn("알림 임계값 공통코드 비활성: group={}, code={}",
+                NotificationBatchThresholdCodes.CODE_GROUP, codeValue);
+            return Optional.empty();
+        }
+        Optional<Integer> fromExtra = parseThresholdFromExtraData(code.getExtraData());
+        if (fromExtra.isPresent()) {
+            return fromExtra;
+        }
+        return parseNonNegativeInt(code.getCodeLabel());
+    }
+
+    /**
+     * 임계값 공통코드 Optional 조회 — 테넌트 행 우선, 없으면 코어. throw 없음.
+     *
+     * @param codeValue 공통코드 값
+     * @return 조회된 공통코드, 없으면 empty
+     */
+    private Optional<CommonCode> findThresholdCode(String codeValue) {
+        String tenantId = TenantContextHolder.getTenantId();
+        if (tenantId != null && !tenantId.isBlank()) {
+            Optional<CommonCode> tenantCode = commonCodeService.getTenantCodeByGroupAndValue(
+                tenantId, NotificationBatchThresholdCodes.CODE_GROUP, codeValue);
+            if (tenantCode.isPresent()) {
+                return tenantCode;
+            }
+        }
+        return commonCodeService.getCoreCodeByGroupAndValue(
+            NotificationBatchThresholdCodes.CODE_GROUP, codeValue);
     }
 
     private Optional<Integer> parseThresholdFromExtraData(String extraData) {
@@ -1600,33 +1721,6 @@ public class BatchNotificationDispatchServiceImpl implements BatchNotificationDi
             templateCode, tenantId, mappingId, total, completed, reason);
         return new DispatchOutcome(DispatchOutcome.Status.SKIPPED_VALIDATION,
             null, false, reason, reason, null);
-    }
-
-    /**
-     * 일정 일자·시각 변수 없이는 어색해지는 템플릿인지 판정한다.
-     *
-     * <p>SMS_TEMPLATE 본문(테넌트 override → 글로벌)이 {@code scheduleDate}/{@code scheduleTime}
-     * 자리표시자를 쓰는데 {@code params} 값이 비어 있으면 {@code true}.
-     *
-     * @param templateCode 템플릿 코드
-     * @param tenantId     테넌트 ID
-     * @param params       변수 map
-     * @return 필요한 일정 변수가 비어 있으면 {@code true}
-     */
-    private boolean templateRequiresMissingSchedule(String templateCode, String tenantId,
-            Map<String, String> params) {
-        Optional<String> content;
-        try {
-            content = smsTemplateService.findTemplateContent(templateCode, tenantId);
-        } catch (RuntimeException e) {
-            return false;
-        }
-        if (content == null || content.isEmpty()) {
-            return false;
-        }
-        List<String> missing = SmsTemplateRenderer.findMissingVariables(content.get(), params);
-        return missing.contains(BatchNotificationTemplateCodes.VAR_SCHEDULE_DATE)
-            || missing.contains(BatchNotificationTemplateCodes.VAR_SCHEDULE_TIME);
     }
 
     /**

@@ -219,7 +219,7 @@ class ClientPackagePaymentHistoryServiceImplTest {
                 ConsultantClientMapping.MappingStatus.CANCELLED,
                 "취소된 10회권", 10, 0, 500_000L,
                 LocalDateTime.of(2026, 8, 25, 18, 0),
-                "PENDING_PAYMENT 매칭 취소");
+                "PENDING_PAYMENT 배정 취소");
 
         when(mappingRepository.findAllByTenantIdAndClientIdWithDetails(eq(TENANT_A), eq(CLIENT_ID)))
                 .thenReturn(List.of(cancelled));

@@ -8,7 +8,8 @@ import com.coresolution.consultation.health.DeploySlotReadinessProbe;
 import com.coresolution.core.service.TenantPgConfigurationDecryptionService;
 import com.coresolution.core.service.TenantPgConfigurationService;
 import com.coresolution.core.security.TenantAccessControlService;
-import com.coresolution.core.context.TenantContextHolder;
+import com.coresolution.integrationtest.support.IntegrationTestTenantSync;
+import com.coresolution.integrationtest.support.WithMockAdminSecurityContext;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -99,21 +100,33 @@ class TenantPgConfigurationControllerIntegrationTest {
                 .updatedAt(LocalDateTime.now())
                 .build();
         
-        // TenantContext 설정
-        TenantContextHolder.setTenantId(testTenantId);
+        // TenantContext + SecurityContext User.tenantId 정합 (CatalogPermissionEvaluator)
+        IntegrationTestTenantSync.syncSecurityContextUserTenant(testTenantId);
 
         doNothing().when(tenantAccessControlService).validateTenantAccess(anyString());
         when(tenantAccessControlService.getCurrentUserId()).thenReturn("test-user");
     }
     
     @Test
-    @DisplayName("PG 설정 목록 조회 - ADMIN 성공")
-    @WithMockUser(roles = {"ADMIN"})
+    @DisplayName("PG 설정 목록 조회 - ADMIN 성공 · 시크릿 평문 미포함")
+    @WithMockAdminSecurityContext(tenantId = "test-tenant-id")
     void testGetConfigurations_Success() throws Exception {
         // Given
-        List<TenantPgConfigurationResponse> configurations = Arrays.asList(testResponse);
+        TenantPgConfigurationResponse masked = TenantPgConfigurationResponse.builder()
+                .configId(testConfigId)
+                .tenantId(testTenantId)
+                .pgProvider(PgProvider.IAMPORT)
+                .pgName("포트원")
+                .status(PgConfigurationStatus.ACTIVE)
+                .approvalStatus(ApprovalStatus.APPROVED)
+                .testMode(true)
+                .portoneWebhookSecretConfigured(true)
+                .apiSecretConfigured(true)
+                .createdAt(LocalDateTime.now())
+                .updatedAt(LocalDateTime.now())
+                .build();
         when(pgConfigurationService.getConfigurations(testTenantId, null, null))
-                .thenReturn(configurations);
+                .thenReturn(Arrays.asList(masked));
         
         // When & Then
         mockMvc.perform(get("/api/v1/tenants/{tenantId}/pg-configurations", testTenantId)
@@ -124,12 +137,22 @@ class TenantPgConfigurationControllerIntegrationTest {
                 .andExpect(jsonPath("$.data").isArray())
                 .andExpect(jsonPath("$.data[0].configId").value(testConfigId))
                 .andExpect(jsonPath("$.data[0].tenantId").value(testTenantId))
-                .andExpect(jsonPath("$.data[0].pgProvider").value("TOSS"));
+                .andExpect(jsonPath("$.data[0].pgProvider").value("IAMPORT"))
+                .andExpect(jsonPath("$.data[0].portoneWebhookSecretConfigured").value(true))
+                .andExpect(jsonPath("$.data[0].apiSecretConfigured").value(true))
+                .andExpect(jsonPath("$.data[0].secretKey").doesNotExist())
+                .andExpect(jsonPath("$.data[0].apiKey").doesNotExist())
+                .andExpect(jsonPath("$.data[0].webhookSecret").doesNotExist())
+                .andExpect(jsonPath("$.data[0].portoneWebhookSecret").doesNotExist())
+                .andExpect(content().string(
+                        org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("whsec_"))))
+                .andExpect(content().string(
+                        org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("sk_live"))));
     }
     
     @Test
     @DisplayName("PG 설정 상세 조회 - ADMIN 성공")
-    @WithMockUser(roles = {"ADMIN"})
+    @WithMockAdminSecurityContext(tenantId = "test-tenant-id")
     void testGetConfigurationDetail_Success() throws Exception {
         // Given
         TenantPgConfigurationDetailResponse detailResponse = TenantPgConfigurationDetailResponse.detailBuilder()
@@ -158,7 +181,7 @@ class TenantPgConfigurationControllerIntegrationTest {
     
     @Test
     @DisplayName("PG 설정 생성 - 성공")
-    @WithMockUser(roles = {"ADMIN"})
+    @WithMockUser(authorities = {"ROLE_OPS"})
     void testCreateConfiguration_Success() throws Exception {
         // Given
         TenantPgConfigurationRequest request = TenantPgConfigurationRequest.builder()
@@ -184,7 +207,7 @@ class TenantPgConfigurationControllerIntegrationTest {
     
     @Test
     @DisplayName("PG 설정 생성 - 필수 필드 누락(서비스 검증, DTO @NotBlank 없음)")
-    @WithMockUser(roles = {"ADMIN"})
+    @WithMockUser(authorities = {"ROLE_OPS"})
     void testCreateConfiguration_MissingRequiredFields() throws Exception {
         // Given — apiKey/secretKey 는 update 를 위해 DTO optional.
         // create 는 서비스 validateConfigurationRequest 에서 거부한다.
@@ -206,7 +229,7 @@ class TenantPgConfigurationControllerIntegrationTest {
 
     @Test
     @DisplayName("PG 설정 수정 - apiKey/secretKey 생략 시 Bean Validation 통과(서비스까지 위임)")
-    @WithMockUser(roles = {"ADMIN"})
+    @WithMockUser(authorities = {"ROLE_OPS"})
     void testUpdateConfiguration_BlankSecrets_PassesBeanValidation() throws Exception {
         TenantPgConfigurationRequest request = TenantPgConfigurationRequest.builder()
                 .pgProvider(PgProvider.TOSS)
@@ -230,7 +253,7 @@ class TenantPgConfigurationControllerIntegrationTest {
     
     @Test
     @DisplayName("PG 설정 수정 - 성공")
-    @WithMockUser(roles = {"ADMIN"})
+    @WithMockUser(authorities = {"ROLE_OPS"})
     void testUpdateConfiguration_Success() throws Exception {
         // Given
         TenantPgConfigurationRequest request = TenantPgConfigurationRequest.builder()
@@ -256,17 +279,19 @@ class TenantPgConfigurationControllerIntegrationTest {
     
     @Test
     @DisplayName("PG 설정 삭제 - 성공")
-    @WithMockUser(roles = {"ADMIN"})
+    @WithMockUser(authorities = {"ROLE_OPS"})
     void testDeleteConfiguration_Success() throws Exception {
         // Given
         // 삭제는 void 반환이므로 Mockito.doNothing() 사용
         org.mockito.Mockito.doNothing()
                 .when(pgConfigurationService)
-                .deleteConfiguration(testTenantId, testConfigId);
+                .deleteConfiguration(eq(testTenantId), eq(testConfigId),
+                        org.mockito.ArgumentMatchers.anyBoolean());
         
         // When & Then
         mockMvc.perform(delete("/api/v1/tenants/{tenantId}/pg-configurations/{configId}", 
                         testTenantId, testConfigId)
+                        .param("confirm", "true")
                         .contentType(MediaType.APPLICATION_JSON)
                         .header("X-Tenant-Id", testTenantId))
                 .andExpect(status().isOk())
@@ -275,7 +300,7 @@ class TenantPgConfigurationControllerIntegrationTest {
     
     @Test
     @DisplayName("PG 연결 테스트 - 성공")
-    @WithMockUser(roles = {"ADMIN"})
+    @WithMockUser(authorities = {"ROLE_OPS"})
     void testTestConnection_Success() throws Exception {
         // Given
         ConnectionTestResponse testResponse = ConnectionTestResponse.builder()
@@ -303,7 +328,7 @@ class TenantPgConfigurationControllerIntegrationTest {
     
     @Test
     @DisplayName("PG 연결 테스트 - 실패")
-    @WithMockUser(roles = {"ADMIN"})
+    @WithMockUser(authorities = {"ROLE_OPS"})
     void testTestConnection_Failed() throws Exception {
         // Given
         ConnectionTestResponse testResponse = ConnectionTestResponse.builder()
@@ -329,7 +354,7 @@ class TenantPgConfigurationControllerIntegrationTest {
     
     @Test
     @DisplayName("PG 연결 테스트 - PG 설정 없음")
-    @WithMockUser(roles = {"ADMIN"})
+    @WithMockUser(authorities = {"ROLE_OPS"})
     void testTestConnection_NotFound() throws Exception {
         // Given
         when(pgConfigurationService.testConnection(testTenantId, testConfigId))
@@ -345,7 +370,7 @@ class TenantPgConfigurationControllerIntegrationTest {
 
     @Test
     @DisplayName("PG 설정 키 복호화 - 테넌트 경로 엔드포인트 제거 (ADMIN 도 평문 키 불가)")
-    @WithMockUser(roles = {"ADMIN"})
+    @WithMockAdminSecurityContext(tenantId = "test-tenant-id")
     void testDecryptKeys_EndpointRemoved() throws Exception {
         mockMvc.perform(post("/api/v1/tenants/{tenantId}/pg-configurations/{configId}/decrypt-keys",
                         testTenantId, testConfigId)
@@ -358,11 +383,9 @@ class TenantPgConfigurationControllerIntegrationTest {
     }
 
     @Test
-    @DisplayName("웹훅 시크릿 PATCH - ADMIN 이어도 운영자 전용 403, 서비스 호출 없음")
-    @WithMockUser(roles = {"ADMIN"})
-    void testPatchWebhookSecret_OpsOnlyForbidden() throws Exception {
-        when(tenantAccessControlService.hasOpsRole()).thenReturn(false);
-
+    @DisplayName("웹훅 시크릿 PATCH - 센터 ADMIN → 403 (OPS-only)")
+    @WithMockAdminSecurityContext(tenantId = "test-tenant-id")
+    void testPatchWebhookSecret_CenterAdminForbidden() throws Exception {
         PgConfigurationWebhookSecretPatchRequest request = PgConfigurationWebhookSecretPatchRequest.builder()
                 .webhookSecret("whsec_patch")
                 .build();
@@ -372,19 +395,16 @@ class TenantPgConfigurationControllerIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .header("X-Tenant-Id", testTenantId)
                         .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isForbidden())
-                .andExpect(content().string(
-                        org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("whsec_patch"))));
+                .andExpect(status().isForbidden());
 
         verify(pgConfigurationService, never())
                 .patchWebhookSecret(anyString(), anyString(), anyString());
     }
 
     @Test
-    @DisplayName("웹훅 시크릿 PATCH - OPS 성공, 평문 시크릿 미응답")
-    @WithMockUser(roles = {"OPS"})
+    @DisplayName("웹훅 시크릿 PATCH - ROLE_OPS 성공, 평문 시크릿 미응답")
+    @WithMockUser(authorities = {"ROLE_OPS"})
     void testPatchWebhookSecret_OpsAllowed() throws Exception {
-        when(tenantAccessControlService.hasOpsRole()).thenReturn(true);
         doNothing().when(tenantAccessControlService).validateTenantAccess(eq(testTenantId));
 
         TenantPgConfigurationResponse patched = TenantPgConfigurationResponse.builder()
@@ -419,8 +439,8 @@ class TenantPgConfigurationControllerIntegrationTest {
     }
 
     @Test
-    @DisplayName("웹훅 시크릿 PATCH - 타 테넌트 403")
-    @WithMockUser(roles = {"ADMIN"})
+    @DisplayName("웹훅 시크릿 PATCH - ROLE_OPS + 타 테넌트 validateTenantAccess → 403")
+    @WithMockUser(authorities = {"ROLE_OPS"})
     void testPatchWebhookSecret_OtherTenantForbidden() throws Exception {
         doThrow(new AccessDeniedException("해당 테넌트에 대한 접근 권한이 없습니다"))
                 .when(tenantAccessControlService).validateTenantAccess(eq(testTenantId));
@@ -438,6 +458,62 @@ class TenantPgConfigurationControllerIntegrationTest {
 
         verify(pgConfigurationService, never())
                 .patchWebhookSecret(anyString(), anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("PG GET 목록 - 타 테넌트 ADMIN validateTenantAccess → 403")
+    @WithMockAdminSecurityContext(tenantId = "test-tenant-id")
+    void testGetConfigurations_OtherTenantForbidden() throws Exception {
+        doThrow(new AccessDeniedException("해당 테넌트에 대한 접근 권한이 없습니다"))
+                .when(tenantAccessControlService).validateTenantAccess(eq(testTenantId));
+
+        mockMvc.perform(get("/api/v1/tenants/{tenantId}/pg-configurations", testTenantId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("X-Tenant-Id", testTenantId))
+                .andExpect(status().isForbidden());
+
+        verify(pgConfigurationService, never())
+                .getConfigurations(anyString(), any(), any());
+    }
+
+    @Test
+    @DisplayName("웹훅 시크릿 PATCH - 없는 configId → 404 ENTITY_NOT_FOUND")
+    @WithMockUser(authorities = {"ROLE_OPS"})
+    void testPatchWebhookSecret_MissingConfigId_EntityNotFound() throws Exception {
+        doNothing().when(tenantAccessControlService).validateTenantAccess(eq(testTenantId));
+        when(pgConfigurationService.patchWebhookSecret(eq(testTenantId), eq(testConfigId), anyString()))
+                .thenThrow(new com.coresolution.consultation.exception.EntityNotFoundException(
+                        "PG 설정", testConfigId));
+
+        PgConfigurationWebhookSecretPatchRequest request = PgConfigurationWebhookSecretPatchRequest.builder()
+                .webhookSecret("whsec_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+                .build();
+
+        mockMvc.perform(patch("/api/v1/tenants/{tenantId}/pg-configurations/{configId}/webhook-secret",
+                        testTenantId, testConfigId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("X-Tenant-Id", testTenantId)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.errorCode").value("ENTITY_NOT_FOUND"));
+    }
+
+    @Test
+    @DisplayName("테스트모드 PATCH - 없는 configId → 404 ENTITY_NOT_FOUND")
+    @WithMockUser(authorities = {"ROLE_OPS"})
+    void testPatchTestMode_MissingConfigId_EntityNotFound() throws Exception {
+        doNothing().when(tenantAccessControlService).validateTenantAccess(eq(testTenantId));
+        when(pgConfigurationService.patchTestMode(eq(testTenantId), eq(testConfigId), eq(true)))
+                .thenThrow(new com.coresolution.consultation.exception.EntityNotFoundException(
+                        "PG 설정", testConfigId));
+
+        mockMvc.perform(patch("/api/v1/tenants/{tenantId}/pg-configurations/{configId}/test-mode",
+                        testTenantId, testConfigId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("X-Tenant-Id", testTenantId)
+                        .content("{\"testMode\":true}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.errorCode").value("ENTITY_NOT_FOUND"));
     }
 
     @Test
@@ -479,13 +555,30 @@ class TenantPgConfigurationControllerIntegrationTest {
     }
 
     @Test
-    @DisplayName("테스트 모드 PATCH - ADMIN 이어도 운영자 전용 403, PortOne 모드 불변")
-    @WithMockUser(roles = {"ADMIN"})
-    void testPatchTestMode_OpsOnlyForbidden() throws Exception {
-        when(tenantAccessControlService.hasOpsRole()).thenReturn(false);
+    @DisplayName("웹훅 시크릿 PATCH - STAFF 403")
+    @WithMockUser(roles = {"STAFF"})
+    void testPatchWebhookSecret_StaffForbidden() throws Exception {
+        PgConfigurationWebhookSecretPatchRequest request = PgConfigurationWebhookSecretPatchRequest.builder()
+                .webhookSecret("whsec_patch")
+                .build();
 
+        mockMvc.perform(patch("/api/v1/tenants/{tenantId}/pg-configurations/{configId}/webhook-secret",
+                        testTenantId, testConfigId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("X-Tenant-Id", testTenantId)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isForbidden());
+
+        verify(pgConfigurationService, never())
+                .patchWebhookSecret(anyString(), anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("테스트 모드 PATCH - 센터 ADMIN → 403 (OPS-only)")
+    @WithMockAdminSecurityContext(tenantId = "test-tenant-id")
+    void testPatchTestMode_CenterAdminForbidden() throws Exception {
         PgConfigurationTestModePatchRequest request = PgConfigurationTestModePatchRequest.builder()
-                .testMode(true)
+                .testMode(false)
                 .build();
 
         mockMvc.perform(patch("/api/v1/tenants/{tenantId}/pg-configurations/{configId}/test-mode",
@@ -500,10 +593,9 @@ class TenantPgConfigurationControllerIntegrationTest {
     }
 
     @Test
-    @DisplayName("테스트 모드 PATCH - OPS 성공")
-    @WithMockUser(roles = {"OPS"})
+    @DisplayName("테스트 모드 PATCH - ROLE_OPS 성공")
+    @WithMockUser(authorities = {"ROLE_OPS"})
     void testPatchTestMode_OpsAllowed() throws Exception {
-        when(tenantAccessControlService.hasOpsRole()).thenReturn(true);
         doNothing().when(tenantAccessControlService).validateTenantAccess(eq(testTenantId));
 
         TenantPgConfigurationResponse patched = TenantPgConfigurationResponse.builder()
@@ -573,6 +665,25 @@ class TenantPgConfigurationControllerIntegrationTest {
     }
 
     @Test
+    @DisplayName("테스트 모드 PATCH - STAFF 403")
+    @WithMockUser(roles = {"STAFF"})
+    void testPatchTestMode_StaffForbidden() throws Exception {
+        PgConfigurationTestModePatchRequest request = PgConfigurationTestModePatchRequest.builder()
+                .testMode(true)
+                .build();
+
+        mockMvc.perform(patch("/api/v1/tenants/{tenantId}/pg-configurations/{configId}/test-mode",
+                        testTenantId, testConfigId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("X-Tenant-Id", testTenantId)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isForbidden());
+
+        verify(pgConfigurationService, never())
+                .patchTestMode(anyString(), anyString(), any());
+    }
+
+    @Test
     @DisplayName("PG 설정 생성 - CLIENT 403")
     @WithMockUser(roles = {"CLIENT"})
     void testCreateConfiguration_ClientForbidden() throws Exception {
@@ -595,9 +706,9 @@ class TenantPgConfigurationControllerIntegrationTest {
     }
 
     @Test
-    @DisplayName("포트원 클라이언트 설정 GET - CLIENT 허용(인증만)")
-    @WithMockUser(roles = {"CLIENT"})
-    void testGetActivePortOneClientConfig_ClientAllowed() throws Exception {
+    @DisplayName("포트원 클라이언트 설정 GET - ADMIN(SYSTEM_CONFIGURATION) 허용")
+    @WithMockAdminSecurityContext(tenantId = "test-tenant-id")
+    void testGetActivePortOneClientConfig_AdminAllowed() throws Exception {
         PortOneClientConfigResponse clientConfig = PortOneClientConfigResponse.builder()
                 .storeId("store-1")
                 .channelKey("channel-key-1")
@@ -613,6 +724,44 @@ class TenantPgConfigurationControllerIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.storeId").value("store-1"));
+    }
+
+    @Test
+    @DisplayName("포트원 클라이언트 설정 GET - CLIENT 403")
+    @WithMockUser(roles = {"CLIENT"})
+    void testGetActivePortOneClientConfig_ClientForbidden() throws Exception {
+        mockMvc.perform(get("/api/v1/tenants/{tenantId}/pg-configurations/active/portone-client-config",
+                        testTenantId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("X-Tenant-Id", testTenantId))
+                .andExpect(status().isForbidden());
+
+        verify(pgConfigurationService, never()).getActivePortOneClientConfig(anyString());
+    }
+
+    @Test
+    @DisplayName("포트원 클라이언트 설정 GET - STAFF 403")
+    @WithMockUser(roles = {"STAFF"})
+    void testGetActivePortOneClientConfig_StaffForbidden() throws Exception {
+        mockMvc.perform(get("/api/v1/tenants/{tenantId}/pg-configurations/active/portone-client-config",
+                        testTenantId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("X-Tenant-Id", testTenantId))
+                .andExpect(status().isForbidden());
+
+        verify(pgConfigurationService, never()).getActivePortOneClientConfig(anyString());
+    }
+
+    @Test
+    @DisplayName("포트원 클라이언트 설정 GET - 미인증 401")
+    void testGetActivePortOneClientConfig_Unauthenticated() throws Exception {
+        mockMvc.perform(get("/api/v1/tenants/{tenantId}/pg-configurations/active/portone-client-config",
+                        testTenantId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("X-Tenant-Id", testTenantId))
+                .andExpect(status().isUnauthorized());
+
+        verify(pgConfigurationService, never()).getActivePortOneClientConfig(anyString());
     }
 
     @Test
@@ -694,7 +843,7 @@ class TenantPgConfigurationControllerIntegrationTest {
                 .andExpect(status().isForbidden());
 
         verify(pgConfigurationService, never())
-                .deleteConfiguration(anyString(), anyString());
+                .deleteConfiguration(anyString(), anyString(), org.mockito.ArgumentMatchers.anyBoolean());
     }
 
     @Test
@@ -708,7 +857,7 @@ class TenantPgConfigurationControllerIntegrationTest {
                 .andExpect(status().isForbidden());
 
         verify(pgConfigurationService, never())
-                .deleteConfiguration(anyString(), anyString());
+                .deleteConfiguration(anyString(), anyString(), org.mockito.ArgumentMatchers.anyBoolean());
     }
 
     @Test
@@ -769,7 +918,7 @@ class TenantPgConfigurationControllerIntegrationTest {
 
     @Test
     @DisplayName("PG 설정 생성 - ADMIN + malformed JSON → 400 고정 문구")
-    @WithMockUser(roles = {"ADMIN"})
+    @WithMockAdminSecurityContext(tenantId = "test-tenant-id")
     void testCreateConfiguration_MalformedJson_BadRequestFixedMessage() throws Exception {
         mockMvc.perform(post("/api/v1/tenants/{tenantId}/pg-configurations", testTenantId)
                         .contentType(MediaType.APPLICATION_JSON)

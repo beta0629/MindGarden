@@ -1,5 +1,6 @@
 package com.coresolution.core.controller;
 
+import com.coresolution.consultation.security.PermissionExpressionConstants;
 import com.coresolution.consultation.util.ServerErrorResponses;
 import com.coresolution.core.dto.ApiResponse;
 import com.coresolution.core.dto.IosReviewModeRequest;
@@ -16,6 +17,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -26,6 +28,9 @@ import java.util.List;
  * <p>관리자가 역할별 메뉴 접근 권한을 동적으로 설정.
  * iOS 심사 모드 원버튼은 CLIENT/CONSULTANT 커뮤니티의 {@code canViewIos}만 일괄 변경한다.</p>
  *
+ * <p>센터 관리자 메뉴 부여는 유지하되, STAFF 에 ops-finance/money 메뉴를 부여하는 것은
+ * {@link com.coresolution.core.service.impl.MenuPermissionServiceImpl} 서비스에서 fail-closed.</p>
+ *
  * @author MindGarden
  * @version 2.1.0
  * @since 2025-12-03
@@ -34,6 +39,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/v1/admin/menu-permissions")
 @RequiredArgsConstructor
+@PreAuthorize(PermissionExpressionConstants.HAS_PERMISSION_MANAGEMENT)
 @Tag(name = "Menu Permission", description = "메뉴 권한 관리 API (관리자 전용)")
 @CrossOrigin(origins = "http://localhost:3000", allowCredentials = "true")
 public class MenuPermissionController {

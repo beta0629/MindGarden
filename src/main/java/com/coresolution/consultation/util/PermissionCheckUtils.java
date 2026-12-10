@@ -1,10 +1,13 @@
 package com.coresolution.consultation.util;
 
 import java.util.Map;
+import com.coresolution.consultation.constant.AdminOnlyCatalogPermissions;
 import com.coresolution.consultation.constant.ErpRestrictedPermissions;
+import com.coresolution.consultation.constant.OpsExclusiveCatalogPermissions;
 import com.coresolution.consultation.entity.User;
 import com.coresolution.consultation.service.DynamicPermissionService;
 import com.coresolution.consultation.utils.SessionUtils;
+import com.coresolution.core.util.OpsPermissionUtils;
 import org.springframework.http.ResponseEntity;
 import jakarta.servlet.http.HttpSession;
 import lombok.extern.slf4j.Slf4j;
@@ -112,29 +115,40 @@ public class PermissionCheckUtils {
             log.info("✅ Spring Security 컨텍스트에 인증 정보 설정 완료");
         }
         
-        // 3. ADMIN 역할은 모든 권한 자동 부여 (테넌트 시스템)
-        // STAFF: 비-ERP 자동 부여, 운영재무(ErpRestricted)는 fail-closed
+        // 3. OpsExclusive → ROLE_OPS 만 (센터 ADMIN isAdmin 단락 금지)
+        if (OpsExclusiveCatalogPermissions.isOpsExclusive(permissionCode)) {
+            if (!OpsPermissionUtils.hasOpsAuthority()) {
+                log.warn("❌ OpsExclusive 권한 거부: 사용자={}, 역할={}, 권한={}",
+                        EmailLogMasking.maskForLog(currentUser.getEmail()), currentUser.getRole(),
+                        permissionCode);
+                return ResponseEntity.status(403).body(Map.of(
+                        "success", false,
+                        "message", getPermissionErrorMessage(permissionCode)
+                ));
+            }
+            return null;
+        }
+        // ADMIN 역할은 모든 권한 자동 부여 (테넌트 시스템)
+        // 비관리자: 자동 부여 없음 — USER_MANAGE 등도 DB role_permissions(동적 권한) SSOT.
+        // 운영재무·ADMIN-only 는 비관리자에 대해 DB와 무관 fail-closed.
         boolean isAdmin = com.coresolution.consultation.util.AdminRoleUtils.isAdmin(currentUser);
         if (isAdmin) {
             log.info("✅ ADMIN 역할 자동 권한 부여: 사용자={}, 역할={}, 권한={}",
                     EmailLogMasking.maskForLog(currentUser.getEmail()), currentUser.getRole(), permissionCode);
             return null; // 권한 체크 성공
         }
-        if (currentUser.getRole() != null && currentUser.getRole().isStaff()) {
-            if (ErpRestrictedPermissions.isErpRestricted(permissionCode)) {
-                log.warn("❌ STAFF ERP 권한 fail-closed: 사용자={}, 권한={}",
-                        EmailLogMasking.maskForLog(currentUser.getEmail()), permissionCode);
-                return ResponseEntity.status(403).body(Map.of(
-                    "success", false,
-                    "message", getPermissionErrorMessage(permissionCode)
-                ));
-            }
-            log.info("✅ STAFF 역할 자동 권한 부여(ERP 제외): 사용자={}, 권한={}",
-                    EmailLogMasking.maskForLog(currentUser.getEmail()), permissionCode);
-            return null; // 권한 체크 성공
+        if (currentUser.getRole() != null && !currentUser.getRole().isAdmin()
+                && (ErpRestrictedPermissions.isErpRestricted(permissionCode)
+                || AdminOnlyCatalogPermissions.isAdminOnlyRestricted(permissionCode))) {
+            log.warn("❌ 비관리자 ADMIN-only/ERP 권한 fail-closed: 사용자={}, 역할={}, 권한={}",
+                    EmailLogMasking.maskForLog(currentUser.getEmail()), currentUser.getRole(), permissionCode);
+            return ResponseEntity.status(403).body(Map.of(
+                "success", false,
+                "message", getPermissionErrorMessage(permissionCode)
+            ));
         }
-        
-        // 4. 일반 사용자는 동적 권한 체크
+
+        // 4. STAFF·기타 역할은 동적 권한(DB role_permissions) 체크
         boolean hasPermission = dynamicPermissionService.hasPermission(currentUser, permissionCode);
         log.info("🔍 권한 체크 결과: hasPermission={}, permissionCode={}, roleName={}", 
                 hasPermission, permissionCode, currentUser.getRole().name());

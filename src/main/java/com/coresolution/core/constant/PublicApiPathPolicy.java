@@ -35,7 +35,12 @@ public final class PublicApiPathPolicy {
     private static final String API_PREFIX = "/api/";
     private static final String API_ROOT = "/api";
 
-    /** 공개 API 경로 접두어 (SecurityConfig permitAll 과 일치해야 한다). */
+    /**
+     * 공개 API 경로 접두어 (SecurityConfig permitAll 과 일치해야 한다).
+     * <p>{@code /api/v1/ops} 는 Ops 포털 인증·테넌트 없는 JWT 호출의 테넌트 검증 스킵용이다.
+     * SecurityConfig 는 ops/auth·plans(GET) 만 permitAll 이고 그 외 ops 는 authenticated.
+     * 웹훅은 PortOne V2 단일 경로만 공개면과 맞춘다(하위 와일드카드 금지).</p>
+     */
     private static final List<String> PUBLIC_PATHS = List.of(
             "/api/v1/mobile/app-version",
             "/api/v1/onboarding",
@@ -43,8 +48,7 @@ public final class PublicApiPathPolicy {
             "/api/v1/public/tenants",
             "/api/v1/public/sct",
             "/api/v1/ops",
-            "/api/v1/ops/plans/active",
-            "/api/v1/ops/plans/code",
+            "/api/v1/ops/plans",
             "/api/v1/ops/auth",
             "/api/v1/auth",
             "/api/auth",
@@ -58,7 +62,7 @@ public final class PublicApiPathPolicy {
             "/api/health",
             SystemTimeConstants.API_PATH,
             "/api/v1/test",
-            "/api/v1/payments/webhooks",
+            "/api/v1/payments/webhooks/portone/v2",
             "/api/v1/shop/catalog",
             "/api/v1/files",
             "/actuator/health",

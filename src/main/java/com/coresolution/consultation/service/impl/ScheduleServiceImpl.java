@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.YearMonth;
+import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -189,6 +190,13 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
      */
     @Autowired(required = false)
     private ReservationReminderRescheduleService reservationReminderRescheduleService;
+
+    /**
+     * 상담사 직함(전문가 유형) 라벨 — SMS slash 표시용.
+     * 생성자 인자를 늘리면 기존 {@code @InjectMocks} 단위 테스트가 깨지므로 필드 주입한다.
+     */
+    @Autowired(required = false)
+    private com.coresolution.consultation.service.ConsultantTitleResolver consultantTitleResolver;
 
     /**
      * 내담자 타임라인({@code client_event}) 실시간 기록.
@@ -1094,19 +1102,20 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         if (schedule == null || schedule.getClientId() == null) {
             return;
         }
-        try {
-            // 가예약 자동 확정 흐름은 입금 확인 이벤트 처리(actor=어드민/시스템)에서 트리거되므로
-            // 내담자 본인이 actor인 경우는 없다. actorUserId는 현재 SecurityContext 기준으로 전달.
-            mobilePushDispatchService.dispatchBookingConfirmed(
-                    tenantId, schedule, SessionUtils.getCurrentUserId());
-        } catch (Exception ex) {
-            log.warn("가예약 확정 푸시 실패: scheduleId={}", schedule.getId(), ex);
-        }
-        // 입금 확정이 일정 시작 이후에 일어나면 확정·첫 상담 안내 문자는 보내지 않는다(서버 시계 기준).
+        // 입금 확정이 일정 시작 이후면 확정 SMS·첫 상담 안내·예약 확정 푸시 모두 생략(서버 시계 기준).
         boolean startAlreadyPassed = hasScheduleStartPassed(schedule);
         if (startAlreadyPassed) {
             log.info("가예약 입금 확정 안내 skip(일정 시작 경과): tenantId={}, scheduleId={}",
                     tenantId, schedule.getId());
+        } else {
+            try {
+                // 가예약 자동 확정 흐름은 입금 확인 이벤트 처리(actor=어드민/시스템)에서 트리거되므로
+                // 내담자 본인이 actor인 경우는 없다. actorUserId는 현재 SecurityContext 기준으로 전달.
+                mobilePushDispatchService.dispatchBookingConfirmed(
+                        tenantId, schedule, SessionUtils.getCurrentUserId());
+            } catch (Exception ex) {
+                log.warn("가예약 확정 푸시 실패: scheduleId={}", schedule.getId(), ex);
+            }
         }
         String previousTenant = TenantContextHolder.getTenantId();
         try {
@@ -1305,6 +1314,12 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
                 // CANCELLED/COMPLETED/IN_PROGRESS 등은 즉시 발송 대상 아님.
                 return;
             }
+            // 세션 시작 이후(시작 시각 포함)에는 SINGLE/LATE/D2 즉시 SMS 미발송.
+            if (hasScheduleStartPassed(schedule)) {
+                log.info("즉시 예약 SMS skip(일정 시작 경과): scheduleId={}, date={}, startTime={}",
+                        schedule.getId(), schedule.getDate(), schedule.getStartTime());
+                return;
+            }
             String tenantId = TenantContextHolder.getTenantId();
             if (tenantId == null || tenantId.isBlank()) {
                 tenantId = schedule.getTenantId();
@@ -1323,7 +1338,7 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
             ConsultantClientMapping mapping = opt.get();
             Integer total = mapping.getTotalSessions();
 
-            long daysUntil = ChronoUnit.DAYS.between(LocalDate.now(), schedule.getDate());
+            long daysUntil = ChronoUnit.DAYS.between(sessionStartLocalDate(), schedule.getDate());
 
             String templateCode = null;
             if (total != null && total == 1) {
@@ -1416,6 +1431,7 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
 
     /**
      * afterCommit 시점 실제 디스패치. 각 dispatch 메서드가 실측 가드를 수행하므로 여기서는 둘 다 호출한다.
+     * ENDING_SOON / RENEW_PROMPT 는 각각 별도 try/catch — 한쪽 실패가 다른 쪽 평가를 막지 않는다.
      * 예외는 swallow (완료 처리 본 흐름을 막지 않음, PII 로그 금지).
      *
      * @param tenantId  테넌트 ID
@@ -1425,11 +1441,18 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         String previousTenantId = TenantContextHolder.peekTenantId();
         TenantContextHolder.setTenantId(tenantId);
         try {
-            batchNotificationDispatchService.dispatchSessionEndingSoon(mappingId);
-            batchNotificationDispatchService.dispatchSessionRenewPrompt(mappingId);
-        } catch (Exception e) {
-            log.warn("회기 라이프사이클 알림 분기 실패(무시): tenantId={}, mappingId={}, error={}",
-                tenantId, mappingId, e.getClass().getSimpleName());
+            try {
+                batchNotificationDispatchService.dispatchSessionEndingSoon(mappingId);
+            } catch (Exception e) {
+                log.warn("회기 종료 예고 알림 분기 실패(무시): tenantId={}, mappingId={}, error={}",
+                    tenantId, mappingId, e.getClass().getSimpleName());
+            }
+            try {
+                batchNotificationDispatchService.dispatchSessionRenewPrompt(mappingId);
+            } catch (Exception e) {
+                log.warn("회기 갱신 유도 알림 분기 실패(무시): tenantId={}, mappingId={}, error={}",
+                    tenantId, mappingId, e.getClass().getSimpleName());
+            }
         } finally {
             TenantContextHolder.setTenantIdOrClear(previousTenantId);
         }
@@ -1978,6 +2001,7 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
     }
 
     @Override
+    @Transactional
     public Schedule cancelSchedule(Long scheduleId, String reason) {
         log.info("❌ 스케줄 취소: ID {}, 사유: {}", scheduleId, reason);
         Schedule schedule = findById(scheduleId);
@@ -2154,6 +2178,7 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
     private Runnable buildScheduleConfirmedExternalCalls(Schedule schedule) {
         User client = null;
         String consultantName = "";
+        String consultantTitle = "";
         String dateStr = "";
         String timeStr = "";
         String tenantId = TenantContextHolder.getTenantId();
@@ -2167,7 +2192,9 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
                 log.warn("예약 확정 알림: 내담자 User 미조회 scheduleId={}, clientId={}",
                         schedule.getId(), schedule.getClientId());
             } else {
-                consultantName = resolveConsultantDisplayNameForAlimTalk(schedule);
+                ConsultantNameTitle consultant = resolveConsultantForExternalNotification(schedule);
+                consultantName = consultant.name();
+                consultantTitle = consultant.title();
                 dateStr = schedule.getDate() != null ? schedule.getDate().toString() : "";
                 if (schedule.getStartTime() != null && schedule.getEndTime() != null) {
                     timeStr = schedule.getStartTime() + "-" + schedule.getEndTime();
@@ -2178,17 +2205,31 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         }
         User notificationClient = client;
         String notificationConsultantName = consultantName;
+        String notificationConsultantTitle = consultantTitle;
         String notificationDate = dateStr;
         String notificationTime = timeStr;
         Long actorUserId = SessionUtils.getCurrentUserId();
+        // 확정 시점 기준 — Runnable 캡처 시점에 판정해 SMS만 생략하고 푸시는 유지한다.
+        boolean startAlreadyPassed = hasScheduleStartPassed(schedule);
         return () -> {
             if (notificationClient != null) {
-                try {
-                    notificationService.sendConsultationConfirmed(
-                            notificationClient, notificationConsultantName, notificationDate, notificationTime);
-                } catch (Exception e) {
-                    log.warn("예약 확정 알림 발송 실패(본 처리 롤백 없음): scheduleId={}, {}",
-                            schedule.getId(), e.getMessage());
+                if (startAlreadyPassed) {
+                    log.info(
+                            "관리자 예약 확정 외부 알림 skip(일정 시작 경과): tenantId={}, scheduleId={}",
+                            schedule.getTenantId(),
+                            schedule.getId());
+                } else {
+                    try {
+                        notificationService.sendConsultationConfirmed(
+                                notificationClient,
+                                notificationConsultantName,
+                                notificationConsultantTitle,
+                                notificationDate,
+                                notificationTime);
+                    } catch (Exception e) {
+                        log.warn("예약 확정 알림 발송 실패(본 처리 롤백 없음): scheduleId={}, {}",
+                                schedule.getId(), e.getMessage());
+                    }
                 }
             }
             try {
@@ -2221,7 +2262,7 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
                     schedule.getId(), schedule.getClientId());
                 return;
             }
-            String consultantName = resolveConsultantDisplayNameForAlimTalk(schedule);
+            ConsultantNameTitle consultant = resolveConsultantForExternalNotification(schedule);
             String dateStr = schedule.getDate() != null ? schedule.getDate().toString() : "";
             String timeStr;
             if (schedule.getStartTime() != null && schedule.getEndTime() != null) {
@@ -2232,29 +2273,64 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
                 timeStr = "";
             }
             // 제품 정책: 인앱·이메일 등 기존 안내와 병행될 수 있음(채널 단일화는 §1 정책 확정 후).
-            notificationService.sendConsultationConfirmed(client, consultantName, dateStr, timeStr);
+            notificationService.sendConsultationConfirmed(
+                client, consultant.name(), consultant.title(), dateStr, timeStr);
         } catch (Exception e) {
             log.warn("예약 확정 알림 발송 실패(본 처리 롤백 없음): scheduleId={}, {}", schedule.getId(), e.getMessage());
         }
     }
     
     private String resolveConsultantDisplayNameForAlimTalk(Schedule schedule) {
+        return resolveConsultantForExternalNotification(schedule).name();
+    }
+
+    /**
+     * 예약 확정 외부 알림용 상담사 이름·직함.
+     *
+     * @param schedule 일정
+     * @return 이름(알림톡용)·직함(SMS slash용)
+     */
+    private ConsultantNameTitle resolveConsultantForExternalNotification(Schedule schedule) {
         if (schedule.getConsultantId() == null) {
-            return "상담사";
+            return ConsultantNameTitle.fallback();
         }
         try {
-            User consultant = findUserByTenantContext(schedule.getTenantId(), schedule.getConsultantId()).orElse(null);
+            User consultant = findUserByTenantContext(schedule.getTenantId(), schedule.getConsultantId())
+                .orElse(null);
             if (consultant == null) {
-                return "상담사";
+                return ConsultantNameTitle.fallback();
             }
+            String name;
             Map<String, String> decrypted = userPersonalDataCacheService.getDecryptedUserData(consultant);
             if (decrypted != null && decrypted.get("name") != null && !decrypted.get("name").isEmpty()) {
-                return decrypted.get("name");
+                name = decrypted.get("name");
+            } else {
+                name = consultant.getName() != null ? consultant.getName() : "상담사";
             }
-            return consultant.getName() != null ? consultant.getName() : "상담사";
+            return new ConsultantNameTitle(name, resolveConsultantTitleLabel(consultant));
         } catch (Exception e) {
             log.warn("예약 확정 알림: 상담사명 조회 실패 scheduleId={}", schedule.getId(), e);
-            return "상담사";
+            return ConsultantNameTitle.fallback();
+        }
+    }
+
+    private String resolveConsultantTitleLabel(User consultant) {
+        if (consultantTitleResolver == null || consultant == null) {
+            return "";
+        }
+        try {
+            String title = consultantTitleResolver.resolveTitleLabel(
+                TenantContextHolder.getTenantId(), consultant);
+            return title != null ? title : "";
+        } catch (Exception e) {
+            log.warn("예약 확정 알림: 상담사 직함 해석 실패 consultantId={}", consultant.getId(), e);
+            return "";
+        }
+    }
+
+    private record ConsultantNameTitle(String name, String title) {
+        static ConsultantNameTitle fallback() {
+            return new ConsultantNameTitle("상담사", "");
         }
     }
 
@@ -2954,8 +3030,8 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
             log.info("👨‍⚕️ 상담사 권한으로 자신의 스케줄만 조회: {}", userId);
             return scheduleRepository.findByTenantIdAndConsultantId(tenantId, userId);
         } else {
-            log.warn("❌ 권한 없음: 사용자 {}, 역할 {}", userId, userRole);
-            throw new RuntimeException("스케줄 조회 권한이 없습니다.");
+            rejectUnsupportedScheduleQueryRole(userId, userRole);
+            return new ArrayList<>();
         }
     }
 
@@ -2970,7 +3046,8 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         } else if (scheduleUsesConsultantOwnScope(userId, userRole)) {
             return scheduleRepository.findByTenantIdAndConsultantIdAndDate(tenantId, userId, date);
         } else {
-            throw new RuntimeException("스케줄 조회 권한이 없습니다.");
+            rejectUnsupportedScheduleQueryRole(userId, userRole);
+            return new ArrayList<>();
         }
     }
 
@@ -2985,7 +3062,8 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         } else if (scheduleUsesConsultantOwnScope(userId, userRole)) {
             return scheduleRepository.findByTenantIdAndConsultantIdAndDateBetween(tenantId, userId, startDate, endDate);
         } else {
-            throw new RuntimeException("스케줄 조회 권한이 없습니다.");
+            rejectUnsupportedScheduleQueryRole(userId, userRole);
+            return new ArrayList<>();
         }
     }
 
@@ -3020,6 +3098,9 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
             LocalDate end = endDate != null ? LocalDate.parse(endDate) : null;
             
             String tenantId = TenantContextHolder.getTenantId();
+            if (tenantId == null || tenantId.isEmpty()) {
+                throw new IllegalArgumentException("테넌트 정보가 없습니다. 로그아웃 후 다시 로그인해 주세요.");
+            }
             
             log.info("📊 전체 스케줄 수 조회 중...");
             long totalSchedules;
@@ -3030,7 +3111,8 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
             } else if (end != null) {
                 totalSchedules = scheduleRepository.countByDateLessThanEqual(tenantId, end);
             } else {
-                totalSchedules = scheduleRepository.count();
+                // 날짜 없음(FE 기본 호출): 테넌트 스코프 카운트 (전역 count() 금지)
+                totalSchedules = scheduleRepository.countByTenantId(tenantId);
             }
             statistics.put("totalSchedules", totalSchedules);
             log.info("📊 전체 스케줄 수: {}", totalSchedules);
@@ -3063,13 +3145,11 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
                 cancelledSchedules = scheduleRepository.countByStatusAndDateLessThanEqual(tenantId, ScheduleStatus.CANCELLED, end);
                 inProgressSchedules = scheduleRepository.countByStatusAndDateLessThanEqual(tenantId, ScheduleStatus.IN_PROGRESS, end);
             } else {
-                // ⚠️ 표준화 2025-12-05: 하드코딩된 상태값을 공통코드에서 동적 조회하세요. CommonCodeService 사용
-                bookedSchedules = scheduleRepository.countByStatus(tenantId, ScheduleStatus.BOOKED.name());
-                // ⚠️ 표준화 2025-12-05: 하드코딩된 상태값을 공통코드에서 동적 조회하세요. CommonCodeService 사용
-                completedSchedules = scheduleRepository.countByStatus(tenantId, ScheduleStatus.COMPLETED.name());
-                // ⚠️ 표준화 2025-12-05: 하드코딩된 상태값을 공통코드에서 동적 조회하세요. CommonCodeService 사용
-                cancelledSchedules = scheduleRepository.countByStatus(tenantId, ScheduleStatus.CANCELLED.name());
-                inProgressSchedules = scheduleRepository.countByStatus(tenantId, ScheduleStatus.IN_PROGRESS.name());
+                // 날짜 없음(FE 기본 호출): enum 바인딩 (String .name() 금지 — JPQL 타입 불일치 500)
+                bookedSchedules = scheduleRepository.countByStatus(tenantId, ScheduleStatus.BOOKED);
+                completedSchedules = scheduleRepository.countByStatus(tenantId, ScheduleStatus.COMPLETED);
+                cancelledSchedules = scheduleRepository.countByStatus(tenantId, ScheduleStatus.CANCELLED);
+                inProgressSchedules = scheduleRepository.countByStatus(tenantId, ScheduleStatus.IN_PROGRESS);
             }
             
             statistics.put("bookedSchedules", bookedSchedules);
@@ -3159,6 +3239,8 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
             log.info("✅ 관리자용 스케줄 통계 조회 완료: 총 {}개 스케줄", totalSchedules);
             return statistics;
             
+        } catch (IllegalArgumentException e) {
+            throw e;
         } catch (Exception e) {
             log.error("❌ 관리자용 스케줄 통계 조회 실패: {}", e.getMessage(), e);
             throw new RuntimeException("통계 조회 중 오류가 발생했습니다: " + e.getMessage(), e);
@@ -4800,52 +4882,39 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
             return;
         }
         Integer restoredSequence = schedule.getSessionSequence();
-        boolean restored = false;
-        ConsultantClientMapping restoredMapping = null;
-        Integer remBefore = null;
-        Integer usedBefore = null;
-        String beforeStateJson = null;
-        try {
-            ConsultantClientMapping mapping = resolveMappingForConsumedSessionRestore(
-                    tenantId, schedule, consultantId, clientId);
-            if (mapping == null) {
-                log.warn("⚠️ 회기 복원 대상 매핑 없음: scheduleId={}, consultantId={}, clientId={}",
-                        schedule.getId(), consultantId, clientId);
-                return;
-            }
-            if (MappingPaymentScheduleGate.blocksSessionConsumeFallback(
-                    mapping.getStatus(), mapping.getPaymentTiming())) {
-                clearScheduleSessionSequence(schedule);
-                log.info("가예약 회차 해제(잔여 복원 없음): scheduleId={}, mappingId={}, remaining={}",
-                        schedule.getId(), mapping.getId(), mapping.getRemainingSessions());
-                return;
-            }
-            if (!scheduleConsumedSessionOnMapping(mapping, schedule)) {
-                if (schedule.getMappingId() != null) {
-                    clearScheduleSessionSequence(schedule);
-                    log.info("회기 미차감 일정 취소 — 원복 없음: scheduleId={}, mappingId={}, sequence={}, used={}",
-                            schedule.getId(), mapping.getId(), restoredSequence, mapping.getUsedSessions());
-                }
-                return;
-            }
-            remBefore = mapping.getRemainingSessions();
-            usedBefore = mapping.getUsedSessions();
-            beforeStateJson = serializeSessionSnapshot(mapping);
-            mapping.restoreSession();
-            mappingRepository.save(mapping);
+        ConsultantClientMapping mapping = resolveMappingForConsumedSessionRestore(
+                tenantId, schedule, consultantId, clientId);
+        if (mapping == null) {
+            log.warn("⚠️ 회기 복원 대상 매핑 없음: scheduleId={}, consultantId={}, clientId={}",
+                    schedule.getId(), consultantId, clientId);
+            return;
+        }
+        if (MappingPaymentScheduleGate.blocksSessionConsumeFallback(
+                mapping.getStatus(), mapping.getPaymentTiming())) {
             clearScheduleSessionSequence(schedule);
-            restored = true;
-            restoredMapping = mapping;
-            log.info("✅ 예약 취소로 회기 1회 복원: scheduleId={}, mappingId={}, clearedSessionSequence={}, 남은 회기={}",
-                    schedule.getId(), mapping.getId(), restoredSequence, mapping.getRemainingSessions());
-        } catch (Exception e) {
-            log.warn("회기 복원 처리 실패(취소는 계속): scheduleId={}, {}", schedule.getId(), e.getMessage(), e);
+            log.info("가예약 회차 해제(잔여 복원 없음): scheduleId={}, mappingId={}, remaining={}",
+                    schedule.getId(), mapping.getId(), mapping.getRemainingSessions());
+            return;
         }
-        // client_event 는 restore warn-ignore catch 밖에서 실패 전파 → 부모 TX 롤백
-        if (restored && restoredMapping != null) {
-            recordClientSessionRestored(tenantId, clientId, restoredMapping, schedule.getId(),
-                    remBefore, usedBefore, beforeStateJson);
+        if (!scheduleConsumedSessionOnMapping(mapping, schedule)) {
+            if (schedule.getMappingId() != null) {
+                clearScheduleSessionSequence(schedule);
+                log.info("회기 미차감 일정 취소 — 원복 없음: scheduleId={}, mappingId={}, sequence={}, used={}",
+                        schedule.getId(), mapping.getId(), restoredSequence, mapping.getUsedSessions());
+            }
+            return;
         }
+        Integer remBefore = mapping.getRemainingSessions();
+        Integer usedBefore = mapping.getUsedSessions();
+        String beforeStateJson = serializeSessionSnapshot(mapping);
+        mapping.restoreSession();
+        mappingRepository.save(mapping);
+        clearScheduleSessionSequence(schedule);
+        log.info("✅ 예약 취소로 회기 1회 복원: scheduleId={}, mappingId={}, clearedSessionSequence={}, 남은 회기={}",
+                schedule.getId(), mapping.getId(), restoredSequence, mapping.getRemainingSessions());
+        // 복원 실패는 상위로 전파해 cancelSchedule TX 롤백. client_event 실패도 동일.
+        recordClientSessionRestored(tenantId, clientId, mapping, schedule.getId(),
+                remBefore, usedBefore, beforeStateJson);
     }
 
     /**
@@ -5193,6 +5262,18 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
                 || clientRoleCode.equalsIgnoreCase(userRole);
     }
 
+    /**
+     * date/date-range 등 CLIENT·미지원 조회 역할을 HTTP 500 대신 400으로 표면화한다.
+     *
+     * @param userId 요청 사용자 PK
+     * @param userRole 요청 역할 문자열
+     * @throws IllegalArgumentException 항상 (호출부가 분기 끝에서만 사용)
+     */
+    private void rejectUnsupportedScheduleQueryRole(Long userId, String userRole) {
+        log.warn("❌ 지원하지 않는 스케줄 조회 역할: 사용자 {}, 역할 {}", userId, userRole);
+        throw new IllegalArgumentException("지원하지 않는 조회 역할입니다.");
+    }
+
      /**
      * 권한 기반 스케줄 조회 (상담사 이름 포함)
      */
@@ -5213,7 +5294,8 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
             log.info("👤 내담자 권한으로 자신의 스케줄만 조회: {}", userId);
             schedules = scheduleRepository.findByTenantIdAndClientId(tenantId, userId);
         } else {
-            throw new RuntimeException("스케줄 조회 권한이 없습니다.");
+            rejectUnsupportedScheduleQueryRole(userId, userRole);
+            schedules = new ArrayList<>();
         }
 
         return toScheduleResponsesWithVacations(
@@ -5277,7 +5359,8 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
             );
             schedulePage = scheduleRepository.findByTenantIdAndClientId(tenantId, userId, clientPageable);
         } else {
-            throw new RuntimeException("스케줄 조회 권한이 없습니다.");
+            rejectUnsupportedScheduleQueryRole(userId, userRole);
+            schedulePage = Page.empty(pageable);
         }
 
         Map<String, ConsultantClientMapping> mappingLookup =
@@ -6529,44 +6612,6 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
     
     
     @Override
-    public List<Schedule> getBranchSchedules(Long branchId, LocalDate startDate, LocalDate endDate) {
-        log.info("🏢 지점별 스케줄 조회: branchId={}, startDate={}, endDate={}", branchId, startDate, endDate);
-        
-        try {
-            String tenantId = TenantContextHolder.getTenantId();
-            if (tenantId == null) {
-                log.error("❌ tenantId가 설정되지 않았습니다");
-                return new ArrayList<>();
-            }
-            branchRepository.findByTenantIdAndId(tenantId, branchId)
-                .orElseThrow(() -> new IllegalArgumentException("지점을 찾을 수 없습니다: " + branchId));
-
-            List<User> consultants = userRepository.findByBranchAndRolesInAndIsDeletedFalseOrderByUserId(
-                tenantId, branchId, UserRole.getProfessionalProviderRoles());
-            if (consultants.isEmpty()) {
-                log.warn("지점에 상담사가 없습니다: branchId={}", branchId);
-                return new ArrayList<>();
-            }
-            
-            List<Schedule> allSchedules = new ArrayList<>();
-            for (User consultant : consultants) {
-                List<Schedule> consultantSchedules = scheduleRepository.findByConsultantIdAndDateBetween(
-                    consultant.getId(), startDate, endDate);
-                allSchedules.addAll(consultantSchedules);
-            }
-            
-            log.info("지점별 스케줄 조회 완료: branchId={}, 상담사 수={}, 스케줄 수={}", 
-                    branchId, consultants.size(), allSchedules.size());
-            
-            return allSchedules;
-            
-        } catch (Exception e) {
-            log.error("지점별 스케줄 조회 실패: branchId={}, error={}", branchId, e.getMessage(), e);
-            throw new RuntimeException("지점별 스케줄 조회 중 오류가 발생했습니다: " + e.getMessage());
-        }
-    }
-    
-    @Override
     public List<Schedule> getBranchConsultantSchedules(Long branchId, Long consultantId, LocalDate startDate, LocalDate endDate) {
         log.info("🏢 지점별 상담사 스케줄 조회: branchId={}, consultantId={}, startDate={}, endDate={}", 
                 branchId, consultantId, startDate, endDate);
@@ -6594,51 +6639,6 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
             log.error("지점별 상담사 스케줄 조회 실패: branchId={}, consultantId={}, error={}", 
                     branchId, consultantId, e.getMessage(), e);
             throw new RuntimeException("지점별 상담사 스케줄 조회 중 오류가 발생했습니다: " + e.getMessage());
-        }
-    }
-    
-    @Override
-    public Map<String, Object> getBranchScheduleStatistics(Long branchId, LocalDate startDate, LocalDate endDate) {
-        log.info("📊 지점별 스케줄 통계 조회: branchId={}, startDate={}, endDate={}", branchId, startDate, endDate);
-        
-        try {
-            List<Schedule> schedules = getBranchSchedules(branchId, startDate, endDate);
-            
-            Map<String, Object> statistics = new HashMap<>();
-            statistics.put("branchId", branchId);
-            statistics.put("startDate", startDate);
-            statistics.put("endDate", endDate);
-            statistics.put("totalSchedules", schedules.size());
-            
-            long completedCount = schedules.stream()
-                .filter(s -> "완료".equals(s.getStatus()))
-                .count();
-            long pendingCount = schedules.stream()
-                .filter(s -> "대기".equals(s.getStatus()))
-                .count();
-            long cancelledCount = schedules.stream()
-                .filter(s -> "취소".equals(s.getStatus()))
-                .count();
-            
-            statistics.put("completedSchedules", completedCount);
-            statistics.put("pendingSchedules", pendingCount);
-            statistics.put("cancelledSchedules", cancelledCount);
-            
-            Map<Long, Long> consultantStats = schedules.stream()
-                .collect(Collectors.groupingBy(
-                    Schedule::getConsultantId,
-                    Collectors.counting()
-                ));
-            statistics.put("consultantStatistics", consultantStats);
-            
-            log.info("지점별 스케줄 통계 완료: branchId={}, 총 스케줄={}, 완료={}, 대기={}, 취소={}", 
-                    branchId, schedules.size(), completedCount, pendingCount, cancelledCount);
-            
-            return statistics;
-            
-        } catch (Exception e) {
-            log.error("지점별 스케줄 통계 조회 실패: branchId={}, error={}", branchId, e.getMessage(), e);
-            throw new RuntimeException("지점별 스케줄 통계 조회 중 오류가 발생했습니다: " + e.getMessage());
         }
     }
     
@@ -6685,101 +6685,6 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         } catch (Exception e) {
             log.error("지점별 상담사 스케줄 현황 조회 실패: branchId={}, error={}", branchId, e.getMessage(), e);
             throw new RuntimeException("지점별 상담사 스케줄 현황 조회 중 오류가 발생했습니다: " + e.getMessage());
-        }
-    }
-    
-    @Override
-    public Schedule createBranchSchedule(Long branchId, Schedule schedule) {
-        log.info("🏢 지점별 스케줄 생성: branchId={}, schedule={}", branchId, schedule.getTitle());
-        requireCreateStartNotInPast(schedule.getDate(), schedule.getStartTime());
-        
-        try {
-            String tenantId = TenantContextHolder.getTenantId();
-            if (tenantId == null) {
-                throw new IllegalArgumentException("tenantId가 설정되지 않았습니다");
-            }
-            if (schedule.getConsultantId() != null) {
-                User consultant = userRepository.findByTenantIdAndId(tenantId, schedule.getConsultantId())
-                    .orElseThrow(() -> new IllegalArgumentException("상담사를 찾을 수 없습니다: " + schedule.getConsultantId()));
-                
-                if (consultant.getBranchId() == null || !consultant.getBranchId().equals(branchId)) {
-                    throw new IllegalArgumentException("상담사가 해당 지점에 속하지 않습니다: consultantId=" + schedule.getConsultantId() + ", branchId=" + branchId);
-                }
-            }
-            
-            Schedule savedSchedule = scheduleRepository.save(schedule);
-            
-            log.info("지점별 스케줄 생성 완료: branchId={}, scheduleId={}", branchId, savedSchedule.getId());
-            
-            return savedSchedule;
-            
-        } catch (Exception e) {
-            log.error("지점별 스케줄 생성 실패: branchId={}, error={}", branchId, e.getMessage(), e);
-            throw new RuntimeException("지점별 스케줄 생성 중 오류가 발생했습니다: " + e.getMessage());
-        }
-    }
-    
-    @Override
-    public Schedule updateBranchSchedule(Long branchId, Long scheduleId, Schedule schedule) {
-        log.info("🏢 지점별 스케줄 수정: branchId={}, scheduleId={}", branchId, scheduleId);
-        
-        try {
-            String tenantId = TenantContextHolder.getTenantId();
-            if (tenantId == null) {
-                throw new IllegalArgumentException("tenantId가 설정되지 않았습니다");
-            }
-            Schedule existingSchedule = scheduleRepository.findByTenantIdAndId(tenantId, scheduleId)
-                .orElseThrow(() -> new IllegalArgumentException("스케줄을 찾을 수 없습니다: " + scheduleId));
-            
-            if (existingSchedule.getConsultantId() != null) {
-                User consultant = userRepository.findByTenantIdAndId(tenantId, existingSchedule.getConsultantId())
-                    .orElseThrow(() -> new IllegalArgumentException("상담사를 찾을 수 없습니다: " + existingSchedule.getConsultantId()));
-                
-                if (consultant.getBranchId() == null || !consultant.getBranchId().equals(branchId)) {
-                    throw new IllegalArgumentException("상담사가 해당 지점에 속하지 않습니다: consultantId=" + existingSchedule.getConsultantId() + ", branchId=" + branchId);
-                }
-            }
-            
-            Schedule updatedSchedule = updateSchedule(scheduleId, schedule);
-            
-            log.info("지점별 스케줄 수정 완료: branchId={}, scheduleId={}", branchId, scheduleId);
-            
-            return updatedSchedule;
-            
-        } catch (Exception e) {
-            log.error("지점별 스케줄 수정 실패: branchId={}, scheduleId={}, error={}", branchId, scheduleId, e.getMessage(), e);
-            throw new RuntimeException("지점별 스케줄 수정 중 오류가 발생했습니다: " + e.getMessage());
-        }
-    }
-    
-    @Override
-    public void deleteBranchSchedule(Long branchId, Long scheduleId) {
-        log.info("🏢 지점별 스케줄 삭제: branchId={}, scheduleId={}", branchId, scheduleId);
-        
-        try {
-            String tenantId = TenantContextHolder.getTenantId();
-            if (tenantId == null) {
-                throw new IllegalArgumentException("tenantId가 설정되지 않았습니다");
-            }
-            Schedule existingSchedule = scheduleRepository.findByTenantIdAndId(tenantId, scheduleId)
-                .orElseThrow(() -> new IllegalArgumentException("스케줄을 찾을 수 없습니다: " + scheduleId));
-            
-            if (existingSchedule.getConsultantId() != null) {
-                User consultant = userRepository.findByTenantIdAndId(tenantId, existingSchedule.getConsultantId())
-                    .orElseThrow(() -> new IllegalArgumentException("상담사를 찾을 수 없습니다: " + existingSchedule.getConsultantId()));
-                
-                if (consultant.getBranchId() == null || !consultant.getBranchId().equals(branchId)) {
-                    throw new IllegalArgumentException("상담사가 해당 지점에 속하지 않습니다: consultantId=" + existingSchedule.getConsultantId() + ", branchId=" + branchId);
-                }
-            }
-            
-            scheduleRepository.deleteById(scheduleId);
-            
-            log.info("지점별 스케줄 삭제 완료: branchId={}, scheduleId={}", branchId, scheduleId);
-            
-        } catch (Exception e) {
-            log.error("지점별 스케줄 삭제 실패: branchId={}, scheduleId={}, error={}", branchId, scheduleId, e.getMessage(), e);
-            throw new RuntimeException("지점별 스케줄 삭제 중 오류가 발생했습니다: " + e.getMessage());
         }
     }
     
@@ -7081,6 +6986,20 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
             log.info("일정 시작 전 완료 요청 거부: scheduleId={}", schedule.getId());
             throw new ScheduleSessionNotStartedException(schedule.getId());
         }
+    }
+
+    /**
+     * 즉시 예약 SMS D-N 판정용 오늘 날짜.
+     * {@link ScheduleSessionStartGate#now} 와 동일하게 sessionStartClock·zone 을 사용한다.
+     *
+     * @return 설정 시간대 기준 오늘
+     */
+    private LocalDate sessionStartLocalDate() {
+        ZoneId zone = ScheduleSessionStartGate.resolveZone(sessionStartZoneId);
+        if (sessionStartClock != null) {
+            return LocalDate.now(sessionStartClock.withZone(zone));
+        }
+        return LocalDate.now(zone);
     }
 
     /**

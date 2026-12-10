@@ -10,6 +10,10 @@
 #   FLYWAY_HEALTH_REQUIRED_COLUMN   information_schema 컬럼 검사
 #                                   (기본 payments.verify_unknown_exhausted_last_polled_at)
 #   FLYWAY_HEALTH_MYSQL_BIN         mysql 클라이언트 경로 (테스트용 mock)
+#   FLYWAY_HEALTH_REPO_MAX_VERSION  레포 migration 최대 version (예: 20261207.002).
+#                                   설정 시 DB 최신 version 과 비교·보고. 미설정 시 스킵.
+#   FLYWAY_HEALTH_FAIL_ON_DB_AHEAD  1/true/yes 이고 DB max > repo max(비교 가능)이면 exit 1.
+#                                   기본(미설정)은 보고만 하고 실패하지 않음.
 #
 # DB_* 로드는 호출 전 load-deploy-db-env.sh 를 source 한다 (본 스크립트는 덮어쓰지 않음).
 # 인증: mysql-deploy-client.sh (--defaults-extra-file). -p / MYSQL_PWD+sudo -E 금지.
@@ -18,7 +22,7 @@
 #   0  — 검사 통과
 #   1  — connection failure / flyway_schema_history 없음 / 필수 version·column 누락 /
 #        success=0 / DB env 누락 / mysql 없음 / malformed version / bare column /
-#        (워크플로) env·스크립트 누락
+#        DB ahead(옵션 fail-on) / (워크플로) env·스크립트 누락
 #
 # 비밀번호는 절대 echo 하지 않는다.
 set -euo pipefail
@@ -215,6 +219,45 @@ if [ "${col_cnt:-0}" = "0" ]; then
   exit 1
 fi
 echo "✅ 필수 컬럼 존재: ${REQUIRED_COLUMN}"
+
+# --- 선택: 레포 max vs DB 최신 version (ahead 보고 / 옵션 fail) ---
+REPO_MAX_RAW="${FLYWAY_HEALTH_REPO_MAX_VERSION:-}"
+FAIL_ON_DB_AHEAD="$(printf '%s' "${FLYWAY_HEALTH_FAIL_ON_DB_AHEAD:-}" | tr '[:upper:]' '[:lower:]')"
+if [ -n "$REPO_MAX_RAW" ]; then
+  REPO_MAX_NORM="$(printf '%s' "$REPO_MAX_RAW" | tr '_' '.' | tr -d '[:space:]')"
+  echo "📋 레포 max version: ${REPO_MAX_NORM} (raw=${REPO_MAX_RAW})"
+  if ! mysql_query "SELECT version FROM flyway_schema_history WHERE success = 1 ORDER BY installed_rank DESC LIMIT 1;"; then
+    echo "⚠️ DB 최신 version 조회 실패 exit=${MYSQL_LAST_CODE} — ahead 비교 스킵(보고만)"
+    [ -n "$MYSQL_LAST_STDERR" ] && echo "   mysql stderr: $MYSQL_LAST_STDERR"
+  else
+    DB_MAX_RAW="$(printf '%s' "$MYSQL_LAST_STDOUT" | head -1 | tr -d '[:space:]')"
+    DB_MAX_NORM="$(printf '%s' "$DB_MAX_RAW" | tr '_' '.')"
+    echo "📋 DB 최신 version(installed_rank DESC): ${DB_MAX_NORM:-"(empty)"} (raw=${DB_MAX_RAW:-"(empty)"})"
+    if [ -z "$DB_MAX_NORM" ] || [ -z "$REPO_MAX_NORM" ]; then
+      echo "⚠️ ahead 비교 불가(빈 version) — 보고만, 실패하지 않음"
+    elif [[ "$REPO_MAX_NORM" =~ ^[0-9]{8}\.[0-9]+$ ]] && [[ "$DB_MAX_NORM" =~ ^[0-9]{8}\.[0-9]+$ ]]; then
+      if [[ "$DB_MAX_NORM" > "$REPO_MAX_NORM" ]]; then
+        echo "⚠️ DB version 이 레포 max 보다 앞섬 (db=${DB_MAX_NORM} repo=${REPO_MAX_NORM})"
+        case "$FAIL_ON_DB_AHEAD" in
+          1|true|yes)
+            echo "❌ FLYWAY_HEALTH_FAIL_ON_DB_AHEAD=${FLYWAY_HEALTH_FAIL_ON_DB_AHEAD} — DB ahead 치명"
+            mysql_deploy_cleanup
+            exit 1
+            ;;
+          *)
+            echo "ℹ️ FLYWAY_HEALTH_FAIL_ON_DB_AHEAD 미활성 — 보고만, 계속"
+            ;;
+        esac
+      elif [[ "$DB_MAX_NORM" == "$REPO_MAX_NORM" ]]; then
+        echo "✅ DB 최신 version == 레포 max (${DB_MAX_NORM})"
+      else
+        echo "✅ DB 최신 version <= 레포 max (db=${DB_MAX_NORM} repo=${REPO_MAX_NORM})"
+      fi
+    else
+      echo "⚠️ ahead 비교 형식 불일치(레포=${REPO_MAX_NORM}, DB=${DB_MAX_NORM}) — 보고만, 실패하지 않음"
+    fi
+  fi
+fi
 
 mysql_deploy_cleanup
 echo "✅ Flyway 스키마 헬스 점검 완료"

@@ -27,8 +27,11 @@ import com.coresolution.consultation.service.support.DeferredExternalCalls;
 import com.coresolution.core.context.TenantContextHolder;
 import com.coresolution.core.security.TenantAccessControlService;
 import com.coresolution.core.service.DashboardIntegrationService;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -65,6 +68,9 @@ class ScheduleServiceImplConfirmScheduleAlimTalkTest {
     private static final Long SCHEDULE_ID = 50L;
     private static final Long CONSULTANT_USER_ID = 11L;
     private static final Long CLIENT_USER_ID = 22L;
+    private static final ZoneId ZONE = ZoneId.of("Asia/Seoul");
+    /** 서버 시계 고정: 2026-12-07 12:00 KST. */
+    private static final Instant NOW = Instant.parse("2026-12-07T03:00:00Z");
 
     @Mock
     private ScheduleRepository scheduleRepository;
@@ -119,6 +125,7 @@ class ScheduleServiceImplConfirmScheduleAlimTalkTest {
     @BeforeEach
     void setUp() {
         TenantContextHolder.setTenantId(TENANT_ID);
+        scheduleService.useSessionStartClock(Clock.fixed(NOW, ZONE));
     }
 
     @AfterEach
@@ -127,17 +134,9 @@ class ScheduleServiceImplConfirmScheduleAlimTalkTest {
     }
 
     @Test
-    @DisplayName("confirmSchedule 성공 시 내담자 User가 있으면 sendConsultationConfirmed 호출")
+    @DisplayName("confirmSchedule 성공 시 시작 전 일정이면 sendConsultationConfirmed 호출")
     void confirmSchedule_dispatchesNotificationWhenClientUserExists() {
-        Schedule schedule = new Schedule();
-        schedule.setId(SCHEDULE_ID);
-        schedule.setTenantId(TENANT_ID);
-        schedule.setStatus(ScheduleStatus.BOOKED);
-        schedule.setConsultantId(CONSULTANT_USER_ID);
-        schedule.setClientId(CLIENT_USER_ID);
-        schedule.setDate(LocalDate.of(2026, 5, 1));
-        schedule.setStartTime(LocalTime.of(10, 0));
-        schedule.setEndTime(LocalTime.of(11, 0));
+        Schedule schedule = bookedSchedule(LocalDate.of(2026, 12, 10), LocalTime.of(10, 0));
 
         User consultantUser = new User();
         consultantUser.setId(CONSULTANT_USER_ID);
@@ -165,8 +164,41 @@ class ScheduleServiceImplConfirmScheduleAlimTalkTest {
         verify(notificationService).sendConsultationConfirmed(
             eq(clientUser),
             eq("이상담"),
-            eq("2026-05-01"),
+            eq(""),
+            eq("2026-12-10"),
             eq("10:00-11:00"));
+        verify(mobilePushDispatchService).dispatchBookingConfirmed(
+                eq(TENANT_ID), any(Schedule.class), isNull());
+    }
+
+    @Test
+    @DisplayName("confirmSchedule — 시작 경과 일정이면 SMS 미발송·푸시는 유지·CONFIRMED")
+    void confirmSchedule_pastSchedule_skipsSmsButKeepsPush() {
+        Schedule schedule = bookedSchedule(LocalDate.of(2026, 12, 6), LocalTime.of(10, 0));
+
+        User consultantUser = new User();
+        consultantUser.setId(CONSULTANT_USER_ID);
+        consultantUser.setName("enc-name-c");
+        User clientUser = new User();
+        clientUser.setId(CLIENT_USER_ID);
+        clientUser.setName("enc-name-cl");
+
+        when(scheduleRepository.findByTenantIdAndIdForUpdate(eq(TENANT_ID), eq(SCHEDULE_ID)))
+                .thenReturn(Optional.of(schedule));
+        when(scheduleRepository.save(any(Schedule.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(userRepository.findByTenantIdAndId(eq(TENANT_ID), eq(CLIENT_USER_ID)))
+                .thenReturn(Optional.of(clientUser));
+        when(userRepository.findByTenantIdAndId(eq(TENANT_ID), eq(CONSULTANT_USER_ID)))
+                .thenReturn(Optional.of(consultantUser));
+        Map<String, String> consultantDecrypted = new HashMap<>();
+        consultantDecrypted.put("name", "이상담");
+        when(userPersonalDataCacheService.getDecryptedUserData(eq(consultantUser))).thenReturn(consultantDecrypted);
+
+        var result = scheduleService.confirmSchedule(SCHEDULE_ID, "관리자 확인", null);
+
+        assertThat(result.schedule().getStatus()).isEqualTo(ScheduleStatus.CONFIRMED);
+        assertThat(result.transitioned()).isTrue();
+        verify(notificationService, never()).sendConsultationConfirmed(any(), any(), any(), any(), any());
         verify(mobilePushDispatchService).dispatchBookingConfirmed(
                 eq(TENANT_ID), any(Schedule.class), isNull());
     }
@@ -187,13 +219,13 @@ class ScheduleServiceImplConfirmScheduleAlimTalkTest {
 
         scheduleService.confirmSchedule(SCHEDULE_ID, "메모", null);
 
-        verify(notificationService, never()).sendConsultationConfirmed(any(), any(), any(), any());
+        verify(notificationService, never()).sendConsultationConfirmed(any(), any(), any(), any(), any());
     }
 
     @Test
     @DisplayName("DeferredExternalCalls 구간이면 확정 반환 뒤에 알림을 보낸다")
     void confirmSchedule_defersNotificationUntilAfterActionReturns() {
-        Schedule schedule = bookedSchedule();
+        Schedule schedule = bookedSchedule(LocalDate.of(2026, 12, 10), LocalTime.of(10, 0));
         User consultantUser = new User();
         consultantUser.setId(CONSULTANT_USER_ID);
         consultantUser.setName("enc-name-c");
@@ -216,7 +248,7 @@ class ScheduleServiceImplConfirmScheduleAlimTalkTest {
         org.mockito.Mockito.doAnswer(inv -> {
             events.add("notify");
             return true;
-        }).when(notificationService).sendConsultationConfirmed(any(), any(), any(), any());
+        }).when(notificationService).sendConsultationConfirmed(any(), any(), any(), any(), any());
 
         DeferredExternalCalls.run(() -> {
             scheduleService.confirmSchedule(SCHEDULE_ID, "관리자 확인", null);
@@ -226,16 +258,16 @@ class ScheduleServiceImplConfirmScheduleAlimTalkTest {
         assertThat(events).containsExactly("after-confirm", "notify");
     }
 
-    private Schedule bookedSchedule() {
+    private Schedule bookedSchedule(LocalDate date, LocalTime start) {
         Schedule schedule = new Schedule();
         schedule.setId(SCHEDULE_ID);
         schedule.setTenantId(TENANT_ID);
         schedule.setStatus(ScheduleStatus.BOOKED);
         schedule.setConsultantId(CONSULTANT_USER_ID);
         schedule.setClientId(CLIENT_USER_ID);
-        schedule.setDate(LocalDate.of(2026, 5, 1));
-        schedule.setStartTime(LocalTime.of(10, 0));
-        schedule.setEndTime(LocalTime.of(11, 0));
+        schedule.setDate(date);
+        schedule.setStartTime(start);
+        schedule.setEndTime(start.plusHours(1));
         return schedule;
     }
 }

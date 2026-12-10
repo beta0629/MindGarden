@@ -211,7 +211,7 @@ class ScheduleChangeNotificationDebounceServiceImplTest {
 
         assertThat(processed).isEqualTo(1);
         verify(notificationService).sendScheduleChanged(
-                eq(client), any(), eq("2026-05-20 10:00"), eq("2026-05-22 16:00"));
+                eq(client), any(), eq(""), eq("2026-05-20 10:00"), eq("2026-05-22 16:00"));
         assertThat(pending.getStatus()).isEqualTo(ScheduleChangeNotificationPendingStatus.SENT);
         assertThat(pending.getSlotVersion()).isEqualTo("2026-05-22|16:00|17:00");
     }
@@ -244,7 +244,7 @@ class ScheduleChangeNotificationDebounceServiceImplTest {
         int processed = service.processDuePending();
 
         assertThat(processed).isEqualTo(1);
-        verify(notificationService, never()).sendScheduleChanged(any(), any(), any(), any());
+        verify(notificationService, never()).sendScheduleChanged(any(), any(), any(), any(), any());
         assertThat(pending.getStatus()).isEqualTo(ScheduleChangeNotificationPendingStatus.SKIPPED_CANCELLED);
     }
 
@@ -281,7 +281,7 @@ class ScheduleChangeNotificationDebounceServiceImplTest {
         int processed = service.processDuePending();
 
         assertThat(processed).isEqualTo(1);
-        verify(notificationService, never()).sendScheduleChanged(any(), any(), any(), any());
+        verify(notificationService, never()).sendScheduleChanged(any(), any(), any(), any(), any());
         assertThat(pending.getStatus()).isEqualTo(ScheduleChangeNotificationPendingStatus.SKIPPED_DUPLICATE);
     }
 }

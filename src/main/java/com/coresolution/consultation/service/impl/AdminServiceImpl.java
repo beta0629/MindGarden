@@ -7201,7 +7201,8 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
     public Optional<MappingPackageErpSyncPlan> planMappingPackageErpSync(Long id,
             ConsultantClientMappingCreateRequest dto, String updatedBy) {
         ConsultantClientMapping mapping = mappingRepository.findByTenantIdAndId(getTenantId(), id)
-                .orElseThrow(() -> new RuntimeException(AdminServiceUserFacingMessages.MSG_MAPPING_NOT_FOUND));
+                .orElseThrow(() -> new EntityNotFoundException(
+                        AdminServiceUserFacingMessages.MSG_MAPPING_NOT_FOUND));
         if (dto.getStatus() != null) {
             ConsultantClientMapping.MappingStatus.valueOf(dto.getStatus());
         }
@@ -7245,7 +7246,8 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
     @Transactional(readOnly = true)
     public void assertMappingSessionUpdate(Long id, ConsultantClientMappingCreateRequest dto) {
         ConsultantClientMapping mapping = mappingRepository.findByTenantIdAndId(getTenantId(), id)
-                .orElseThrow(() -> new RuntimeException(AdminServiceUserFacingMessages.MSG_MAPPING_NOT_FOUND));
+                .orElseThrow(() -> new EntityNotFoundException(
+                        AdminServiceUserFacingMessages.MSG_MAPPING_NOT_FOUND));
         assertMappingSessionUpdateDryRun(id, mapping, dto);
     }
 
@@ -7292,7 +7294,8 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
     private ConsultantClientMappingResponse applyMappingUpdate(Long id, ConsultantClientMappingCreateRequest dto,
             String updatedBy) {
         ConsultantClientMapping mapping = mappingRepository.findByTenantIdAndId(getTenantId(), id)
-                .orElseThrow(() -> new RuntimeException(AdminServiceUserFacingMessages.MSG_MAPPING_NOT_FOUND));
+                .orElseThrow(() -> new EntityNotFoundException(
+                        AdminServiceUserFacingMessages.MSG_MAPPING_NOT_FOUND));
         
         log.info("🔄 매핑 정보 수정: id={}, packageName={}, packagePrice={}, totalSessions={}, consultantId={}", 
                 id, dto.getPackageName(), dto.getPackagePrice(), dto.getTotalSessions(), dto.getConsultantId());
@@ -7741,26 +7744,27 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         String tenantId = getTenantId();
         
         User consultant = userRepository.findByTenantIdAndId(tenantId, consultantId)
-                .orElseThrow(() -> new RuntimeException(AdminServiceUserFacingMessages.MSG_CONSULTANT_NOT_FOUND));
-        
+                .orElseThrow(() -> new EntityNotFoundException(
+                        AdminServiceUserFacingMessages.MSG_CONSULTANT_NOT_FOUND));
+
         if (consultant.getRole() == null || !consultant.getRole().isProfessionalProvider()) {
-            throw new RuntimeException(AdminServiceUserFacingMessages.MSG_NOT_CONSULTANT_USER);
+            throw new EntityNotFoundException(AdminServiceUserFacingMessages.MSG_CONSULTANT_NOT_FOUND);
         }
-        
+
         String terminatedStatus = getMappingStatusCode("TERMINATED");
         List<ConsultantClientMapping> activeMappings = mappingRepository.findByTenantId(tenantId).stream()
             .filter(mapping -> mapping.getConsultant().getId().equals(consultantId))
                 .filter(mapping -> !mapping.getStatus().name().equals(terminatedStatus))
                 .collect(Collectors.toList());
-        
+
         String bookedStatus = getScheduleStatusCode("BOOKED");
         String confirmedStatus = getScheduleStatusCode("CONFIRMED");
         List<Schedule> futureSchedules = scheduleRepository.findByTenantIdAndConsultantIdAndDateGreaterThanEqual(tenantId, consultantId, LocalDate.now())
                 .stream()
-                .filter(schedule -> schedule.getStatus().name().equals(bookedStatus) || 
+                .filter(schedule -> schedule.getStatus().name().equals(bookedStatus) ||
                                   schedule.getStatus().name().equals(confirmedStatus))
                 .collect(Collectors.toList());
-        
+
         Map<String, Object> result = new HashMap<>();
         result.put("consultantId", consultantId);
         result.put("consultantName", consultant.getName());

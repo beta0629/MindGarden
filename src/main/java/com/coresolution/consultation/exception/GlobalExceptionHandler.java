@@ -11,6 +11,8 @@ import com.coresolution.consultation.constant.ApiRequestErrorMessages;
 import com.coresolution.consultation.constant.LifecycleState;
 import com.coresolution.consultation.constant.ServerErrorMessages;
 import com.coresolution.consultation.constant.ShopRefundConstants;
+import com.coresolution.consultation.service.support.ClientPathAccessGuard;
+import com.coresolution.consultation.util.AccessDeniedFallbackResolver;
 import com.coresolution.consultation.util.ClientMessageSanitizer;
 import com.coresolution.consultation.util.ScheduleSessionStartGate;
 import com.coresolution.consultation.util.ServerErrorResponses;
@@ -36,12 +38,14 @@ import org.springframework.core.NestedExceptionUtils;
 import org.springframework.core.convert.ConversionFailedException;
 import org.springframework.validation.BindException;
 import org.springframework.transaction.TransactionSystemException;
+import org.springframework.web.HttpMediaTypeNotAcceptableException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -591,13 +595,20 @@ public class GlobalExceptionHandler {
     /**
      * AccessDeniedException 처리 (권한 없음)
      * HTTP 403 Forbidden 응답
-     * 예외 메시지가 있으면 그대로 전달, 없으면 "접근 권한이 없습니다."
+     * 예외 메시지가 있으면 정제해 전달, Spring 기본 "Access Denied" 및 빈 메시지는
+     * GET 의 {@code @PreAuthorize} 에 따라
+     * {@link ClientPathAccessGuard#DENIAL_ADMIN_READ_ONLY} 또는
+     * {@link ClientPathAccessGuard#DENIAL_MANAGER_READ_ONLY} 로 치환한다.
+     * 명시적 DENIAL_* 한국어 메시지는 sanitizer 를 통과해 그대로 나간다.
      */
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<ErrorResponse> handleAccessDenied(AccessDeniedException e, HttpServletRequest request) {
         log.warn("Access denied: path={}, message={}", ApiUriSanitizer.forLogging(request.getRequestURI()), e.getMessage());
 
-        String message = clientSafeMessage(e.getMessage(), "접근 권한이 없습니다.");
+        String preAuthorize = AccessDeniedFallbackResolver.extractPreAuthorizeExpression(request);
+        String fallback = AccessDeniedFallbackResolver.resolveSpringAccessDeniedFallback(
+                request.getMethod(), preAuthorize);
+        String message = clientSafeMessage(e.getMessage(), fallback);
 
         ErrorResponse error = ErrorResponse.of(
             message,
@@ -1397,7 +1408,44 @@ public class GlobalExceptionHandler {
         log.debug("Static resource not found: {}", ApiUriSanitizer.forLogging(resourcePath));
         return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
     }
+
+    /**
+     * NoHandlerFoundException 처리 (매핑된 핸들러 없음).
+     * HTTP 404 — 스택·내부 경로 상세는 응답에 노출하지 않는다.
+     *
+     * @param e 예외
+     * @param request HTTP 요청
+     * @return 404 ErrorResponse
+     */
+    @ExceptionHandler(NoHandlerFoundException.class)
+    public ResponseEntity<ErrorResponse> handleNoHandlerFound(
+            NoHandlerFoundException e, HttpServletRequest request) {
+        log.debug("No handler found: path={}, method={}",
+                ApiUriSanitizer.forLogging(request.getRequestURI()), request.getMethod());
+        ErrorResponse error = ErrorResponse.of(
+                "요청한 리소스를 찾을 수 없습니다.",
+                "NOT_FOUND",
+                HttpStatus.NOT_FOUND.value(),
+                ApiUriSanitizer.forLogging(request.getRequestURI()),
+                request.getMethod()
+        );
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(error);
+    }
     
+    /**
+     * HttpMediaTypeNotAcceptableException 처리
+     * HTTP 406 Not Acceptable (예: produces=text/html 핸들러에 Accept: application/json 만 보낸 경우 500 이 아닌 406)
+     *
+     * <p>본문 없이 상태만 반환한다 — 핸들러가 생산할 수 없는 타입을 요청한 상황이라 오류 본문도 협상에 실패할 수 있다.</p>
+     */
+    @ExceptionHandler(HttpMediaTypeNotAcceptableException.class)
+    public ResponseEntity<Void> handleMediaTypeNotAcceptable(
+            HttpMediaTypeNotAcceptableException e, HttpServletRequest request) {
+        log.warn("Not acceptable media type: path={}, method={}",
+                ApiUriSanitizer.forLogging(request.getRequestURI()), request.getMethod());
+        return ResponseEntity.status(HttpStatus.NOT_ACCEPTABLE).build();
+    }
+
     /**
      * HttpRequestMethodNotSupportedException 처리
      * HTTP 405 Method Not Allowed (잘못된 HTTP 메서드는 500이 아닌 405)
@@ -1425,9 +1473,12 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleGeneric(Exception e, HttpServletRequest request) {
-        // NoResourceFoundException은 이미 처리되므로 여기서는 제외
+        // NoResourceFoundException / NoHandlerFoundException 은 404 로 이미 처리
         if (e instanceof NoResourceFoundException) {
             return handleNoResourceFound((NoResourceFoundException) e, request);
+        }
+        if (e instanceof NoHandlerFoundException) {
+            return handleNoHandlerFound((NoHandlerFoundException) e, request);
         }
         return sanitizedServerError("UNEXPECTED_ERROR", e, request);
     }

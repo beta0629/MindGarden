@@ -23,6 +23,7 @@ import {
   MAPPING_DATE_LABEL,
   resolveMappingPrimaryDateDisplay
 } from '../integrated-schedule/utils/mappingDateDisplay';
+import { MAPPING_STATUS_LABELS } from '../../../../constants/mapping';
 
 const formatDate = (dateString) => {
   if (!dateString) return 'N/A';
@@ -47,7 +48,7 @@ const resolveTableDatePresentation = (mapping) => {
   const text = formatDate(primary.date);
   if (primary.kind === MAPPING_DATE_KIND.FIRST_CONSULTATION) {
     const startLabel = primary.mappingStartDate
-      ? ` · 매핑 시작일 ${formatDate(primary.mappingStartDate)}`
+      ? ` · ${MAPPING_DATE_LABEL.MAPPING_START} ${formatDate(primary.mappingStartDate)}`
       : '';
     return {
       text,
@@ -133,7 +134,10 @@ const MappingTableView = ({
               mapping.erpTransactionId ||
               mapping.paymentConfirmed === true;
 
-            const statusLabel = statusInfo.label || mapping.status || 'N/A';
+            const statusLabel = statusInfo.label
+              || MAPPING_STATUS_LABELS[mapping.status]
+              || mapping.status
+              || 'N/A';
             const rawVariant = statusInfo.variant || 'secondary';
             let statusBadgeVariant = rawVariant;
             if (rawVariant === 'secondary') statusBadgeVariant = 'neutral';

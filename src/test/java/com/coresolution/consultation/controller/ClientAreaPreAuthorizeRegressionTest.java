@@ -38,8 +38,8 @@ import org.springframework.web.bind.annotation.RestController;
  *       {@link PreAuthorize} 필요</li>
  * </ul>
  *
- * <p>주의: {@code @Controller} (서블릿 뷰 컨트롤러, 예: {@code ClientDashboardController})
- * 는 본 회귀 가드 범위 밖. 별도 PR 에서 처리.</p>
+ * <p>주의: {@code @Controller} 서블릿 뷰 컨트롤러는 본 회귀 가드 범위 밖.
+ * (레거시 {@code ClientDashboardController} 는 2026-12-08 제거됨.)</p>
  *
  * @author MindGarden
  * @since 2026-06-14

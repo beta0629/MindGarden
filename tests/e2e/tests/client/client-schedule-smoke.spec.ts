@@ -1,7 +1,7 @@
 /**
  * 내담자 일정 화면 스모크: `/client/schedule` 진입·루트 testid 가시성
  *
- * 자격 증명 SSOT: `getClientWebLogin()` — 기본 `01086322121` / `godgod826!` (`.cursor/skills/core-solution-testing/SKILL.md`)
+ * 자격 증명 SSOT: `getClientWebLogin()` — 비밀번호는 `E2E_CLIENT_PASSWORD` / `TEST_CLIENT_PASSWORD` (`.cursor/skills/core-solution-testing/SKILL.md`, 값 기재 금지)
  *
  * testid (`ClientSchedule.js`): `client-schedule-page`
  */

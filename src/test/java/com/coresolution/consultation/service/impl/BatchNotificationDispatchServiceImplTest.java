@@ -623,6 +623,7 @@ class BatchNotificationDispatchServiceImplTest {
             MappingStatus.ACTIVE, null);
         when(mappingRepository.findByTenantIdAndId(TENANT_ID, MAPPING_ID))
             .thenReturn(Optional.of(mapping));
+        givenWelcomeFirstSchedule();
         givenIdempotencyNotExists();
         givenLoggerInsertSucceeds();
         givenAlimtalkMappingResolved();
@@ -652,6 +653,7 @@ class BatchNotificationDispatchServiceImplTest {
             MappingStatus.ACTIVE, null);
         when(mappingRepository.findByTenantIdAndId(TENANT_ID, MAPPING_ID))
             .thenReturn(Optional.of(mapping));
+        givenWelcomeFirstSchedule();
         givenIdempotencyNotExists();
         givenLoggerInsertSucceeds();
         givenAlimtalkMappingResolved();
@@ -673,6 +675,7 @@ class BatchNotificationDispatchServiceImplTest {
             MappingStatus.ACTIVE, null);
         when(mappingRepository.findByTenantIdAndId(TENANT_ID, MAPPING_ID))
             .thenReturn(Optional.of(mapping));
+        givenWelcomeFirstSchedule();
         givenIdempotencyNotExists();
         givenLoggerInsertSucceeds();
         givenAlimtalkMappingResolved();
@@ -722,6 +725,7 @@ class BatchNotificationDispatchServiceImplTest {
             .thenReturn(Optional.of(mapping));
         when(mappingRepository.findByTenantIdAndId(eq(TENANT_ID_B), eq(MAPPING_ID)))
             .thenReturn(Optional.of(mapping));
+        givenWelcomeFirstSchedule();
         givenIdempotencyNotExists();
         givenLoggerInsertSucceeds();
         givenAlimtalkMappingResolved();
@@ -755,6 +759,7 @@ class BatchNotificationDispatchServiceImplTest {
             MappingStatus.ACTIVE, null);
         when(mappingRepository.findByTenantIdAndId(TENANT_ID, MAPPING_ID))
             .thenReturn(Optional.of(mapping));
+        givenWelcomeFirstSchedule();
         when(sendLogRepository.existsByIdempotencyKey(eq(TENANT_ID),
             eq(BatchNotificationTemplateCodes.CLIENT_WELCOME_FIRST),
             eq(BatchNotificationTemplateCodes.TARGET_TYPE_USER),
@@ -885,6 +890,7 @@ class BatchNotificationDispatchServiceImplTest {
             MappingStatus.ACTIVE, null);
         when(mappingRepository.findByTenantIdAndId(TENANT_ID, MAPPING_ID))
             .thenReturn(Optional.of(mapping));
+        givenWelcomeFirstSchedule();
         givenIdempotencyNotExists();
         givenLoggerInsertSucceeds();
         when(templateMappingResolver.resolveSolapiTemplateId(eq(TENANT_ID), anyString()))
@@ -1206,8 +1212,25 @@ class BatchNotificationDispatchServiceImplTest {
             .koreanName(codeValue)
             .extraData("{\"value\":" + value + "}")
             .build();
-        when(commonCodeService.getCommonCodeByGroupAndValue(
-            NotificationBatchThresholdCodes.CODE_GROUP, codeValue)).thenReturn(code);
+        when(commonCodeService.getTenantCodeByGroupAndValue(
+            anyString(), eq(NotificationBatchThresholdCodes.CODE_GROUP), eq(codeValue)))
+            .thenReturn(Optional.of(code));
+        when(commonCodeService.getCoreCodeByGroupAndValue(
+            eq(NotificationBatchThresholdCodes.CODE_GROUP), eq(codeValue)))
+            .thenReturn(Optional.of(code));
+    }
+
+    private void givenWelcomeFirstSchedule() {
+        Schedule first = new Schedule();
+        first.setId(SCHEDULE_ID);
+        first.setTenantId(TENANT_ID);
+        first.setMappingId(MAPPING_ID);
+        first.setDate(LocalDate.of(2026, 12, 20));
+        first.setStartTime(LocalTime.of(14, 30));
+        when(scheduleRepository
+            .findFirstByTenantIdAndMappingIdAndIsDeletedFalseOrderByDateAscStartTimeAsc(
+                anyString(), eq(MAPPING_ID)))
+            .thenReturn(Optional.of(first));
     }
 
     private void givenTenantBusinessLandline(String tenantId, String landline) {

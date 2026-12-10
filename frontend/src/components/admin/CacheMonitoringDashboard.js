@@ -8,6 +8,7 @@ import { FaDatabase, FaChartLine, FaClock, FaMemory } from 'react-icons/fa';
 import { DataTransformer, PerformanceUtils } from '../../utils/performanceUtils';
 import { WIDGET_CONSTANTS } from '../../constants/widgetConstants';
 import notificationManager from '../../utils/notification';
+import csrfTokenManager from '../../utils/csrfTokenManager';
 import { useConfirm } from '../../hooks/useConfirm';
 import { runResourceLoad, softRefresh } from '../../utils/softRefresh';
 import '../../styles/unified-design-tokens.css';
@@ -60,7 +61,9 @@ const CacheMonitoringDashboard = () => {
 
     setClearLoading(true);
     try {
-      const response = await fetch(WIDGET_CONSTANTS.CACHE_MONITORING_WIDGET.API_ENDPOINTS.CLEAR_ALL, { method: 'DELETE' });
+      const response = await csrfTokenManager.delete(
+        WIDGET_CONSTANTS.CACHE_MONITORING_WIDGET.API_ENDPOINTS.CLEAR_ALL
+      );
       if (response.ok) {
         notificationManager.success(WIDGET_CONSTANTS.CACHE_MONITORING_WIDGET.MESSAGES.CLEAR_SUCCESS);
         softRefresh(fetchCacheStats);

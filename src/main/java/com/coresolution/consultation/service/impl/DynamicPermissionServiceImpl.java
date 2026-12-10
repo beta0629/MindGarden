@@ -5,8 +5,13 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
+import com.coresolution.consultation.constant.AdminOnlyCatalogPermissions;
+import com.coresolution.consultation.constant.OpsExclusiveCatalogPermissions;
 import com.coresolution.consultation.constant.ErpRestrictedPermissions;
+import com.coresolution.consultation.constant.PermissionGrantUserFacingMessages;
 import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.entity.Permission;
 import com.coresolution.consultation.entity.RolePermission;
@@ -14,9 +19,12 @@ import com.coresolution.consultation.entity.User;
 import com.coresolution.consultation.repository.CommonCodeRepository;
 import com.coresolution.consultation.repository.LegacyRolePermissionRepository;
 import com.coresolution.consultation.repository.PermissionRepository;
+import com.coresolution.consultation.security.PermissionCacheKeySupport;
 import com.coresolution.consultation.service.DynamicPermissionService;
 import com.coresolution.consultation.util.AdminRoleUtils;
 import com.coresolution.core.context.TenantContextHolder;
+import com.coresolution.core.util.OpsPermissionUtils;
+import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
@@ -37,6 +45,7 @@ public class DynamicPermissionServiceImpl implements DynamicPermissionService {
     private final LegacyRolePermissionRepository rolePermissionRepository;
     private final org.springframework.core.env.Environment environment;
     private final CommonCodeRepository commonCodeRepository;
+    private final CacheManager cacheManager;
 
     @Override
     public boolean hasPermission(User user, String permissionCode) {
@@ -45,121 +54,150 @@ public class DynamicPermissionServiceImpl implements DynamicPermissionService {
             return false;
         }
 
+        // OpsExclusive 는 센터 ADMIN isAdmin 단락 금지 — ROLE_OPS(SecurityContext) 만
+        if (OpsExclusiveCatalogPermissions.isOpsExclusive(permissionCode)) {
+            boolean ops = OpsPermissionUtils.hasOpsAuthority();
+            log.debug("OpsExclusive 권한 판정(DPS): userId={}, permission={}, ops={}",
+                    user.getUserId(), permissionCode, ops);
+            return ops;
+        }
         // PermissionCheckUtils와 동일: ADMIN은 동적 role_permissions 없이 허용 (메뉴/LNB·API 정합)
         if (AdminRoleUtils.isAdmin(user)) {
             log.debug("ADMIN 자동 권한 허용 (PermissionCheckUtils 정합): userId={}, permission={}",
                     user.getUserId(), permissionCode);
             return true;
         }
-        // STAFF: 비-ERP는 자동 허용, 운영재무(ErpRestricted)는 DB 시드 있어도 fail-closed
-        if (user.getRole().isStaff()) {
-            if (ErpRestrictedPermissions.isErpRestricted(permissionCode)) {
-                log.debug("STAFF ERP 권한 fail-closed: userId={}, permission={}",
-                        user.getUserId(), permissionCode);
-                return false;
-            }
-            log.debug("STAFF 자동 권한 허용(ERP 제외): userId={}, permission={}",
-                    user.getUserId(), permissionCode);
-            return true;
+        // 비관리자: 운영재무·ADMIN-only 는 DB 시드와 무관 fail-closed. 그 외는 role_permissions SSOT.
+        if (user.getRole() != null && !user.getRole().isAdmin()
+                && (ErpRestrictedPermissions.isErpRestricted(permissionCode)
+                || AdminOnlyCatalogPermissions.isAdminOnlyRestricted(permissionCode))) {
+            log.debug("비관리자 ADMIN-only/ERP 권한 fail-closed: userId={}, role={}, permission={}",
+                    user.getUserId(), user.getRole(), permissionCode);
+            return false;
         }
 
-        return hasPermission(user.getRole().name(), permissionCode);
+        String tenantId = resolveTenantIdForUser(user);
+        if (tenantId == null) {
+            log.debug("권한 체크 fail-closed: tenant 없음 userId={}, permission={}",
+                    user.getUserId(), permissionCode);
+            return false;
+        }
+
+        String previousTenantId = TenantContextHolder.peekTenantId();
+        try {
+            TenantContextHolder.setTenantId(tenantId);
+            return hasPermission(user.getRole().name(), permissionCode);
+        } finally {
+            TenantContextHolder.setTenantIdOrClear(previousTenantId);
+        }
     }
 
     @Override
-    @Cacheable(value = "userPermissions", key = "#roleName + '_' + #permissionCode")
+    @Cacheable(value = "userPermissions",
+            key = "T(com.coresolution.consultation.security.PermissionCacheKeySupport)"
+                    + ".userPermissionKey(#roleName, #permissionCode)")
     public boolean hasPermission(String roleName, String permissionCode) {
         try {
-            log.info("🔍 권한 체크 시작: 역할={}, 권한={}", roleName, permissionCode);
+            log.debug("권한 체크 시작: 역할={}, 권한={}", roleName, permissionCode);
 
+            if (OpsExclusiveCatalogPermissions.isOpsExclusive(permissionCode)) {
+                boolean ops = OpsPermissionUtils.hasOpsAuthority();
+                log.debug("OpsExclusive 권한 판정(DPS roleName): role={}, permission={}, ops={}",
+                        roleName, permissionCode, ops);
+                return ops;
+            }
             if (UserRole.ADMIN.name().equals(roleName)) {
                 log.debug("ADMIN 역할명 자동 권한 허용 (PermissionCheckUtils 정합): permission={}",
                         permissionCode);
                 return true;
             }
-            // STAFF: 비-ERP 자동 허용, 운영재무는 DB 우회 없이 fail-closed
-            if (UserRole.STAFF.name().equals(roleName)) {
-                if (ErpRestrictedPermissions.isErpRestricted(permissionCode)) {
-                    log.debug("STAFF 역할명 ERP 권한 fail-closed: permission={}", permissionCode);
-                    return false;
-                }
-                log.debug("STAFF 역할명 자동 권한 허용(ERP 제외): permission={}", permissionCode);
-                return true;
+            // 비관리자: 운영재무·ADMIN-only 는 DB 우회 없이 fail-closed. 그 외는 role_permissions 조회.
+            if ((ErpRestrictedPermissions.isErpRestricted(permissionCode)
+                    || AdminOnlyCatalogPermissions.isAdminOnlyRestricted(permissionCode))) {
+                log.debug("비관리자 역할명 ADMIN-only/ERP 권한 fail-closed: role={}, permission={}",
+                        roleName, permissionCode);
+                return false;
             }
 
-            // 직접 쿼리로 확인
-            var directCheck = rolePermissionRepository
-                    .findByRoleNameAndPermissionCodeAndIsActiveTrue(roleName, permissionCode);
-            boolean hasPermission = directCheck.isPresent();
-
-            log.info("✅ 권한 체크 결과: 역할={}, 권한={}, 결과={}", roleName, permissionCode, hasPermission);
-
-            // 디버깅을 위해 실제 데이터 확인
-            if (!hasPermission) {
-                log.warn("❌ 권한 없음 - 데이터베이스 확인: 역할={}, 권한={}", roleName, permissionCode);
-                // 실제 데이터 확인
-                var allRolePermissions =
-                        rolePermissionRepository.findByRoleNameAndIsActiveTrue(roleName);
-                log.warn("📋 해당 역할의 모든 권한: {}",
-                        allRolePermissions.stream().map(rp -> rp.getPermissionCode())
-                                .collect(java.util.stream.Collectors.toList()));
-
-                // existsByRoleNameAndPermissionCodeAndIsActiveTrue 메서드도 테스트
-                boolean existsResult = rolePermissionRepository
-                        .existsByRoleNameAndPermissionCodeAndIsActiveTrue(roleName, permissionCode);
-                log.warn("🔍 existsByRoleNameAndPermissionCodeAndIsActiveTrue 결과: {}",
-                        existsResult);
+            String tenantId = PermissionCacheKeySupport.currentTenantId();
+            if (tenantId == null) {
+                log.debug("권한 체크 fail-closed: TenantContext 없음 role={}, permission={}",
+                        roleName, permissionCode);
+                return false;
             }
 
+            boolean hasPermission = resolveTenantScopedPermission(tenantId, roleName, permissionCode);
+            log.debug("권한 체크 결과: tenant={}, 역할={}, 권한={}, 결과={}",
+                    tenantId, roleName, permissionCode, hasPermission);
             return hasPermission;
 
         } catch (Exception e) {
-            log.error("❌ 권한 체크 중 오류 발생: 역할={}, 권한={}", roleName, permissionCode, e);
+            log.error("권한 체크 중 오류 발생: 역할={}, 권한={}", roleName, permissionCode, e);
             return false;
         }
     }
 
     @Override
-    @Cacheable(value = "userPermissionsList", key = "#user.role.name()")
+    @Cacheable(value = "userPermissionsList",
+            key = "T(com.coresolution.consultation.security.PermissionCacheKeySupport)"
+                    + ".rolePermissionsKey(#user.role.name())")
     public List<Map<String, Object>> getUserPermissions(User user) {
         try {
             if (user == null || user.getRole() == null) {
                 return new ArrayList<>();
             }
 
-            return getRolePermissions(user.getRole().name());
+            String tenantId = resolveTenantIdForUser(user);
+            if (tenantId == null) {
+                return new ArrayList<>();
+            }
+            String previousTenantId = TenantContextHolder.peekTenantId();
+            try {
+                TenantContextHolder.setTenantId(tenantId);
+                return getRolePermissions(user.getRole().name());
+            } finally {
+                TenantContextHolder.setTenantIdOrClear(previousTenantId);
+            }
         } catch (org.springframework.orm.jpa.JpaSystemException e) {
-            log.warn("⚠️ 사용자 권한 조회 중 JPA 시스템 예외 발생 (빈 리스트 반환): 사용자={}, 오류={}",
+            log.warn("사용자 권한 조회 중 JPA 시스템 예외 발생 (빈 리스트 반환): 사용자={}, 오류={}",
                     user != null ? user.getUserId() : "null", e.getMessage());
             return new ArrayList<>();
         } catch (Exception e) {
-            log.warn("⚠️ 사용자 권한 조회 실패 (빈 리스트 반환): 사용자={}, 오류={}",
+            log.warn("사용자 권한 조회 실패 (빈 리스트 반환): 사용자={}, 오류={}",
                     user != null ? user.getUserId() : "null", e.getMessage());
             return new ArrayList<>();
         }
     }
 
     @Override
-    @Cacheable(value = "rolePermissions", key = "#roleName")
+    @Cacheable(value = "rolePermissions",
+            key = "T(com.coresolution.consultation.security.PermissionCacheKeySupport)"
+                    + ".rolePermissionsKey(#roleName)")
     public List<Map<String, Object>> getRolePermissions(String roleName) {
         try {
             log.debug("역할 권한 조회: 역할={}", roleName);
 
-            List<RolePermission> rolePermissions =
-                    rolePermissionRepository.findByRoleNameAndIsActiveTrue(roleName);
+            String tenantId = PermissionCacheKeySupport.currentTenantId();
+            if (tenantId == null) {
+                log.debug("역할 권한 조회 fail-closed: TenantContext 없음 role={}", roleName);
+                return new ArrayList<>();
+            }
+
+            List<RolePermission> rolePermissions = mergeTenantScopedRolePermissions(tenantId, roleName);
 
             List<Map<String, Object>> permissions = rolePermissions.stream()
                     .map(this::convertToPermissionMap).collect(Collectors.toList());
 
-            log.debug("역할 권한 조회 완료: 역할={}, 권한 수={}", roleName, permissions.size());
+            log.debug("역할 권한 조회 완료: tenant={}, 역할={}, 권한 수={}",
+                    tenantId, roleName, permissions.size());
             return permissions;
 
         } catch (org.springframework.orm.jpa.JpaSystemException e) {
-            log.warn("⚠️ 역할 권한 조회 중 JPA 시스템 예외 발생 (빈 리스트 반환): 역할={}, 오류={}", roleName,
+            log.warn("역할 권한 조회 중 JPA 시스템 예외 발생 (빈 리스트 반환): 역할={}, 오류={}", roleName,
                     e.getMessage());
             return new ArrayList<>();
         } catch (Exception e) {
-            log.warn("⚠️ 역할 권한 조회 실패 (빈 리스트 반환): 역할={}, 오류={}", roleName, e.getMessage());
+            log.warn("역할 권한 조회 실패 (빈 리스트 반환): 역할={}, 오류={}", roleName, e.getMessage());
             return new ArrayList<>();
         }
     }
@@ -169,6 +207,9 @@ public class DynamicPermissionServiceImpl implements DynamicPermissionService {
     @CacheEvict(value = {"userPermissions", "userPermissionsList", "rolePermissions"},
             allEntries = true)
     public boolean grantPermission(String roleName, String permissionCode, String grantedBy) {
+        // STAFF 쓰기 가드: 운영재무·ADMIN-only 는 부여 거부 (회수는 revokePermission 에서 허용)
+        rejectStaffRestrictedGrant(roleName, permissionCode);
+
         try {
             log.info("권한 부여: 역할={}, 권한={}, 부여자={}", roleName, permissionCode, grantedBy);
 
@@ -178,27 +219,84 @@ public class DynamicPermissionServiceImpl implements DynamicPermissionService {
                 return false;
             }
 
-            // 이미 권한이 있는지 확인
-            if (rolePermissionRepository.existsByRoleNameAndPermissionCodeAndIsActiveTrue(roleName,
-                    permissionCode)) {
-                log.info("이미 권한이 부여됨: 역할={}, 권한={}", roleName, permissionCode);
+            String tenantId = PermissionCacheKeySupport.currentTenantId();
+            if (tenantId == null || tenantId.isBlank()) {
+                throw new IllegalStateException("tenantId는 필수입니다.");
+            }
+
+            var existing = rolePermissionRepository
+                    .findByTenantIdAndRoleNameAndPermissionCode(tenantId, roleName, permissionCode);
+            if (existing.isPresent()) {
+                RolePermission row = existing.get();
+                if (Boolean.TRUE.equals(row.getIsActive())) {
+                    log.info("이미 권한이 부여됨: tenant={}, 역할={}, 권한={}",
+                            tenantId, roleName, permissionCode);
+                    return true;
+                }
+                row.setIsActive(true);
+                row.setGrantedBy(grantedBy);
+                row.setGrantedAt(LocalDateTime.now());
+                rolePermissionRepository.save(row);
+                log.info("권한 재활성화 성공: tenant={}, 역할={}, 권한={}",
+                        tenantId, roleName, permissionCode);
                 return true;
             }
 
-            // 권한 부여
             RolePermission rolePermission =
-                    RolePermission.grant(roleName, permissionCode, grantedBy);
+                    RolePermission.grant(tenantId, roleName, permissionCode, grantedBy);
             rolePermissionRepository.save(rolePermission);
 
-            log.info("권한 부여 성공: 역할={}, 권한={}", roleName, permissionCode);
+            log.info("권한 부여 성공: tenant={}, 역할={}, 권한={}", tenantId, roleName, permissionCode);
             return true;
 
+        } catch (org.springframework.security.access.AccessDeniedException
+                | IllegalStateException
+                | IllegalArgumentException e) {
+            throw e;
         } catch (Exception e) {
             log.error("권한 부여 중 오류 발생: 역할={}, 권한={}", roleName, permissionCode, e);
             return false;
         }
     }
 
+    /**
+     * 관리자가 아닌 역할에 ErpRestricted/AdminOnly 권한 부여를 거부한다.
+     *
+     * <p>회수({@link #revokePermission})는 오부여 정리를 위해 동일 코드도 허용한다.</p>
+     *
+     * @param roleName 역할명
+     * @param permissionCode 권한 코드
+     * @throws org.springframework.security.access.AccessDeniedException 비ADMIN+제한 코드 부여 시
+     */
+    private void rejectStaffRestrictedGrant(String roleName, String permissionCode) {
+        if (roleName == null || permissionCode == null) {
+            return;
+        }
+        if (OpsExclusiveCatalogPermissions.isOpsExclusive(permissionCode)) {
+            log.warn("grantPermission 거부: OpsExclusive 코드 부여 차단 role={}, code={}",
+                    roleName, permissionCode);
+            throw new org.springframework.security.access.AccessDeniedException(
+                    PermissionGrantUserFacingMessages.MSG_OPS_EXCLUSIVE_NOT_GRANTABLE_TO_TENANT_ROLE);
+        }
+        if (UserRole.ADMIN.name().equalsIgnoreCase(roleName)) {
+            return;
+        }
+        if (ErpRestrictedPermissions.isErpRestricted(permissionCode)
+                || AdminOnlyCatalogPermissions.isAdminOnlyRestricted(permissionCode)) {
+            log.warn("grantPermission 거부: 비관리자({})에 ADMIN-only/ErpRestricted 부여 시도 code={}",
+                    roleName, permissionCode);
+            throw new org.springframework.security.access.AccessDeniedException(
+                    PermissionGrantUserFacingMessages.MSG_ADMIN_ONLY_NOT_GRANTABLE_TO_NON_ADMIN_ROLE);
+        }
+    }
+
+    /**
+     * 테넌트 오버라이드 권한 회수.
+     *
+     * <p>STAFF 에 대한 ErpRestricted/AdminOnly 코드 회수는 허용한다(오부여 정리).
+     * 베이스라인({@code tenant_id IS NULL}) 행은 수정·삭제하지 않으며,
+     * 테넌트 inactive 오버라이드만 기록한다.</p>
+     */
     @Override
     @Transactional
     @CacheEvict(value = {"userPermissions", "userPermissionsList", "rolePermissions"},
@@ -207,31 +305,81 @@ public class DynamicPermissionServiceImpl implements DynamicPermissionService {
         try {
             log.info("권한 회수: 역할={}, 권한={}", roleName, permissionCode);
 
-            // 권한 매핑 조회
+            String tenantId = PermissionCacheKeySupport.currentTenantId();
+            if (tenantId == null || tenantId.isBlank()) {
+                throw new IllegalStateException("tenantId는 필수입니다.");
+            }
+
             RolePermission rolePermission = rolePermissionRepository
-                    .findByRoleNameAndPermissionCodeAndIsActiveTrue(roleName, permissionCode)
+                    .findByTenantIdAndRoleNameAndPermissionCode(tenantId, roleName, permissionCode)
                     .orElse(null);
 
             if (rolePermission == null) {
-                log.info("권한이 존재하지 않음: 역할={}, 권한={}", roleName, permissionCode);
-                return true; // 이미 없으므로 성공으로 처리
+                // 테넌트 오버라이드로 비활성 행을 만들어 베이스라인 회수 효과
+                RolePermission revokeOverride = RolePermission.builder()
+                        .tenantId(tenantId)
+                        .roleName(roleName)
+                        .permissionCode(permissionCode)
+                        .isActive(false)
+                        .grantedAt(LocalDateTime.now())
+                        .build();
+                rolePermissionRepository.save(revokeOverride);
+                log.info("베이스라인 권한 테넌트 회수 오버라이드 저장: tenant={}, 역할={}, 권한={}",
+                        tenantId, roleName, permissionCode);
+                return true;
             }
 
-            // 권한 비활성화
             rolePermission.setIsActive(false);
             rolePermissionRepository.save(rolePermission);
 
-            log.info("권한 회수 성공: 역할={}, 권한={}", roleName, permissionCode);
+            log.info("권한 회수 성공: tenant={}, 역할={}, 권한={}", tenantId, roleName, permissionCode);
             return true;
 
+        } catch (IllegalStateException | IllegalArgumentException e) {
+            throw e;
         } catch (Exception e) {
             log.error("권한 회수 중 오류 발생: 역할={}, 권한={}", roleName, permissionCode, e);
             return false;
         }
     }
 
+    /**
+     * 테넌트 오버라이드가 있을 때만 회수. 없으면 false — inactive 행을 만들지 않음.
+     *
+     * <p>베이스라인({@code tenant_id IS NULL})은 수정하지 않는다.</p>
+     */
     @Override
-    @Cacheable(value = "permissionExists", key = "#permissionCode")
+    @Transactional
+    @CacheEvict(value = {"userPermissions", "userPermissionsList", "rolePermissions"},
+            allEntries = true)
+    public boolean revokePermissionIfPresent(String roleName, String permissionCode) {
+        log.info("권한 회수(존재 시만): 역할={}, 권한={}", roleName, permissionCode);
+
+        String tenantId = PermissionCacheKeySupport.currentTenantId();
+        if (tenantId == null || tenantId.isBlank()) {
+            throw new IllegalStateException("tenantId는 필수입니다.");
+        }
+
+        RolePermission rolePermission = rolePermissionRepository
+                .findByTenantIdAndRoleNameAndPermissionCode(tenantId, roleName, permissionCode)
+                .orElse(null);
+
+        if (rolePermission == null) {
+            log.info("회수 대상 테넌트 오버라이드 없음: tenant={}, 역할={}, 권한={}",
+                    tenantId, roleName, permissionCode);
+            return false;
+        }
+
+        rolePermission.setIsActive(false);
+        rolePermissionRepository.save(rolePermission);
+        log.info("권한 회수 성공(존재 시만): tenant={}, 역할={}, 권한={}",
+                tenantId, roleName, permissionCode);
+        return true;
+    }
+
+    @Override
+    // false(미존재·조회 오류)는 캐시하지 않는다 — 시드 직후·일시 장애가 계속 400 으로 굳지 않도록
+    @Cacheable(value = "permissionExists", key = "#permissionCode", unless = "#result == false")
     public boolean permissionExists(String permissionCode) {
         try {
             log.debug("권한 존재 확인: 권한={}", permissionCode);
@@ -247,67 +395,12 @@ public class DynamicPermissionServiceImpl implements DynamicPermissionService {
         }
     }
 
-    @Override
-    @Cacheable(value = "allPermissions")
-    public List<Map<String, Object>> getAllPermissions() {
-        try {
-            log.info("🔍 모든 권한 조회 시작");
 
-            // 표준화 2025-12-06: deprecated 메서드 대체
-            String tenantId = TenantContextHolder.getTenantId();
-            List<Permission> permissions =
-                    tenantId != null ? permissionRepository.findByTenantIdAndIsActiveTrue(tenantId)
-                            : permissionRepository.findByIsActiveTrue(); // 레거시 호환 (tenantId가 null인
-                                                                         // 경우)
-            log.info("🔍 데이터베이스에서 조회된 권한 수: {}", permissions != null ? permissions.size() : "null");
-
-            if (permissions == null) {
-                log.error("❌ permissionRepository 조회가 null을 반환했습니다");
-                return new ArrayList<>();
-            }
-
-            if (permissions.isEmpty()) {
-                log.warn("⚠️ 데이터베이스에 활성화된 권한이 없습니다");
-                return new ArrayList<>();
-            }
-
-            List<Map<String, Object>> permissionMaps = permissions.stream()
-                    .map(this::convertPermissionToMap).collect(Collectors.toList());
-
-            log.info("✅ 모든 권한 조회 완료: 권한 수={}", permissionMaps.size());
-            return permissionMaps;
-
-        } catch (Exception e) {
-            log.error("❌ 모든 권한 조회 중 오류 발생", e);
-            return new ArrayList<>();
-        }
-    }
-
-    @Override
-    @Cacheable(value = "permissionsByCategory", key = "#category")
-    public List<Map<String, Object>> getPermissionsByCategory(String category) {
-        try {
-            log.debug("카테고리별 권한 조회: 카테고리={}", category);
-
-            List<Permission> permissions =
-                    permissionRepository.findByCategoryAndIsActiveTrue(category);
-
-            List<Map<String, Object>> permissionMaps = permissions.stream()
-                    .map(this::convertPermissionToMap).collect(Collectors.toList());
-
-            log.debug("카테고리별 권한 조회 완료: 카테고리={}, 권한 수={}", category, permissionMaps.size());
-            return permissionMaps;
-
-        } catch (Exception e) {
-            log.error("카테고리별 권한 조회 중 오류 발생: 카테고리={}", category, e);
-            return new ArrayList<>();
-        }
-    }
 
     @Override
     @CacheEvict(
             value = {"userPermissions", "userPermissionsList", "rolePermissions",
-                    "permissionExists", "allPermissions", "permissionsByCategory"},
+                    "permissionExists"},
             allEntries = true)
     public void clearPermissionCache() {
         log.info("권한 캐시 초기화");
@@ -523,14 +616,24 @@ public class DynamicPermissionServiceImpl implements DynamicPermissionService {
     public List<String> getRolePermissions(UserRole userRole) {
         try {
             log.debug("역할별 권한 목록 조회: 역할={}", userRole);
+            if (userRole == null) {
+                return new ArrayList<>();
+            }
+
+            String tenantId = PermissionCacheKeySupport.currentTenantId();
+            if (tenantId == null) {
+                log.debug("역할별 권한 목록 fail-closed: TenantContext 없음 role={}", userRole);
+                return new ArrayList<>();
+            }
 
             List<RolePermission> rolePermissions =
-                    rolePermissionRepository.findByRoleNameAndIsActiveTrue(userRole.name());
+                    mergeTenantScopedRolePermissions(tenantId, userRole.name());
 
             List<String> permissions = rolePermissions.stream()
                     .map(RolePermission::getPermissionCode).collect(Collectors.toList());
 
-            log.debug("역할별 권한 목록 조회 완료: 역할={}, 권한 수={}", userRole, permissions.size());
+            log.debug("역할별 권한 목록 조회 완료: tenant={}, 역할={}, 권한 수={}",
+                    tenantId, userRole, permissions.size());
             return permissions;
 
         } catch (Exception e) {
@@ -738,29 +841,60 @@ public class DynamicPermissionServiceImpl implements DynamicPermissionService {
         try {
             log.info("역할별 권한 설정 시작: 역할={}, 권한수={}", roleName, permissionCodes.size());
 
-            // 1. 기존 권한 비활성화 (삭제 대신)
+            String tenantId = TenantContextHolder.getTenantId();
+            if (tenantId == null || tenantId.isEmpty()) {
+                log.warn("setRolePermissions: tenant ID가 없어 권한 설정을 건너뜁니다: roleName={}",
+                        roleName);
+                return false;
+            }
+
+            if (permissionCodes != null) {
+                List<String> opsExclusiveCodes = permissionCodes.stream()
+                        .filter(OpsExclusiveCatalogPermissions::isOpsExclusive)
+                        .toList();
+                if (!opsExclusiveCodes.isEmpty()) {
+                    log.warn("setRolePermissions 거부: OpsExclusive 부여 차단 role={}, codes={}",
+                            roleName, opsExclusiveCodes);
+                    throw new org.springframework.security.access.AccessDeniedException(
+                            PermissionGrantUserFacingMessages.MSG_OPS_EXCLUSIVE_NOT_GRANTABLE_TO_TENANT_ROLE);
+                }
+            }
+            // 비관리자에 운영재무·ADMIN-only 코드 쓰기 차단 (컨트롤러 가드와 이중 방어)
+            if (!UserRole.ADMIN.name().equalsIgnoreCase(roleName) && permissionCodes != null) {
+                List<String> restrictedCodes = permissionCodes.stream()
+                        .filter(code -> ErpRestrictedPermissions.isErpRestricted(code)
+                                || AdminOnlyCatalogPermissions.isAdminOnlyRestricted(code))
+                        .toList();
+                if (!restrictedCodes.isEmpty()) {
+                    log.warn("setRolePermissions 거부: 비관리자({})에 ADMIN-only/ErpRestricted 부여 시도 codes={}",
+                            roleName, restrictedCodes);
+                    throw new org.springframework.security.access.AccessDeniedException(
+                            PermissionGrantUserFacingMessages.MSG_ADMIN_ONLY_NOT_GRANTABLE_TO_NON_ADMIN_ROLE);
+                }
+            }
+
+            // 1. 테넌트 오버라이드 기존 권한 비활성화 (삭제 대신)
             List<RolePermission> existingPermissions =
-                    rolePermissionRepository.findByRoleNameAndIsActiveTrue(roleName);
+                    rolePermissionRepository.findByTenantIdAndRoleName(tenantId, roleName);
             for (RolePermission rp : existingPermissions) {
                 rp.setIsActive(false);
                 rp.setUpdatedAt(LocalDateTime.now());
                 rolePermissionRepository.save(rp);
             }
-            log.debug("기존 권한 비활성화 완료: 역할={}, 개수={}", roleName, existingPermissions.size());
+            log.debug("기존 권한 비활성화 완료: tenant={}, 역할={}, 개수={}",
+                    tenantId, roleName, existingPermissions.size());
 
-            // 2. 비활성화 포함 모든 권한 조회 (한 번만)
-            String tenantId = TenantContextHolder.getTenantId();
-            if (tenantId == null || tenantId.isEmpty()) {
-                log.warn("⚠️ setRolePermissions: tenant ID가 없어 권한 설정을 건너뜁니다: roleName={}",
-                        roleName);
-                return false;
-            }
-            List<RolePermission> allRolePermissions =
-                    rolePermissionRepository.findByTenantId(tenantId);
+            // 2. 비활성화 포함 테넌트 역할 권한 맵
             Map<String, RolePermission> existingPermissionsMap =
-                    allRolePermissions.stream().filter(rp -> rp.getRoleName().equals(roleName))
+                    existingPermissions.stream()
                             .collect(Collectors.toMap(RolePermission::getPermissionCode, rp -> rp,
                                     (existing, replacement) -> existing));
+
+            Set<String> requestedCodes = permissionCodes == null
+                    ? Set.of()
+                    : permissionCodes.stream()
+                            .filter(Objects::nonNull)
+                            .collect(Collectors.toSet());
 
             // 3. 새 권한들 추가
             int successCount = 0;
@@ -781,26 +915,54 @@ public class DynamicPermissionServiceImpl implements DynamicPermissionService {
                     rolePermissionRepository.save(existingPermission);
                     log.debug("권한 활성화 완료: 역할={}, 권한={}", roleName, permissionCode);
                 } else {
-                    // 새로운 권한 추가
-                    RolePermission rolePermission = new RolePermission();
-                    rolePermission.setRoleName(roleName);
-                    rolePermission.setPermissionCode(permissionCode);
-                    rolePermission.setIsActive(true);
-                    rolePermission.setCreatedAt(LocalDateTime.now());
-                    rolePermission.setUpdatedAt(LocalDateTime.now());
-
+                    // 새로운 테넌트 오버라이드 권한 추가
+                    RolePermission rolePermission =
+                            RolePermission.grant(tenantId, roleName, permissionCode, "system");
                     rolePermissionRepository.save(rolePermission);
-                    log.debug("권한 추가 완료: 역할={}, 권한={}", roleName, permissionCode);
+                    existingPermissionsMap.put(permissionCode, rolePermission);
+                    log.debug("권한 추가 완료: tenant={}, 역할={}, 권한={}",
+                            tenantId, roleName, permissionCode);
                 }
                 successCount++;
+            }
+
+            // 4. 요청에 없는 베이스라인 ACTIVE 코드 → 테넌트 inactive 오버라이드로 회수
+            //    (글로벌 baseline 행은 변경하지 않음. merge 시 inactive 오버라이드가 이김)
+            for (RolePermission baseline : rolePermissionRepository
+                    .findBaselineByRoleNameAndIsActiveTrue(roleName)) {
+                String baselineCode = baseline.getPermissionCode();
+                if (baselineCode == null || requestedCodes.contains(baselineCode)) {
+                    continue;
+                }
+                RolePermission override = existingPermissionsMap.get(baselineCode);
+                if (override != null) {
+                    if (Boolean.TRUE.equals(override.getIsActive())) {
+                        override.setIsActive(false);
+                        override.setUpdatedAt(LocalDateTime.now());
+                        rolePermissionRepository.save(override);
+                    }
+                } else {
+                    RolePermission inactiveOverride =
+                            RolePermission.grant(tenantId, roleName, baselineCode, "system");
+                    inactiveOverride.setIsActive(false);
+                    inactiveOverride.setUpdatedAt(LocalDateTime.now());
+                    rolePermissionRepository.save(inactiveOverride);
+                    existingPermissionsMap.put(baselineCode, inactiveOverride);
+                }
+                log.debug("베이스라인 권한 테넌트 회수(오버라이드 inactive): tenant={}, 역할={}, 권한={}",
+                        tenantId, roleName, baselineCode);
             }
 
             log.info("✅ 역할별 권한 설정 완료: 역할={}, 성공={}/{}", roleName, successCount,
                     permissionCodes.size());
             log.info("🔄 권한 캐시가 자동으로 클리어됩니다 (@CacheEvict)");
 
-            return successCount > 0;
+            return true;
 
+        } catch (org.springframework.security.access.AccessDeniedException
+                | IllegalStateException
+                | IllegalArgumentException e) {
+            throw e;
         } catch (Exception e) {
             log.error("❌ 역할별 권한 설정 실패: 역할={}", roleName, e);
             return false;
@@ -811,162 +973,84 @@ public class DynamicPermissionServiceImpl implements DynamicPermissionService {
     @CacheEvict(value = {"userPermissions", "userPermissionsList", "rolePermissions"},
             allEntries = true)
     public void clearUserPermissionCache(String roleName) {
-        log.info("🔄 권한 캐시 클리어: 역할={}", roleName);
-    }
-
-    // ==================== PermissionMatrix 마이그레이션 메서드 ====================
-
-    @Override
-    public boolean hasMenuGroupAccess(User user, String menuGroup) {
-        if (user == null || user.getRole() == null || menuGroup == null) {
-            log.warn("메뉴 그룹 권한 체크 실패: 사용자 또는 메뉴 그룹이 null입니다.");
-            return false;
-        }
-
-        return hasMenuGroupAccess(user.getRole().name(), menuGroup);
-    }
-
-    @Override
-    @Cacheable(value = "menuGroupAccess", key = "#roleName + '_' + #menuGroup")
-    public boolean hasMenuGroupAccess(String roleName, String menuGroup) {
-        try {
-            log.debug("메뉴 그룹 권한 체크: 역할={}, 메뉴 그룹={}", roleName, menuGroup);
-
-            // 메뉴 그룹을 권한 코드로 변환 (예: "COMMON_MENU" → "MENU_GROUP_COMMON")
-            String permissionCode = "MENU_GROUP_" + menuGroup;
-
-            // 권한 체크
-            boolean hasAccess = hasPermission(roleName, permissionCode);
-
-            log.debug("메뉴 그룹 권한 체크 결과: 역할={}, 메뉴 그룹={}, 권한 코드={}, 결과={}", roleName, menuGroup,
-                    permissionCode, hasAccess);
-
-            return hasAccess;
-
-        } catch (Exception e) {
-            log.error("메뉴 그룹 권한 체크 중 오류 발생: 역할={}, 메뉴 그룹={}", roleName, menuGroup, e);
-            return false;
+        String tenantId = PermissionCacheKeySupport.currentTenantId();
+        log.info("권한 캐시 클리어: tenant={}, 역할={}", tenantId, roleName);
+        // ConcurrentMapCache 는 prefix 단위 삭제가 어려워 allEntries 유지.
+        // 키 자체는 tenant-scoped 이므로 격리 정합은 유지된다.
+        if (cacheManager != null && tenantId != null) {
+            evictCacheRegion("userPermissions");
+            evictCacheRegion("userPermissionsList");
+            evictCacheRegion("rolePermissions");
         }
     }
 
-    @Override
-    public boolean hasApiAccess(User user, String apiPath) {
-        if (user == null || user.getRole() == null || apiPath == null) {
-            log.warn("API 권한 체크 실패: 사용자 또는 API 경로가 null입니다.");
-            return false;
-        }
-
-        return hasApiAccess(user.getRole().name(), apiPath);
-    }
-
-    @Override
-    @Cacheable(value = "apiAccess", key = "#roleName + '_' + #apiPath")
-    public boolean hasApiAccess(String roleName, String apiPath) {
-        try {
-            log.debug("API 권한 체크: 역할={}, API 경로={}", roleName, apiPath);
-
-            // API_ACCESS_ALL 권한 보유 시 모든 API 접근 가능
-            // (ops-portal-migration Phase 4: 레거시 HQ_MASTER 주석 정리.
-            // 실제 분기는 권한 코드 기반이며, role_permissions 테이블 seed 로 부여한다.)
-            if (hasPermission(roleName, "API_ACCESS_ALL")) {
-                log.debug("API_ACCESS_ALL 권한 보유: 모든 API 접근 가능 — role={}", roleName);
-                return true;
-            }
-
-            // API 경로를 패턴으로 변환하여 권한 코드 매핑
-            String permissionCode = mapApiPathToPermissionCode(apiPath);
-
-            if (permissionCode == null) {
-                log.warn("API 경로를 권한 코드로 변환할 수 없음: API 경로={}", apiPath);
-                return false;
-            }
-
-            // 권한 체크
-            boolean hasAccess = hasPermission(roleName, permissionCode);
-
-            log.debug("API 권한 체크 결과: 역할={}, API 경로={}, 권한 코드={}, 결과={}", roleName, apiPath,
-                    permissionCode, hasAccess);
-
-            return hasAccess;
-
-        } catch (Exception e) {
-            log.error("API 권한 체크 중 오류 발생: 역할={}, API 경로={}", roleName, apiPath, e);
-            return false;
+    private void evictCacheRegion(String cacheName) {
+        var cache = cacheManager.getCache(cacheName);
+        if (cache != null) {
+            cache.clear();
         }
     }
 
     /**
-     * API 경로를 권한 코드로 변환
+     * 사용자/컨텍스트에서 테넌트 ID 해석. 없으면 null (fail-closed).
      *
-     * @param apiPath API 경로 (예: "/api/admin/users", "/api/hq/branches")
-     * @return 권한 코드 (예: "API_ACCESS_ADMIN", "API_ACCESS_HQ")
+     * @param user 사용자
+     * @return 테넌트 ID 또는 null
      */
-    private String mapApiPathToPermissionCode(String apiPath) {
-        if (apiPath == null || apiPath.isEmpty()) {
-            return null;
+    private String resolveTenantIdForUser(User user) {
+        String tenantId = TenantContextHolder.getTenantId();
+        if (tenantId != null && !tenantId.isBlank()) {
+            return tenantId;
         }
-
-        // 정규화: 앞뒤 공백 제거, 소문자 변환
-        String normalizedPath = apiPath.trim().toLowerCase();
-
-        // API 경로 패턴 매칭
-        if (normalizedPath.startsWith("/api/auth") || normalizedPath.startsWith("/api/v1/auth")) {
-            return "API_ACCESS_AUTH";
-        } else if (normalizedPath.startsWith("/api/menu")
-                || normalizedPath.startsWith("/api/v1/menu")) {
-            return "API_ACCESS_MENU";
-        } else if (normalizedPath.startsWith("/api/user")
-                && !normalizedPath.startsWith("/api/users")) {
-            return "API_ACCESS_USER";
-        } else if (normalizedPath.startsWith("/api/users")
-                || normalizedPath.startsWith("/api/v1/users")) {
-            return "API_ACCESS_USERS";
-        } else if (normalizedPath.startsWith("/api/client")
-                || normalizedPath.startsWith("/api/v1/client")) {
-            return "API_ACCESS_CLIENT";
-        } else if (normalizedPath.startsWith("/api/consultant")
-                || normalizedPath.startsWith("/api/v1/consultant")) {
-            return "API_ACCESS_CONSULTANT";
-        } else if (normalizedPath.startsWith("/api/v1/consultations")
-                || normalizedPath.startsWith("/api/consultations")) {
-            return "API_ACCESS_CONSULTATIONS";
-        } else if (normalizedPath.startsWith("/api/consultation-messages")
-                || normalizedPath.startsWith("/api/v1/consultation-messages")) {
-            return "API_ACCESS_CONSULTATION_MESSAGES";
-        } else if (normalizedPath.startsWith("/api/schedules")
-                || normalizedPath.startsWith("/api/v1/schedules")) {
-            return "API_ACCESS_SCHEDULES";
-        } else if (normalizedPath.startsWith("/api/ratings")
-                || normalizedPath.startsWith("/api/v1/ratings")) {
-            return "API_ACCESS_RATINGS";
-        } else if (normalizedPath.startsWith("/api/motivation")
-                || normalizedPath.startsWith("/api/v1/motivation")) {
-            return "API_ACCESS_MOTIVATION";
-        } else if (normalizedPath.startsWith("/api/sms-auth")
-                || normalizedPath.startsWith("/api/v1/sms-auth")) {
-            return "API_ACCESS_SMS_AUTH";
-        } else if (normalizedPath.startsWith("/api/admin")
-                || normalizedPath.startsWith("/api/v1/admin")) {
-            return "API_ACCESS_ADMIN";
-        } else if (normalizedPath.startsWith("/api/hq")
-                || normalizedPath.startsWith("/api/v1/hq")) {
-            return "API_ACCESS_HQ";
-        } else if (normalizedPath.startsWith("/api/erp")
-                || normalizedPath.startsWith("/api/v1/erp")) {
-            return "API_ACCESS_ERP";
-        } else if (normalizedPath.startsWith("/api/payments")
-                || normalizedPath.startsWith("/api/v1/payments")) {
-            return "API_ACCESS_PAYMENTS";
-        } else if (normalizedPath.startsWith("/api/accounts")
-                || normalizedPath.startsWith("/api/v1/accounts")) {
-            return "API_ACCESS_ACCOUNTS";
-        } else if (normalizedPath.startsWith("/api/branches")
-                || normalizedPath.startsWith("/api/v1/branches")) {
-            return "API_ACCESS_BRANCHES";
+        if (user != null && user.getTenantId() != null && !user.getTenantId().isBlank()) {
+            return user.getTenantId();
         }
-
-        // 매칭되지 않는 경우
-        log.warn("API 경로를 권한 코드로 변환할 수 없음: API 경로={}", apiPath);
         return null;
+    }
+
+    /**
+     * 테넌트 오버라이드 우선, 없으면 베이스라인 활성 행.
+     * 오버라이드가 있으면 isActive 그대로 사용(비활성이면 베이스라인으로 폴백하지 않음).
+     *
+     * @param tenantId 테넌트 ID
+     * @param roleName 역할명
+     * @param permissionCode 권한 코드
+     * @return 허용 여부
+     */
+    private boolean resolveTenantScopedPermission(String tenantId, String roleName,
+            String permissionCode) {
+        var override = rolePermissionRepository
+                .findByTenantIdAndRoleNameAndPermissionCode(tenantId, roleName, permissionCode);
+        if (override.isPresent()) {
+            return Boolean.TRUE.equals(override.get().getIsActive());
+        }
+        var baseline = rolePermissionRepository
+                .findBaselineByRoleNameAndPermissionCode(roleName, permissionCode);
+        return baseline.isPresent() && Boolean.TRUE.equals(baseline.get().getIsActive());
+    }
+
+    /**
+     * 베이스라인 활성 + 테넌트 오버라이드 병합.
+     * 오버라이드 isActive=false 이면 해당 코드 제거(회수).
+     *
+     * @param tenantId 테넌트 ID
+     * @param roleName 역할명
+     * @return 병합된 활성 권한 목록
+     */
+    private List<RolePermission> mergeTenantScopedRolePermissions(String tenantId, String roleName) {
+        Map<String, RolePermission> merged = new HashMap<>();
+        for (RolePermission baseline : rolePermissionRepository
+                .findBaselineByRoleNameAndIsActiveTrue(roleName)) {
+            merged.put(baseline.getPermissionCode(), baseline);
+        }
+        for (RolePermission override : rolePermissionRepository
+                .findByTenantIdAndRoleName(tenantId, roleName)) {
+            if (Boolean.TRUE.equals(override.getIsActive())) {
+                merged.put(override.getPermissionCode(), override);
+            } else {
+                merged.remove(override.getPermissionCode());
+            }
+        }
+        return new ArrayList<>(merged.values());
     }
 }

@@ -142,8 +142,8 @@
 - **상태**: ✅ 완료
 - **비고**: 
   - 개발 서버 Ops 관리자 계정을 로컬과 동일하게 설정
-  - 계정: `ops_core` / `godgod826!`
-  - `/etc/mindgarden/dev.env`에 환경 변수 추가: `OPS_ADMIN_USERNAME=ops_core`, `OPS_ADMIN_PASSWORD=godgod826!`
+  - 계정: `ops_core` / `<GitHub Secret 또는 서버 env 참조 — 문서에 기재 금지: OPS_ADMIN_PASSWORD_DEV → OPS_ADMIN_PASSWORD>`
+  - `/etc/mindgarden/dev.env`에 환경 변수 추가: `OPS_ADMIN_USERNAME=ops_core`, `OPS_ADMIN_PASSWORD=<GitHub Secret 또는 서버 env 참조 — 문서에 기재 금지: OPS_ADMIN_PASSWORD_DEV → OPS_ADMIN_PASSWORD>`
   - `application.yml`에 기본값 추가: `ops.admin.userId`, `ops.admin.password`
   - `/opt/mindgarden/start.sh`에 Java 시스템 프로퍼티로 전달하도록 수정: `-Dops.admin.userId`, `-Dops.admin.password`
   - 로그인 테스트 성공 ✅

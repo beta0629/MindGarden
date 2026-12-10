@@ -6,9 +6,8 @@ import java.util.Set;
 /**
  * STAFF 역할 ERP(운영재무) 영역 차단 권한 코드 집합.
  *
- * <p>STAFF == ADMIN 동등 정책에서 STAFF 가 ADMIN 자동 통과 분기에 포함될 때
- * 운영재무(돈) 영역만 통과하지 않도록 제외 집합을 정의한다. STAFF 에 대해
- * 본 집합 권한은 DB role_permissions 시드가 있어도 fail-closed 한다.</p>
+ * <p>STAFF 는 일반 권한을 DB {@code role_permissions} 로 판정하지만, 본 집합(운영재무·돈 권한)은
+ * DB 시드와 무관하게 fail-closed 한다. 돈 권한 자동 오픈을 막기 위한 가드이다.</p>
  *
  * @author MindGarden
  * @since 2026-06-03
@@ -65,7 +64,7 @@ public final class ErpRestrictedPermissions {
 
     public static final String BUDGET_MANAGE = "BUDGET_MANAGE";
 
-    /** STAFF 단락 통과·DB 우회에서 제외할 ERP 권한 코드 집합 */
+    /** STAFF 에 대해 DB 부여와 무관하게 거부할 ERP(운영재무) 권한 코드 집합 */
     public static final Set<String> CODES = Set.of(
             ERP_ACCESS,
             ACCESS_ERP_DASHBOARD,
@@ -95,7 +94,7 @@ public final class ErpRestrictedPermissions {
     }
 
     /**
-     * 주어진 권한 코드가 ERP 영역에 속해 STAFF 자동 통과에서 제외되어야 하는지 여부.
+     * 주어진 권한 코드가 ERP 영역에 속해 STAFF 에 대해 fail-closed 해야 하는지 여부.
      *
      * @param permissionCode 권한 코드 (null 허용)
      * @return ERP 영역 권한이면 true

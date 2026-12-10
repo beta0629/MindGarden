@@ -52,6 +52,32 @@ public class OpsPermissionUtils {
     }
     
     /**
+     * 현재 SecurityContext 인증이 플랫폼 OPS({@link SecurityRoleConstants#ROLE_OPS}) 인지 여부.
+     *
+     * <p>온보딩·Ops Portal 과 동일 판정. 미인증·익명은 false (예외 없음).
+     * SpEL {@code @platformOps.check()} / Catalog OpsExclusive 경로의 SSOT.</p>
+     *
+     * @return ROLE_OPS 권한이면 true
+     */
+    public static boolean hasOpsAuthority() {
+        return hasOpsAuthority(SecurityContextHolder.getContext().getAuthentication());
+    }
+
+    /**
+     * 주어진 인증이 플랫폼 OPS({@link SecurityRoleConstants#ROLE_OPS}) 인지 여부.
+     *
+     * @param auth 인증 객체 (null 허용)
+     * @return ROLE_OPS 권한이면 true
+     */
+    public static boolean hasOpsAuthority(Authentication auth) {
+        if (auth == null || !auth.isAuthenticated() || isAnonymous(auth)) {
+            return false;
+        }
+        return auth.getAuthorities().stream()
+                .anyMatch(a -> SecurityRoleConstants.ROLE_OPS.equals(a.getAuthority()));
+    }
+
+    /**
      * OPS 역할이 있는지 확인
      * 
      * @throws AuthenticationCredentialsNotFoundException 인증 정보가 없는 경우
@@ -65,10 +91,7 @@ public class OpsPermissionUtils {
             throw new AuthenticationCredentialsNotFoundException("인증이 필요합니다.");
         }
 
-        boolean hasOpsRole = auth.getAuthorities().stream()
-            .anyMatch(a -> SecurityRoleConstants.ROLE_OPS.equals(a.getAuthority()));
-
-        if (!hasOpsRole) {
+        if (!hasOpsAuthority(auth)) {
             log.warn("권한 체크 실패: principal={}, authorities={}",
                 auth.getPrincipal(), auth.getAuthorities());
             throw new AccessDeniedException("Ops Portal 운영자 권한이 필요합니다.");

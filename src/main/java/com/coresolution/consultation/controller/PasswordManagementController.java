@@ -1,5 +1,6 @@
 package com.coresolution.consultation.controller;
 
+import com.coresolution.consultation.security.PublicEndpoint;
 import java.util.HashMap;
 import java.util.Map;
 import com.coresolution.consultation.dto.AuthResponse;
@@ -33,6 +34,7 @@ import lombok.extern.slf4j.Slf4j;
  * @version 1.0.0
  * @since 2025-01-17
  */
+@PublicEndpoint(reason = "비로그인 비밀번호 재설정 요청·확인 /api/v1/auth/password/**")
 @Slf4j
 @RestController
 @RequestMapping("/api/v1/auth/password") // 표준화 2025-12-05: 레거시 경로 제거

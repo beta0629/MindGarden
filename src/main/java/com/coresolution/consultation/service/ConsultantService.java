@@ -75,26 +75,7 @@ public interface ConsultantService extends BaseService<Consultant, Long> {
     Map<String, Object> getClientStatistics(Long consultantId);
     
     // === 상담 관리 ===
-    
-    /**
-     * 상담사별 상담 예약 목록 조회
-     */
-    List<Map<String, Object>> getConsultationBookings(Long consultantId, String status);
-    
-    /**
-     * 상담사별 상담 예약 확정
-     */
-    void confirmConsultation(Long consultantId, Long consultationId);
-    
-    /**
-     * 상담사별 상담 예약 취소
-     */
-    void cancelConsultation(Long consultantId, Long consultationId);
-    
-    /**
-     * 상담사별 상담 완료 처리
-     */
-    void completeConsultation(Long consultantId, Long consultationId, String notes, int rating);
+    // deprecated stub getConsultationBookings/confirm/cancel/complete 제거 — ConsultationService 사용.
     
     // === 통계 및 분석 ===
     

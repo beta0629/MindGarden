@@ -23,6 +23,7 @@ import com.coresolution.consultation.service.EmailService;
 import com.coresolution.consultation.util.EmailLogMasking;
 import com.coresolution.consultation.util.SecretValueMasking;
 import com.coresolution.consultation.util.UrlDisplayMasking;
+import com.coresolution.consultation.exception.EntityNotFoundException;
 import com.coresolution.consultation.service.PersonalDataEncryptionService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -328,7 +329,7 @@ public class TenantPgConfigurationServiceImpl implements TenantPgConfigurationSe
 
         TenantPgConfiguration configuration = configurationRepository
                 .findByConfigIdAndIsDeletedFalse(configId)
-                .orElseThrow(() -> new IllegalArgumentException("PG 설정을 찾을 수 없습니다: " + configId));
+                .orElseThrow(() -> new EntityNotFoundException("PG 설정", configId));
 
         accessControlService.validateConfigurationAccess(configuration, tenantId);
 
@@ -382,7 +383,7 @@ public class TenantPgConfigurationServiceImpl implements TenantPgConfigurationSe
 
         TenantPgConfiguration configuration = configurationRepository
                 .findByConfigIdAndIsDeletedFalse(configId)
-                .orElseThrow(() -> new IllegalArgumentException("PG 설정을 찾을 수 없습니다: " + configId));
+                .orElseThrow(() -> new EntityNotFoundException("PG 설정", configId));
 
         accessControlService.validateConfigurationAccess(configuration, tenantId);
 
@@ -431,14 +432,22 @@ public class TenantPgConfigurationServiceImpl implements TenantPgConfigurationSe
     }
     
     @Override
-    public void deleteConfiguration(String tenantId, String configId) {
-        log.info("테넌트 PG 설정 삭제: tenantId={}, configId={}", tenantId, configId);
+    public void deleteConfiguration(String tenantId, String configId, boolean confirmed) {
+        log.info("테넌트 PG 설정 삭제: tenantId={}, configId={}, confirmed={}",
+                tenantId, configId, confirmed);
         
         TenantPgConfiguration configuration = configurationRepository
                 .findByConfigIdAndIsDeletedFalse(configId)
-                .orElseThrow(() -> new IllegalArgumentException("PG 설정을 찾을 수 없습니다: " + configId));
+                .orElseThrow(() -> new EntityNotFoundException("PG 설정", configId));
         
         accessControlService.validateConfigurationAccess(configuration, tenantId);
+
+        if (configuration.getStatus() == PgConfigurationStatus.ACTIVE && !confirmed) {
+            throw new IllegalStateException(
+                    "ACTIVE 상태의 PG 설정은 확인 없이 삭제할 수 없습니다. "
+                            + "먼저 INACTIVE로 변경한 뒤 삭제하거나, confirm=true(또는 X-Confirm-Delete=true)로 "
+                            + "삭제를 확인해 주세요.");
+        }
         
         configuration.setIsDeleted(true);
         configuration.setDeletedAt(java.time.LocalDateTime.now());
@@ -676,7 +685,7 @@ public class TenantPgConfigurationServiceImpl implements TenantPgConfigurationSe
         
         TenantPgConfiguration configuration = configurationRepository
                 .findByConfigIdAndIsDeletedFalse(configId)
-                .orElseThrow(() -> new IllegalArgumentException("PG 설정을 찾을 수 없습니다: " + configId));
+                .orElseThrow(() -> new EntityNotFoundException("PG 설정을 찾을 수 없습니다: " + configId));
         
         accessControlService.validateConfigurationAccess(configuration, tenantId);
         
@@ -689,7 +698,7 @@ public class TenantPgConfigurationServiceImpl implements TenantPgConfigurationSe
         
         TenantPgConfiguration configuration = configurationRepository
                 .findByConfigIdAndIsDeletedFalse(configId)
-                .orElseThrow(() -> new IllegalArgumentException("PG 설정을 찾을 수 없습니다: " + configId));
+                .orElseThrow(() -> new EntityNotFoundException("PG 설정을 찾을 수 없습니다: " + configId));
 
         if (configuration.hasPendingRequest()) {
             return testConnectionWithPendingCredentials(configuration);

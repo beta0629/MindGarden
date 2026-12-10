@@ -1,6 +1,7 @@
 package com.coresolution.consultation.controller;
 
 // 표준화 2025-12-05: 브랜치/HQ 개념 제거, 역할 체크를 공통코드 기반 동적 조회로 통합 (TENANT_ROLE_SYSTEM_STANDARD.md 준수)
+import com.coresolution.consultation.security.PublicEndpoint;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -79,6 +80,7 @@ import jakarta.servlet.http.HttpSession;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
+@PublicEndpoint(reason = "비로그인 로그인·회원가입·OTP·세션 확인 /api/v1/auth/**")
 @Slf4j
 @RestController
 @RequestMapping("/api/v1/auth") // 표준화 2025-12-05: 레거시 경로 제거

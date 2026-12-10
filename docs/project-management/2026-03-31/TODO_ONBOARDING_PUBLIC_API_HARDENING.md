@@ -1,6 +1,21 @@
 # TODO: Trinity·공개 온보딩 API 보안 보강 (운영)
 
-**배경:** 운영에서 로그인 전 온보딩·이메일 인증 API가 CSRF 없이 동작하도록 `SecurityConfig` 에 `ignoringRequestMatchers` 가 추가됨 (`/api/v1/accounts/integration/**`, `/api/v1/onboarding/**`, `/api/v1/ops/onboarding/**`). 스팸·남용·무차별 요청에 취약해질 수 있어 후속 조치가 필요함.
+**배경:** 운영에서 로그인 전 온보딩·이메일 인증 API가 CSRF 없이 동작하도록 `SecurityConfig` 에 `ignoringRequestMatchers` 가 추가됨 (`/api/v1/accounts/integration/**`, `/api/v1/onboarding/**`). 스팸·남용·무차별 요청에 취약해질 수 있어 후속 조치가 필요함.
+
+> **2026-12-08 갱신:** `/api/v1/ops/onboarding/**` 는 CSRF 면제에서 **제거**했다(운영 포털은 `Authorization: Bearer` 라 `BearerTokenAuthCsrfMatcher` 로 면제, 세션 쿠키 요청은 CSRF 필수). 같은 배치에서 레거시 `/api/admin/mappings/**`, 재무 거래 DELETE(`/api/erp/finance/transactions/**`, `/api/v1/erp/finance/transactions/**`) 면제도 제거했다. permitAll 인벤토리 개수(30)는 변경 없음 — 공개면 축소는 별도 배치.
+
+### 공개 핸들러 `@PublicEndpoint` 사유 (2026-12-08)
+
+| 핸들러 | 사유 |
+| --- | --- |
+| `GET /api/v1/onboarding/captcha/site-key` | 비로그인 신청 폼 captcha 위젯용 공개 site-key 조회(시크릿 미포함) |
+| `POST /api/v1/onboarding/requests` | 비로그인 신규 테넌트 신청 생성(captcha·IP rate limit, 승인·수정은 OPS 인증 경로) |
+| `GET /api/v1/onboarding/requests/public` | 본인 이메일로 자기 신청 목록(공개 상태 필드만) 조회 |
+| `GET /api/v1/onboarding/email-check` | 신청 폼 이메일 중복 여부(가용 여부만) |
+| `GET /api/v1/onboarding/subdomain-check` | 신청 폼 서브도메인 중복·형식 유효성(가용 여부만) |
+| `GET /api/v1/onboarding/requests/public/{id}` | ID+이메일 일치 시 자기 신청 단건(공개 상태 필드만) |
+| `CommonCodeController` 그룹 지정 GET 9개 | `PublicCommonCodeRequestMatcher` — `RISK_LEVEL`/`ONBOARDING_STATUS` 화이트리스트 그룹일 때만 비로그인 공개 |
+| `CommonCodeController` `GET /{id}`, `GET /tenant`, `GET /groups/list` | 그룹을 특정할 수 없어 matcher 상 비공개 → `@PublicEndpoint` 제거(인증) |
 
 ## 체크리스트
 
@@ -23,7 +38,7 @@ Turnstile 등 **운영 키** 적용과 **Nginx**(엣지 레이트리밋·WAF 연
 
 ## 공개 POST 인벤토리 (CSRF 제외·`permitAll` 계열, 코드 근거)
 
-`SecurityConfig` 운영 프로파일: `ignoringRequestMatchers` 및 `permitAll` 에 포함된 `/api/v1/accounts/integration/**`, `/api/v1/onboarding/**`, `/api/v1/ops/onboarding/**` 기준. 아래는 **POST** 만 정리.
+`SecurityConfig` 운영 프로파일: `ignoringRequestMatchers` 및 `permitAll` 에 포함된 `/api/v1/accounts/integration/**`, `/api/v1/onboarding/**` 기준(`/api/v1/ops/onboarding/**` 는 2026-12-08 부터 CSRF 면제 아님·authenticated). 아래는 **POST** 만 정리.
 
 | HTTP 메서드·경로 | 앱 레이어 레이트리밋 (IP/분) | CAPTCHA (Turnstile 등) | 기타 앱 보호 | 코드 근거 |
 | --- | --- | --- | --- | --- |

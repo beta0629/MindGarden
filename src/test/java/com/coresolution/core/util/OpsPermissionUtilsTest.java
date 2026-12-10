@@ -1,7 +1,9 @@
 package com.coresolution.core.util;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.coresolution.core.constants.SecurityRoleConstants;
 import java.util.List;
@@ -40,6 +42,7 @@ class OpsPermissionUtilsTest {
         setAuthentication("admin-user", SecurityRoleConstants.ROLE_ADMIN);
 
         assertThrows(AccessDeniedException.class, OpsPermissionUtils::requireOps);
+        assertFalse(OpsPermissionUtils.hasOpsAuthority());
     }
 
     @Test
@@ -48,6 +51,13 @@ class OpsPermissionUtilsTest {
         setAuthentication("ops-user", SecurityRoleConstants.ROLE_OPS);
 
         assertDoesNotThrow(OpsPermissionUtils::requireOps);
+        assertTrue(OpsPermissionUtils.hasOpsAuthority());
+    }
+
+    @Test
+    @DisplayName("hasOpsAuthority — 미인증이면 false")
+    void hasOpsAuthority_unauthenticated_false() {
+        assertFalse(OpsPermissionUtils.hasOpsAuthority());
     }
 
     private void setAuthentication(String principal, String authority) {

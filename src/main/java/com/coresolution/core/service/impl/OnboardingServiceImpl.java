@@ -10,6 +10,7 @@ import java.util.Optional;
 import java.util.Set;
 import com.coresolution.consultation.cache.TenantCommonCodeCacheEvictor;
 import com.coresolution.consultation.entity.CommonCode;
+import com.coresolution.consultation.exception.EntityNotFoundException;
 import com.coresolution.consultation.repository.CommonCodeRepository;
 import com.coresolution.consultation.support.TenantOnboardingSalaryAndFinancialSeedDefinitions;
 import com.coresolution.consultation.service.CommonCodeService;
@@ -106,7 +107,7 @@ public class OnboardingServiceImpl implements OnboardingService {
     @Transactional(readOnly = true)
     public OnboardingRequest getById(Long id) {
         log.debug("온보딩 요청 조회: id={}", id);
-        return repository.findActiveById(id).orElseThrow(() -> new IllegalArgumentException(
+        return repository.findActiveById(id).orElseThrow(() -> new EntityNotFoundException(
                 OnboardingConstants.formatError(OnboardingConstants.ERROR_TENANT_NOT_FOUND, id)));
     }
 
@@ -314,7 +315,7 @@ public class OnboardingServiceImpl implements OnboardingService {
                 requestId, tenantName, subdomain, brandName, regionCode, businessType);
 
         OnboardingRequest request = repository.findActiveById(requestId)
-                .orElseThrow(() -> new IllegalArgumentException(OnboardingConstants
+                .orElseThrow(() -> new EntityNotFoundException(OnboardingConstants
                         .formatError(OnboardingConstants.ERROR_TENANT_NOT_FOUND, requestId)));
 
         // 수정 가능한 상태인지 확인 (PENDING, IN_REVIEW, ON_HOLD만 수정 가능)
@@ -476,7 +477,7 @@ public class OnboardingServiceImpl implements OnboardingService {
         log.info("온보딩 요청 결정 (내부): requestId={}, status={}, actorId={}", requestId, status, actorId);
 
         OnboardingRequest request = repository.findActiveById(requestId)
-                .orElseThrow(() -> new IllegalArgumentException(OnboardingConstants
+                .orElseThrow(() -> new EntityNotFoundException(OnboardingConstants
                         .formatError(OnboardingConstants.ERROR_TENANT_NOT_FOUND, requestId)));
 
         // 이미 승인된 요청을 다시 승인하려는 경우 검증
@@ -1143,7 +1144,7 @@ public class OnboardingServiceImpl implements OnboardingService {
         log.info("온보딩 승인 프로세스 재시도: requestId={}, actorId={}", requestId, actorId);
 
         OnboardingRequest request = repository.findActiveById(requestId)
-                .orElseThrow(() -> new IllegalArgumentException(OnboardingConstants
+                .orElseThrow(() -> new EntityNotFoundException(OnboardingConstants
                         .formatError(OnboardingConstants.ERROR_TENANT_NOT_FOUND, requestId)));
 
         if (request.getStatus() != OnboardingStatus.ON_HOLD) {
@@ -3028,14 +3029,13 @@ public class OnboardingServiceImpl implements OnboardingService {
             String actorId) {
         log.info("초기화 작업 재실행: requestId={}, taskType={}, actorId={}", requestId, taskType, actorId);
 
-        // 별도 트랜잭션에서 요청 조회
+        // 별도 트랜잭션에서 요청 조회 — 없으면 404 (거짓 200 금지)
         OnboardingRequest request = repository.findActiveById(requestId).orElse(null);
         if (request == null) {
             String errorMsg = OnboardingConstants
                     .formatError(OnboardingConstants.ERROR_TENANT_NOT_FOUND, requestId);
             log.error("온보딩 요청을 찾을 수 없음: requestId={}, error={}", requestId, errorMsg);
-            // 예외를 throw하지 않고 null 반환 (상위에서 처리)
-            return null;
+            throw new EntityNotFoundException(errorMsg);
         }
 
         if (request.getTenantId() == null || request.getTenantId().trim().isEmpty()) {

@@ -8,14 +8,14 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.entity.User;
-import com.coresolution.consultation.service.DynamicPermissionService;
 import com.coresolution.consultation.service.SalaryBatchService;
 import com.coresolution.consultation.service.support.ResourceOwnerAccessGuard;
-import com.coresolution.consultation.util.PermissionCheckUtils;
 import com.coresolution.consultation.util.ServerErrorResponses;
 import com.coresolution.consultation.utils.SessionUtils;
 import org.springframework.format.annotation.DateTimeFormat;
+import com.coresolution.consultation.security.PermissionExpressionConstants;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -37,10 +37,10 @@ import lombok.extern.slf4j.Slf4j;
 @RestController
 @RequestMapping("/api/v1/admin/salary-batch") // 표준화 2025-12-05: 레거시 경로 제거
 @RequiredArgsConstructor
+@PreAuthorize(PermissionExpressionConstants.HAS_SALARY_MANAGE)
 public class SalaryBatchController {
     
     private final SalaryBatchService salaryBatchService;
-    private final DynamicPermissionService dynamicPermissionService;
     private final ResourceOwnerAccessGuard resourceOwnerAccessGuard;
 
     /** 대상 월 형식 오류 문구 (입력값·내부 예외 비노출) */
@@ -57,12 +57,6 @@ public class SalaryBatchController {
             @RequestBody(required = false) Map<String, Object> request,
             HttpSession session) {
         resourceOwnerAccessGuard.requireTenantAdminAccess(session);
-        ResponseEntity<?> permissionResponse = PermissionCheckUtils.checkPermission(session, "SALARY_MANAGE", dynamicPermissionService);
-        if (permissionResponse != null) {
-            @SuppressWarnings("unchecked")
-            ResponseEntity<Map<String, Object>> denied = (ResponseEntity<Map<String, Object>>) permissionResponse;
-            return denied;
-        }
         YearMonth target = parseTargetMonth(request);
         if (target == null) {
             Map<String, Object> invalid = new HashMap<>();
@@ -159,7 +153,7 @@ public class SalaryBatchController {
     public ResponseEntity<Map<String, Object>> getBatchStatus(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate targetDate,
             HttpSession session) {
-        resourceOwnerAccessGuard.requireTenantAdminAccess(session);
+        resourceOwnerAccessGuard.requireTenantAdminForRead(session);
         try {
             SalaryBatchService.BatchStatus status = salaryBatchService.getBatchStatus(
                 targetDate.getYear(), targetDate.getMonthValue());
@@ -189,7 +183,7 @@ public class SalaryBatchController {
     public ResponseEntity<Map<String, Object>> canExecuteBatch(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate targetDate,
             HttpSession session) {
-        resourceOwnerAccessGuard.requireTenantAdminAccess(session);
+        resourceOwnerAccessGuard.requireTenantAdminForRead(session);
         try {
             boolean canExecute = salaryBatchService.canExecuteBatch(targetDate);
             

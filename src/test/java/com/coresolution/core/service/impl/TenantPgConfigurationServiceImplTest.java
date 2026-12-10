@@ -333,7 +333,7 @@ class TenantPgConfigurationServiceImplTest {
     }
     
     @Test
-    @DisplayName("PG 설정 삭제 - 성공")
+    @DisplayName("PG 설정 삭제 - 비ACTIVE 성공(confirm 불필요)")
     void testDeleteConfiguration_Success() {
         // Given
         when(configurationRepository.findByConfigIdAndIsDeletedFalse(testConfigId))
@@ -342,11 +342,49 @@ class TenantPgConfigurationServiceImplTest {
                 .thenReturn(testConfiguration);
         
         // When
-        service.deleteConfiguration(testTenantId, testConfigId);
+        service.deleteConfiguration(testTenantId, testConfigId, false);
         
         // Then
         verify(configurationRepository).findByConfigIdAndIsDeletedFalse(testConfigId);
         verify(configurationRepository).save(any(TenantPgConfiguration.class));
+    }
+
+    @Test
+    @DisplayName("PG 설정 삭제 - ACTIVE + confirm 없음 → IllegalStateException")
+    void deleteConfiguration_activeWithoutConfirm_throws() {
+        testConfiguration.setStatus(PgConfigurationStatus.ACTIVE);
+        when(configurationRepository.findByConfigIdAndIsDeletedFalse(testConfigId))
+                .thenReturn(Optional.of(testConfiguration));
+
+        assertThatThrownBy(() -> service.deleteConfiguration(testTenantId, testConfigId, false))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("ACTIVE");
+
+        verify(configurationRepository, never()).save(any(TenantPgConfiguration.class));
+    }
+
+    @Test
+    @DisplayName("PG 설정 삭제 - ACTIVE + confirm → soft delete")
+    void deleteConfiguration_activeWithConfirm_softDeletes() {
+        testConfiguration.setStatus(PgConfigurationStatus.ACTIVE);
+        when(configurationRepository.findByConfigIdAndIsDeletedFalse(testConfigId))
+                .thenReturn(Optional.of(testConfiguration));
+        when(configurationRepository.save(any(TenantPgConfiguration.class)))
+                .thenReturn(testConfiguration);
+
+        service.deleteConfiguration(testTenantId, testConfigId, true);
+
+        verify(configurationRepository).save(any(TenantPgConfiguration.class));
+    }
+
+    @Test
+    @DisplayName("PG 설정 삭제 - 미존재 → EntityNotFoundException")
+    void deleteConfiguration_missing_throwsEntityNotFound() {
+        when(configurationRepository.findByConfigIdAndIsDeletedFalse(testConfigId))
+                .thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.deleteConfiguration(testTenantId, testConfigId, true))
+                .isInstanceOf(com.coresolution.consultation.exception.EntityNotFoundException.class);
     }
     
     @Test
@@ -502,6 +540,29 @@ class TenantPgConfigurationServiceImplTest {
         
         verify(testService).testConnection(testConfiguration);
         verify(configurationRepository).save(any(TenantPgConfiguration.class));
+    }
+
+    @Test
+    @DisplayName("테스트 모드 PATCH — 설정 미존재 → EntityNotFoundException (404)")
+    void patchTestMode_missingConfig_entityNotFound() {
+        when(configurationRepository.findByConfigIdAndIsDeletedFalse(testConfigId))
+                .thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.patchTestMode(testTenantId, testConfigId, true))
+                .isInstanceOf(com.coresolution.consultation.exception.EntityNotFoundException.class)
+                .hasMessageContaining("PG 설정을 찾을 수 없습니다");
+    }
+
+    @Test
+    @DisplayName("웹훅 시크릿 PATCH — 설정 미존재 → EntityNotFoundException (404)")
+    void patchWebhookSecret_missingConfig_entityNotFound() {
+        when(configurationRepository.findByConfigIdAndIsDeletedFalse(testConfigId))
+                .thenReturn(Optional.empty());
+
+        assertThatThrownBy(() ->
+                service.patchWebhookSecret(testTenantId, testConfigId, "whsec_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"))
+                .isInstanceOf(com.coresolution.consultation.exception.EntityNotFoundException.class)
+                .hasMessageContaining("PG 설정을 찾을 수 없습니다");
     }
 
     @Test
@@ -1734,4 +1795,3 @@ class TenantPgConfigurationServiceImplTest {
         assertThat(testConfiguration.getPendingRequestJson()).isNotBlank();
     }
 }
-

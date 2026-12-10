@@ -583,6 +583,57 @@ class PortOnePaymentWebhookServiceTest {
         verify(paymentService, never()).approveShopOrderPayment(any());
     }
 
+    @Test
+    @DisplayName("잘못된 서명 → 403 (메시지=서명 검증 실패)")
+    void handleWebhook_wrongSignature_returns403() throws Exception {
+        String rawBody = paidWebhookBodyWithPaymentId();
+        stubActiveWebhookConfig("cfg-bad-sig");
+
+        ResponseEntity<Map<String, Object>> response = service.handleWebhook(
+                rawBody.getBytes(StandardCharsets.UTF_8),
+                TIMESTAMP,
+                "v1=deadbeef",
+                "whk-bad-sig");
+
+        assertEquals(HttpStatus.FORBIDDEN, response.getStatusCode());
+        assertEquals("서명 검증 실패", response.getBody().get("message"));
+        verify(paymentService, never()).approveShopOrderPayment(any());
+    }
+
+    @Test
+    @DisplayName("미지 storeId → 403 — 잘못된 서명과 동일 상태/메시지 (존재 열거 방지)")
+    void handleWebhook_unknownStore_indistinguishableFromBadSignature() throws Exception {
+        String unknownStore = "store-does-not-exist";
+        String rawBody = "{"
+                + "\"type\":\"Transaction.Paid\","
+                + "\"data\":{"
+                + "\"storeId\":\"" + unknownStore + "\","
+                + "\"paymentId\":\"" + PAYMENT_ID + "\""
+                + "}}";
+        when(tenantPgConfigurationRepository.findAllByStoreIdAndPgProviderAndStatusAndIsDeletedFalse(
+                eq(unknownStore), eq(PgProvider.IAMPORT), eq(PgConfigurationStatus.ACTIVE)))
+                .thenReturn(List.of());
+
+        ResponseEntity<Map<String, Object>> unknownStoreResponse = service.handleWebhook(
+                rawBody.getBytes(StandardCharsets.UTF_8),
+                TIMESTAMP,
+                "v1=whatever",
+                "whk-unknown-store");
+
+        stubActiveWebhookConfig("cfg-compare-sig");
+        String knownBody = paidWebhookBodyWithPaymentId();
+        ResponseEntity<Map<String, Object>> badSigResponse = service.handleWebhook(
+                knownBody.getBytes(StandardCharsets.UTF_8),
+                TIMESTAMP,
+                "v1=deadbeef",
+                "whk-compare-sig");
+
+        assertEquals(HttpStatus.FORBIDDEN, unknownStoreResponse.getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN, badSigResponse.getStatusCode());
+        assertEquals(badSigResponse.getBody().get("message"), unknownStoreResponse.getBody().get("message"));
+        assertEquals("서명 검증 실패", unknownStoreResponse.getBody().get("message"));
+    }
+
     private String paidWebhookBodyWithPaymentId() {
         return "{"
                 + "\"type\":\"Transaction.Paid\","

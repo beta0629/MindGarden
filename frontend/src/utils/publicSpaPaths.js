@@ -36,7 +36,6 @@ export function isPublicSpaPath(pathname) {
     pathname === '/landing' ||
     pathname === '/' ||
     pathname.startsWith('/register') ||
-    pathname.startsWith('/tablet/register') ||
     pathname.startsWith('/forgot-password') ||
     pathname.startsWith('/reset-password') ||
     pathname.startsWith('/auth/oauth2/callback') ||

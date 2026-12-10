@@ -6,6 +6,7 @@ import java.util.Map;
 import com.coresolution.consultation.constant.ProcedureUserFacingMessages;
 import com.coresolution.consultation.service.PlSqlStatisticsService;
 import com.coresolution.consultation.service.StatisticsSchedulerService;
+import com.coresolution.consultation.service.support.ResourceOwnerAccessGuard;
 import com.coresolution.consultation.util.ProcedureResults;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -20,7 +21,9 @@ import lombok.extern.slf4j.Slf4j;
 /**
  * 통계 관리 컨트롤러
  * PL/SQL 프로시저 수동 실행 및 상태 관리
- * 
+ *
+ * <p>ADMIN 전용. STAFF·CONSULTANT·CLIENT 는 403.</p>
+ *
  * @author MindGarden
  * @version 1.0.0
  * @since 2025-09-24
@@ -30,15 +33,20 @@ import lombok.extern.slf4j.Slf4j;
 @RequestMapping("/api/v1/admin/statistics-management") // 표준화 2025-12-05: 레거시 경로 제거
 @RequiredArgsConstructor
 public class StatisticsManagementController {
-    
+
     private final PlSqlStatisticsService plSqlStatisticsService;
     private final StatisticsSchedulerService statisticsSchedulerService;
-    
+    private final ResourceOwnerAccessGuard resourceOwnerAccessGuard;
+
     /**
      * PL/SQL 프로시저 상태 확인
+     *
+     * @param session HTTP 세션
+     * @return 상태
      */
     @GetMapping("/plsql/status")
-    public ResponseEntity<Map<String, Object>> checkPlSqlStatus() {
+    public ResponseEntity<Map<String, Object>> checkPlSqlStatus(HttpSession session) {
+        resourceOwnerAccessGuard.requireTenantAdminForRead(session);
         log.info("🔍 PL/SQL 프로시저 상태 확인 요청");
         
         Map<String, Object> response = new HashMap<>();
@@ -70,7 +78,8 @@ public class StatisticsManagementController {
             @RequestParam(required = false) String branchCode,
             @RequestParam(required = false) String date,
             HttpSession session) {
-        
+        resourceOwnerAccessGuard.requireTenantAdminAccess(session);
+
         log.info("📊 일별 통계 수동 업데이트 요청: branchCode={} (무시됨), date={}", branchCode, date);
         
         Map<String, Object> response = new HashMap<>();
@@ -116,8 +125,10 @@ public class StatisticsManagementController {
     @PostMapping("/consultant-performance/update")
     public ResponseEntity<Map<String, Object>> updateConsultantPerformance(
             @RequestParam(required = false) Long consultantId,
-            @RequestParam(required = false) String date) {
-        
+            @RequestParam(required = false) String date,
+            HttpSession session) {
+        resourceOwnerAccessGuard.requireTenantAdminAccess(session);
+
         log.info("📈 상담사 성과 수동 업데이트 요청: consultantId={}, date={}", consultantId, date);
         
         Map<String, Object> response = new HashMap<>();
@@ -160,8 +171,10 @@ public class StatisticsManagementController {
      */
     @PostMapping("/performance-monitoring/run")
     public ResponseEntity<Map<String, Object>> runPerformanceMonitoring(
-            @RequestParam(required = false) String date) {
-        
+            @RequestParam(required = false) String date,
+            HttpSession session) {
+        resourceOwnerAccessGuard.requireTenantAdminAccess(session);
+
         log.info("🔔 성과 모니터링 수동 실행 요청: date={}", date);
         
         Map<String, Object> response = new HashMap<>();
@@ -195,7 +208,8 @@ public class StatisticsManagementController {
             @RequestParam(required = false) String branchCode,
             @RequestParam(required = false) String date,
             HttpSession session) {
-        
+        resourceOwnerAccessGuard.requireTenantAdminAccess(session);
+
         log.info("🔍 통계 일관성 검증 요청: branchCode={}, date={}", branchCode, date);
         
         Map<String, Object> response = new HashMap<>();
@@ -243,7 +257,8 @@ public class StatisticsManagementController {
      * 스케줄러 상태 확인
      */
     @GetMapping("/scheduler/status")
-    public ResponseEntity<Map<String, Object>> getSchedulerStatus() {
+    public ResponseEntity<Map<String, Object>> getSchedulerStatus(HttpSession session) {
+        resourceOwnerAccessGuard.requireTenantAdminForRead(session);
         log.info("🔍 스케줄러 상태 확인 요청");
         
         Map<String, Object> response = new HashMap<>();
@@ -270,7 +285,8 @@ public class StatisticsManagementController {
      * 어제 통계 수동 업데이트
      */
     @PostMapping("/scheduler/update-yesterday")
-    public ResponseEntity<Map<String, Object>> updateYesterdayStatistics() {
+    public ResponseEntity<Map<String, Object>> updateYesterdayStatistics(HttpSession session) {
+        resourceOwnerAccessGuard.requireTenantAdminAccess(session);
         log.info("📊 어제 통계 수동 업데이트 요청");
         
         Map<String, Object> response = new HashMap<>();
@@ -299,7 +315,9 @@ public class StatisticsManagementController {
      */
     @PostMapping("/scheduler/update-date")
     public ResponseEntity<Map<String, Object>> updateStatisticsForDate(
-            @RequestParam String date) {
+            @RequestParam String date,
+            HttpSession session) {
+        resourceOwnerAccessGuard.requireTenantAdminAccess(session);
         log.info("📊 특정 날짜 통계 수동 업데이트 요청: date={}", date);
         
         Map<String, Object> response = new HashMap<>();

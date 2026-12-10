@@ -18,6 +18,7 @@ import BaseWidget from './BaseWidget';
 import { WIDGET_CONSTANTS } from '../../../constants/widgetConstants';
 import './Widget.css';
 import i18n from '../../../i18n';
+import csrfTokenManager from '../../../utils/csrfTokenManager';
 
 const RatingWidget = ({ widget, user }) => {
   // 표준화된 위젯 훅 사용
@@ -75,18 +76,11 @@ const RatingWidget = ({ widget, user }) => {
 
     setSubmitting(true);
     try {
-      const response = await fetch(config.submitUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        credentials: 'include',
-        body: JSON.stringify({
-          rating,
-          userId: user?.id,
-          targetId: config.targetId,
-          targetType: config.targetType
-        })
+      const response = await csrfTokenManager.post(config.submitUrl, {
+        rating,
+        userId: user?.id,
+        targetId: config.targetId,
+        targetType: config.targetType
       });
 
       if (response.ok) {

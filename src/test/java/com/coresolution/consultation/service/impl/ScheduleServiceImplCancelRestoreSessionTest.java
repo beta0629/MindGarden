@@ -309,8 +309,8 @@ class ScheduleServiceImplCancelRestoreSessionTest {
     }
 
     @Test
-    @DisplayName("cancelSchedule - 매핑 조회 예외 시에도 취소는 성공")
-    void cancelSchedule_mappingLookupFails_cancelStillSucceeds() {
+    @DisplayName("cancelSchedule - 매핑 조회 예외 시 롤백(예외 전파), 회기/매핑 불변")
+    void cancelSchedule_mappingLookupFails_throwsAndLeavesSessionUnchanged() {
         Schedule schedule = new Schedule();
         schedule.setId(SCHEDULE_ID);
         schedule.setStatus(ScheduleStatus.BOOKED);
@@ -325,13 +325,49 @@ class ScheduleServiceImplCancelRestoreSessionTest {
                 eq(TENANT_ID), eq(CONSULTANT_ID), eq(CLIENT_ID)))
                 .thenThrow(new RuntimeException("DB lookup failed"));
 
-        Schedule result = scheduleService.cancelSchedule(SCHEDULE_ID, "조회 실패");
+        assertThatThrownBy(() -> scheduleService.cancelSchedule(SCHEDULE_ID, "조회 실패"))
+                .isInstanceOf(RuntimeException.class)
+                .hasMessageContaining("DB lookup failed");
 
-        assertThat(result.getStatus()).isEqualTo(ScheduleStatus.CANCELLED);
-        // 복원 실패 시 sessionSequence 유지 (재예약 이중차감 방지 게이트는 복원 성공 시에만 해제)
-        assertThat(result.getSessionSequence()).isEqualTo(1);
-        verify(scheduleRepository, times(1)).save(any(Schedule.class));
+        // 단위테스트: 예외 전파. @Transactional 환경에서는 CANCELLED save 도 롤백 대상.
+        // 메모리 객체는 save 이후 시점의 CANCELLED 일 수 있으나, sessionSequence·매핑은 불변.
+        assertThat(schedule.getSessionSequence()).isEqualTo(1);
         verify(mappingRepository, never()).save(any(ConsultantClientMapping.class));
+    }
+
+    @Test
+    @DisplayName("cancelSchedule - mapping.save 실패 시 예외 전파, 회기 복원 없음")
+    void cancelSchedule_mappingSaveFails_throwsAndDoesNotClearSequence() {
+        Schedule schedule = new Schedule();
+        schedule.setId(SCHEDULE_ID);
+        schedule.setStatus(ScheduleStatus.BOOKED);
+        schedule.setConsultantId(CONSULTANT_ID);
+        schedule.setClientId(CLIENT_ID);
+        schedule.setSessionSequence(1);
+        schedule.setMappingId(200L);
+
+        ConsultantClientMapping mapping = new ConsultantClientMapping();
+        mapping.setId(200L);
+        mapping.setTotalSessions(10);
+        mapping.setRemainingSessions(9);
+        mapping.setUsedSessions(1);
+        mapping.setStatus(MappingStatus.ACTIVE);
+
+        when(scheduleRepository.findByTenantIdAndId(eq(TENANT_ID), eq(SCHEDULE_ID)))
+                .thenReturn(Optional.of(schedule));
+        when(scheduleRepository.save(any(Schedule.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(mappingRepository.findByTenantIdAndId(eq(TENANT_ID), eq(200L)))
+                .thenReturn(Optional.of(mapping));
+        when(mappingRepository.save(any(ConsultantClientMapping.class)))
+                .thenThrow(new RuntimeException("mapping save failed"));
+
+        assertThatThrownBy(() -> scheduleService.cancelSchedule(SCHEDULE_ID, "복원 저장 실패"))
+                .isInstanceOf(RuntimeException.class)
+                .hasMessageContaining("mapping save failed");
+
+        // save 실패로 clearScheduleSessionSequence 미실행 → sessionSequence 유지(TX 롤백 대상)
+        assertThat(schedule.getSessionSequence()).isEqualTo(1);
+        verify(mappingRepository).save(any(ConsultantClientMapping.class));
     }
 
     @Test

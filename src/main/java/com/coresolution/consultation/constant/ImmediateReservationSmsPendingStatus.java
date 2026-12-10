@@ -20,6 +20,9 @@ public final class ImmediateReservationSmsPendingStatus {
     /** 동일 scheduleId+templateCode 이미 발송되어 생략. */
     public static final String SKIPPED_DUPLICATE = "SKIPPED_DUPLICATE";
 
+    /** 일정 시작 시각이 지나 발송 생략 ({@code SCHEDULE_SLOT_PAST}). */
+    public static final String SKIPPED_SLOT_PAST = "SKIPPED_SLOT_PAST";
+
     private ImmediateReservationSmsPendingStatus() {
     }
 }

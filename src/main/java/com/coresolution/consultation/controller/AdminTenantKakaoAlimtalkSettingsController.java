@@ -2,6 +2,7 @@ package com.coresolution.consultation.controller;
 
 import com.coresolution.consultation.dto.TenantKakaoAlimtalkSettingsResponse;
 import com.coresolution.consultation.dto.TenantKakaoAlimtalkSettingsUpdateRequest;
+import com.coresolution.consultation.security.PermissionExpressionConstants;
 import com.coresolution.consultation.service.TenantKakaoAlimtalkSettingsService;
 import com.coresolution.core.controller.BaseApiController;
 import com.coresolution.core.context.TenantContextHolder;
@@ -27,6 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1/admin/kakao-alimtalk-settings")
 @RequiredArgsConstructor
+@PreAuthorize(PermissionExpressionConstants.HAS_SYSTEM_NOTIFICATION_MANAGE)
 @CrossOrigin(origins = "*")
 public class AdminTenantKakaoAlimtalkSettingsController extends BaseApiController {
 
@@ -38,7 +40,6 @@ public class AdminTenantKakaoAlimtalkSettingsController extends BaseApiControlle
      * @return 효과적 설정
      */
     @GetMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
     public ResponseEntity<?> getSettings() {
         try {
             String tenantId = TenantContextHolder.getRequiredTenantId();
@@ -57,7 +58,6 @@ public class AdminTenantKakaoAlimtalkSettingsController extends BaseApiControlle
      * @return 저장 결과
      */
     @PutMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
     public ResponseEntity<?> putSettings(@Valid @RequestBody TenantKakaoAlimtalkSettingsUpdateRequest request) {
         try {
             String tenantId = TenantContextHolder.getRequiredTenantId();

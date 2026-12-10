@@ -98,14 +98,15 @@ class ProcedureFailureResponseStandaloneTest {
     void setUp() {
         SalaryManagementController salaryController = new SalaryManagementController(
                 salaryManagementService, plSqlSalaryManagementService, salaryScheduleService,
-                commonCodeService, dynamicPermissionService, roleCommonCodeAuthorizationService,
+                commonCodeService, roleCommonCodeAuthorizationService,
                 salaryExportService, auditLogService, salaryCalculationRepository, objectMapper,
                 payrollPeriodConfirmService, resourceOwnerAccessGuard);
         mockMvc = MockMvcBuilders.standaloneSetup(
                         salaryController,
                         new PlSqlDiscountAccountingController(plSqlDiscountAccountingService,
                                 org.mockito.Mockito.mock(ResourceOwnerAccessGuard.class)),
-                        new StatisticsManagementController(plSqlStatisticsService, statisticsSchedulerService))
+                        new StatisticsManagementController(
+                                plSqlStatisticsService, statisticsSchedulerService, resourceOwnerAccessGuard))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
         lenient().when(dynamicPermissionService.hasPermission(any(User.class), eq("SALARY_MANAGE")))
@@ -244,7 +245,9 @@ class ProcedureFailureResponseStandaloneTest {
                 .thenReturn("ERROR: " + RAW_SQL_ERROR);
 
         mockMvc.perform(post("/api/v1/admin/statistics-management/consultant-performance/update")
-                        .param("date", "2026-09-30"))
+                        .param("date", "2026-09-30")
+                        .sessionAttr(SessionConstants.USER_OBJECT, adminUser())
+                        .sessionAttr(SessionConstants.TENANT_ID, TENANT))
                 .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.message").value(ProcedureUserFacingMessages.CONSULTANT_PERFORMANCE_FAILED))
@@ -258,7 +261,9 @@ class ProcedureFailureResponseStandaloneTest {
                 .thenReturn("SUCCESS: 3건");
 
         mockMvc.perform(post("/api/v1/admin/statistics-management/consultant-performance/update")
-                        .param("date", "2026-09-30"))
+                        .param("date", "2026-09-30")
+                        .sessionAttr(SessionConstants.USER_OBJECT, adminUser())
+                        .sessionAttr(SessionConstants.TENANT_ID, TENANT))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.result").value("SUCCESS: 3건"));

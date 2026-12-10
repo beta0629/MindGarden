@@ -134,7 +134,7 @@ class ScheduleServiceImplCreateConsultantScheduleNotificationBaselineTest {
         assertThat(saved.getStatus()).isEqualTo(ScheduleStatus.BOOKED);
 
         verify(scheduleCreatedNotificationHelper).notifyScheduleCreated(any(Schedule.class), eq(true));
-        verify(notificationService, never()).sendConsultationConfirmed(any(), any(), any(), any());
+        verify(notificationService, never()).sendConsultationConfirmed(any(), any(), any(), any(), any());
     }
 
     private void stubConflictCheckAndAutoComplete() {

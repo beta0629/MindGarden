@@ -5,6 +5,7 @@ import com.coresolution.consultation.dto.PendingPaymentCleanupRequest;
 import com.coresolution.consultation.dto.PendingPaymentCleanupResult;
 import com.coresolution.consultation.dto.PendingPaymentDirtyMappingPage;
 import com.coresolution.consultation.entity.User;
+import com.coresolution.consultation.security.PermissionExpressionConstants;
 import com.coresolution.consultation.service.AdminMappingCleanupService;
 import com.coresolution.consultation.utils.SessionUtils;
 import com.coresolution.core.controller.BaseApiController;
@@ -58,7 +59,7 @@ public class AdminMappingCleanupController extends BaseApiController {
      * @param size     페이지 크기 (1~100)
      */
     @GetMapping("/mappings/pending-payment-dirty")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize(PermissionExpressionConstants.HAS_ADMIN_OR_STAFF)
     public ResponseEntity<ApiResponse<PendingPaymentDirtyMappingPage>> getDirtyPendingPaymentMappings(
             @RequestParam(name = "ageHours", required = false, defaultValue = "24") long ageHours,
             @RequestParam(name = "page", required = false, defaultValue = "0") int page,

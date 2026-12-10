@@ -38,8 +38,8 @@ import com.coresolution.consultation.service.portone.PortOnePaymentWebhookServic
  *
  * <p>과거 이 경로는 인증 없이(permitAll) 공개 저장소에 노출된 고정 키 + {@code String.hashCode} 서명만으로
  * 결제를 승인했다. 제거 후에는 어떤 호출도 결제·주문 상태 변경 경로({@link PaymentService},
- * {@link PaymentRepository})에 도달하지 않아야 하며, 포트원 V2 웹훅({@code /api/v1/payments/webhooks/**})의
- * 공개 정책은 그대로여야 한다.
+ * {@link PaymentRepository})에 도달하지 않아야 하며, 포트원 V2 웹훅
+ * ({@code POST /api/v1/payments/webhooks/portone/v2})의 공개 정책은 그대로여야 한다.
  *
  * @author MindGarden
  * @since 2026-09-30

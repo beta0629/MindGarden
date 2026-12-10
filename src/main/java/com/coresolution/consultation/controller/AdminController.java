@@ -96,6 +96,7 @@ import com.coresolution.consultation.util.LoginIdentifierUtils;
 import com.coresolution.consultation.constant.admin.AdminServiceUserFacingMessages;
 import com.coresolution.consultation.util.LoginIdentifierUtils;
 import com.coresolution.consultation.util.AdminListPaging;
+import com.coresolution.consultation.util.PaymentReferenceVisibility;
 import com.coresolution.consultation.util.PermissionCheckUtils;
 import com.coresolution.consultation.util.PersonalDataEncryptionUtil;
 import com.coresolution.consultation.util.ClientPaymentHistorySsotUtils;
@@ -112,6 +113,8 @@ import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.util.StringUtils;
+import com.coresolution.consultation.constant.ErpRestrictedPermissions;
+import com.coresolution.consultation.security.PermissionExpressionConstants;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -161,13 +164,6 @@ public class AdminController extends BaseApiController {
     private static final int ADMIN_LIST_MAX_PAGE_SIZE = 200;
 
     /**
-     * CLIENT 가 본인 매칭이 아닌 clientId 를 조회할 때의 거부 사유.
-     * {@link com.coresolution.consultation.exception.GlobalExceptionHandler} 가 HTTP 403 으로 매핑한다.
-     */
-    private static final String DENIAL_MESSAGE_CLIENT_MAPPING_OWNERSHIP =
-            "본인 매칭 정보만 조회할 수 있습니다.";
-
-    /**
      * 목록 envelope — {@code {listKey: 현재 페이지, count: 전체 건수, page, size}} ({@link AdminListPaging}).
      */
     private static <T> Map<String, Object> toPagedListData(String listKey, List<T> all, Integer page,
@@ -180,6 +176,26 @@ public class AdminController extends BaseApiController {
         data.put("page", resolved[0]);
         data.put("size", resolved[1]);
         return data;
+    }
+
+    /**
+     * STAFF 응답에서 매핑 DTO 의 {@code paymentReference} 만 숨긴다 (금액·연락처 유지).
+     *
+     * @param mappings 매핑 응답 목록
+     * @param viewerRole 호출자 역할
+     */
+    private static void applyPaymentReferenceVisibility(
+            List<ConsultantClientMappingResponse> mappings, UserRole viewerRole) {
+        if (mappings == null || mappings.isEmpty()) {
+            return;
+        }
+        for (ConsultantClientMappingResponse mapping : mappings) {
+            if (mapping == null) {
+                continue;
+            }
+            mapping.setPaymentReference(PaymentReferenceVisibility.visibleFor(
+                    viewerRole, mapping.getPaymentReference()));
+        }
     }
 
     /**
@@ -247,7 +263,7 @@ public class AdminController extends BaseApiController {
     @GetMapping("/consultants/with-stats/{id}")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getConsultantWithStats(
             @PathVariable Long id, HttpSession session) {
-        resourceOwnerAccessGuard.requireTenantUserManagerAccess(session, "consultantId", id);
+        resourceOwnerAccessGuard.requireTenantConsultantManagerAccess(session, id);
         log.info("📊 상담사 통계 조회 API 호출: consultantId={}", id);
 
         Map<String, Object> stats = consultantStatsService.getConsultantWithStats(id);
@@ -263,7 +279,7 @@ public class AdminController extends BaseApiController {
             HttpSession session) {
         log.info("📊 전체 상담사 통계 조회 API 호출");
 
-        User currentUser = clientPathAccessGuard.requireTenantManager(session);
+        User currentUser = clientPathAccessGuard.requireTenantManagerForRead(session);
 
         // 표준화 원칙: TenantContextHolder에 이미 설정된 tenantId 우선 사용 (TenantContextFilter에서 설정됨)
         // 없으면 SessionUtils.getTenantId() 사용 (세션 → User 객체 순서로 확인)
@@ -460,7 +476,7 @@ public class AdminController extends BaseApiController {
     @GetMapping("/consultants/with-vacation")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getAllConsultantsWithVacationInfo(
             @RequestParam String date, HttpSession session) {
-        User currentUser = clientPathAccessGuard.requireTenantManager(session);
+        User currentUser = clientPathAccessGuard.requireTenantManagerForRead(session);
         log.info("🔍 휴무 정보를 포함한 상담사 목록 조회: date={}", date);
 
         // 표준화 원칙: SessionUtils.getTenantId() 사용 (세션 → User 객체 순서로 확인)
@@ -498,7 +514,7 @@ public class AdminController extends BaseApiController {
             @RequestParam(defaultValue = "month") String period, HttpSession session) {
         log.info("📊 상담사별 휴가 통계 조회: period={}", period);
 
-        User currentUser = clientPathAccessGuard.requireTenantManager(session);
+        User currentUser = clientPathAccessGuard.requireTenantManagerForRead(session);
 
         // 표준화 원칙: SessionUtils.getTenantId() 사용 (세션 → User 객체 순서로 확인)
         String tenantId = SessionUtils.getTenantId(session);
@@ -764,7 +780,8 @@ public class AdminController extends BaseApiController {
                         if (!isProfessionalProviderCaller(currentUser)) {
                             data.put("packagePrice", mapping.getPackagePrice());
                             data.put("paymentMethod", mapping.getPaymentMethod());
-                            data.put("paymentReference", mapping.getPaymentReference());
+                            data.put("paymentReference", PaymentReferenceVisibility.visibleFor(
+                                    SessionUtils.getRole(session), mapping.getPaymentReference()));
                             data.put("paymentDate", mapping.getPaymentDate());
                         }
                         data.put("mappingId", mapping.getId());
@@ -897,41 +914,30 @@ public class AdminController extends BaseApiController {
     }
 
     /**
-     * 매칭 목록 조회에 사용할 내담자 id를 호출자 역할로 정한다.
+     * 매칭 목록 조회에 사용할 내담자 id를 호출자 역할·소유권으로 정한다.
      *
-     * <p>CLIENT 는 요청 값을 쓰지 않고 세션 사용자 id만 허용한다.
-     * 불일치이거나 호출자를 식별할 수 없으면 조회 전에 거부한다.</p>
+     * <p>{@link ClientPathAccessGuard#requireClientAccess} 로 검증한다.
+     * CLIENT 는 본인 id만, CONSULTANT 는 매칭된 내담자만, ADMIN·STAFF 는 같은 테넌트만 허용한다.
+     * CLIENT 는 요청 값을 쓰지 않고 세션 사용자 id로만 조회한다.</p>
      *
      * @param session           현재 세션
      * @param requestedClientId 쿼리 clientId
      * @return 조회에 사용할 내담자 id
-     * @throws org.springframework.security.access.AccessDeniedException 본인 외 조회
+     * @throws org.springframework.security.access.AccessDeniedException 소유권·매칭·테넌트 위반
      */
     private Long resolveMappingsClientIdForCaller(HttpSession session, Long requestedClientId) {
-        User currentUser = SessionUtils.getCurrentUser(session);
-        if (currentUser == null || currentUser.getRole() == null) {
-            throw new org.springframework.security.access.AccessDeniedException(
-                    DENIAL_MESSAGE_CLIENT_MAPPING_OWNERSHIP);
+        User caller = clientPathAccessGuard.requireClientAccess(session, requestedClientId);
+        if (caller.getRole() != null && caller.getRole().isClient()) {
+            return caller.getId();
         }
-        if (!currentUser.getRole().isClient()) {
-            return requestedClientId;
-        }
-        Long ownId = currentUser.getId();
-        if (ownId == null || !ownId.equals(requestedClientId)) {
-            log.warn("[security] client mapping ownership denied: userId={}, requestedClientId={}",
-                    ownId, requestedClientId);
-            throw new org.springframework.security.access.AccessDeniedException(
-                    DENIAL_MESSAGE_CLIENT_MAPPING_OWNERSHIP);
-        }
-        return ownId;
+        return requestedClientId;
     }
 
     /**
      * 내담자별 매칭 조회.
      *
-     * <p>CLIENT 역할은 쿼리 {@code clientId}를 신뢰하지 않는다. 세션 사용자 id와 다르면
-     * 저장소 조회 전에 거부하고, 같으면 세션 id로만 조회한다.
-     * ADMIN·STAFF·CONSULTANT 등 비내담자는 요청 id를 그대로 조회한다.
+     * <p>CLIENT 는 본인 id만, CONSULTANT 는 매칭된 내담자만, ADMIN·STAFF 는 같은 테넌트만
+     * {@link ClientPathAccessGuard#requireClientAccess} 로 허용한다.
      * 다른 테넌트 행은 {@link AdminService#getMappingsByClient(Long)} 가
      * 호출자 테넌트({@code TenantContextHolder})로만 조회하는 기존 경로를 유지한다.</p>
      *
@@ -939,11 +945,11 @@ public class AdminController extends BaseApiController {
      * {@code lineTotalMinor}, {@code paymentProvider})는
      * {@link ClientMappingListPayloadService} 가 채운다.</p>
      *
-     * @param clientId 요청 내담자 ID. CLIENT 호출 시 본인 id와 같아야 한다
+     * @param clientId 요청 내담자 ID
      * @param session  현재 세션
      * @return 매핑 목록·건수
      * @throws org.springframework.security.access.AccessDeniedException
-     *         호출자를 식별할 수 없거나 CLIENT 가 본인이 아닌 id를 요청한 경우
+     *         소유권·매칭·테넌트 조건을 만족하지 않을 때
      * @author CoreSolution
      * @since 2026-09-17
      */
@@ -954,7 +960,9 @@ public class AdminController extends BaseApiController {
         Long queryClientId = resolveMappingsClientIdForCaller(session, clientId);
         log.info("내담자별 매칭 조회: clientId={}", queryClientId);
         List<ConsultantClientMapping> mappings = adminService.getMappingsByClient(queryClientId);
-        List<Map<String, Object>> mappingData = clientMappingListPayloadService.buildPayloads(mappings);
+        UserRole viewerRole = SessionUtils.getRole(session);
+        List<Map<String, Object>> mappingData =
+                clientMappingListPayloadService.buildPayloads(mappings, viewerRole);
 
         Map<String, Object> data = new HashMap<>();
         data.put("mappings", mappingData);
@@ -973,8 +981,11 @@ public class AdminController extends BaseApiController {
         ResponseEntity<?> permissionResponse = PermissionCheckUtils.checkPermission(session,
                 "MAPPING_VIEW", dynamicPermissionService);
         if (permissionResponse != null) {
-            throw new org.springframework.security.access.AccessDeniedException("권한이 없습니다.");
+            throw new org.springframework.security.access.AccessDeniedException(
+                    ClientPathAccessGuard.DENIAL_MANAGER_READ_ONLY);
         }
+        // 센터 전체 매칭 집계 — CONSULTANT/CLIENT 는 403 (self-scoped clients API 와 분리)
+        clientPathAccessGuard.requireTenantManagerForRead(session);
 
         List<ConsultantClientMapping> mappings = adminService.getAllMappings();
 
@@ -1157,8 +1168,11 @@ public class AdminController extends BaseApiController {
         ResponseEntity<?> permissionResponse = PermissionCheckUtils.checkPermission(session,
                 "MAPPING_VIEW", dynamicPermissionService);
         if (permissionResponse != null) {
-            throw new org.springframework.security.access.AccessDeniedException("권한이 없습니다.");
+            throw new org.springframework.security.access.AccessDeniedException(
+                    ClientPathAccessGuard.DENIAL_MANAGER_READ_ONLY);
         }
+        // 입금 대기 금액 집계 — 관리자·사무원만 (money-path)
+        clientPathAccessGuard.requireTenantManagerForRead(session);
 
         List<ConsultantClientMapping> pendingDeposits =
                 adminService.getPendingDepositMappings();
@@ -1269,13 +1283,12 @@ public class AdminController extends BaseApiController {
         ResponseEntity<?> permissionResponse = PermissionCheckUtils.checkPermission(session,
                 "MAPPING_VIEW", dynamicPermissionService);
         if (permissionResponse != null) {
-            throw new org.springframework.security.access.AccessDeniedException("권한이 없습니다.");
+            throw new org.springframework.security.access.AccessDeniedException(
+                    ClientPathAccessGuard.DENIAL_MANAGER_READ_ONLY);
         }
-
-        User currentUser = SessionUtils.getCurrentUser(session);
-        if (currentUser == null) {
-            throw new org.springframework.security.access.AccessDeniedException("로그인이 필요합니다.");
-        }
+        // 센터 전체 매칭 목록 — CONSULTANT/CLIENT 는 403.
+        // 상담사 self-scoped 는 GET /mappings/consultant/{id}/clients (MAPPING_VIEW 유지).
+        User currentUser = clientPathAccessGuard.requireTenantManagerForRead(session);
 
         // 표준화 원칙: SessionUtils.getTenantId() 사용 (세션 → User 객체 순서로 확인)
         String tenantId = SessionUtils.getTenantId(session);
@@ -1457,7 +1470,8 @@ public class AdminController extends BaseApiController {
                 data.put("packagePrice", mapping.getPackagePrice());
                 data.put("paymentAmount", mapping.getPaymentAmount());
                 data.put("paymentMethod", mapping.getPaymentMethod());
-                data.put("paymentReference", mapping.getPaymentReference());
+                data.put("paymentReference", PaymentReferenceVisibility.visibleFor(
+                        SessionUtils.getRole(session), mapping.getPaymentReference()));
                 data.put("paymentDate", mapping.getPaymentDate());
                 data.put("adminApprovalDate", mapping.getAdminApprovalDate());
                 data.put("approvedBy", mapping.getApprovedBy());
@@ -1582,9 +1596,11 @@ public class AdminController extends BaseApiController {
     public ResponseEntity<ApiResponse<Map<String, Object>>> getPendingPaymentMappings(HttpSession session,
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer size) {
-        clientPathAccessGuard.requireTenantManager(session);
+        clientPathAccessGuard.requireTenantManagerForRead(session);
         log.info("🔍 입금 대기 중인 매칭 목록 조회 page={} size={}", page, size);
+        UserRole viewerRole = SessionUtils.getRole(session);
         List<ConsultantClientMappingResponse> mappings = adminService.getPendingPaymentMappings();
+        applyPaymentReferenceVisibility(mappings, viewerRole);
         return success(toPagedListData("mappings", mappings, page, size));
     }
 
@@ -1599,9 +1615,11 @@ public class AdminController extends BaseApiController {
     @GetMapping("/mappings/payment-confirmed")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getPaymentConfirmedMappings(
             HttpSession session) {
-        resourceOwnerAccessGuard.requireTenantAdminAccess(session);
+        resourceOwnerAccessGuard.requireTenantAdminForRead(session);
         log.info("🔍 입금 확인된 매칭 목록 조회");
+        UserRole viewerRole = SessionUtils.getRole(session);
         List<ConsultantClientMappingResponse> mappings = adminService.getPaymentConfirmedMappings();
+        applyPaymentReferenceVisibility(mappings, viewerRole);
 
         Map<String, Object> data = new HashMap<>();
         data.put("mappings", mappings);
@@ -1631,12 +1649,14 @@ public class AdminController extends BaseApiController {
 
         // STAFF == ADMIN 동등(1.0.5): 매핑 조회는 STAFF 도 허용
         if (!(currentUser.getRole().isAdmin() || currentUser.getRole().isStaff())) {
-            throw new org.springframework.security.access.AccessDeniedException("관리자 권한이 필요합니다.");
+            throw new org.springframework.security.access.AccessDeniedException(
+                    ClientPathAccessGuard.DENIAL_MANAGER_READ_ONLY);
         }
 
         List<ConsultantClientMapping> pendingMappings = adminService.getPendingDepositMappings();
+        UserRole viewerRole = SessionUtils.getRole(session);
         List<Map<String, Object>> payloads =
-                clientMappingListPayloadService.buildPayloads(pendingMappings);
+                clientMappingListPayloadService.buildPayloads(pendingMappings, viewerRole);
 
         Map<Long, Map<String, Object>> adminExtrasById = buildPendingDepositAdminExtras(pendingMappings);
 
@@ -1725,7 +1745,7 @@ public class AdminController extends BaseApiController {
      */
     @GetMapping("/mappings/active")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getActiveMappings(HttpSession session) {
-        clientPathAccessGuard.requireTenantManager(session);
+        clientPathAccessGuard.requireTenantManagerForRead(session);
         log.info("🔍 활성 매칭 목록 조회");
         List<ConsultantClientMapping> mappings = adminService.getActiveMappings();
         String activeTenantId = SessionUtils.getTenantId(session);
@@ -1842,19 +1862,24 @@ public class AdminController extends BaseApiController {
     }
 
     /**
-     * 회기 소진된 매칭 목록 조회
+     * 회기 소진된 매칭 목록 조회.
+     *
+     * <p>raw entity 대신 {@link ConsultantClientMappingResponse} 로 변환한다.
+     * {@code username} 은 포함하지 않으며, STAFF 에게는 {@code paymentReference} 를 숨긴다.
+     * page/size 생략 시 {@link AdminListPaging} 기본값으로 자른다(전체 dump 금지).</p>
      */
     @GetMapping("/mappings/sessions-exhausted")
-    public ResponseEntity<ApiResponse<Map<String, Object>>> getSessionsExhaustedMappings(HttpSession session) {
-        clientPathAccessGuard.requireTenantManager(session);
-        log.info("🔍 회기 소진된 매칭 목록 조회");
-        List<ConsultantClientMapping> mappings = adminService.getSessionsExhaustedMappings();
-
-        Map<String, Object> data = new HashMap<>();
-        data.put("mappings", mappings);
-        data.put("count", mappings.size());
-
-        return success(data);
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getSessionsExhaustedMappings(
+            HttpSession session,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size) {
+        clientPathAccessGuard.requireTenantManagerForRead(session);
+        log.info("🔍 회기 소진된 매칭 목록 조회 page={} size={}", page, size);
+        UserRole viewerRole = SessionUtils.getRole(session);
+        List<ConsultantClientMappingResponse> mappings = adminService.getSessionsExhaustedMappings().stream()
+                .map(mapping -> ConsultantClientMappingResponse.fromEntity(mapping, viewerRole))
+                .collect(Collectors.toList());
+        return success(toPagedListData("mappings", mappings, page, size));
     }
 
     /**
@@ -1869,6 +1894,8 @@ public class AdminController extends BaseApiController {
         if (mapping == null) {
             throw new EntityNotFoundException("매칭을 찾을 수 없습니다.");
         }
+        mapping.setPaymentReference(PaymentReferenceVisibility.visibleFor(
+                SessionUtils.getRole(session), mapping.getPaymentReference()));
         return success(mapping);
     }
 
@@ -1903,7 +1930,8 @@ public class AdminController extends BaseApiController {
                 mapping.getPaymentStatus() != null ? mapping.getPaymentStatus().toString()
                         : "UNKNOWN");
         mappingData.put("paymentMethod", mapping.getPaymentMethod());
-        mappingData.put("paymentReference", mapping.getPaymentReference());
+        mappingData.put("paymentReference", PaymentReferenceVisibility.visibleFor(
+                SessionUtils.getRole(session), mapping.getPaymentReference()));
         mappingData.put("paymentAmount", mapping.getPaymentAmount());
         mappingData.put("paymentDate", mapping.getPaymentDate());
         mappingData.put("totalSessions", mapping.getTotalSessions());
@@ -2005,7 +2033,8 @@ public class AdminController extends BaseApiController {
         mappingData.put("packagePrice", mapping.getPackagePrice());
         mappingData.put("paymentAmount", mapping.getPaymentAmount());
         mappingData.put("paymentMethod", mapping.getPaymentMethod());
-        mappingData.put("paymentReference", mapping.getPaymentReference());
+        mappingData.put("paymentReference", PaymentReferenceVisibility.visibleFor(
+                SessionUtils.getRole(session), mapping.getPaymentReference()));
         mappingData.put("paymentDate", mapping.getPaymentDate());
         mappingData.put("adminApprovalDate", mapping.getAdminApprovalDate());
         mappingData.put("approvedBy", mapping.getApprovedBy());
@@ -2258,14 +2287,12 @@ public class AdminController extends BaseApiController {
     public ResponseEntity<ApiResponse<Map<String, Object>>> checkEmailDuplicate(
             @RequestParam String email,
             HttpSession session) {
+        User currentUser = clientPathAccessGuard.requireTenantManagerForRead(session);
         log.info("🔍 이메일 중복 확인 요청: email={}", EmailLogMasking.maskForLog(email));
-        
+
         String tenantId = com.coresolution.core.context.TenantContextHolder.getTenantId();
         if (tenantId == null) {
-            User currentUser = SessionUtils.getCurrentUser(session);
-            if (currentUser != null) {
-                tenantId = currentUser.getTenantId();
-            }
+            tenantId = currentUser.getTenantId();
         }
         
         if (tenantId == null) {
@@ -2297,14 +2324,12 @@ public class AdminController extends BaseApiController {
             @RequestParam(required = false) String phone,
             @RequestParam(required = false) Long excludeUserId,
             HttpSession session) {
+        User currentUser = clientPathAccessGuard.requireTenantManagerForRead(session);
         log.info("🔍 휴대폰 중복 확인 요청");
 
         String tenantId = com.coresolution.core.context.TenantContextHolder.getTenantId();
         if (tenantId == null) {
-            User currentUser = SessionUtils.getCurrentUser(session);
-            if (currentUser != null) {
-                tenantId = currentUser.getTenantId();
-            }
+            tenantId = currentUser.getTenantId();
         }
 
         if (tenantId == null || tenantId.isEmpty()) {
@@ -2375,7 +2400,7 @@ public class AdminController extends BaseApiController {
         log.info("🔧 생성된 매칭 지점코드: {}", mapping.getBranchCode());
 
         ConsultantClientMappingResponse response =
-                ConsultantClientMappingResponse.fromEntity(mapping);
+                ConsultantClientMappingResponse.fromEntity(mapping, SessionUtils.getRole(session));
 
         return created("매칭이 성공적으로 생성되었습니다", response);
     }
@@ -2422,7 +2447,7 @@ public class AdminController extends BaseApiController {
                 resolvedRequestId);
 
         ConsultantClientMappingResponse response =
-                ConsultantClientMappingResponse.fromEntity(mapping);
+                ConsultantClientMappingResponse.fromEntity(mapping, SessionUtils.getRole(session));
         return success("옵션 B 당일 결제가 완료되었습니다.", response);
     }
 
@@ -2465,7 +2490,7 @@ public class AdminController extends BaseApiController {
                 resolvedRequestId);
 
         ConsultantClientMappingResponse response =
-                ConsultantClientMappingResponse.fromEntity(mapping);
+                ConsultantClientMappingResponse.fromEntity(mapping, SessionUtils.getRole(session));
         return success("결제 확인 후 매칭이 활성화되었습니다.", response);
     }
 
@@ -2645,7 +2670,7 @@ public class AdminController extends BaseApiController {
     @GetMapping("/consultants/{id}/deletion-status")
     public ResponseEntity<ApiResponse<Map<String, Object>>> checkConsultantDeletionStatus(
             @PathVariable Long id, HttpSession session) {
-        resourceOwnerAccessGuard.requireTenantUserManagerAccess(session, "consultantId", id);
+        resourceOwnerAccessGuard.requireTenantConsultantManagerAccess(session, id);
         log.info("🔍 상담사 삭제 가능 여부 확인: ID={}", id);
         Map<String, Object> status = adminService.checkConsultantDeletionStatus(id);
 
@@ -2827,6 +2852,7 @@ public class AdminController extends BaseApiController {
      * 매칭 부분 환불 처리 (지정된 회기수만 환불)
      */
     @PostMapping("/mappings/{id}/partial-refund")
+    @PreAuthorize(PermissionExpressionConstants.HAS_REFUND_MANAGE)
     public ResponseEntity<ApiResponse<Void>> partialRefundMapping(@PathVariable Long id,
             @RequestBody Map<String, Object> requestBody, HttpSession session) {
         resourceOwnerAccessGuard.requireMappingAdminAccess(session, id);
@@ -2855,9 +2881,10 @@ public class AdminController extends BaseApiController {
      * 환불 통계 조회
      */
     @GetMapping("/refund-statistics")
+    @PreAuthorize(PermissionExpressionConstants.HAS_REFUND_MANAGE)
     public ResponseEntity<ApiResponse<Map<String, Object>>> getRefundStatistics(
             @RequestParam(defaultValue = "month") String period, HttpSession session) {
-        User currentUser = resourceOwnerAccessGuard.requireTenantAdminAccess(session);
+        User currentUser = resourceOwnerAccessGuard.requireTenantAdminForRead(session);
         log.info("📊 환불 통계 조회: period={}", period);
 
         String currentBranchCode = currentUser.getBranchCode();
@@ -2873,11 +2900,12 @@ public class AdminController extends BaseApiController {
      * 환불 이력 조회
      */
     @GetMapping("/refund-history")
+    @PreAuthorize(PermissionExpressionConstants.HAS_REFUND_MANAGE)
     public ResponseEntity<ApiResponse<Map<String, Object>>> getRefundHistory(
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size,
             @RequestParam(required = false) String period,
             @RequestParam(required = false) String status, HttpSession session) {
-        User currentUser = resourceOwnerAccessGuard.requireTenantAdminAccess(session);
+        User currentUser = resourceOwnerAccessGuard.requireTenantAdminForRead(session);
         log.info("📋 환불 이력 조회: page={}, size={}, period={}, status={}", page, size, period, status);
 
         String currentBranchCode = currentUser.getBranchCode();
@@ -2894,7 +2922,7 @@ public class AdminController extends BaseApiController {
      */
     @GetMapping("/erp-sync-status")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getErpSyncStatus(HttpSession session) {
-        resourceOwnerAccessGuard.requireTenantAdminAccess(session);
+        resourceOwnerAccessGuard.requireTenantAdminForRead(session);
         log.info("🔄 ERP 동기화 상태 확인");
         Map<String, Object> status = adminService.getErpSyncStatus();
 
@@ -2964,13 +2992,21 @@ public class AdminController extends BaseApiController {
             @PathVariable Long clientId,
             HttpSession session) {
         log.info("내담자 패키지 결제 이력 조회: clientId={}", clientId);
-        User currentUser = SessionUtils.getCurrentUser(session);
+        // CONSULTANT: ACTIVE 매핑만 허용. 미배정·없는 clientId 동일 403 (존재 열거 방지).
+        User currentUser = clientPathAccessGuard.requireActiveMappedClientAccess(session, clientId);
         Long viewerConsultantId = null;
-        if (currentUser != null && currentUser.resolvesAsProfessionalProvider()) {
+        if (currentUser.resolvesAsProfessionalProvider()) {
             viewerConsultantId = currentUser.getId();
         }
         ClientPackagePaymentHistoryResponse data =
                 clientPackagePaymentHistoryService.getPackagePaymentHistory(clientId, viewerConsultantId);
+        UserRole viewerRole = SessionUtils.getRole(session);
+        if (data != null && data.getItems() != null) {
+            for (com.coresolution.consultation.dto.PackagePaymentHistoryItemResponse item : data.getItems()) {
+                item.setPaymentReference(PaymentReferenceVisibility.visibleFor(
+                        viewerRole, item.getPaymentReference()));
+            }
+        }
         return success("내담자 패키지 결제 이력 조회 성공", data);
     }
 
@@ -3105,7 +3141,8 @@ public class AdminController extends BaseApiController {
                 mapping.getPaymentStatus() != null ? mapping.getPaymentStatus().toString()
                         : "UNKNOWN");
         mappingData.put("paymentMethod", mapping.getPaymentMethod());
-        mappingData.put("paymentReference", mapping.getPaymentReference());
+        mappingData.put("paymentReference", PaymentReferenceVisibility.visibleFor(
+                SessionUtils.getRole(session), mapping.getPaymentReference()));
         mappingData.put("paymentAmount", mapping.getPaymentAmount());
         mappingData.put("paymentDate", mapping.getPaymentDate());
         mappingData.put("totalSessions", mapping.getTotalSessions());
@@ -3249,7 +3286,7 @@ public class AdminController extends BaseApiController {
             @RequestParam(required = false) String period, HttpSession session) {
         log.info("📊 상담사별 상담 완료 건수 통계 조회: period={}", period);
 
-        User currentUser = clientPathAccessGuard.requireTenantManager(session);
+        User currentUser = clientPathAccessGuard.requireTenantManagerForRead(session);
 
         // 표준화 원칙: SessionUtils.getTenantId() 사용 (세션 → User 객체 순서로 확인)
         String tenantId = SessionUtils.getTenantId(session);
@@ -3327,7 +3364,7 @@ public class AdminController extends BaseApiController {
             HttpSession session) {
         log.info("📊 월별 신규 내담자 유입 통계 조회: months={}", months);
 
-        User currentUser = clientPathAccessGuard.requireTenantManager(session);
+        User currentUser = clientPathAccessGuard.requireTenantManagerForRead(session);
 
         String tenantId = SessionUtils.getTenantId(session);
         if (tenantId == null || tenantId.isEmpty()) {
@@ -3357,7 +3394,7 @@ public class AdminController extends BaseApiController {
             HttpSession session) {
         log.info("📊 요일별 상담 건수 통계 조회: months={}", months);
 
-        User currentUser = clientPathAccessGuard.requireTenantManager(session);
+        User currentUser = clientPathAccessGuard.requireTenantManagerForRead(session);
 
         String tenantId = SessionUtils.getTenantId(session);
         if (tenantId == null || tenantId.isEmpty()) {
@@ -3390,7 +3427,7 @@ public class AdminController extends BaseApiController {
             HttpSession session) {
         log.info("📊 주간 예약 현황 통계 조회: weekOffset={}", weekOffset);
 
-        User currentUser = clientPathAccessGuard.requireTenantManager(session);
+        User currentUser = clientPathAccessGuard.requireTenantManagerForRead(session);
 
         String tenantId = SessionUtils.getTenantId(session);
         if (tenantId == null || tenantId.isEmpty()) {
@@ -3430,7 +3467,7 @@ public class AdminController extends BaseApiController {
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer size,
             HttpSession session) {
-        clientPathAccessGuard.requireTenantManager(session);
+        clientPathAccessGuard.requireTenantManagerForRead(session);
         log.info("📅 어드민 스케줄 조회: consultantId={}, clientId={}, status={}, startDate={}, endDate={}, "
                 + "page={}, size={}", consultantId, clientId, status, startDate, endDate, page, size);
 
@@ -3511,7 +3548,7 @@ public class AdminController extends BaseApiController {
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<List<ScheduleReassignMappingCandidateResponse>>>
             getReassignMappingCandidates(@PathVariable("id") Long id, HttpSession session) {
-        resourceOwnerAccessGuard.requireTenantAdminAccess(session);
+        resourceOwnerAccessGuard.requireTenantAdminForRead(session);
         List<ScheduleReassignMappingCandidateResponse> candidates =
                 scheduleService.findReassignMappingCandidates(id);
         return success(candidates);
@@ -3554,7 +3591,7 @@ public class AdminController extends BaseApiController {
             @PathVariable("id") Long id,
             @RequestParam("targetMappingId") Long targetMappingId,
             HttpSession session) {
-        resourceOwnerAccessGuard.requireTenantAdminAccess(session);
+        resourceOwnerAccessGuard.requireTenantAdminForRead(session);
         ScheduleReassignMappingPreviewResponse preview =
                 scheduleService.previewReassignMapping(id, targetMappingId);
         return success(preview);
@@ -3573,7 +3610,7 @@ public class AdminController extends BaseApiController {
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<List<ScheduleReassignMappingHistoryResponse>>>
             getReassignMappingHistory(@PathVariable("id") Long id, HttpSession session) {
-        resourceOwnerAccessGuard.requireTenantAdminAccess(session);
+        resourceOwnerAccessGuard.requireTenantAdminForRead(session);
         List<ScheduleReassignMappingHistoryResponse> history =
                 scheduleService.findReassignMappingHistory(id);
         return success(history);
@@ -3646,7 +3683,7 @@ public class AdminController extends BaseApiController {
             @RequestParam(required = false) String userRole, HttpSession session) {
         log.info("📊 스케줄 상태별 통계 조회 요청 - 사용자 역할: {}", userRole);
 
-        User currentUser = resourceOwnerAccessGuard.requireTenantAdminAccess(session);
+        User currentUser = resourceOwnerAccessGuard.requireTenantAdminForRead(session);
 
         log.info("👤 현재 사용자: {} (역할: {}, 지점코드: {})", currentUser.getUserId(), currentUser.getRole(),
                 currentUser.getBranchCode());
@@ -3938,13 +3975,14 @@ public class AdminController extends BaseApiController {
      * 재무 거래 목록 조회 (테넌트별 필터링 적용)
      */
     @GetMapping("/financial-transactions")
+    @PreAuthorize(PermissionExpressionConstants.HAS_FINANCIAL_VIEW)
     public ResponseEntity<Map<String, Object>> getFinancialTransactions(
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size,
             @RequestParam(required = false) String transactionType,
             @RequestParam(required = false) String category,
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate, HttpSession session) {
-        User currentUser = resourceOwnerAccessGuard.requireTenantAdminAccess(session);
+        User currentUser = resourceOwnerAccessGuard.requireTenantAdminForRead(session);
         try {
             log.info("🔍 재무 거래 목록 조회: 유형={}, 카테고리={}, startDate={}, endDate={}", transactionType,
                     category, startDate, endDate);
@@ -4016,7 +4054,7 @@ public class AdminController extends BaseApiController {
     public ResponseEntity<Map<String, Object>> getBudgets(
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size,
             HttpSession session) {
-        resourceOwnerAccessGuard.requireTenantAdminAccess(session);
+        resourceOwnerAccessGuard.requireTenantAdminForRead(session);
         try {
             log.info("🔍 예산 목록 조회");
 
@@ -4400,7 +4438,7 @@ public class AdminController extends BaseApiController {
             HttpSession session) {
         log.info("💖 관리자 평가 통계 조회 요청");
 
-        User currentUser = clientPathAccessGuard.requireTenantManager(session);
+        User currentUser = clientPathAccessGuard.requireTenantManagerForRead(session);
 
         // 표준화 원칙: SessionUtils.getTenantId() 사용 (세션 → User 객체 순서로 확인)
         String tenantId = SessionUtils.getTenantId(session);
@@ -4543,6 +4581,7 @@ public class AdminController extends BaseApiController {
      * 반복 지출 목록 조회
      */
     @GetMapping("/recurring-expenses")
+    @PreAuthorize(PermissionExpressionConstants.HAS_FINANCIAL_VIEW)
     public ResponseEntity<Map<String, Object>> getRecurringExpenses(HttpSession session) {
         try {
             User currentUser = SessionUtils.getCurrentUser(session);
@@ -4551,7 +4590,8 @@ public class AdminController extends BaseApiController {
                         .body(Map.of("success", false, "message", "인증이 필요합니다."));
             }
 
-            if (!dynamicPermissionService.hasPermission(currentUser, "FINANCIAL_VIEW")) {
+            if (!dynamicPermissionService.hasPermission(
+                    currentUser, ErpRestrictedPermissions.FINANCIAL_VIEW)) {
                 return ResponseEntity.status(HttpStatus.FORBIDDEN)
                         .body(Map.of("success", false, "message", "재무 조회 권한이 없습니다."));
             }
@@ -4570,6 +4610,7 @@ public class AdminController extends BaseApiController {
      * 반복 지출 통계 조회
      */
     @GetMapping("/statistics/recurring-expenses")
+    @PreAuthorize(PermissionExpressionConstants.HAS_FINANCIAL_VIEW)
     public ResponseEntity<Map<String, Object>> getRecurringExpenseStatistics(HttpSession session) {
         try {
             User currentUser = SessionUtils.getCurrentUser(session);
@@ -4578,7 +4619,8 @@ public class AdminController extends BaseApiController {
                         .body(Map.of("success", false, "message", "인증이 필요합니다."));
             }
 
-            if (!dynamicPermissionService.hasPermission(currentUser, "FINANCIAL_VIEW")) {
+            if (!dynamicPermissionService.hasPermission(
+                    currentUser, ErpRestrictedPermissions.FINANCIAL_VIEW)) {
                 return ResponseEntity.status(HttpStatus.FORBIDDEN)
                         .body(Map.of("success", false, "message", "재무 조회 권한이 없습니다."));
             }
@@ -4598,6 +4640,7 @@ public class AdminController extends BaseApiController {
      * 지출 카테고리 목록 조회
      */
     @GetMapping("/expense-categories")
+    @PreAuthorize(PermissionExpressionConstants.HAS_FINANCIAL_VIEW)
     public ResponseEntity<Map<String, Object>> getExpenseCategories(HttpSession session) {
         try {
             User currentUser = SessionUtils.getCurrentUser(session);
@@ -4606,7 +4649,8 @@ public class AdminController extends BaseApiController {
                         .body(Map.of("success", false, "message", "인증이 필요합니다."));
             }
 
-            if (!dynamicPermissionService.hasPermission(currentUser, "FINANCIAL_VIEW")) {
+            if (!dynamicPermissionService.hasPermission(
+                    currentUser, ErpRestrictedPermissions.FINANCIAL_VIEW)) {
                 return ResponseEntity.status(HttpStatus.FORBIDDEN)
                         .body(Map.of("success", false, "message", "재무 조회 권한이 없습니다."));
             }

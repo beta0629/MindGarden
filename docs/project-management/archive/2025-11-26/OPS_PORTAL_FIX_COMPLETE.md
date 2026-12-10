@@ -116,7 +116,7 @@ NEXT_PUBLIC_OPS_API_USE_MOCK=false
 # Trinity Ops Backend – 로컬 환경
 
 # JWT 설정
-SECURITY_JWT_SECRET=local-dev-secret-change-me-please-use-a-stronger-one
+SECURITY_JWT_SECRET=<GitHub Secret 또는 서버 env 참조 — 문서에 기재 금지: SECURITY_JWT_SECRET>
 SECURITY_JWT_ISSUER=mindgarden-ops-local
 SECURITY_JWT_EXPIRES=3600
 
@@ -263,7 +263,7 @@ curl -X GET http://localhost:8080/api/v1/ops/onboarding/requests/pending \
 - BCrypt 해시 사용 권장:
   ```bash
   # BCrypt 해시 생성 예시
-  OPS_ADMIN_PASSWORD={bcrypt}$2a$10$...해시값...
+  OPS_ADMIN_PASSWORD=<GitHub Secret 또는 서버 env 참조 — 문서에 기재 금지: OPS_ADMIN_PASSWORD>
   ```
 
 ---
@@ -347,4 +347,3 @@ curl -X GET http://localhost:8080/api/v1/ops/onboarding/requests/pending \
 **품질 만족도**: ⭐⭐⭐⭐⭐ (5/5)
 
 **🎯 미션 완료: OPS Portal 모든 오류 해결 완료!** 🎉
-

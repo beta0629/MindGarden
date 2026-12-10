@@ -1,6 +1,7 @@
 package com.coresolution.consultation.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -164,7 +165,7 @@ class AdminControllerGetPendingDepositMappingsSsotTest {
 
         List<ConsultantClientMapping> entities = List.of(refundedEntity, pendingEntity);
         when(adminService.getPendingDepositMappings()).thenReturn(entities);
-        when(clientMappingListPayloadService.buildPayloads(eq(entities)))
+        when(clientMappingListPayloadService.buildPayloads(eq(entities), any()))
                 .thenReturn(List.of(refundedPayload, pendingPayload));
 
         ResponseEntity<ApiResponse<Map<String, Object>>> response =
@@ -188,6 +189,6 @@ class AdminControllerGetPendingDepositMappingsSsotTest {
         assertThat(mappings.get(0).get("clientName")).isEqualTo("알 수 없음");
         assertThat(mappings.get(0).get("consultantName")).isEqualTo("알 수 없음");
 
-        verify(clientMappingListPayloadService).buildPayloads(entities);
+        verify(clientMappingListPayloadService).buildPayloads(eq(entities), any());
     }
 }

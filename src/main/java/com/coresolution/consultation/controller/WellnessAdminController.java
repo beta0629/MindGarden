@@ -20,6 +20,7 @@ import com.coresolution.core.context.TenantContextHolder;
 import com.coresolution.core.controller.BaseApiController;
 import com.coresolution.core.dto.ApiResponse;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -66,31 +67,45 @@ public class WellnessAdminController extends BaseApiController {
     }
     
     /**
-     * 권한 체크: BRANCH_ADMIN 이상
+     * 권한 체크: ADMIN ({@link com.coresolution.consultation.constant.UserRole#isAdmin}).
+     *
+     * @param user 세션 사용자
+     * @return 관리자면 true
      */
     private boolean hasAdminPermission(User user) {
-        if (user == null) {
+        if (user == null || user.getRole() == null) {
             return false;
         }
         try {
-            // UserRole의 isAdmin() 메서드 사용 (동적 권한 확인)
             return user.getRole().isAdmin();
         } catch (Exception e) {
             log.error("❌ 권한 확인 실패", e);
             return false;
         }
     }
-    
+
+    /**
+     * 관리자 권한이 없으면 403 으로 거부한다.
+     *
+     * @param session HTTP 세션
+     * @return 세션 관리자
+     * @throws AccessDeniedException 관리자가 아닐 때
+     */
+    private User requireAdmin(HttpSession session) {
+        User currentUser = SessionUtils.getCurrentUser(session);
+        if (!hasAdminPermission(currentUser)) {
+            throw new AccessDeniedException("권한이 없습니다.");
+        }
+        return currentUser;
+    }
+
     /**
      * 웰니스 알림 테스트 발송
      * - 즉시 웰니스 알림 생성 및 발송
      */
     @PostMapping("/test-send")
     public ResponseEntity<ApiResponse<Void>> testSendWellness(HttpSession session) {
-        User currentUser = SessionUtils.getCurrentUser(session);
-        if (!hasAdminPermission(currentUser)) {
-            throw new RuntimeException("권한이 없습니다.");
-        }
+        User currentUser = requireAdmin(session);
         
         log.info("💚 웰니스 알림 테스트 발송 시작 - 요청자: {}", currentUser.getName());
         
@@ -111,11 +126,8 @@ public class WellnessAdminController extends BaseApiController {
      */
     @GetMapping("/templates")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getTemplates(HttpSession session) {
-        User currentUser = SessionUtils.getCurrentUser(session);
-        if (!hasAdminPermission(currentUser)) {
-            throw new RuntimeException("권한이 없습니다.");
-        }
-        
+        requireAdmin(session);
+
         List<WellnessTemplate> templates = wellnessTemplateService.getAllActiveTemplates();
         
         List<Map<String, Object>> templateList = templates.stream().map(template -> {
@@ -145,13 +157,10 @@ public class WellnessAdminController extends BaseApiController {
      */
     @GetMapping("/templates/{id}")
     public ResponseEntity<ApiResponse<String>> getTemplateDetail(@PathVariable Long id, HttpSession session) {
-        User currentUser = SessionUtils.getCurrentUser(session);
-        if (!hasAdminPermission(currentUser)) {
-            throw new RuntimeException("권한이 없습니다.");
-        }
-        
+        requireAdmin(session);
+
         // TODO: 템플릿 상세 조회 로직 추가
-        
+
         return success("템플릿 상세 조회 (구현 예정)");
     }
     
@@ -163,11 +172,8 @@ public class WellnessAdminController extends BaseApiController {
             @RequestParam(required = false) String year,
             @RequestParam(required = false) String month,
             HttpSession session) {
-        User currentUser = SessionUtils.getCurrentUser(session);
-        if (!hasAdminPermission(currentUser)) {
-            throw new RuntimeException("권한이 없습니다.");
-        }
-        
+        requireAdmin(session);
+
         // 기본값: 이번 달
         YearMonth targetMonth = (year != null && month != null) 
             ? YearMonth.of(Integer.parseInt(year), Integer.parseInt(month))
@@ -232,11 +238,8 @@ public class WellnessAdminController extends BaseApiController {
      */
     @GetMapping("/exchange-rate")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getExchangeRate(HttpSession session) {
-        User currentUser = SessionUtils.getCurrentUser(session);
-        if (!hasAdminPermission(currentUser)) {
-            throw new RuntimeException("권한이 없습니다.");
-        }
-        
+        requireAdmin(session);
+
         Double exchangeRate = exchangeRateService.getUsdToKrwRate();
         String lastUpdateTime = exchangeRateService.getLastUpdateTime();
         
@@ -255,19 +258,16 @@ public class WellnessAdminController extends BaseApiController {
     public ResponseEntity<ApiResponse<Map<String, Object>>> setExchangeRate(
             @RequestBody Map<String, Object> request,
             HttpSession session) {
-        User currentUser = SessionUtils.getCurrentUser(session);
-        if (!hasAdminPermission(currentUser)) {
-            throw new RuntimeException("권한이 없습니다.");
-        }
-        
+        User currentUser = requireAdmin(session);
+
         Double newRate = Double.parseDouble(request.get("exchangeRate").toString());
         if (newRate <= 0) {
             throw new RuntimeException("환율은 0보다 커야 합니다.");
         }
-        
+
         systemConfigService.setUsdToKrwRate(newRate);
-        
-        log.info("환율 설정 변경: {} -> {} (사용자: {})", 
+
+        log.info("환율 설정 변경: {} -> {} (사용자: {})",
             systemConfigService.getUsdToKrwRate(), newRate, currentUser.getName());
         
         Map<String, Object> data = new HashMap<>();
@@ -282,14 +282,11 @@ public class WellnessAdminController extends BaseApiController {
      */
     @PostMapping("/exchange-rate/refresh")
     public ResponseEntity<ApiResponse<Map<String, Object>>> refreshExchangeRate(HttpSession session) {
-        User currentUser = SessionUtils.getCurrentUser(session);
-        if (!hasAdminPermission(currentUser)) {
-            throw new RuntimeException("권한이 없습니다.");
-        }
-        
+        User currentUser = requireAdmin(session);
+
         Double newRate = exchangeRateService.refreshExchangeRate();
         String lastUpdateTime = exchangeRateService.getLastUpdateTime();
-        
+
         log.info("환율 새로고침 완료: {} (사용자: {})", newRate, currentUser.getName());
         
         Map<String, Object> data = new HashMap<>();
@@ -305,10 +302,7 @@ public class WellnessAdminController extends BaseApiController {
      */
     @PutMapping("/templates/{id}/deactivate")
     public ResponseEntity<ApiResponse<Void>> deactivateTemplate(@PathVariable Long id, HttpSession session) {
-        User currentUser = SessionUtils.getCurrentUser(session);
-        if (!hasAdminPermission(currentUser)) {
-            throw new RuntimeException("권한이 없습니다.");
-        }
+        User currentUser = requireAdmin(session);
 
         String tenantId = SessionUtils.getTenantId(session);
         if (tenantId == null || tenantId.isEmpty()) {
@@ -325,15 +319,22 @@ public class WellnessAdminController extends BaseApiController {
     
     /**
      * 웰니스 컨텐츠 테스트 생성
+     *
+     * @param request 요청 본문
+     * @param session HTTP 세션
+     * @return 테스트 컨텐츠
      */
     @PostMapping("/test")
-    public ResponseEntity<ApiResponse<WellnessAiService.WellnessContent>> testWellnessContent(@RequestBody Map<String, Object> request) {
+    public ResponseEntity<ApiResponse<WellnessAiService.WellnessContent>> testWellnessContent(
+            @RequestBody Map<String, Object> request,
+            HttpSession session) {
+        requireAdmin(session);
         Integer dayOfWeek = (Integer) request.getOrDefault("dayOfWeek", 1);
         String season = (String) request.getOrDefault("season", "SPRING");
         String category = (String) request.getOrDefault("category", "MENTAL");
-        
+
         WellnessAiService.WellnessContent content = wellnessTemplateService.generateWellnessContent(dayOfWeek, season, category, "ADMIN_TEST");
-        
+
         return success("테스트 컨텐츠 생성 성공", content);
     }
 }

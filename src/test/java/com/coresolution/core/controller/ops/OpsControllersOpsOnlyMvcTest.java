@@ -99,7 +99,8 @@ class OpsControllersOpsOnlyMvcTest {
         schemaService = mock(SchemaService.class);
         mockMvc = MockMvcBuilders.standaloneSetup(
                 new DashboardOpsController(dashboardService),
-                new PricingPlanOpsController(pricingPlanService),
+                new PricingPlanOpsController(pricingPlanService,
+                        jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator()),
                 new FeatureFlagOpsController(featureFlagService),
                 new ErdOpsController(erdGenerationService, mock(ErdHistoryService.class), erdValidationService,
                     mock(ErdValidationReportService.class), schemaService))

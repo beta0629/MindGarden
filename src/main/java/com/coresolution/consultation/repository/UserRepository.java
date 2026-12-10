@@ -244,28 +244,15 @@ public interface UserRepository extends BaseRepository<User, Long> {
     /**
      * @Deprecated - 🚨 극도로 위험: 모든 테넌트 이메일 정보 노출!
      * 주의: 멀티 테넌트 사용자의 경우 첫 번째 결과만 반환
-     * 모든 테넌트의 사용자를 조회하려면 findAllByEmail 사용
      *
-     * <p><b>SSOT (2026-09-04)</b>: 신규 호출 금지.
-     * 운영·공유 .dev 경로에서는 {@link #findByTenantIdAndEmail} /
-     * {@link #findAllByTenantIdAndEmail} 만 사용.
-     * 남는 호출처는 감사 문서 {@code TENANT_ISOLATION_SSOT_AUDIT_*} 와 온보딩 플랫폼 게이트뿐.</p>
+     * <p><b>SSOT</b>: 신규 호출 금지.
+     * {@link #findByTenantIdAndEmail} / {@link #findAllByTenantIdAndEmail} /
+     * {@link #findByEmailAndTenantId} 만 사용.</p>
      */
     @Deprecated
     @Query("SELECT u FROM User u WHERE u.email = ?1 AND u.isDeleted = false")
     Optional<User> findByEmail(String email);
-    
-    /**
-     * @Deprecated - 새로운 테넌트별 이메일 중복 허용 정책에 따라 사용을 금지합니다. 테넌트 식별자가 포함된 메서드를 사용하세요.
-     * 한 계정에 멀티 테넌트 구조 지원
-     *
-     * <p><b>SSOT (2026-09-04)</b>: 신규/프로덕션 호출 금지. Auth·강제로그아웃·JWT current-user·refresh는
-     * tenant-scoped API만 사용하도록 닫힘. TestDataController 위험 경로는 PR #822(local-only) 담당.</p>
-     */
-    @Deprecated
-    @Query("SELECT u FROM User u WHERE u.email = ?1 AND u.isDeleted = false")
-    List<User> findAllByEmail(String email);
-    
+
     /**
      * 이메일과 테넌트 ID로 사용자 조회
      * 특정 테넌트의 사용자만 조회
@@ -281,20 +268,15 @@ public interface UserRepository extends BaseRepository<User, Long> {
     boolean existsByEmail(String email);
     
     /**
-     * @Deprecated - 새로운 테넌트별 이메일 중복 허용 정책에 따라 사용을 금지합니다. 테넌트 식별자가 포함된 메서드를 사용하세요.
+     * 테넌트 스코프 닉네임 조회 (활성·미소거만).
      *
-     * <p><b>SSOT (2026-09-04)</b>: 공개 duplicate-check는 tenant 컨텍스트 필수(fail-closed).
-     * 전역 스캔 폴백 제거됨 — {@link #existsByTenantIdAndEmail} 사용.</p>
+     * @param tenantId 테넌트 ID
+     * @param nickname 닉네임
+     * @return 사용자 (없으면 empty)
      */
-    @Deprecated
-    @Query("SELECT CASE WHEN COUNT(u) > 0 THEN true ELSE false END FROM User u WHERE u.email = ?1")
-    boolean existsByEmailAll(String email);
-    
-    /**
-     * 닉네임으로 사용자 조회 (활성 상태만)
-     */
-    @Query("SELECT u FROM User u WHERE u.nickname = ?1 AND u.isDeleted = false")
-    Optional<User> findByNickname(String nickname);
+    @Query("SELECT u FROM User u WHERE u.tenantId = :tenantId AND u.nickname = :nickname AND u.isDeleted = false")
+    Optional<User> findByTenantIdAndNickname(
+            @Param("tenantId") String tenantId, @Param("nickname") String nickname);
     
     /**
      * 닉네임으로 사용자 존재 여부 확인 (활성 상태만)
@@ -441,34 +423,6 @@ public interface UserRepository extends BaseRepository<User, Long> {
      */
     @Query("SELECT u FROM User u WHERE u.tenantId = :tenantId AND u.grade = :grade AND u.isDeleted = false")
     List<User> findByGrade(@Param("tenantId") String tenantId, @Param("grade") String grade);
-    
-    /**
-     * @Deprecated - 🚨 위험: tenantId 필터링 없이 사용자 정보 노출!
-     */
-    @Deprecated
-    @Query("SELECT u FROM User u WHERE u.grade = ?1 AND u.isDeleted = false")
-    List<User> findByGradeDeprecated(String grade);
-    
-    /**
-     * 사용자 ID로 프로필 사진 정보 조인 조회 (tenantId 필터링)
-     */
-    @Query("SELECT u.id, u.name, u.email, u.role, u.profileImageUrl, " +
-           "usa.provider, usa.providerProfileImage " +
-           "FROM User u " +
-           "LEFT JOIN u.userSocialAccounts usa " +
-           "WHERE u.tenantId = :tenantId AND u.id = :userId AND u.isDeleted = false AND (usa IS NULL OR usa.isDeleted = false)")
-    List<Object[]> findProfileImageInfoByUserId(@Param("tenantId") String tenantId, @Param("userId") Long userId);
-    
-    /**
-     * @Deprecated - 🚨 위험: tenantId 필터링 없이 사용자 정보 노출!
-     */
-    @Deprecated
-    @Query("SELECT u.id, u.name, u.email, u.role, u.profileImageUrl, " +
-           "usa.provider, usa.providerProfileImage " +
-           "FROM User u " +
-           "LEFT JOIN u.userSocialAccounts usa " +
-           "WHERE u.id = ?1 AND u.isDeleted = false AND (usa IS NULL OR usa.isDeleted = false)")
-    List<Object[]> findProfileImageInfoByUserIdDeprecated(Long userId);
 
     /**
      * 마이페이지 정보 조회 (tenantId 필터링)
@@ -500,14 +454,7 @@ public interface UserRepository extends BaseRepository<User, Long> {
      */
     @Query("SELECT u FROM User u WHERE u.tenantId = :tenantId AND u.grade = :grade AND u.isDeleted = false")
     Page<User> findByGrade(@Param("tenantId") String tenantId, @Param("grade") String grade, Pageable pageable);
-    
-    /**
-     * @Deprecated - 🚨 위험: tenantId 필터링 없이 사용자 정보 노출!
-     */
-    @Deprecated
-    @Query("SELECT u FROM User u WHERE u.grade = ?1 AND u.isDeleted = false")
-    Page<User> findByGradeDeprecated(String grade, Pageable pageable);
-    
+
     /**
      * 등급별 사용자 개수 조회 (tenantId 필터링)
      */

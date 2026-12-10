@@ -15,6 +15,7 @@ import com.coresolution.consultation.constant.AccountIntegrationApiPaths;
 import com.coresolution.consultation.constant.ClientEventBackfillConstants;
 import com.coresolution.consultation.constant.SessionManagementConstants;
 import com.coresolution.consultation.constant.SystemTimeConstants;
+import com.coresolution.consultation.service.portone.PortOneV2WebhookConstants;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
 import org.springframework.context.annotation.Bean;
@@ -43,7 +44,49 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 /**
  * Spring Security 설정 클래스
- * 
+ *
+ * <h3>공개 경로(permitAll) 인벤토리 — prod·dev 동일 30개 (2026-12-08)</h3>
+ * <p>행마다 실제 호출 주체·사유. 「permitAll」만 적지 않는다. 레거시 {@code /api/admin/css-themes}·
+ * SPA {@code /register|/tablet/register|/auth/register} 는 프론트/게이트웨이 담당으로 Spring Security
+ * 공개면에서 제거해 dev와 통일했다.
+ * {@code @PublicEndpoint} 사유는 핸들러별 실제 호출 사유로 기재하며, CSRF 면제 목록은
+ * {@link #csrfIgnoredRequestMatchers()} 에서 관리한다(공개 permitAll 과 CSRF 면제는 별개).</p>
+ * <ol>
+ *   <li>OPTIONS /** — 브라우저 CORS preflight</li>
+ *   <li>/actuator/health(**) — 로드밸런서·배포 헬스 프로브</li>
+ *   <li>/actuator/info — 빌드/앱 메타 공개 조회</li>
+ *   <li>/error — Spring 기본 오류 페이지 진입</li>
+ *   <li>/v3/api-docs(**) — OpenAPI 문서 비로그인 조회</li>
+ *   <li>/swagger-ui(**) — Swagger UI 정적·문서 UI</li>
+ *   <li>/swagger-resources/**,/webjars/** — Swagger 리소스</li>
+ *   <li>/api/v1/health(**) — 앱 레거시 헬스 컨트롤러</li>
+ *   <li>GET SystemTimeConstants.API_PATH — 클라 시계 동기화</li>
+ *   <li>/api/auth/** — 레거시 Kakao/Naver OAuth 콜백·로그인</li>
+ *   <li>/api/v1/onboarding/** — 비로그인 Trinity 테넌트 온보딩(permitAll). CSRF ignore 는 공개 하위만
+ *       (captcha·POST /requests·/requests/public/**·email-check·subdomain-check).
+ *       OPS 심사는 /api/v1/ops/onboarding/** 인증·CSRF (공개 prefix OPS alias 없음)</li>
+ *   <li>/api/v1/public/kr-public-data/** — 온보딩 신청자 공공데이터 프록시</li>
+ *   <li>GET /api/v1/public/tenants/** — 센터 홈페이지 공개 상담상품·문의</li>
+ *   <li>/api/v1/public/sct/** — SCT 초대/OTP 공개 플로우</li>
+ *   <li>/s/** — SCT 숏링크 리다이렉트</li>
+ *   <li>GET /api/v1/ops/plans/active|code/**|* — 비로그인 Trinity 온보딩 요금제 카탈로그</li>
+ *   <li>/api/v1/auth/** — 로그인·회원가입·OTP·소셜 callback</li>
+ *   <li>POST PortOne V2 웹훅 경로 — PortOne 콘솔 서명 검증 웹훅</li>
+ *   <li>POST 계정통합 3경로 — 온보딩 이메일 인증·통합</li>
+ *   <li>PublicCommonCodeRequestMatcher — 온보딩 비로그인 화면용 RISK_LEVEL/ONBOARDING_STATUS 화이트리스트 GET
+ *       (그룹 미지정·ID·groups/list·/tenant 쿼리 조회는 인증)</li>
+ *   <li>/api/v1/business-categories/** — 온보딩 업종 카탈로그</li>
+ *   <li>/api/business-categories/** — 동일 업종 레거시 경로</li>
+ *   <li>GET /api/v1/admin/css-themes/** — 로그인 전 화면 테마 로딩</li>
+ *   <li>/legal/** — 크롤러·PG용 공개 법적 HTML</li>
+ *   <li>/services(**) — 공개 서비스 안내 페이지</li>
+ *   <li>/api/v1/mobile/app-version/check — 모바일 앱 강제업데이트 검사</li>
+ *   <li>/api/v1/ops/auth/** — Ops 포털 로그인</li>
+ *   <li>GET /api/v1/shop/catalog(**) — 비로그인 쇼핑 PLP/PDP</li>
+ *   <li>GET /api/v1/files/shop-catalog-thumbnails/** — 카탈로그 썸네일</li>
+ *   <li>GET /api/files/shop-catalog-thumbnails/** — 썸네일 레거시 경로</li>
+ * </ol>
+ *
  * @author MindGarden
  * @version 1.0.0
  * @since 2024-12-19
@@ -62,7 +105,7 @@ public class SecurityConfig {
     private final TenantContextFilter tenantContextFilter;
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
 
-    /** .dev 전용 — 공유 시크릿 헤더로 ROLE_OPS 부여(ops 우회). 비-dev 프로필에서는 빈 없음. */
+    /** .dev 전용 — 공유 시크릿 헤더로 ROLE_CLIENT_EVENT_BACKFILL 부여(ROLE_OPS 아님). 비-dev 빈 없음. */
     @Autowired(required = false)
     private ClientEventBackfillTokenAuthenticationFilter clientEventBackfillTokenAuthenticationFilter;
 
@@ -101,7 +144,7 @@ public class SecurityConfig {
             .addFilterBefore(jwtAuthenticationFilter,
                 org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter.class);
         if (clientEventBackfillTokenAuthenticationFilter != null) {
-            // 유효 시크릿이면 ROLE_OPS 설정(세션/JWT 보다 앞, ops 우회). 미설정·불일치면 no-op.
+            // 유효 시크릿이면 ROLE_CLIENT_EVENT_BACKFILL 설정(세션/JWT 보다 앞). ROLE_OPS 부여 금지.
             http.addFilterBefore(
                     clientEventBackfillTokenAuthenticationFilter,
                     org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter.class);
@@ -149,28 +192,8 @@ public class SecurityConfig {
                     // 서버 시각만 반환. 인증·테넌트 불필요 (PublicApiPathPolicy·Jwt shouldNotFilter 와 같은 경로)
                     .requestMatchers(HttpMethod.GET, SystemTimeConstants.API_PATH).permitAll()
                     .requestMatchers("/api/auth/**").permitAll()
-                    // 온보딩: 민감 경로를 permitAll 보다 먼저 authenticated (defense-in-depth).
-                    // JWT shouldNotFilter 가 /api/v1/onboarding/ 전체를 스킵하므로 공개 prefix 민감 경로는
-                    // 세션 미인증 시 항상 401(fail-closed). OPS 트래픽은 /api/v1/ops/onboarding/** 사용.
-                    // 컨트롤러 requireOps() 는 역할 가드(2중 방어선).
-                    .requestMatchers(HttpMethod.GET, "/api/v1/onboarding/requests/pending").authenticated()
-                    .requestMatchers(HttpMethod.GET, "/api/v1/onboarding/requests/count").authenticated()
-                    .requestMatchers(HttpMethod.GET, "/api/v1/onboarding/requests").authenticated()
-                    .requestMatchers(HttpMethod.GET, "/api/v1/onboarding/requests/{id:\\d+}").authenticated()
-                    .requestMatchers(HttpMethod.GET,
-                        "/api/v1/onboarding/requests/{id:\\d+}/processing-status").authenticated()
-                    .requestMatchers(HttpMethod.POST,
-                        "/api/v1/onboarding/requests/{id:\\d+}/decision").authenticated()
-                    .requestMatchers(HttpMethod.POST,
-                        "/api/v1/onboarding/requests/{id:\\d+}/retry").authenticated()
-                    .requestMatchers(HttpMethod.POST,
-                        "/api/v1/onboarding/requests/{id:\\d+}/retry-initialization").authenticated()
-                    // PUT by id 는 permitAll 보다 먼저. 미인증 호출자가 id 를 추측해 요청명을 바꾸지 못하게 한다.
-                    // 이 prefix 는 JWT·세션 필터가 스킵하므로 세션이 있어도 여기서 401(fail-closed).
-                    // 운영자 수정은 /api/v1/ops/onboarding/** (authenticated + requireOps).
-                    .requestMatchers(HttpMethod.PUT,
-                        "/api/v1/onboarding/requests/{id:\\d+}").authenticated()
-                    // 공개 온보딩: captcha·POST create·public 조회·email/subdomain-check
+                    // 공개 온보딩: captcha·POST create·public 조회·email/subdomain-check.
+                    // OPS 심사는 /api/v1/ops/onboarding/** (anyRequest authenticated + requireOps).
                     .requestMatchers("/api/v1/onboarding/**").permitAll()
                     // 비로그인 온보딩 신청자용 공공데이터 프록시. 인증 경로는 /api/v1/kr-public-data/**
                     .requestMatchers("/api/v1/public/kr-public-data/**").permitAll()
@@ -182,16 +205,16 @@ public class SecurityConfig {
                     .requestMatchers("/api/v1/public/sct/**").permitAll()
                     .requestMatchers("/s/**").permitAll()
                     // /api/v1/ops/onboarding/** permitAll 제거 — /api/v1/ops/** authenticated 적용
-                    // 공개 엔드포인트: Trinity 온보딩에서 사용하는 요금제 조회 API
-                    .requestMatchers(
-                        "/api/v1/ops/plans/active",           // 활성화된 요금제 목록 (공개)
-                        "/api/v1/ops/plans/code/**",          // plan_code로 요금제 조회 (공개)
-                        "/api/v1/ops/plans/*"                 // plan_id로 요금제 조회 (공개, 단 DELETE 제외)
+                    // 비로그인 Trinity 온보딩 요금제 카탈로그 GET 만 공개 (POST/PUT/DELETE 는 ops authenticated)
+                    .requestMatchers(HttpMethod.GET,
+                        "/api/v1/ops/plans/active",
+                        "/api/v1/ops/plans/code/**",
+                        "/api/v1/ops/plans/*"
                     ).permitAll()
                     // 인증 API는 허용 (로그인/회원가입/소셜 callback/SMS OTP 등)
                     .requestMatchers("/api/v1/auth/**").permitAll()
-                    // 포트원 등 PG 웹훅 (서명 검증, 인증 없음)
-                    .requestMatchers("/api/v1/payments/webhooks/**").permitAll()
+                    // PortOne 콘솔이 서명 검증 웹훅 POST (하위 webhooks/** 와일드카드 금지)
+                    .requestMatchers(HttpMethod.POST, PortOneV2WebhookConstants.WEBHOOK_REQUEST_PATH).permitAll()
                     // 계정 통합 API는 허용 (온보딩 이메일 인증 등)
                     .requestMatchers(HttpMethod.POST, AccountIntegrationApiPaths.PUBLIC_SEND_VERIFICATION_CODE,
                         AccountIntegrationApiPaths.PUBLIC_VERIFY_CODE, AccountIntegrationApiPaths.PUBLIC_INTEGRATE).permitAll()
@@ -202,9 +225,8 @@ public class SecurityConfig {
                     .requestMatchers("/api/v1/business-categories/**").permitAll()
                     .requestMatchers("/api/business-categories/**").permitAll() // 레거시 경로 지원 (하위 호환성)
                     // CSS 테마 조회(GET)만 공개 — 로그인 전 화면 테마 로딩. 저장·삭제는 anyRequest 인증 + 컨트롤러 본사 Ops 가드
-                    .requestMatchers(HttpMethod.GET, "/api/admin/css-themes/**").permitAll()
+                    // 레거시 /api/admin/css-themes·SPA /register 경로는 프론트/게이트웨이 담당, Spring Security 공개면 축소(dev와 통일)
                     .requestMatchers(HttpMethod.GET, "/api/v1/admin/css-themes/**").permitAll()
-                    .requestMatchers("/register", "/tablet/register", "/auth/register").permitAll() // 회원가입 페이지는 공개
                     // 크롤러용 공개 법적 HTML (terms/privacy/products)
                     .requestMatchers("/legal/**").permitAll()
                     .requestMatchers("/services", "/services/**").permitAll()
@@ -219,19 +241,19 @@ public class SecurityConfig {
                         .permitAll()
                     .requestMatchers(HttpMethod.GET, "/api/files/shop-catalog-thumbnails/**")
                         .permitAll()
-                    // Tenant PG mutating — ROLE_ADMIN (URL-level; controller @PreAuthorize 와 이중 방어)
+                    // Tenant PG mutating — ROLE_OPS (URL-level; controller @PreAuthorize 와 이중 방어). GET은 ROLE_ADMIN 유지.
                     .requestMatchers(HttpMethod.POST, "/api/v1/tenants/*/pg-configurations")
-                        .hasAuthority(SecurityRoleConstants.ROLE_ADMIN)
+                        .hasAuthority(SecurityRoleConstants.ROLE_OPS)
                     .requestMatchers(HttpMethod.PUT, "/api/v1/tenants/*/pg-configurations/*")
-                        .hasAuthority(SecurityRoleConstants.ROLE_ADMIN)
+                        .hasAuthority(SecurityRoleConstants.ROLE_OPS)
                     .requestMatchers(HttpMethod.PATCH, "/api/v1/tenants/*/pg-configurations/*/test-mode")
-                        .hasAuthority(SecurityRoleConstants.ROLE_ADMIN)
+                        .hasAuthority(SecurityRoleConstants.ROLE_OPS)
                     .requestMatchers(HttpMethod.PATCH, "/api/v1/tenants/*/pg-configurations/*/webhook-secret")
-                        .hasAuthority(SecurityRoleConstants.ROLE_ADMIN)
+                        .hasAuthority(SecurityRoleConstants.ROLE_OPS)
                     .requestMatchers(HttpMethod.DELETE, "/api/v1/tenants/*/pg-configurations/*")
-                        .hasAuthority(SecurityRoleConstants.ROLE_ADMIN)
+                        .hasAuthority(SecurityRoleConstants.ROLE_OPS)
                     .requestMatchers(HttpMethod.POST, "/api/v1/tenants/*/pg-configurations/*/test-connection")
-                        .hasAuthority(SecurityRoleConstants.ROLE_ADMIN)
+                        .hasAuthority(SecurityRoleConstants.ROLE_OPS)
                     // P0 보안(2026-10-03): 테넌트 경로 복호화 엔드포인트 제거 — 재등장 시에도 차단
                     .requestMatchers(HttpMethod.POST, "/api/v1/tenants/*/pg-configurations/*/decrypt-keys")
                         .denyAll()
@@ -275,12 +297,12 @@ public class SecurityConfig {
                     .accessDeniedHandler(customAccessDeniedHandler())
                 );
         } else {
-            // 개발 환경: 편의성 우선 (운영 환경과 분리)
+            // 개발 환경: 운영과 동일한 CSRF 정책 (ignore 목록만 공유, 면제 확대 금지)
             http
-                // CSRF 비활성화 (개발 편의성).
-                // 별칭 호스트(tenant.host-aliases) 로그인 POST 는 CORS origin 허용이 게이트이며
-                // CSRF 검사가 아니다. 운영 프로필 CSRF 정책은 변경하지 않는다.
-                .csrf(csrf -> csrf.disable())
+                .csrf(csrf -> csrf
+                    .csrfTokenRepository(csrfTokenRepository())
+                    .ignoringRequestMatchers(csrfIgnoredRequestMatchers())
+                )
                 
                 // 세션 관리 활성화 (매칭 생성 등을 위해)
                 .sessionManagement(session -> session
@@ -304,26 +326,8 @@ public class SecurityConfig {
                     .requestMatchers("/api/v1/health", "/api/v1/health/**").permitAll()
                     // 서버 시각만 반환. 인증·테넌트 불필요 (PublicApiPathPolicy·Jwt shouldNotFilter 와 같은 경로)
                     .requestMatchers(HttpMethod.GET, SystemTimeConstants.API_PATH).permitAll()
-                    // 온보딩: 민감 경로를 permitAll 보다 먼저 authenticated (defense-in-depth).
-                    // JWT shouldNotFilter 가 /api/v1/onboarding/ 전체를 스킵하므로 공개 prefix 민감 경로는
-                    // 세션 미인증 시 항상 401(fail-closed). OPS 트래픽은 /api/v1/ops/onboarding/** 사용.
-                    // 컨트롤러 requireOps() 는 역할 가드(2중 방어선).
-                    .requestMatchers(HttpMethod.GET, "/api/v1/onboarding/requests/pending").authenticated()
-                    .requestMatchers(HttpMethod.GET, "/api/v1/onboarding/requests/count").authenticated()
-                    .requestMatchers(HttpMethod.GET, "/api/v1/onboarding/requests").authenticated()
-                    .requestMatchers(HttpMethod.GET, "/api/v1/onboarding/requests/{id:\\d+}").authenticated()
-                    .requestMatchers(HttpMethod.GET,
-                        "/api/v1/onboarding/requests/{id:\\d+}/processing-status").authenticated()
-                    .requestMatchers(HttpMethod.POST,
-                        "/api/v1/onboarding/requests/{id:\\d+}/decision").authenticated()
-                    .requestMatchers(HttpMethod.POST,
-                        "/api/v1/onboarding/requests/{id:\\d+}/retry").authenticated()
-                    .requestMatchers(HttpMethod.POST,
-                        "/api/v1/onboarding/requests/{id:\\d+}/retry-initialization").authenticated()
-                    // PUT by id 는 permitAll 보다 먼저. 미인증 호출자가 id 를 추측해 요청명을 바꾸지 못하게 한다.
-                    .requestMatchers(HttpMethod.PUT,
-                        "/api/v1/onboarding/requests/{id:\\d+}").authenticated()
-                    // 공개 온보딩: captcha·POST create·public 조회·email/subdomain-check
+                    // 공개 온보딩: captcha·POST create·public 조회·email/subdomain-check.
+                    // OPS 심사는 /api/v1/ops/onboarding/** (anyRequest authenticated + requireOps).
                     .requestMatchers("/api/v1/onboarding/**").permitAll()
                     // 비로그인 온보딩 신청자용 공공데이터 프록시. 인증 경로는 /api/v1/kr-public-data/**
                     .requestMatchers("/api/v1/public/kr-public-data/**").permitAll()
@@ -335,11 +339,11 @@ public class SecurityConfig {
                     .requestMatchers("/api/v1/public/sct/**").permitAll()
                     .requestMatchers("/s/**").permitAll()
                     // /api/v1/ops/onboarding/** permitAll 제거 — /api/v1/ops/** authenticated 적용
-                    // 공개 엔드포인트: Trinity 온보딩에서 사용하는 요금제 조회 API
-                    .requestMatchers(
-                        "/api/v1/ops/plans/active",           // 활성화된 요금제 목록 (공개)
-                        "/api/v1/ops/plans/code/**",          // plan_code로 요금제 조회 (공개)
-                        "/api/v1/ops/plans/*"                 // plan_id로 요금제 조회 (공개, 단 DELETE 제외)
+                    // 비로그인 Trinity 온보딩 요금제 카탈로그 GET 만 공개 (POST/PUT/DELETE 는 ops authenticated)
+                    .requestMatchers(HttpMethod.GET,
+                        "/api/v1/ops/plans/active",
+                        "/api/v1/ops/plans/code/**",
+                        "/api/v1/ops/plans/*"
                     ).permitAll()
                     // Ops Portal 인증 API는 허용
                     .requestMatchers("/api/v1/ops/auth/**").permitAll()
@@ -347,8 +351,8 @@ public class SecurityConfig {
                     .requestMatchers("/api/auth/**").permitAll()
                     // 인증 API는 허용
                     .requestMatchers("/api/v1/auth/**").permitAll()
-                    // 포트원 등 PG 웹훅 (서명 검증, 인증 없음)
-                    .requestMatchers("/api/v1/payments/webhooks/**").permitAll()
+                    // PortOne 콘솔이 서명 검증 웹훅 POST (하위 webhooks/** 와일드카드 금지)
+                    .requestMatchers(HttpMethod.POST, PortOneV2WebhookConstants.WEBHOOK_REQUEST_PATH).permitAll()
                     // 계정 통합 API는 허용 (온보딩 이메일 인증 등)
                     .requestMatchers(HttpMethod.POST, AccountIntegrationApiPaths.PUBLIC_SEND_VERIFICATION_CODE,
                         AccountIntegrationApiPaths.PUBLIC_VERIFY_CODE, AccountIntegrationApiPaths.PUBLIC_INTEGRATE).permitAll()
@@ -358,11 +362,14 @@ public class SecurityConfig {
                     .requestMatchers("/api/v1/business-categories/**").permitAll()
                     .requestMatchers("/api/business-categories/**").permitAll() // 레거시 경로 지원 (하위 호환성)
                     // CSS 테마 조회(GET)만 공개 — 로그인 전 화면 테마 로딩. 저장·삭제는 anyRequest 인증 + 컨트롤러 본사 Ops 가드
+                    // 레거시 /api/admin/css-themes·SPA /register 경로는 프론트/게이트웨이 담당, Spring Security 공개면 축소(prod와 통일)
                     .requestMatchers(HttpMethod.GET, "/api/v1/admin/css-themes/**").permitAll()
-                    // client_event 백필(.dev @Profile("dev") + ROLE_OPS만). 시크릿 필터가 ROLE_OPS 부여.
-                    // 센터 ROLE_ADMIN 교차/전체 테넌트 백필 차단. 운영 매트릭스에는 경로 추가 금지.
+                    // client_event 백필(.dev): ROLE_CLIENT_EVENT_BACKFILL(시크릿) 또는 ROLE_OPS(세션/JWT).
+                    // 시크릿 필터는 ROLE_OPS 를 부여하지 않음. 센터 ROLE_ADMIN 교차 백필 차단.
                     .requestMatchers(HttpMethod.POST, ClientEventBackfillConstants.API_PATH)
-                        .hasAuthority(SecurityRoleConstants.ROLE_OPS)
+                        .hasAnyAuthority(
+                                SecurityRoleConstants.ROLE_CLIENT_EVENT_BACKFILL,
+                                SecurityRoleConstants.ROLE_OPS)
                     // 크롤러용 공개 법적 HTML (terms/privacy/products)
                     .requestMatchers("/legal/**").permitAll()
                     .requestMatchers("/services", "/services/**").permitAll()
@@ -375,19 +382,19 @@ public class SecurityConfig {
                         .permitAll()
                     .requestMatchers(HttpMethod.GET, "/api/files/shop-catalog-thumbnails/**")
                         .permitAll()
-                    // Tenant PG mutating — ROLE_ADMIN (URL-level; controller @PreAuthorize 와 이중 방어)
+                    // Tenant PG mutating — ROLE_OPS (URL-level; controller @PreAuthorize 와 이중 방어). GET은 ROLE_ADMIN 유지.
                     .requestMatchers(HttpMethod.POST, "/api/v1/tenants/*/pg-configurations")
-                        .hasAuthority(SecurityRoleConstants.ROLE_ADMIN)
+                        .hasAuthority(SecurityRoleConstants.ROLE_OPS)
                     .requestMatchers(HttpMethod.PUT, "/api/v1/tenants/*/pg-configurations/*")
-                        .hasAuthority(SecurityRoleConstants.ROLE_ADMIN)
+                        .hasAuthority(SecurityRoleConstants.ROLE_OPS)
                     .requestMatchers(HttpMethod.PATCH, "/api/v1/tenants/*/pg-configurations/*/test-mode")
-                        .hasAuthority(SecurityRoleConstants.ROLE_ADMIN)
+                        .hasAuthority(SecurityRoleConstants.ROLE_OPS)
                     .requestMatchers(HttpMethod.PATCH, "/api/v1/tenants/*/pg-configurations/*/webhook-secret")
-                        .hasAuthority(SecurityRoleConstants.ROLE_ADMIN)
+                        .hasAuthority(SecurityRoleConstants.ROLE_OPS)
                     .requestMatchers(HttpMethod.DELETE, "/api/v1/tenants/*/pg-configurations/*")
-                        .hasAuthority(SecurityRoleConstants.ROLE_ADMIN)
+                        .hasAuthority(SecurityRoleConstants.ROLE_OPS)
                     .requestMatchers(HttpMethod.POST, "/api/v1/tenants/*/pg-configurations/*/test-connection")
-                        .hasAuthority(SecurityRoleConstants.ROLE_ADMIN)
+                        .hasAuthority(SecurityRoleConstants.ROLE_OPS)
                     // P0 보안(2026-10-03): 테넌트 경로 복호화 엔드포인트 제거 — 재등장 시에도 차단
                     .requestMatchers(HttpMethod.POST, "/api/v1/tenants/*/pg-configurations/*/decrypt-keys")
                         .denyAll()
@@ -428,25 +435,33 @@ public class SecurityConfig {
     /**
      * 운영 CSRF 면제 매처 목록. 관리자 상태 변경 API({@code /api/v1/admin/**})는 포함하지 않는다.
      *
+     * <p>면제하지 않는 경로(정당 사유 없음 — 세션 쿠키 SPA 는 {@code X-XSRF-TOKEN} 송신):
+     * 레거시 {@code /api/admin/mappings/**}, 재무 거래 DELETE({@code /api/erp/finance/transactions/**},
+     * {@code /api/v1/erp/finance/transactions/**}), {@code /api/v1/ops/onboarding/**}
+     * (운영 포털은 Bearer — {@link BearerTokenAuthCsrfMatcher} 로 처리).</p>
+     *
      * @return CSRF 검사에서 제외할 요청 매처
      */
-    static RequestMatcher[] csrfIgnoredRequestMatchers() {
+    public static RequestMatcher[] csrfIgnoredRequestMatchers() {
         return new RequestMatcher[] {
             new BearerTokenAuthCsrfMatcher(),
             new AntPathRequestMatcher("/api/auth/**"),
             new AntPathRequestMatcher("/api/v1/auth/**"),
-            new AntPathRequestMatcher("/api/admin/mappings/**"),
-            // 재무 거래 DELETE만 CSRF 제외(SPA가 axios DELETE 시 헤더 미포함 등). v1 실제 경로와 레거시 경로 모두.
-            new AntPathRequestMatcher("/api/erp/finance/transactions/**", HttpMethod.DELETE.name()),
-            new AntPathRequestMatcher("/api/v1/erp/finance/transactions/**", HttpMethod.DELETE.name()),
             new AntPathRequestMatcher(AccountIntegrationApiPaths.BASE + "/**"),
-            new AntPathRequestMatcher("/api/v1/onboarding/**"),
+            // 공개 온보딩만 CSRF 면제(확대 금지). OPS 온보딩은 Bearer matcher 또는 세션 CSRF.
+            // /api/v1/ops/onboarding/** 는 Bearer matcher 로 처리(세션이면 CSRF 유지).
+            new AntPathRequestMatcher("/api/v1/onboarding/captcha/**"),
+            new AntPathRequestMatcher("/api/v1/onboarding/requests", HttpMethod.POST.name()),
+            new AntPathRequestMatcher("/api/v1/onboarding/requests/public/**"),
+            new AntPathRequestMatcher("/api/v1/onboarding/email-check"),
+            new AntPathRequestMatcher("/api/v1/onboarding/subdomain-check"),
             new AntPathRequestMatcher("/api/v1/public/kr-public-data/**"),
             new AntPathRequestMatcher("/api/v1/public/tenants/**"),
             new AntPathRequestMatcher("/api/v1/public/sct/**"),
-            new AntPathRequestMatcher("/api/v1/ops/onboarding/**"),
             new AntPathRequestMatcher("/api/v1/ops/auth/**"),
-            new AntPathRequestMatcher("/api/v1/payments/webhooks/**")
+            // PortOne V2 웹훅만 CSRF 면제(확대 금지 — permitAll 과 동일 경로로 축소)
+            new AntPathRequestMatcher(
+                    PortOneV2WebhookConstants.WEBHOOK_REQUEST_PATH, HttpMethod.POST.name())
         };
     }
 
@@ -800,11 +815,12 @@ public class SecurityConfig {
     }
     
     /**
-     * 커스텀 접근 거부 핸들러
+     * 커스텀 접근 거부 핸들러.
+     * 미인증 CSRF 실패 → EntryPoint(401) 위임을 위해 동일 EntryPoint 인스턴스를 주입한다.
      */
     @Bean
     public CustomAccessDeniedHandler customAccessDeniedHandler() {
-        return new CustomAccessDeniedHandler();
+        return new CustomAccessDeniedHandler(customAuthenticationEntryPoint());
     }
     
     /**

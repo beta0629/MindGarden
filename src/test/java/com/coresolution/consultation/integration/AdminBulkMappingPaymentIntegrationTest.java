@@ -52,6 +52,7 @@ import com.coresolution.consultation.service.SalaryTaxRateLookupService;
 import com.coresolution.consultation.service.portone.PortOneV2PaymentCancelService;
 import com.coresolution.consultation.service.support.ResourceOwnerAccessGuard;
 import com.coresolution.core.context.TenantContextHolder;
+import com.coresolution.integrationtest.support.IntegrationTestTenantSync;
 import com.coresolution.integrationtest.support.WithMockAdminSecurityContext;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zaxxer.hikari.HikariDataSource;
@@ -128,7 +129,8 @@ class AdminBulkMappingPaymentIntegrationTest {
     @BeforeEach
     void setUp() {
         tenantId = "bmp-" + UUID.randomUUID().toString().replace("-", "").substring(0, 28);
-        TenantContextHolder.setTenantId(tenantId);
+        // WithMockAdmin 기본 test-tenant 와 랜덤 bmp-* 불일치 → hasPermission/가드 403 방지
+        IntegrationTestTenantSync.syncSecurityContextUserTenant(tenantId);
         consultant = saveUser(tenantId, UserRole.CONSULTANT, "상담사");
         client = saveUser(tenantId, UserRole.CLIENT, "내담자");
 
@@ -314,7 +316,7 @@ class AdminBulkMappingPaymentIntegrationTest {
     }
 
     @Test
-    @DisplayName("이미 종료된 매칭이 하나라도 섞이면 409, 다른 매칭도 처리 안 함")
+    @DisplayName("이미 종료된 배정이 하나라도 섞이면 409, 다른 배정도 처리 안 함")
     void cancel_batchWithClosedMapping_conflictNothingProcessed() throws Exception {
         ConsultantClientMapping active = saveMapping(MappingStatus.ACTIVE, 10, 6);
         ConsultantClientMapping closed = saveMapping(MappingStatus.CANCELLED, 10, 0);

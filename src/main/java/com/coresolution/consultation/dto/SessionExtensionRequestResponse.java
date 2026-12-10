@@ -6,9 +6,11 @@ import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
 
+import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.entity.ConsultantClientMapping;
 import com.coresolution.consultation.entity.SessionExtensionRequest;
 import com.coresolution.consultation.entity.User;
+import com.coresolution.consultation.util.PaymentReferenceVisibility;
 import org.hibernate.Hibernate;
 
 import lombok.AllArgsConstructor;
@@ -70,12 +72,66 @@ public class SessionExtensionRequestResponse {
     }
 
     /**
-     * 엔티티를 API 응답 DTO로 변환한다.
+     * 엔티티를 DTO로 변환한다 (서비스/내부 — 결제 참조 원문 유지).
+     *
+     * <p>API 응답 경계에서는 {@link #fromEntity(SessionExtensionRequest, UserRole)} 로
+     * 뷰어 역할을 넘겨야 한다. null 역할을 {@code visibleFor} 에 넘기지 않는다.</p>
      *
      * @param request 회기 추가 요청 엔티티
      * @return 직렬화 안전 DTO (null 입력 시 null)
      */
     public static SessionExtensionRequestResponse fromEntity(SessionExtensionRequest request) {
+        return toResponse(request, request != null ? request.getPaymentReference() : null);
+    }
+
+    /**
+     * 엔티티를 API 응답 DTO로 변환한다. 역할에 따라 {@code paymentReference} 를 숨긴다.
+     *
+     * @param request 회기 추가 요청 엔티티
+     * @param viewerRole 호출자 역할 (null 이면 숨김 — fail-closed)
+     * @return 직렬화 안전 DTO (null 입력 시 null)
+     */
+    public static SessionExtensionRequestResponse fromEntity(SessionExtensionRequest request, UserRole viewerRole) {
+        if (request == null) {
+            return null;
+        }
+        return toResponse(request, PaymentReferenceVisibility.visibleFor(viewerRole, request.getPaymentReference()));
+    }
+
+    /**
+     * 엔티티 목록을 응답 DTO 목록으로 변환한다 (서비스/내부 — 결제 참조 원문 유지).
+     *
+     * @param requests 엔티티 목록
+     * @return DTO 목록
+     */
+    public static List<SessionExtensionRequestResponse> fromEntities(List<SessionExtensionRequest> requests) {
+        if (requests == null || requests.isEmpty()) {
+            return Collections.emptyList();
+        }
+        return requests.stream()
+                .map(SessionExtensionRequestResponse::fromEntity)
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * 엔티티 목록을 응답 DTO 목록으로 변환한다. 역할에 따라 {@code paymentReference} 를 숨긴다.
+     *
+     * @param requests 엔티티 목록
+     * @param viewerRole 호출자 역할 (null 이면 숨김 — fail-closed)
+     * @return DTO 목록
+     */
+    public static List<SessionExtensionRequestResponse> fromEntities(
+            List<SessionExtensionRequest> requests, UserRole viewerRole) {
+        if (requests == null || requests.isEmpty()) {
+            return Collections.emptyList();
+        }
+        return requests.stream()
+                .map(request -> fromEntity(request, viewerRole))
+                .collect(Collectors.toList());
+    }
+
+    private static SessionExtensionRequestResponse toResponse(
+            SessionExtensionRequest request, String paymentReference) {
         if (request == null) {
             return null;
         }
@@ -102,27 +158,12 @@ public class SessionExtensionRequestResponse {
                 .rejectedAt(request.getRejectedAt())
                 .rejectionReason(request.getRejectionReason())
                 .paymentMethod(request.getPaymentMethod())
-                .paymentReference(request.getPaymentReference())
+                .paymentReference(paymentReference)
                 .paymentDate(request.getPaymentDate())
                 .createdAt(request.getCreatedAt())
                 .updatedAt(request.getUpdatedAt())
                 .mapping(toMappingSummary(mapping))
                 .build();
-    }
-
-    /**
-     * 엔티티 목록을 응답 DTO 목록으로 변환한다.
-     *
-     * @param requests 엔티티 목록
-     * @return DTO 목록
-     */
-    public static List<SessionExtensionRequestResponse> fromEntities(List<SessionExtensionRequest> requests) {
-        if (requests == null || requests.isEmpty()) {
-            return Collections.emptyList();
-        }
-        return requests.stream()
-                .map(SessionExtensionRequestResponse::fromEntity)
-                .collect(Collectors.toList());
     }
 
     private static MappingSummary toMappingSummary(ConsultantClientMapping mapping) {

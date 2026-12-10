@@ -34,7 +34,7 @@ public class CacheManagementController {
      */
     @GetMapping("/stats")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getAllCacheStats(HttpSession session) {
-        resourceOwnerAccessGuard.requireTenantAdminAccess(session);
+        resourceOwnerAccessGuard.requireTenantAdminForRead(session);
         log.info("📊 모든 캐시 통계 조회 요청");
         
         Map<String, Object> stats = cacheStatsService.getAllCacheStats();
@@ -49,7 +49,7 @@ public class CacheManagementController {
     @GetMapping("/stats/{cacheName}")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getCacheStats(@PathVariable String cacheName,
             HttpSession session) {
-        resourceOwnerAccessGuard.requireTenantAdminAccess(session);
+        resourceOwnerAccessGuard.requireTenantAdminForRead(session);
         log.info("📊 캐시 통계 조회 요청: {}", cacheName);
         
         Map<String, Object> stats = cacheStatsService.getCacheStats(cacheName);

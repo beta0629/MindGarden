@@ -35,6 +35,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
@@ -176,14 +177,27 @@ class ScheduleServiceImplSessionLifecycleNotificationTest {
     }
 
     @Test
-    @DisplayName("afterCommit 디스패치 예외는 swallow — 완료 흐름을 막지 않음")
-    void completionHook_swallowsDispatchException() {
-        doThrow(new IllegalStateException("boom"))
+    @DisplayName("ENDING_SOON 예외 시에도 RENEW_PROMPT 는 별도 try 로 호출 — 한쪽 실패가 다른 쪽을 막지 않음")
+    void completionHook_endingSoonFailure_stillDispatchesRenewPrompt() {
+        doThrow(new IllegalStateException("ending-soon-boom"))
             .when(batchNotificationDispatchService).dispatchSessionEndingSoon(MAPPING_ID);
 
         scheduleService.dispatchSessionLifecycleAfterCompletion(schedule(ScheduleStatus.COMPLETED));
 
         verify(batchNotificationDispatchService, times(1)).dispatchSessionEndingSoon(MAPPING_ID);
+        verify(batchNotificationDispatchService, times(1)).dispatchSessionRenewPrompt(MAPPING_ID);
+    }
+
+    @Test
+    @DisplayName("RENEW_PROMPT 예외는 swallow — ENDING_SOON 호출은 유지, 완료 흐름을 막지 않음")
+    void completionHook_renewPromptFailure_stillCalledEndingSoon() {
+        doThrow(new IllegalStateException("renew-boom"))
+            .when(batchNotificationDispatchService).dispatchSessionRenewPrompt(MAPPING_ID);
+
+        scheduleService.dispatchSessionLifecycleAfterCompletion(schedule(ScheduleStatus.COMPLETED));
+
+        verify(batchNotificationDispatchService, times(1)).dispatchSessionEndingSoon(MAPPING_ID);
+        verify(batchNotificationDispatchService, times(1)).dispatchSessionRenewPrompt(MAPPING_ID);
     }
 
     @Test
@@ -223,6 +237,27 @@ class ScheduleServiceImplSessionLifecycleNotificationTest {
     }
 
     @Test
+    @DisplayName("updateSchedule BOOKED→COMPLETED — COMPLETED 저장 후 훅 호출")
+    void updateSchedule_toCompleted_triggersHook() {
+        Schedule booked = schedule(ScheduleStatus.BOOKED);
+        when(scheduleRepository.findByTenantIdAndId(TENANT_ID, SCHEDULE_ID))
+            .thenReturn(Optional.of(booked));
+        when(scheduleRepository.save(any(Schedule.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(consultationLogExistenceSsot.existsActiveForSchedule(TENANT_ID, SCHEDULE_ID))
+            .thenReturn(true);
+        ScheduleServiceImpl spied = spy(scheduleService);
+        doNothing().when(spied).deductSessionAtCompletionIfNeeded(any(Schedule.class));
+        Schedule update = new Schedule();
+        update.setStatus(ScheduleStatus.COMPLETED);
+
+        Schedule saved = spied.updateSchedule(SCHEDULE_ID, update);
+
+        assertThat(saved.getStatus()).isEqualTo(ScheduleStatus.COMPLETED);
+        verify(batchNotificationDispatchService, times(1)).dispatchSessionEndingSoon(MAPPING_ID);
+        verify(batchNotificationDispatchService, times(1)).dispatchSessionRenewPrompt(MAPPING_ID);
+    }
+
+    @Test
     @DisplayName("completeSchedule — COMPLETED 저장 후 훅 호출")
     void completeSchedule_triggersHook() {
         Schedule schedule = schedule(ScheduleStatus.BOOKED);
@@ -242,10 +277,76 @@ class ScheduleServiceImplSessionLifecycleNotificationTest {
     }
 
     @Test
-    @DisplayName("autoCompleteExpiredSchedules — 자동 완료 후 훅 호출")
-    void autoCompleteExpiredSchedules_triggersHook() {
+    @DisplayName("autoCompleteExpiredSchedules — 오늘 만료 CONFIRMED 경로 훅 호출")
+    void autoComplete_todayExpiredConfirmed_triggersHook() {
         Schedule schedule = schedule(ScheduleStatus.CONFIRMED);
         when(scheduleRepository.findExpiredConfirmedSchedules(any(), any(), any()))
+            .thenReturn(List.of(schedule));
+        when(scheduleRepository.findByTenantIdAndId(TENANT_ID, SCHEDULE_ID))
+            .thenReturn(Optional.of(schedule));
+        when(consultationLogExistenceSsot.existsActiveForSchedule(TENANT_ID, SCHEDULE_ID))
+            .thenReturn(true);
+        ScheduleServiceImpl spied = spy(scheduleService);
+        doNothing().when(spied).deductSessionAtCompletionIfNeeded(any(Schedule.class));
+
+        spied.autoCompleteExpiredSchedules();
+
+        assertThat(schedule.getStatus()).isEqualTo(ScheduleStatus.COMPLETED);
+        verify(batchNotificationDispatchService, times(1)).dispatchSessionEndingSoon(MAPPING_ID);
+        verify(batchNotificationDispatchService, times(1)).dispatchSessionRenewPrompt(MAPPING_ID);
+    }
+
+    @Test
+    @DisplayName("autoCompleteExpiredSchedules — 지난 BOOKED 경로 훅 호출")
+    void autoComplete_pastBooked_triggersHook() {
+        Schedule schedule = schedule(ScheduleStatus.BOOKED);
+        when(scheduleRepository.findExpiredConfirmedSchedules(any(), any(), any()))
+            .thenReturn(List.of());
+        when(scheduleRepository.findByDateBeforeAndStatus(eq(TENANT_ID), any(), eq(ScheduleStatus.BOOKED)))
+            .thenReturn(List.of(schedule));
+        when(scheduleRepository.findByTenantIdAndId(TENANT_ID, SCHEDULE_ID))
+            .thenReturn(Optional.of(schedule));
+        when(consultationLogExistenceSsot.existsActiveForSchedule(TENANT_ID, SCHEDULE_ID))
+            .thenReturn(true);
+        ScheduleServiceImpl spied = spy(scheduleService);
+        doNothing().when(spied).deductSessionAtCompletionIfNeeded(any(Schedule.class));
+
+        spied.autoCompleteExpiredSchedules();
+
+        assertThat(schedule.getStatus()).isEqualTo(ScheduleStatus.COMPLETED);
+        verify(batchNotificationDispatchService, times(1)).dispatchSessionEndingSoon(MAPPING_ID);
+        verify(batchNotificationDispatchService, times(1)).dispatchSessionRenewPrompt(MAPPING_ID);
+    }
+
+    @Test
+    @DisplayName("autoCompleteExpiredSchedules — 지난 CONFIRMED 경로 훅 호출")
+    void autoComplete_pastConfirmed_triggersHook() {
+        Schedule schedule = schedule(ScheduleStatus.CONFIRMED);
+        when(scheduleRepository.findExpiredConfirmedSchedules(any(), any(), any()))
+            .thenReturn(List.of());
+        when(scheduleRepository.findByDateBeforeAndStatus(eq(TENANT_ID), any(), eq(ScheduleStatus.CONFIRMED)))
+            .thenReturn(List.of(schedule));
+        when(scheduleRepository.findByTenantIdAndId(TENANT_ID, SCHEDULE_ID))
+            .thenReturn(Optional.of(schedule));
+        when(consultationLogExistenceSsot.existsActiveForSchedule(TENANT_ID, SCHEDULE_ID))
+            .thenReturn(true);
+        ScheduleServiceImpl spied = spy(scheduleService);
+        doNothing().when(spied).deductSessionAtCompletionIfNeeded(any(Schedule.class));
+
+        spied.autoCompleteExpiredSchedules();
+
+        assertThat(schedule.getStatus()).isEqualTo(ScheduleStatus.COMPLETED);
+        verify(batchNotificationDispatchService, times(1)).dispatchSessionEndingSoon(MAPPING_ID);
+        verify(batchNotificationDispatchService, times(1)).dispatchSessionRenewPrompt(MAPPING_ID);
+    }
+
+    @Test
+    @DisplayName("autoCompleteExpiredSchedules — 지난 IN_PROGRESS 경로 훅 호출")
+    void autoComplete_pastInProgress_triggersHook() {
+        Schedule schedule = schedule(ScheduleStatus.IN_PROGRESS);
+        when(scheduleRepository.findExpiredConfirmedSchedules(any(), any(), any()))
+            .thenReturn(List.of());
+        when(scheduleRepository.findByDateBeforeAndStatus(eq(TENANT_ID), any(), eq(ScheduleStatus.IN_PROGRESS)))
             .thenReturn(List.of(schedule));
         when(scheduleRepository.findByTenantIdAndId(TENANT_ID, SCHEDULE_ID))
             .thenReturn(Optional.of(schedule));

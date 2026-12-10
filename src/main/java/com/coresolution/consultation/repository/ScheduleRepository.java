@@ -1230,10 +1230,26 @@ public interface ScheduleRepository extends BaseRepository<Schedule, Long> {
     long countByDateDeprecated(@Param("date") LocalDate date);
     
     /**
-     * 특정 상태의 스케줄 개수 조회 (tenantId 필터링)
+     * 테넌트 전체 스케줄 개수 조회 (삭제 제외).
+     *
+     * @param tenantId 테넌트 ID
+     * @return 스케줄 수
+     */
+    @Query("SELECT COUNT(s) FROM Schedule s WHERE s.tenantId = :tenantId AND s.isDeleted = false")
+    long countByTenantId(@Param("tenantId") String tenantId);
+
+    /**
+     * 특정 상태의 스케줄 개수 조회 (tenantId 필터링).
+     *
+     * <p>status 는 엔티티 {@code Schedule.status}({@link ScheduleStatus} · {@code @Enumerated(STRING)})와
+     * 동일 타입으로 바인딩한다. String 으로 넘기면 JPQL 타입 불일치로 500 이 난다.</p>
+     *
+     * @param tenantId 테넌트 ID
+     * @param status 스케줄 상태
+     * @return 해당 상태 스케줄 수
      */
     @Query("SELECT COUNT(s) FROM Schedule s WHERE s.tenantId = :tenantId AND s.status = :status AND s.isDeleted = false")
-    long countByStatus(@Param("tenantId") String tenantId, @Param("status") String status);
+    long countByStatus(@Param("tenantId") String tenantId, @Param("status") ScheduleStatus status);
     
     /**
      * @Deprecated - 🚨 위험: tenantId 필터링 없이 스케줄 접근!

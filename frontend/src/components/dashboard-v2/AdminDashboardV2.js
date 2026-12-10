@@ -714,7 +714,12 @@ const AdminDashboardV2 = ({ user: propUser }) => {
     }
   }, [showToast]);
 
+  // PR-O: refund-statistics / duplicate-mappings 는 ADMIN-only — STAFF 호출 스킵 (콘솔 403 방지)
   const loadRefundStats = useCallback(async() => {
+    const viewer = propUser || sessionUser;
+    if (!RoleUtils.isAdmin(viewer)) {
+      return;
+    }
     try {
       const headers = { 'Content-Type': 'application/json', ...getDefaultApiHeaders() };
       const response = await fetch(API_ADMIN_REFUND_STATISTICS, { headers, credentials: 'include' });
@@ -733,7 +738,7 @@ const AdminDashboardV2 = ({ user: propUser }) => {
     } catch (error) {
       console.error('환불 통계 로드 실패:', error);
     }
-  }, []);
+  }, [propUser, sessionUser]);
 
   const loadUnassignedClientsAndConsultants = useCallback(async() => {
     setMatchingQueueLoading(true);
@@ -936,6 +941,10 @@ const AdminDashboardV2 = ({ user: propUser }) => {
   };
 
   const handleMergeDuplicateMappings = async() => {
+    // PR-O: duplicate-mappings GET·merge 는 ADMIN-only — STAFF 는 호출하지 않음
+    if (!RoleUtils.isAdmin(propUser || sessionUser)) {
+      return;
+    }
     setMergeDuplicateLoading(true);
     try {
       const checkResponse = await fetch(API_ADMIN_DUPLICATE_MAPPINGS);

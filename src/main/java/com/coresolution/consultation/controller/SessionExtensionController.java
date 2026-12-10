@@ -1,5 +1,6 @@
 package com.coresolution.consultation.controller;
 
+import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.dto.AdminListPageResult;
 import com.coresolution.consultation.dto.SessionExtensionRequestResponse;
 import com.coresolution.consultation.entity.SessionExtensionRequest;
@@ -95,7 +96,8 @@ public class SessionExtensionController extends BaseApiController {
         
         return created(
                 "회기 추가 요청이 생성되었습니다. 입금 확인을 기다려주세요.",
-                SessionExtensionRequestResponse.fromEntity(extensionRequest));
+                SessionExtensionRequestResponse.fromEntity(
+                        extensionRequest, SessionUtils.getRole(session)));
     }
     
     /**
@@ -250,12 +252,13 @@ public class SessionExtensionController extends BaseApiController {
      * 전체 요청 목록 조회
      */
     @GetMapping("/requests")
-    public ResponseEntity<ApiResponse<Map<String, Object>>> getAllRequests() {
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getAllRequests(HttpSession session) {
         log.info("전체 회기 추가 요청 목록 조회");
         
         List<SessionExtensionRequest> requests = sessionExtensionService.getAllRequests();
         
-        return success("전체 요청 목록을 성공적으로 조회했습니다.", toRequestListData(requests));
+        return success("전체 요청 목록을 성공적으로 조회했습니다.",
+                toRequestListData(requests, SessionUtils.getRole(session)));
     }
     
     /**
@@ -264,13 +267,14 @@ public class SessionExtensionController extends BaseApiController {
     @GetMapping("/pending-payment")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getPendingPaymentRequests(
             @RequestParam(required = false) Integer page,
-            @RequestParam(required = false) Integer size) {
+            @RequestParam(required = false) Integer size,
+            HttpSession session) {
         log.info("입금 확인 대기 중인 회기 추가 요청 목록 조회 page={} size={}", page, size);
 
         List<SessionExtensionRequest> requests = sessionExtensionService.getPendingPaymentRequests();
         AdminListPageResult<SessionExtensionRequest> paged = AdminListPaging.slice(requests, page, size);
         int[] resolved = AdminListPaging.resolve(page, size);
-        Map<String, Object> data = toRequestListData(paged.getContent());
+        Map<String, Object> data = toRequestListData(paged.getContent(), SessionUtils.getRole(session));
         data.put("count", Math.toIntExact(paged.getTotalCount()));
         data.put("page", resolved[0]);
         data.put("size", resolved[1]);
@@ -281,12 +285,13 @@ public class SessionExtensionController extends BaseApiController {
      * 관리자 승인 대기 중인 요청 목록
      */
     @GetMapping("/pending-approval")
-    public ResponseEntity<ApiResponse<Map<String, Object>>> getPendingAdminApprovalRequests() {
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getPendingAdminApprovalRequests(HttpSession session) {
         log.info("관리자 승인 대기 중인 회기 추가 요청 목록 조회");
         
         List<SessionExtensionRequest> requests = sessionExtensionService.getPendingAdminApprovalRequests();
         
-        return success("관리자 승인 대기 중인 요청 목록을 성공적으로 조회했습니다.", toRequestListData(requests));
+        return success("관리자 승인 대기 중인 요청 목록을 성공적으로 조회했습니다.",
+                toRequestListData(requests, SessionUtils.getRole(session)));
     }
     
     /**
@@ -294,13 +299,14 @@ public class SessionExtensionController extends BaseApiController {
      */
     @GetMapping("/requests/{requestId}")
     public ResponseEntity<ApiResponse<SessionExtensionRequestResponse>> getRequestById(
-            @PathVariable Long requestId) {
+            @PathVariable Long requestId,
+            HttpSession session) {
         log.info("회기 추가 요청 상세 조회: requestId={}", requestId);
         
         SessionExtensionRequest request = sessionExtensionService.getRequestById(requestId);
         
         return success("요청 상세 정보를 성공적으로 조회했습니다.",
-                SessionExtensionRequestResponse.fromEntity(request));
+                SessionExtensionRequestResponse.fromEntity(request, SessionUtils.getRole(session)));
     }
     
     /**
@@ -372,10 +378,15 @@ public class SessionExtensionController extends BaseApiController {
     
     /**
      * 목록 API 공통 응답 맵 (엔티티 직렬화 대신 DTO 사용).
+     *
+     * @param requests 엔티티 목록
+     * @param viewerRole 호출자 역할 (STAFF 이면 paymentReference 숨김)
+     * @return 응답 맵
      */
-    private Map<String, Object> toRequestListData(List<SessionExtensionRequest> requests) {
+    private Map<String, Object> toRequestListData(
+            List<SessionExtensionRequest> requests, UserRole viewerRole) {
         List<SessionExtensionRequestResponse> responses =
-                SessionExtensionRequestResponse.fromEntities(requests);
+                SessionExtensionRequestResponse.fromEntities(requests, viewerRole);
         Map<String, Object> data = new HashMap<>();
         data.put("requests", responses);
         data.put("count", responses.size());

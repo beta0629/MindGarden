@@ -1,5 +1,6 @@
 package com.coresolution.consultation.controller;
 
+import com.coresolution.consultation.security.PublicEndpoint;
 import com.coresolution.consultation.dto.shop.ShopCatalogSkuResponse;
 import com.coresolution.consultation.service.ClientShopCatalogService;
 import com.coresolution.core.constant.PlatformComponentCodes;
@@ -28,6 +29,7 @@ import org.springframework.web.bind.annotation.RestController;
  * @author MindGarden
  * @since 2026-09-16
  */
+@PublicEndpoint(reason = "비로그인 쇼핑 PLP/PDP 카탈로그 GET /api/v1/shop/catalog/**")
 @Slf4j
 @RestController
 @RequestMapping("/api/v1/shop/catalog")

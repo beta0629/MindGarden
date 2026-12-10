@@ -37,6 +37,6 @@ public final class SessionTransferHistoryConstants {
 
     public static final String MSG_CLIENT_ID_REQUIRED = "clientId는 필수입니다.";
     public static final String MSG_MAPPING_ID_REQUIRED = "mappingId는 필수입니다.";
-    public static final String MSG_MAPPING_NOT_FOUND = "매핑을 찾을 수 없습니다.";
+    public static final String MSG_MAPPING_NOT_FOUND = "배정을 찾을 수 없습니다.";
     public static final String MSG_TENANT_REQUIRED = "tenantId가 설정되지 않았습니다.";
 }

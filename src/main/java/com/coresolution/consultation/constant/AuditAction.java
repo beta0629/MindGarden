@@ -164,7 +164,19 @@ public enum AuditAction {
      * 일정 예약 확정 — 관리자·사무원 또는 담당 상담사가 {@code PUT /schedules/{id}/confirm} 로 확정한 시점.
      * metadata/로그에 이름·전화·이메일 등 PII 금지. entityId = schedule id.
      */
-    SCHEDULE_CONFIRMED("SCHEDULE_CONFIRMED", "enums.AuditAction.SCHEDULE_CONFIRMED");
+    SCHEDULE_CONFIRMED("SCHEDULE_CONFIRMED", "enums.AuditAction.SCHEDULE_CONFIRMED"),
+
+    /**
+     * 센터(테넌트) STAFF 단일 권한 부여.
+     * metadata: tenantId, roleName, permissionCode, action=GRANT. actor=userId 만 (이메일·전화 금지).
+     */
+    PERMISSION_GRANT("PERMISSION_GRANT", "enums.AuditAction.PERMISSION_GRANT"),
+
+    /**
+     * 센터(테넌트) STAFF 단일 권한 회수.
+     * metadata: tenantId, roleName, permissionCode, action=REVOKE. actor=userId 만 (이메일·전화 금지).
+     */
+    PERMISSION_REVOKE("PERMISSION_REVOKE", "enums.AuditAction.PERMISSION_REVOKE");
 
     private final String code;
     private final String messageKey;

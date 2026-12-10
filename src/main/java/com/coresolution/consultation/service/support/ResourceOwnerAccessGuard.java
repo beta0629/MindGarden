@@ -9,6 +9,7 @@ import java.util.function.Supplier;
 import com.coresolution.consultation.assessment.entity.PsychAssessmentDocument;
 import com.coresolution.consultation.assessment.repository.PsychAssessmentDocumentRepository;
 import com.coresolution.consultation.constant.admin.AdminBulkMappingConstants;
+import com.coresolution.consultation.constant.admin.AdminServiceUserFacingMessages;
 import com.coresolution.consultation.entity.Account;
 import com.coresolution.consultation.entity.Budget;
 import com.coresolution.consultation.entity.ConsultantAvailability;
@@ -27,6 +28,7 @@ import com.coresolution.consultation.entity.User;
 import com.coresolution.consultation.entity.erp.accounting.AccountingEntry;
 import com.coresolution.consultation.entity.erp.financial.FinancialTransaction;
 import com.coresolution.consultation.entity.erp.settlement.Settlement;
+import com.coresolution.consultation.exception.EntityNotFoundException;
 import com.coresolution.consultation.exception.UnauthorizedException;
 import com.coresolution.consultation.repository.AccountRepository;
 import com.coresolution.consultation.repository.BranchRepository;
@@ -529,6 +531,35 @@ public class ResourceOwnerAccessGuard {
     }
 
     /**
+     * 상담사 id 관리자·사무원 조회 API 검증.
+     *
+     * <p>관리자·사무원만 허용한다. 세션 테넌트에 해당 사용자가 없으면 ADMIN 은
+     * {@link EntityNotFoundException}({@link AdminServiceUserFacingMessages#MSG_CONSULTANT_NOT_FOUND})
+     * 로 404 경로를 타고, STAFF·그 외는 {@link #DENIAL_RESOURCE_UNAVAILABLE} 403 으로 숨긴다.
+     * 비관리자(CONSULTANT·CLIENT)는 존재 여부와 무관하게 403 이다.</p>
+     *
+     * @param session      HTTP 세션
+     * @param consultantId 대상 상담사 ID
+     * @return 세션 사용자
+     * @throws UnauthorizedException   로그인 사용자가 없을 때
+     * @throws AccessDeniedException   관리자·사무원이 아니거나(비-ADMIN) 대상이 세션 테넌트에 없을 때
+     * @throws EntityNotFoundException ADMIN 이고 대상이 세션 테넌트에 없을 때
+     * @author CoreSolution
+     * @since 2026-12-09
+     */
+    @Transactional(readOnly = true)
+    public User requireTenantConsultantManagerAccess(HttpSession session, Long consultantId) {
+        User caller = requireTenantManager(session, "consultantId", consultantId);
+        if (!clientPathAccessGuard.isUserInCallerTenant(caller, consultantId)) {
+            if (caller.getRole() != null && caller.getRole().isAdmin()) {
+                throw new EntityNotFoundException(AdminServiceUserFacingMessages.MSG_CONSULTANT_NOT_FOUND);
+            }
+            throw denyResource(caller, "consultantId", consultantId);
+        }
+        return caller;
+    }
+
+    /**
      * 상담사 id 로 읽는 API 검증. 상담사 본인은 자기 id 만, 관리자·사무원은 세션 테넌트 사용자만 허용한다.
      *
      * @param session      HTTP 세션
@@ -588,6 +619,41 @@ public class ResourceOwnerAccessGuard {
      */
     public User requireTenantAdminAccess(HttpSession session) {
         return requireTenantAdmin(session, "tenantAdmin", null);
+    }
+
+    /**
+     * 자원 id 없이 테넌트 전체를 읽는 관리자 전용 GET API 검증.
+     * 세션 테넌트 관리자만 허용하며, 거부 문구는 {@link ClientPathAccessGuard#DENIAL_ADMIN_READ_ONLY}.
+     * 쓰기(POST/PUT/DELETE/PATCH)는 {@link #requireTenantAdminAccess} 를 유지한다.
+     *
+     * @param session HTTP 세션
+     * @return 세션 관리자
+     * @throws UnauthorizedException 로그인 사용자가 없을 때
+     * @throws AccessDeniedException 관리자가 아니거나 세션 테넌트가 없을 때
+     * @author CoreSolution
+     * @since 2026-12-09
+     */
+    public User requireTenantAdminForRead(HttpSession session) {
+        User caller = clientPathAccessGuard.requireCaller(session);
+        clientPathAccessGuard.requireCallerTenantId(caller);
+        if (!caller.getRole().isAdmin()) {
+            throw ClientPathAccessGuard.denied(
+                    ClientPathAccessGuard.DENIAL_ADMIN_READ_ONLY, caller, "tenantAdmin", null);
+        }
+        return caller;
+    }
+
+    /**
+     * 자원 id 없이 테넌트 전체를 읽는 관리자·사무원 API(업무 시간 설정 조회 등) 검증.
+     * 세션 테넌트 관리자·사무원만 허용하며, 서비스 호출 전에 부른다.
+     *
+     * @param session HTTP 세션
+     * @return 세션 관리자·사무원
+     * @throws UnauthorizedException 로그인 사용자가 없을 때
+     * @throws AccessDeniedException 관리자·사무원이 아니거나 세션 테넌트가 없을 때
+     */
+    public User requireTenantManagerAccess(HttpSession session) {
+        return requireTenantManager(session, "tenantManager", null);
     }
 
     /**

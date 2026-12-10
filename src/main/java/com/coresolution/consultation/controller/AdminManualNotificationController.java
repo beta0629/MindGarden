@@ -269,7 +269,7 @@ public class AdminManualNotificationController extends BaseApiController {
     @GetMapping("/config")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<?> getJobConfig(HttpSession session) {
-        resourceOwnerAccessGuard.requireTenantAdminAccess(session);
+        resourceOwnerAccessGuard.requireTenantAdminForRead(session);
         return success(jobService.getConfig());
     }
 
@@ -329,7 +329,7 @@ public class AdminManualNotificationController extends BaseApiController {
     public ResponseEntity<?> getJob(@PathVariable("jobId") String jobId,
             @RequestParam(value = "includeRecords", required = false, defaultValue = "false") boolean includeRecords,
             HttpSession session) {
-        User caller = resourceOwnerAccessGuard.requireTenantAdminAccess(session);
+        User caller = resourceOwnerAccessGuard.requireTenantAdminForRead(session);
         String tenantId = clientPathAccessGuard.requireCallerTenantId(caller);
         try {
             return success(jobService.getJob(tenantId, jobId, includeRecords));

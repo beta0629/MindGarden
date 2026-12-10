@@ -429,7 +429,11 @@ const AdminDashboard = ({ user: propUser }) => {
         }
     }, []);
 
+    // PR-O: refund-statistics 는 ADMIN-only — STAFF 호출 스킵
     const loadRefundStats = useCallback(async() => {
+        if (!RoleUtils.isAdmin(propUser || sessionUser)) {
+            return;
+        }
         try {
             const response = await fetch(API_ADMIN_REFUND_STATISTICS);
             if (response.ok) {
@@ -446,7 +450,7 @@ const AdminDashboard = ({ user: propUser }) => {
         } catch (error) {
             console.error('환불 통계 로드 실패:', error);
         }
-    }, []);
+    }, [propUser, sessionUser]);
 
     const loadUnassignedClientsAndConsultants = useCallback(async() => {
         setMatchingQueueLoading(true);
@@ -546,6 +550,10 @@ const AdminDashboard = ({ user: propUser }) => {
     };
 
     const handleMergeDuplicateMappings = async() => {
+        // PR-O: duplicate-mappings GET·merge 는 ADMIN-only — STAFF 는 호출하지 않음
+        if (!RoleUtils.isAdmin(propUser || sessionUser)) {
+            return;
+        }
         try {
             const checkResponse = await fetch(API_ADMIN_DUPLICATE_MAPPINGS);
             if (!checkResponse.ok) {

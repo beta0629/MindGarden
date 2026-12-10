@@ -1,5 +1,6 @@
 package com.coresolution.consultation.controller;
 
+import com.coresolution.consultation.security.PublicEndpoint;
 import com.coresolution.consultation.dto.auth.OAuthPhoneSendRequest;
 import com.coresolution.consultation.dto.auth.OAuthPhoneSendResponse;
 import com.coresolution.consultation.dto.auth.OAuthPhoneVerifyRequest;
@@ -38,6 +39,7 @@ import lombok.extern.slf4j.Slf4j;
  * @author MindGarden
  * @since 2026-06-09
  */
+@PublicEndpoint(reason = "소셜 로그인 후 휴대폰 OTP 인증 /api/v1/auth/**")
 @Slf4j
 @RestController
 @RequestMapping("/api/v1/auth/oauth/phone")

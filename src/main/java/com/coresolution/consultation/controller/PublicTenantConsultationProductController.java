@@ -1,5 +1,6 @@
 package com.coresolution.consultation.controller;
 
+import com.coresolution.consultation.security.PublicEndpoint;
 import com.coresolution.consultation.dto.publicapi.PublicConsultationProductResponse;
 import com.coresolution.consultation.service.PublicTenantConsultationProductService;
 import com.coresolution.core.controller.BaseApiController;
@@ -22,6 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
  * @author MindGarden
  * @since 2026-11-11
  */
+@PublicEndpoint(reason = "센터 홈페이지 비로그인 상담상품·문의 GET /api/v1/public/tenants/**")
 @Slf4j
 @RestController
 @RequestMapping("/api/v1/public/tenants")

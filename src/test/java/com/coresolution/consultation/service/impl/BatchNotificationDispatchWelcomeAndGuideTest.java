@@ -53,9 +53,9 @@ import static org.mockito.Mockito.when;
 /**
  * CLIENT_WELCOME_FIRST / INITIAL_GUIDE 사전 가드 단위 테스트 (mock, 실제 SMS 없음).
  *
- * <p>「잘못 보내지 않음」: 첫 매핑이 아니면 환영 없음, 필요한 일자·시각이 비면 환영 없음,
- * 이미 시작한 일정에는 첫 상담 안내 없음. 「값이 실데이터와 일치」: 본문에 들어가는 일자·시각·이름이
- * 일정·매핑 데이터와 같다.
+ * <p>「잘못 보내지 않음」: 첫 매핑이 아니면 환영 없음, 일정 일자·시각이 없으면 템플릿과 무관하게
+ * 환영 없음, 이미 시작한 일정에는 첫 상담 안내 없음. 「값이 실데이터와 일치」: 본문에 들어가는
+ * 일자·시각·이름이 일정·매핑 데이터와 같다.
  *
  * @author MindGarden
  * @since 2026-12-07
@@ -77,9 +77,9 @@ class BatchNotificationDispatchWelcomeAndGuideTest {
     private static final String CONSULTANT_NAME = "김상담";
     private static final String LANDLINE = "032-111-2222";
     private static final String WELCOME_DEFAULT_BODY =
-        "{{clientName}}님 환영합니다. {{consultantName}} 상담사와 시작합니다. 문의: {{contactPhone}}";
+        "{{clientName}}님 환영합니다. {{consultantName}}님과 시작합니다. 문의: {{contactPhone}}";
     private static final String WELCOME_WITH_SCHEDULE_BODY =
-        "{{clientName}}님 환영합니다. 첫 상담 {{scheduleDate}} {{scheduleTime}} ({{consultantName}} 상담사)";
+        "{{clientName}}님 환영합니다. 첫 상담 {{scheduleDate}} {{scheduleTime}} ({{consultantSlashDisplay}})";
 
     @Mock private ScheduleRepository scheduleRepository;
     @Mock private ConsultantClientMappingRepository mappingRepository;
@@ -140,11 +140,12 @@ class BatchNotificationDispatchWelcomeAndGuideTest {
     // ------------------------------------------------------------------ CLIENT_WELCOME_FIRST
 
     @Test
-    @DisplayName("환영: 내담자의 테넌트 내 첫 매핑 → 발송, 본문 이름·문의번호가 실데이터와 일치")
+    @DisplayName("환영: 내담자의 테넌트 내 첫 매핑 + 일정 있음 → 발송, 본문 이름·문의번호가 실데이터와 일치")
     void welcome_firstMapping_sendsWithMatchingValues() {
-        givenMapping(MAPPING_ID);
-        when(mappingRepository.findFirstMappingIdByTenantIdAndClientId(TENANT_ID, CLIENT_ID))
-            .thenReturn(MAPPING_ID);
+        givenFirstMapping();
+        when(scheduleRepository
+            .findFirstByTenantIdAndMappingIdAndIsDeletedFalseOrderByDateAscStartTimeAsc(TENANT_ID, MAPPING_ID))
+            .thenReturn(Optional.of(buildSchedule(LocalDate.of(2026, 12, 20), LocalTime.of(14, 30))));
 
         DispatchOutcome outcome = service.dispatchClientWelcomeFirst(MAPPING_ID);
 
@@ -152,7 +153,7 @@ class BatchNotificationDispatchWelcomeAndGuideTest {
         ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
         verify(dispatchHelper).dispatchSms(eq(PHONE), body.capture());
         assertThat(body.getValue()).isEqualTo(
-            CLIENT_NAME + "님 환영합니다. " + CONSULTANT_NAME + " 상담사와 시작합니다. 문의: " + LANDLINE);
+            CLIENT_NAME + "님 환영합니다. " + CONSULTANT_NAME + "님과 시작합니다. 문의: " + LANDLINE);
     }
 
     @Test
@@ -237,20 +238,24 @@ class BatchNotificationDispatchWelcomeAndGuideTest {
         ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
         verify(dispatchHelper).dispatchSms(eq(PHONE), body.capture());
         assertThat(body.getValue()).isEqualTo(
-            CLIENT_NAME + "님 환영합니다. 첫 상담 2026-12-20 14:30 (" + CONSULTANT_NAME + " 상담사)");
+            CLIENT_NAME + "님 환영합니다. 첫 상담 2026-12-20 14:30 (" + CONSULTANT_NAME + ")");
     }
 
     @Test
-    @DisplayName("환영: 일자·시각을 쓰지 않는 기본 본문은 첫 일정이 없어도 발송")
-    void welcome_defaultTemplateWithoutSchedule_sends() {
+    @DisplayName("환영: 일정 일자·시각이 없으면 기본 본문이어도 발송 0 (SCHEDULE_DATETIME_MISSING)")
+    void welcome_withoutSchedule_skipsRegardlessOfTemplate() {
         givenFirstMapping();
+        givenWelcomeTemplate(WELCOME_DEFAULT_BODY);
         when(scheduleRepository
             .findFirstByTenantIdAndMappingIdAndIsDeletedFalseOrderByDateAscStartTimeAsc(TENANT_ID, MAPPING_ID))
             .thenReturn(Optional.empty());
 
         DispatchOutcome outcome = service.dispatchClientWelcomeFirst(MAPPING_ID);
 
-        assertThat(outcome.status()).isEqualTo(DispatchOutcome.Status.SMS_ONLY_SENT);
+        assertThat(outcome.status()).isEqualTo(DispatchOutcome.Status.SKIPPED_VALIDATION);
+        assertThat(outcome.errorCode())
+            .isEqualTo(BatchNotificationTemplateCodes.ERROR_CODE_SCHEDULE_DATETIME_MISSING);
+        verify(dispatchHelper, never()).dispatchSms(anyString(), anyString());
     }
 
     @Test
@@ -317,7 +322,7 @@ class BatchNotificationDispatchWelcomeAndGuideTest {
         givenInitialGuideSchedule(buildSchedule(date, LocalTime.of(14, 30)));
         when(smsTemplateService.renderForType(eq("INITIAL_GUIDE_OFFLINE"), anyString(), anyMap(), any()))
             .thenAnswer(inv -> Optional.of(SmsTemplateRenderer.renderNamed(
-                "첫 상담: {{scheduleDate}} {{scheduleTime}} ({{consultantName}} 상담사)",
+                "첫 상담: {{scheduleDate}} {{scheduleTime}} ({{consultantSlashDisplay}})",
                 inv.<Map<String, String>>getArgument(2))));
 
         DispatchOutcome outcome = service.dispatchInitialGuide(SCHEDULE_ID);
@@ -326,7 +331,7 @@ class BatchNotificationDispatchWelcomeAndGuideTest {
         ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
         verify(dispatchHelper).dispatchSms(eq(PHONE), body.capture());
         assertThat(body.getValue())
-            .isEqualTo("첫 상담: " + date + " 14:30 (" + CONSULTANT_NAME + " 상담사)");
+            .isEqualTo("첫 상담: " + date + " 14:30 (" + CONSULTANT_NAME + ")");
     }
 
     // ------------------------------------------------------------------ 정적 fallback

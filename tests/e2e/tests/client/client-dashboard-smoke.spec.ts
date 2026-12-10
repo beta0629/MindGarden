@@ -1,7 +1,7 @@
 /**
  * 내담자 대시보드 스모크: `/client/dashboard` 진입·헤딩·콘솔 오류 수집
  *
- * 자격 증명 SSOT: `tests/e2e/helpers/erpAuth.ts` · `loginClientWeb()` — 기본 `01086322121` / `godgod826!`
+ * 자격 증명 SSOT: `tests/e2e/helpers/erpAuth.ts` · `loginClientWeb()` / `getClientWebLogin()` — 비밀번호는 `E2E_CLIENT_PASSWORD` / `TEST_CLIENT_PASSWORD` (값 기재 금지)
  * 덮어쓰기: `TEST_CLIENT_USERNAME`·`TEST_CLIENT_PASSWORD` 또는 `E2E_CLIENT_LOGIN_ID`·`E2E_CLIENT_PASSWORD`
  *
  * 로컬 실행 예:

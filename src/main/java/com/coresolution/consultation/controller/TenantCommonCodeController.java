@@ -5,6 +5,7 @@ import com.coresolution.consultation.dto.CommonCodeResponse;
 import com.coresolution.consultation.dto.CommonCodeUpdateRequest;
 import com.coresolution.consultation.entity.CodeGroupMetadata;
 import com.coresolution.consultation.exception.CommonCodeInUseException;
+import com.coresolution.consultation.security.PermissionExpressionConstants;
 import com.coresolution.consultation.service.TenantCommonCodeService;
 import com.coresolution.consultation.utils.SessionUtils;
 import com.coresolution.core.context.TenantContextHolder;
@@ -17,6 +18,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -38,7 +40,7 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/v1/tenant/common-codes")
 @RequiredArgsConstructor
-@Tag(name = "Tenant Common Code", description = "테넌트 공통코드 관리 API (관리자 전용)")
+@Tag(name = "Tenant Common Code", description = "테넌트 공통코드 관리 API (조회: ADMIN·STAFF, 변경: SYSTEM_CONFIGURATION)")
 public class TenantCommonCodeController {
 
     private final TenantCommonCodeService tenantCommonCodeService;
@@ -72,6 +74,7 @@ public class TenantCommonCodeController {
     }
 
     @GetMapping("/groups")
+    @PreAuthorize(PermissionExpressionConstants.HAS_ADMIN_OR_STAFF)
     @Operation(summary = "테넌트 공통코드 그룹 목록 조회", description = "테넌트가 관리 가능한 공통코드 그룹 목록을 조회합니다.")
     public ResponseEntity<ApiResponse<List<CodeGroupMetadata>>> getTenantCodeGroups(
             HttpSession session) {
@@ -87,6 +90,7 @@ public class TenantCommonCodeController {
     }
 
     @GetMapping("/groups/{codeGroup}")
+    @PreAuthorize(PermissionExpressionConstants.HAS_ADMIN_OR_STAFF)
     @Operation(summary = "특정 그룹의 테넌트 공통코드 조회", description = "특정 코드 그룹에 속한 테넌트 공통코드 목록을 조회합니다.")
     public ResponseEntity<ApiResponse<List<CommonCodeResponse>>> getTenantCodesByGroup(
         HttpSession session,
@@ -105,6 +109,7 @@ public class TenantCommonCodeController {
     }
 
     @PostMapping
+    @PreAuthorize(PermissionExpressionConstants.HAS_SYSTEM_CONFIGURATION)
     @Operation(summary = "테넌트 공통코드 생성", description = "새로운 테넌트 공통코드를 생성합니다.")
     public ResponseEntity<ApiResponse<CommonCodeResponse>> createTenantCode(
         HttpSession session,
@@ -132,6 +137,7 @@ public class TenantCommonCodeController {
     }
 
     @PutMapping("/{codeId}")
+    @PreAuthorize(PermissionExpressionConstants.HAS_SYSTEM_CONFIGURATION)
     @Operation(summary = "테넌트 공통코드 수정", description = "기존 테넌트 공통코드를 수정합니다.")
     public ResponseEntity<ApiResponse<CommonCodeResponse>> updateTenantCode(
         HttpSession session,
@@ -156,6 +162,7 @@ public class TenantCommonCodeController {
     }
 
     @DeleteMapping("/{codeId}")
+    @PreAuthorize(PermissionExpressionConstants.HAS_SYSTEM_CONFIGURATION)
     @Operation(summary = "테넌트 공통코드 삭제", description = "테넌트 공통코드를 삭제합니다 (소프트 삭제).")
     public ResponseEntity<ApiResponse<Void>> deleteTenantCode(
         HttpSession session,
@@ -181,6 +188,7 @@ public class TenantCommonCodeController {
     }
 
     @PatchMapping("/{codeId}/active")
+    @PreAuthorize(PermissionExpressionConstants.HAS_SYSTEM_CONFIGURATION)
     @Operation(summary = "테넌트 공통코드 활성화/비활성화", description = "테넌트 공통코드의 활성 상태를 변경합니다.")
     public ResponseEntity<ApiResponse<CommonCodeResponse>> toggleTenantCodeActive(
         HttpSession session,
@@ -211,6 +219,7 @@ public class TenantCommonCodeController {
     }
 
     @PatchMapping("/{codeId}/order")
+    @PreAuthorize(PermissionExpressionConstants.HAS_SYSTEM_CONFIGURATION)
     @Operation(summary = "테넌트 공통코드 정렬 순서 변경", description = "테넌트 공통코드의 정렬 순서를 변경합니다.")
     public ResponseEntity<ApiResponse<CommonCodeResponse>> updateTenantCodeOrder(
         HttpSession session,
@@ -241,6 +250,7 @@ public class TenantCommonCodeController {
     }
 
     @PostMapping("/consultation-packages")
+    @PreAuthorize(PermissionExpressionConstants.HAS_SYSTEM_CONFIGURATION)
     @Operation(summary = "상담 패키지 생성", description = "금액 정보를 포함한 상담 패키지를 생성합니다.")
     public ResponseEntity<ApiResponse<CommonCodeResponse>> createConsultationPackage(
         HttpSession session,
@@ -272,6 +282,7 @@ public class TenantCommonCodeController {
     }
 
     @PostMapping("/assessment-types")
+    @PreAuthorize(PermissionExpressionConstants.HAS_SYSTEM_CONFIGURATION)
     @Operation(summary = "평가 유형 생성", description = "금액 정보를 포함한 평가 유형을 생성합니다.")
     public ResponseEntity<ApiResponse<CommonCodeResponse>> createAssessmentType(
         HttpSession session,

@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import com.coresolution.consultation.security.PublicEndpoint;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -20,6 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1/payments")
 @RequiredArgsConstructor
+@PublicEndpoint(reason = "PortOne 콘솔이 서명 검증 웹훅 POST /api/v1/payments/webhooks/portone/v2")
 public class PortOnePaymentWebhookController {
 
     private final PortOnePaymentWebhookService portOnePaymentWebhookService;

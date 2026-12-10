@@ -118,3 +118,75 @@ jobs:
         chmod +x scripts/automation/deployment/deploy-standardized-procedures.sh
         bash scripts/automation/deployment/deploy-standardized-procedures.sh dev
 
+    # publish-dev-sync-bundle 직후: 서버에 최신 prod-to-dev-daily.sh·픽스처 SQL 이 있는 상태에서
+    # 해시 upsert → 픽스처-only 1회. 해시 비어 skip(exit 0). 픽스처 실패도 배포를 깨지 않음.
+    - name: 🔐 DEV 테스트 픽스처 해시 upsert
+      env:
+        DEV_SERVER_HOST: ${{ secrets.DEV_SERVER_HOST }}
+        DEV_SERVER_USER: ${{ secrets.DEV_SERVER_USER }}
+        DEV_SERVER_SSH_KEY: ${{ secrets.DEV_SERVER_SSH_KEY }}
+        PRODUCTION_HOST: ${{ secrets.PRODUCTION_HOST }}
+        PROD_SERVER_HOST: ${{ secrets.PROD_SERVER_HOST }}
+        DEV_TEST_ADMIN_PW_HASH: ${{ secrets.DEV_TEST_ADMIN_PW_HASH }}
+        DEV_TEST_STAFF_PW_HASH: ${{ secrets.DEV_TEST_STAFF_PW_HASH }}
+        DEV_TEST_CONSULTANT_PW_HASH: ${{ secrets.DEV_TEST_CONSULTANT_PW_HASH }}
+        DEV_TEST_CLIENT_PW_HASH: ${{ secrets.DEV_TEST_CLIENT_PW_HASH }}
+      run: bash scripts/database/sync/upsert-dev-test-fixture-secrets.sh
+
+    - name: 🧪 DEV 테스트 픽스처 only (release/dev push 자동 1회)
+      env:
+        DEV_SERVER_HOST: ${{ secrets.DEV_SERVER_HOST }}
+        DEV_SERVER_USER: ${{ secrets.DEV_SERVER_USER }}
+        DEV_SERVER_SSH_KEY: ${{ secrets.DEV_SERVER_SSH_KEY }}
+      run: |
+        set -euo pipefail
+        # 배포 전체 fail 방지: 픽스처 실패는 warning 후 continue
+        run_fixtures_only() {
+          local key_file script_path
+          [[ -n "${DEV_SERVER_HOST:-}" ]] || { echo "::warning::DEV_SERVER_HOST 비어 픽스처-only skip"; return 0; }
+          [[ -n "${DEV_SERVER_USER:-}" ]] || { echo "::warning::DEV_SERVER_USER 비어 픽스처-only skip"; return 0; }
+          [[ -n "${DEV_SERVER_SSH_KEY:-}" ]] || { echo "::warning::DEV_SERVER_SSH_KEY 비어 픽스처-only skip"; return 0; }
+
+          key_file=$(mktemp)
+          trap 'rm -f "$key_file"' RETURN
+          printf '%s\n' "$DEV_SERVER_SSH_KEY" > "$key_file"
+          chmod 600 "$key_file"
+
+          # crontab 배포 루트 우선, 없으면 /opt/mindgarden 기본
+          script_path="$(ssh -i "$key_file" -o IdentitiesOnly=yes \
+            "${DEV_SERVER_USER}@${DEV_SERVER_HOST}" \
+            'bash -s' <<'REMOTE'
+        set -euo pipefail
+        DEFAULT_SCRIPT=/opt/mindgarden/scripts/database/sync/prod-to-dev-daily.sh
+        cron="$(crontab -l 2>/dev/null || true)"
+        path="$(printf '%s\n' "$cron" | grep -v '^[[:space:]]*#' | grep -oE "[^[:space:]\"']*/scripts/database/sync/prod-to-dev-daily\.sh" | head -n 1 || true)"
+        if [ -n "$path" ] && [ -f "$path" ]; then
+          printf '%s\n' "$path"
+          exit 0
+        fi
+        if [ -f "$DEFAULT_SCRIPT" ]; then
+          printf '%s\n' "$DEFAULT_SCRIPT"
+          exit 0
+        fi
+        echo "::warning::prod-to-dev-daily.sh 경로를 찾지 못해 픽스처-only skip" >&2
+        exit 2
+        REMOTE
+          )" || {
+            echo "::warning::픽스처-only 스크립트 경로 조회 실패 — skip"
+            return 0
+          }
+
+          if [ -z "${script_path:-}" ]; then
+            echo "::warning::픽스처-only 스크립트 경로 비어 skip"
+            return 0
+          fi
+
+          echo "픽스처-only 실행: script present (path length=${#script_path})"
+          ssh -i "$key_file" -o IdentitiesOnly=yes \
+            "${DEV_SERVER_USER}@${DEV_SERVER_HOST}" \
+            "PROD_TO_DEV_FIXTURES_ONLY=1 NON_INTERACTIVE=1 bash $(printf '%q' "$script_path")" \
+            || { echo "::warning::픽스처-only 실행 실패 — 배포는 계속"; return 0; }
+          echo "✅ 픽스처-only 완료"
+        }
+        run_fixtures_only
+

@@ -13,7 +13,7 @@ import { loginErpUser } from '../../helpers/erpAuth';
  * | E2E_TEST_PASSWORD | 로그인 비밀번호 (최우선) |
  * | TEST_USERNAME | 레거시 폴백 이메일 |
  * | TEST_PASSWORD | 레거시 폴백 비밀번호 |
- * | (없음) | 스킬 기본값 agisunny@daum.net / godgod826! |
+ * | (없음) | 평문 기본값 없음 — E2E_TEST_PASSWORD / TEST_PASSWORD 필수 |
  *
  * 백엔드(API)가 BASE_URL(기본 http://localhost:3000)에서 접근 가능한 호스트로 기동되어 있어야 한다.
  */

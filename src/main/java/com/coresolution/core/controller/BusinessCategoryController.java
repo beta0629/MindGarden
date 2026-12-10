@@ -1,5 +1,6 @@
 package com.coresolution.core.controller;
 
+import com.coresolution.consultation.security.PublicEndpoint;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -28,6 +29,7 @@ import org.springframework.web.bind.annotation.RestController;
  * @version 2.0.0
  * @since 2025-01-XX
  */
+@PublicEndpoint(reason = "비로그인 Trinity 온보딩 업종 카탈로그 GET /api/v1/business-categories/**")
 @Slf4j
 @RestController
 @RequestMapping({"/api/v1/business-categories", "/api/business-categories"}) // v1 경로 추가, 레거시 경로 유지

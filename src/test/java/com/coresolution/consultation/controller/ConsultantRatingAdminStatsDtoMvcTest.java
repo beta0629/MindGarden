@@ -130,7 +130,7 @@ class ConsultantRatingAdminStatsDtoMvcTest {
     void adminStats_client_forbidden() throws Exception {
         call(ADMIN_STATS_URI, user(CLIENT_ID, UserRole.CLIENT, TENANT_A), TENANT_A)
             .andExpect(status().isForbidden())
-            .andExpect(jsonPath("$.message").value(ClientPathAccessGuard.DENIAL_MANAGER_ONLY))
+            .andExpect(jsonPath("$.message").value(ClientPathAccessGuard.DENIAL_MANAGER_READ_ONLY))
             .andExpect(jsonPath("$.data").doesNotExist());
         verifyNoInteractions(ratingRepository);
     }

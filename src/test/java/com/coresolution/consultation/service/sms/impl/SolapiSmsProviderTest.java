@@ -85,7 +85,7 @@ class SolapiSmsProviderTest {
     }
 
     @Test
-    @DisplayName("testMode=true 면 외부 호출 없이 true 반환")
+    @DisplayName("testMode=true 면 외부 호출 없이 false + SMS_TEST_MODE_NOT_SENT")
     void testModeSkipsExternalCall() {
         smsProperties.setTestMode(true);
         when(tenantSmsSettingsService.getEffectiveCredentials(TENANT_ID))
@@ -93,7 +93,10 @@ class SolapiSmsProviderTest {
 
         boolean ok = provider.sendSms("01012345678", "안녕하세요");
 
-        assertThat(ok).isTrue();
+        assertThat(ok).isFalse();
+        assertThat(provider.consumeLastErrorDetail())
+            .isEqualTo(com.coresolution.consultation.constant.BatchNotificationTemplateCodes
+                .ERROR_CODE_SMS_TEST_MODE_NOT_SENT);
         verify(restTemplate, never()).postForEntity(any(String.class), any(), any());
     }
 

@@ -1,5 +1,6 @@
 package com.coresolution.consultation.controller;
 
+import com.coresolution.consultation.security.PublicEndpoint;
 import java.sql.Connection;
 import java.util.HashMap;
 import java.util.Map;
@@ -12,6 +13,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import lombok.extern.slf4j.Slf4j;
 
+@PublicEndpoint(reason = "앱·프로브용 레거시 헬스 체크 /api/v1/health/**")
 @Slf4j
 @RestController
 @RequestMapping("/api/v1/health") // 표준화 2025-12-05: 레거시 경로 제거

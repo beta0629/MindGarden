@@ -1,5 +1,6 @@
 package com.coresolution.consultation.controller;
 
+import com.coresolution.consultation.security.PublicEndpoint;
 import com.coresolution.consultation.dto.auth.ApplePhoneSendRequest;
 import com.coresolution.consultation.dto.auth.ApplePhoneSendResponse;
 import com.coresolution.consultation.dto.auth.ApplePhoneVerifyRequest;
@@ -37,6 +38,7 @@ import lombok.extern.slf4j.Slf4j;
  * @author MindGarden
  * @since 2026-06-07
  */
+@PublicEndpoint(reason = "Apple SIWA form_post 콜백·토큰 교환 /api/v1/auth/**")
 @Slf4j
 @RestController
 @RequestMapping("/api/v1/auth/oauth/apple")

@@ -9,6 +9,7 @@ import com.coresolution.core.repository.TenantRoleRepository;
 import com.coresolution.core.repository.UserRoleAssignmentRepository;
 import com.coresolution.core.security.TenantAccessControlService;
 import com.coresolution.core.service.UserRoleAssignmentService;
+import com.coresolution.consultation.exception.EntityNotFoundException;
 import com.coresolution.consultation.repository.BranchRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -32,7 +33,9 @@ import java.util.stream.Collectors;
 @Transactional
 @RequiredArgsConstructor
 public class UserRoleAssignmentServiceImpl implements UserRoleAssignmentService {
-    
+
+    private static final String ENTITY_USER_ROLE_ASSIGNMENT = "UserRoleAssignment";
+
     private final UserRoleAssignmentRepository assignmentRepository;
     private final TenantRoleRepository tenantRoleRepository;
     private final BranchRepository branchRepository;
@@ -101,10 +104,11 @@ public class UserRoleAssignmentServiceImpl implements UserRoleAssignmentService 
         log.info("역할 해제: userId={}, assignmentId={}", userId, assignmentId);
         
         UserRoleAssignment assignment = assignmentRepository.findByAssignmentIdAndIsDeletedFalse(assignmentId)
-                .orElseThrow(() -> new RuntimeException("역할 할당을 찾을 수 없습니다: " + assignmentId));
+                .orElseThrow(() -> new EntityNotFoundException(ENTITY_USER_ROLE_ASSIGNMENT, assignmentId));
         
+        // 다른 사용자의 할당도 미존재와 동일하게 404 — 할당 존재 여부 비공개
         if (!assignment.getUserId().equals(userId)) {
-            throw new RuntimeException("접근 권한이 없습니다.");
+            throw new EntityNotFoundException(ENTITY_USER_ROLE_ASSIGNMENT, assignmentId);
         }
         
         accessControlService.validateTenantAccess(assignment.getTenantId());

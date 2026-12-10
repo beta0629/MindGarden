@@ -284,6 +284,26 @@ class AdminMappingCleanupControllerTest {
                 303L, CLEANUP_REASON, Boolean.TRUE, "ADMIN_CLEANUP");
     }
 
+    @Test
+    @DisplayName("PR-O PreAuthorize — dirty GET 은 ADMIN·STAFF, cleanup POST 는 ADMIN만")
+    void preAuthorize_getAllowsStaff_postAdminOnly() throws Exception {
+        var getMethod = AdminMappingCleanupController.class.getDeclaredMethod(
+                "getDirtyPendingPaymentMappings", long.class, int.class, int.class);
+        var getPre = getMethod.getAnnotation(org.springframework.security.access.prepost.PreAuthorize.class);
+        assertThat(getPre).isNotNull();
+        assertThat(getPre.value()).contains("ADMIN").contains("STAFF");
+
+        var postMethod = AdminMappingCleanupController.class.getDeclaredMethod(
+                "cleanupPendingPaymentMapping",
+                Long.class,
+                PendingPaymentCleanupRequest.class,
+                HttpSession.class);
+        var postPre = postMethod.getAnnotation(org.springframework.security.access.prepost.PreAuthorize.class);
+        assertThat(postPre).isNotNull();
+        assertThat(postPre.value()).contains("ADMIN");
+        assertThat(postPre.value()).doesNotContain("STAFF");
+    }
+
     private PendingPaymentDirtyMappingItem buildItem(Long id) {
         return PendingPaymentDirtyMappingItem.builder()
                 .mappingId(id)

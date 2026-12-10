@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import com.coresolution.consultation.exception.EntityNotFoundException;
 import com.coresolution.core.constant.RoleConstants;
 import com.coresolution.core.domain.RolePermission;
 import com.coresolution.core.domain.RoleTemplate;
@@ -26,9 +27,12 @@ import lombok.extern.slf4j.Slf4j;
 /**
  * 테넌트 역할 서비스 구현체
  * 역할 동적 관리 (생성/수정/삭제)
- * 
+ *
+ * <p>역할 미존재·교차테넌트는 {@link EntityNotFoundException}(404).
+ * 컨텍스트 테넌트 불일치는 {@link TenantAccessControlService#validateTenantAccess} → 403.
+ *
  * @author CoreSolution
- * @version 1.0.0
+ * @version 1.1.0
  * @since 2025-01-XX
  */
 @Slf4j
@@ -36,7 +40,10 @@ import lombok.extern.slf4j.Slf4j;
 @Transactional
 @RequiredArgsConstructor
 public class TenantRoleServiceImpl implements TenantRoleService {
-    
+
+    private static final String ENTITY_TENANT_ROLE = "역할";
+    private static final String ENTITY_ROLE_TEMPLATE = "RoleTemplate";
+
     private final TenantRoleRepository tenantRoleRepository;
     private final RoleTemplateRepository roleTemplateRepository;
     private final RolePermissionRepository rolePermissionRepository;
@@ -63,15 +70,8 @@ public class TenantRoleServiceImpl implements TenantRoleService {
         log.debug("역할 상세 조회: tenantId={}, tenantRoleId={}", tenantId, tenantRoleId);
         
         accessControlService.validateTenantAccess(tenantId);
-        
-        TenantRole role = tenantRoleRepository.findByTenantRoleIdAndIsDeletedFalse(tenantRoleId)
-                .orElseThrow(() -> new RuntimeException("역할을 찾을 수 없습니다: " + tenantRoleId));
-        
-        if (!role.getTenantId().equals(tenantId)) {
-            throw new RuntimeException("접근 권한이 없습니다.");
-        }
-        
-        return toResponse(role);
+
+        return toResponse(requireRoleInTenant(tenantId, tenantRoleId));
     }
     
     @Override
@@ -154,7 +154,8 @@ public class TenantRoleServiceImpl implements TenantRoleService {
         
         // 템플릿 조회
         RoleTemplate template = roleTemplateRepository.findByRoleTemplateIdAndIsDeletedFalse(roleTemplateId)
-                .orElseThrow(() -> new RuntimeException(RoleConstants.formatError(RoleConstants.ERROR_TEMPLATE_NOT_FOUND, roleTemplateId)));
+                .orElseThrow(() -> new EntityNotFoundException(ENTITY_ROLE_TEMPLATE, roleTemplateId,
+                        RoleConstants.formatError(RoleConstants.ERROR_TEMPLATE_NOT_FOUND, roleTemplateId)));
         
         // 템플릿 기반 역할 생성
         String tenantRoleId = UUID.randomUUID().toString();
@@ -197,14 +198,9 @@ public class TenantRoleServiceImpl implements TenantRoleService {
         log.info("역할 수정: tenantId={}, tenantRoleId={}, updatedBy={}", tenantId, tenantRoleId, updatedBy);
         
         accessControlService.validateTenantAccess(tenantId);
-        
-        TenantRole role = tenantRoleRepository.findByTenantRoleIdAndIsDeletedFalse(tenantRoleId)
-                .orElseThrow(() -> new RuntimeException(RoleConstants.formatError(RoleConstants.ERROR_ROLE_NOT_FOUND, tenantRoleId)));
-        
-        if (!role.getTenantId().equals(tenantId)) {
-            throw new RuntimeException(RoleConstants.ERROR_ACCESS_DENIED);
-        }
-        
+
+        TenantRole role = requireRoleInTenant(tenantId, tenantRoleId);
+
         // 역할명 중복 확인 (변경하는 경우)
         if (request.getNameKo() != null && !request.getNameKo().equals(role.getNameKo())) {
             tenantRoleRepository.findByTenantIdAndNameKo(tenantId, request.getNameKo())
@@ -236,14 +232,9 @@ public class TenantRoleServiceImpl implements TenantRoleService {
         log.info("역할 삭제: tenantId={}, tenantRoleId={}, deletedBy={}", tenantId, tenantRoleId, deletedBy);
         
         accessControlService.validateTenantAccess(tenantId);
-        
-        TenantRole role = tenantRoleRepository.findByTenantRoleIdAndIsDeletedFalse(tenantRoleId)
-                .orElseThrow(() -> new RuntimeException(RoleConstants.formatError(RoleConstants.ERROR_ROLE_NOT_FOUND, tenantRoleId)));
-        
-        if (!role.getTenantId().equals(tenantId)) {
-            throw new RuntimeException(RoleConstants.ERROR_ACCESS_DENIED);
-        }
-        
+
+        TenantRole role = requireRoleInTenant(tenantId, tenantRoleId);
+
         // 사용자 할당 확인
         Long activeUserCount = userRoleAssignmentRepository.countActiveAssignmentsByTenantRoleId(
                 tenantRoleId, LocalDate.now());
@@ -258,6 +249,25 @@ public class TenantRoleServiceImpl implements TenantRoleService {
         log.info("역할 삭제 완료: tenantRoleId={}", tenantRoleId);
     }
     
+    /**
+     * 역할이 요청 테넌트에 속하는지 확인. 미존재·교차테넌트는 동일하게 404 (존재 누설 방지).
+     *
+     * @param tenantId 요청 테넌트 ID
+     * @param tenantRoleId 역할 ID
+     * @return 테넌트에 속한 역할
+     * @throws EntityNotFoundException 역할 없음 또는 다른 테넌트 소속
+     */
+    private TenantRole requireRoleInTenant(String tenantId, String tenantRoleId) {
+        TenantRole role = tenantRoleRepository.findByTenantRoleIdAndIsDeletedFalse(tenantRoleId)
+                .orElseThrow(() -> new EntityNotFoundException(ENTITY_TENANT_ROLE, tenantRoleId));
+
+        if (!tenantId.equals(role.getTenantId())) {
+            // 교차 테넌트도 not-found 와 동일 — 타 테넌트 역할 존재 여부 비공개
+            throw new EntityNotFoundException(ENTITY_TENANT_ROLE, tenantRoleId);
+        }
+        return role;
+    }
+
     /**
      * TenantRole을 TenantRoleResponse로 변환
      */

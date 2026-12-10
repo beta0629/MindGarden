@@ -14,6 +14,7 @@
 
 import { useState, useEffect } from 'react';
 import { API_ENDPOINTS } from '../constants/api';
+import csrfTokenManager from './csrfTokenManager';
 
 /**
  * 권한 체크 결과 캐시
@@ -43,13 +44,10 @@ export const hasPermission = async(permission, session) => {
     }
 
     try {
-        const response = await session.fetch(API_ENDPOINTS.PERMISSIONS.CHECK_PERMISSION, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({ permission })
-        });
+        const response = await csrfTokenManager.post(
+            API_ENDPOINTS.PERMISSIONS.CHECK_PERMISSION,
+            { permission }
+        );
 
         if (!response.ok) {
             console.warn(`권한 체크 실패: ${permission}`, response.status);

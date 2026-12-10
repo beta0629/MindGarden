@@ -117,6 +117,20 @@ class ClientCredentialNotificationServiceTest {
         verify(smsAuthService, never()).sendConfidentialNotificationMessage(anyString(), anyString());
     }
 
+    @Test
+    @DisplayName("테스트 모드면 smsSent=false 이고 SMS_TEST_MODE_NOT_SENT (실발송처럼 보이지 않음)")
+    void testModeDoesNotLookLikeSuccessfulSend() {
+        when(smsAuthService.isTestMode()).thenReturn(true);
+
+        CredentialSmsResult result = service.deliver("01012345678", "user-7", PASSWORD, "tenant-a", 7L);
+
+        assertThat(result.isSmsSent()).isFalse();
+        assertThat(result.getSkipReason())
+                .isEqualTo(ClientCredentialNotificationService.REASON_SMS_TEST_MODE);
+        verify(smsAuthService, never()).sendConfidentialNotificationMessage(anyString(), anyString());
+        assertThat(logs()).doesNotContain(PASSWORD);
+    }
+
     private String logs() {
         StringBuilder builder = new StringBuilder();
         for (ILoggingEvent event : appender.list) {

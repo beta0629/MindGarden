@@ -8,6 +8,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import com.coresolution.consultation.constant.ScheduleStatus;
+import com.coresolution.consultation.constant.admin.AdminServiceUserFacingMessages;
 import com.coresolution.consultation.entity.ConsultantClientMapping;
 import com.coresolution.consultation.entity.ConsultantClientMapping.MappingStatus;
 import com.coresolution.consultation.entity.ConsultantClientMapping.PaymentStatus;
@@ -82,7 +83,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * AdminServiceImpl#terminateMapping — R4 결제 대기(PENDING_PAYMENT) 매칭 관리자 취소 회귀 테스트.
+ * AdminServiceImpl#terminateMapping — R4 결제 대기(PENDING_PAYMENT) 배정 관리자 취소 회귀 테스트.
  *
  * <p>합의서: {@code docs/project-management/2026-05-28/R4_PENDING_PAYMENT_CLEANUP_UI_PLAN.md}.
  * 디자이너 시안: {@code docs/project-management/2026-05-28/R4_DESIGN_HANDOFF_DETAIL.md}.
@@ -93,17 +94,18 @@ import static org.mockito.Mockito.when;
  *       → CANCELLED + paymentStatus REJECTED + 가예약 CANCELLED + 환불/4채널 통지 우회</li>
  *   <li>PENDING_PAYMENT + ADVANCE + TENTATIVE 가예약 없음
  *       → CANCELLED + paymentStatus REJECTED + 가예약 조회만 + 환불 우회</li>
- *   <li>PENDING_PAYMENT + 다른 매칭의 TENTATIVE 가예약 (mappingId 불일치)
- *       → 본 매칭만 CANCELLED + 타 매칭 가예약 미침범</li>
- *   <li>ACTIVE 매칭 → CANCELLED + REFUNDED + 환불·일정 취소·통지 흐름</li>
- *   <li>이미 TERMINATED/CANCELLED 매칭 → RuntimeException ("이미 종료된 매칭입니다")</li>
+ *   <li>PENDING_PAYMENT + 다른 배정의 TENTATIVE 가예약 (mappingId 불일치)
+ *       → 본 배정만 CANCELLED + 타 배정 가예약 미침범</li>
+ *   <li>ACTIVE 배정 → CANCELLED + REFUNDED + 환불·일정 취소·통지 흐름</li>
+ *   <li>이미 TERMINATED/CANCELLED 배정 → RuntimeException
+ *       ({@link AdminServiceUserFacingMessages#MSG_MAPPING_ALREADY_TERMINATED})</li>
  * </ul>
  *
  * @author MindGarden
  * @since 2026-05-28
  */
 @ExtendWith(MockitoExtension.class)
-@DisplayName("AdminServiceImpl terminateMapping — R4 결제 대기 매칭 관리자 취소")
+@DisplayName("AdminServiceImpl terminateMapping — R4 결제 대기 배정 관리자 취소")
 class AdminServiceImplTerminatePendingPaymentTest {
 
     private static final String TEST_TENANT_ID = "tenant-r4-" + UUID.randomUUID();
@@ -280,7 +282,7 @@ class AdminServiceImplTerminatePendingPaymentTest {
         // 회기 사용 이력 없음 — usedSessions 0 유지 (totalSessions 으로 채우지 않음).
         assertThat(mapping.getUsedSessions()).isZero();
         assertThat(mapping.getNotes())
-                .contains("PENDING_PAYMENT 매칭 취소")
+                .contains("PENDING_PAYMENT 배정 취소")
                 .contains(ADMIN_CANCEL_REASON)
                 .contains("취소 가예약 1건");
 
@@ -335,7 +337,7 @@ class AdminServiceImplTerminatePendingPaymentTest {
     }
 
     @Test
-    @DisplayName("PENDING_PAYMENT — 동일 상담사·내담자의 타 매칭 TENTATIVE는 보호, legacy null mappingId는 취소")
+    @DisplayName("PENDING_PAYMENT — 동일 상담사·내담자의 타 배정 TENTATIVE는 보호, legacy null mappingId는 취소")
     void terminateMapping_pendingPayment_protectsOtherMappingTentativeSchedules() {
         Long targetMappingId = 702L;
         Long otherMappingId = 703L;
@@ -376,7 +378,7 @@ class AdminServiceImplTerminatePendingPaymentTest {
         adminService.terminateMapping(targetMappingId, ADMIN_CANCEL_REASON);
 
         assertThat(targetTentative.getStatus()).isEqualTo(ScheduleStatus.CANCELLED);
-        // mappingId 불일치 가예약은 그대로 유지 — 다른 매칭 보호.
+        // mappingId 불일치 가예약은 그대로 유지 — 다른 배정 보호.
         assertThat(otherTentative.getStatus()).isEqualTo(ScheduleStatus.TENTATIVE_PENDING_PAYMENT);
         // legacy mappingId null 은 동일 상담사·내담자 fallback 으로 취소.
         assertThat(nullMappingTentative.getStatus()).isEqualTo(ScheduleStatus.CANCELLED);
@@ -519,7 +521,7 @@ class AdminServiceImplTerminatePendingPaymentTest {
     }
 
     @Test
-    @DisplayName("ACTIVE 매칭 유료 전액 취소 → CANCELLED + REFUNDED + 환불·일정 취소·4채널 통지")
+    @DisplayName("ACTIVE 배정 유료 전액 취소 → CANCELLED + REFUNDED + 환불·일정 취소·4채널 통지")
     void terminateMapping_activeMapping_setsCancelledAndRefunded() {
         Long mappingId = 704L;
         Long consultantId = 83L;
@@ -552,7 +554,7 @@ class AdminServiceImplTerminatePendingPaymentTest {
                 eq(TEST_TENANT_ID), eq(consultantId), eq(clientId), any(LocalDate.class)))
                 .thenReturn(List.of(futureBooked));
 
-        adminService.terminateMapping(mappingId, "ACTIVE 매칭 강제 종료 — 회귀 0 검증");
+        adminService.terminateMapping(mappingId, "ACTIVE 배정 강제 종료 — 회귀 0 검증");
 
         assertThat(mapping.getStatus()).isEqualTo(MappingStatus.CANCELLED);
         assertThat(mapping.getPaymentStatus()).isEqualTo(PaymentStatus.REFUNDED);
@@ -561,7 +563,7 @@ class AdminServiceImplTerminatePendingPaymentTest {
         assertThat(mapping.getUsedSessions()).isEqualTo(mapping.getTotalSessions());
         assertThat(mapping.getNotes())
                 .contains("강제 종료")
-                .doesNotContain("PENDING_PAYMENT 매칭 취소");
+                .doesNotContain("PENDING_PAYMENT 배정 취소");
         assertThat(futureBooked.getStatus()).isEqualTo(ScheduleStatus.CANCELLED);
         assertThat(futureBooked.getNotes()).contains("REFUND_AUTO_CANCEL");
         // ACTIVE 흐름: 4채널 의무 통지 오케스트레이터가 호출되어야 한다.
@@ -571,7 +573,7 @@ class AdminServiceImplTerminatePendingPaymentTest {
     }
 
     @Test
-    @DisplayName("이미 TERMINATED 매칭 → RuntimeException (\"이미 종료된 매칭입니다\")")
+    @DisplayName("이미 TERMINATED 배정 → RuntimeException (MSG_MAPPING_ALREADY_TERMINATED)")
     void terminateMapping_alreadyTerminated_throwsRuntime() {
         Long mappingId = 705L;
         ConsultantClientMapping mapping = newPendingPaymentMapping(mappingId, 84L, 94L, "ADVANCE");
@@ -587,14 +589,14 @@ class AdminServiceImplTerminatePendingPaymentTest {
         org.assertj.core.api.Assertions
                 .assertThatThrownBy(() -> adminService.terminateMapping(mappingId, ADMIN_CANCEL_REASON))
                 .isInstanceOf(RuntimeException.class)
-                .hasMessageContaining("이미 종료된 매칭입니다");
+                .hasMessageContaining(AdminServiceUserFacingMessages.MSG_MAPPING_ALREADY_TERMINATED);
 
         verify(mappingRepository, never()).save(any(ConsultantClientMapping.class));
         verifyNoInteractions(refundAutoCancelNotificationService);
     }
 
     @Test
-    @DisplayName("이미 CANCELLED 매칭 → RuntimeException (\"이미 종료된 매칭입니다\")")
+    @DisplayName("이미 CANCELLED 배정 → RuntimeException (MSG_MAPPING_ALREADY_TERMINATED)")
     void terminateMapping_alreadyCancelled_throwsRuntime() {
         Long mappingId = 706L;
         ConsultantClientMapping mapping = newPendingPaymentMapping(mappingId, 85L, 95L, "ADVANCE");
@@ -610,7 +612,7 @@ class AdminServiceImplTerminatePendingPaymentTest {
         org.assertj.core.api.Assertions
                 .assertThatThrownBy(() -> adminService.terminateMapping(mappingId, ADMIN_CANCEL_REASON))
                 .isInstanceOf(RuntimeException.class)
-                .hasMessageContaining("이미 종료된 매칭입니다");
+                .hasMessageContaining(AdminServiceUserFacingMessages.MSG_MAPPING_ALREADY_TERMINATED);
 
         verify(mappingRepository, never()).save(any(ConsultantClientMapping.class));
     }

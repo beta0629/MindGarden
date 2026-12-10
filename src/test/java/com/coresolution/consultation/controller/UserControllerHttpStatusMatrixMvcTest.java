@@ -21,8 +21,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.coresolution.consultation.constant.SessionConstants;
 import com.coresolution.consultation.constant.UserRole;
-import com.coresolution.consultation.dto.ProfileImageInfo;
-import com.coresolution.consultation.entity.ConsultantClientMapping;
 import com.coresolution.consultation.entity.User;
 import com.coresolution.consultation.exception.EntityNotFoundException;
 import com.coresolution.consultation.exception.GlobalExceptionHandler;
@@ -33,7 +31,6 @@ import com.coresolution.consultation.service.UserService;
 import com.coresolution.consultation.service.support.ClientPathAccessGuard;
 import com.coresolution.core.context.TenantContextHolder;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
@@ -74,8 +71,6 @@ class UserControllerHttpStatusMatrixMvcTest {
     private static final String TENANT_B = "tenant-user-http-b";
     private static final long TARGET_ID = 99L;
     private static final long CLIENT_ID = 20L;
-    private static final long CONSULTANT_ID = 30L;
-    private static final long OTHER_CLIENT_ID = 21L;
     private static final long MISSING_ID = 999999999L;
     private static final String BASE = "/api/v1/users";
     private static final String PROFILE_IMAGE = BASE + "/" + CLIENT_ID + "/profile-image";
@@ -117,13 +112,24 @@ class UserControllerHttpStatusMatrixMvcTest {
     }
 
     // ------------------------------------------------------------------ writes
+    @Test
+    @DisplayName("role/grade/active — 미인증 → 401, 서비스 미호출")
+    void writes_unauthenticated_unauthorized() throws Exception {
+        for (MockHttpServletRequestBuilder req : writeRequests()) {
+            mockMvc.perform(withCaller(req, null, null)).andExpect(status().isUnauthorized());
+        }
+        verify(userService, never()).changeUserRole(anyLong(), anyString());
+        verify(userService, never()).changeUserGrade(anyLong(), anyString());
+        verify(userService, never()).setUserActive(anyLong(), anyBoolean());
+    }
+
     @ParameterizedTest(name = "{0}")
     @MethodSource("deniedWriteCallers")
-    @DisplayName("role/grade/active — 비관리자·미인증 → 403, 서비스 미호출")
+    @DisplayName("role/grade/active — 비관리자 → 403, 서비스 미호출")
     void writes_deniedRoles_forbidden(String label, User caller, boolean stubUserManage) throws Exception {
-        if (caller != null && stubUserManage) {
+        if (stubUserManage) {
             when(dynamicPermissionService.hasPermission(any(User.class), eq("USER_MANAGE"))).thenReturn(true);
-        } else if (caller != null) {
+        } else {
             lenient().when(dynamicPermissionService.hasPermission(any(User.class), eq("USER_MANAGE")))
                     .thenReturn(false);
         }
@@ -137,7 +143,6 @@ class UserControllerHttpStatusMatrixMvcTest {
 
     static Stream<org.junit.jupiter.params.provider.Arguments> deniedWriteCallers() {
         return Stream.of(
-                org.junit.jupiter.params.provider.Arguments.of("비로그인", null, false),
                 org.junit.jupiter.params.provider.Arguments.of("CONSULTANT",
                         user(10L, UserRole.CONSULTANT, TENANT_A), false),
                 org.junit.jupiter.params.provider.Arguments.of("CLIENT",
@@ -184,26 +189,40 @@ class UserControllerHttpStatusMatrixMvcTest {
     }
 
     @Test
-    @DisplayName("다른 테넌트 ADMIN+USER_MANAGE — 쓰기 실측(컨트롤러 테넌트 가드 없음 → 200) [구멍]")
-    void writes_otherTenantAdmin_actualStatus() throws Exception {
+    @DisplayName("다른 테넌트 ADMIN+USER_MANAGE — role/grade/active TenantContext 불일치 → 403 + 서비스 never")
+    void writes_otherTenantAdmin_forbidden() throws Exception {
         User adminB = user(900L, UserRole.ADMIN, TENANT_B);
         when(dynamicPermissionService.hasPermission(any(User.class), eq("USER_MANAGE"))).thenReturn(true);
 
-        // 의도: 타 테넌트 거부(403). 실측: UserController.requireAdminUserManage 는 테넌트를 보지 않아 200.
         mockMvc.perform(withCaller(put(BASE + "/" + TARGET_ID + "/role").param("newRole", "STAFF"), adminB, TENANT_A))
-                .andExpect(status().isOk());
-        verify(userService).changeUserRole(TARGET_ID, "STAFF");
+                .andExpect(status().isForbidden());
+        mockMvc.perform(withCaller(put(BASE + "/" + TARGET_ID + "/grade").param("newGrade", "GOLD"), adminB, TENANT_A))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(withCaller(put(BASE + "/" + TARGET_ID + "/active").param("isActive", "true"), adminB, TENANT_A))
+                .andExpect(status().isForbidden());
+
+        verify(userService, never()).changeUserRole(anyLong(), anyString());
+        verify(userService, never()).changeUserGrade(anyLong(), anyString());
+        verify(userService, never()).setUserActive(anyLong(), org.mockito.ArgumentMatchers.anyBoolean());
     }
 
     // --------------------------------------------------------------- list GETs
     @Test
-    @DisplayName("목록·통계 GET — 비로그인·CONSULTANT·CLIENT → 403")
+    @DisplayName("목록·통계 GET — 미인증 → 401")
+    void listGets_unauthenticated_unauthorized() throws Exception {
+        for (String uri : listGetUris()) {
+            mockMvc.perform(withCaller(get(uri), null, null)).andExpect(status().isUnauthorized());
+        }
+    }
+
+    @Test
+    @DisplayName("목록·통계 GET — CONSULTANT·CLIENT → 403")
     void listGets_deniedRoles_forbidden() throws Exception {
-        List<User> callers = new ArrayList<>();
-        callers.add(null);
-        callers.add(user(10L, UserRole.CONSULTANT, TENANT_A));
-        callers.add(user(12L, UserRole.CLIENT, TENANT_A));
-        for (User caller : callers) {
+        lenient().when(dynamicPermissionService.hasPermission(any(User.class), eq("USER_MANAGE")))
+                .thenReturn(false);
+        for (User caller : List.of(
+                user(10L, UserRole.CONSULTANT, TENANT_A),
+                user(12L, UserRole.CLIENT, TENANT_A))) {
             for (String uri : listGetUris()) {
                 mockMvc.perform(withCaller(get(uri), caller, null)).andExpect(status().isForbidden());
             }
@@ -211,11 +230,22 @@ class UserControllerHttpStatusMatrixMvcTest {
     }
 
     @Test
-    @DisplayName("목록·통계 GET — STAFF (PermissionCheckUtils STAFF 자동부여) → 200 [USER_MANAGE=false도 동일·구멍]")
-    void listGets_staff_okViaAutoGrant() throws Exception {
+    @DisplayName("목록·통계 GET — STAFF USER_MANAGE 미부여 → 403")
+    void listGets_staff_withoutUserManage_forbidden() throws Exception {
         User staff = user(11L, UserRole.STAFF, TENANT_A);
-        lenient().when(dynamicPermissionService.hasPermission(any(User.class), eq("USER_MANAGE")))
+        when(dynamicPermissionService.hasPermission(any(User.class), eq("USER_MANAGE")))
                 .thenReturn(false);
+        for (String uri : listGetUris()) {
+            mockMvc.perform(withCaller(get(uri), staff, null)).andExpect(status().isForbidden());
+        }
+    }
+
+    @Test
+    @DisplayName("목록·통계 GET — STAFF USER_MANAGE 부여 mock → 200")
+    void listGets_staff_withUserManage_ok() throws Exception {
+        User staff = user(11L, UserRole.STAFF, TENANT_A);
+        when(dynamicPermissionService.hasPermission(any(User.class), eq("USER_MANAGE")))
+                .thenReturn(true);
         for (String uri : listGetUris()) {
             mockMvc.perform(withCaller(get(uri), staff, null)).andExpect(status().isOk());
         }
@@ -231,20 +261,22 @@ class UserControllerHttpStatusMatrixMvcTest {
     }
 
     @Test
-    @DisplayName("목록·통계 GET 표본 — 다른 테넌트 ADMIN 실측 200 [구멍: 컨트롤러 테넌트 거부 없음]")
-    void listGets_otherTenantAdmin_actualOk() throws Exception {
+    @DisplayName("목록·통계 GET 표본 — 다른 테넌트 ADMIN TenantContext 불일치 → 403")
+    void listGets_otherTenantAdmin_forbidden() throws Exception {
         User adminB = user(900L, UserRole.ADMIN, TENANT_B);
+        lenient().when(dynamicPermissionService.hasPermission(any(User.class), eq("USER_MANAGE")))
+                .thenReturn(true);
         for (String uri : List.of(
                 BASE + "/role/CLIENT",
                 BASE + "/statistics/by-role",
                 BASE + "/email/a%40example.com")) {
-            mockMvc.perform(withCaller(get(uri), adminB, TENANT_A)).andExpect(status().isOk());
+            mockMvc.perform(withCaller(get(uri), adminB, TENANT_A)).andExpect(status().isForbidden());
         }
     }
 
     // ---------------------------------------------------------- deleted routes
     @Test
-    @DisplayName("삭제된 User 쓰기·중복검사 — NoHandlerFound → GEH 500 [구멍: 의도 404/405]")
+    @DisplayName("삭제된 User 쓰기·중복검사 — NoHandlerFound → GEH 404")
     void deletedUserWriteAndDuplicateRoutes_unmapped() throws Exception {
         User admin = user(1L, UserRole.ADMIN, TENANT_A);
         when(dynamicPermissionService.hasPermission(any(User.class), eq("USER_MANAGE"))).thenReturn(true);
@@ -264,91 +296,36 @@ class UserControllerHttpStatusMatrixMvcTest {
 
         for (MockHttpServletRequestBuilder req : deleted) {
             MvcResult result = mockMvc.perform(withCaller(req, admin, null)).andReturn();
-            // standalone + GEH: NoHandlerFoundException 이 UNEXPECTED_ERROR(500) 로 매핑됨 (2xx 아님).
-            assertThat(result.getResponse().getStatus()).isEqualTo(500);
-            assertThat(result.getResolvedException())
-                    .isInstanceOfAny(
-                            NoResourceFoundException.class,
-                            org.springframework.web.servlet.NoHandlerFoundException.class);
+            assertThat(result.getResponse().getStatus())
+                    .as("삭제 URL은 404(또는 405), 500 금지")
+                    .isIn(404, 405);
+            if (result.getResponse().getStatus() == 404) {
+                assertThat(result.getResolvedException())
+                        .isInstanceOfAny(
+                                NoResourceFoundException.class,
+                                org.springframework.web.servlet.NoHandlerFoundException.class);
+            }
         }
         verify(userService, never()).changeUserRole(anyLong(), anyString());
         verify(userService, never()).changePassword(anyLong(), anyString(), anyString());
         verify(userService, never()).isDuplicateExcludingId(any(), anyString(), anyString());
     }
 
-    // ---------------------------------------------------------- profile-image
+    // ---------------------------------------------------------- profile-image (삭제)
     @Test
-    @DisplayName("profile-image — 미인증 → UnauthorizedException GEH 401 [구멍: AccessDenied→403 정책과 다름]")
-    void profileImage_anonymous_unauthorized() throws Exception {
-        mockMvc.perform(get(PROFILE_IMAGE)).andExpect(status().isUnauthorized());
-        verify(userService, never()).getProfileImageInfo(anyLong());
-    }
-
-    @Test
-    @DisplayName("profile-image — 본인 200")
-    void profileImage_self_ok() throws Exception {
-        User client = user(CLIENT_ID, UserRole.CLIENT, TENANT_A);
-        mockMvc.perform(withCaller(get(PROFILE_IMAGE), client, null)).andExpect(status().isOk());
-        verify(userService).getProfileImageInfo(CLIENT_ID);
-    }
-
-    @Test
-    @DisplayName("profile-image — 타인 무관계 CLIENT → 403")
-    void profileImage_unrelatedClient_forbidden() throws Exception {
-        User other = user(OTHER_CLIENT_ID, UserRole.CLIENT, TENANT_A);
-        mockMvc.perform(withCaller(get(PROFILE_IMAGE), other, null)).andExpect(status().isForbidden());
-        verify(userService, never()).getProfileImageInfo(anyLong());
-    }
-
-    @Test
-    @DisplayName("profile-image — 배정 CONSULTANT 200")
-    void profileImage_mappedConsultant_ok() throws Exception {
-        User consultant = user(CONSULTANT_ID, UserRole.CONSULTANT, TENANT_A);
-        ConsultantClientMapping mapping = new ConsultantClientMapping();
-        mapping.setId(1L);
-        when(mappingRepository.findAllByTenantIdAndConsultantIdAndClientIdOrderByCreatedAtDesc(
-                        TENANT_A, CONSULTANT_ID, CLIENT_ID))
-                .thenReturn(List.of(mapping));
-
-        mockMvc.perform(withCaller(get(PROFILE_IMAGE), consultant, null)).andExpect(status().isOk());
-        verify(userService).getProfileImageInfo(CLIENT_ID);
-    }
-
-    @Test
-    @DisplayName("profile-image — 배정 CLIENT가 상담사 이미지 조회 200")
-    void profileImage_mappedClientViewsConsultant_ok() throws Exception {
-        String consultantProfile = BASE + "/" + CONSULTANT_ID + "/profile-image";
-        User client = user(CLIENT_ID, UserRole.CLIENT, TENANT_A);
-        ConsultantClientMapping mapping = new ConsultantClientMapping();
-        mapping.setId(1L);
-        when(mappingRepository.findAllByTenantIdAndConsultantIdAndClientIdOrderByCreatedAtDesc(
-                        TENANT_A, CONSULTANT_ID, CLIENT_ID))
-                .thenReturn(List.of(mapping));
-
-        mockMvc.perform(withCaller(get(consultantProfile), client, null)).andExpect(status().isOk());
-        verify(userService).getProfileImageInfo(CONSULTANT_ID);
-    }
-
-    @Test
-    @DisplayName("profile-image — 같은 테넌트 ADMIN/STAFF 200")
-    void profileImage_sameTenantManagers_ok() throws Exception {
-        User target = user(CLIENT_ID, UserRole.CLIENT, TENANT_A);
-        when(userRepository.findByTenantIdAndId(TENANT_A, CLIENT_ID)).thenReturn(Optional.of(target));
-
-        for (User caller : List.of(
-                user(1L, UserRole.ADMIN, TENANT_A),
-                user(2L, UserRole.STAFF, TENANT_A))) {
-            mockMvc.perform(withCaller(get(PROFILE_IMAGE), caller, null)).andExpect(status().isOk());
+    @DisplayName("삭제된 GET /{userId}/profile-image — NoHandlerFound → 404/405")
+    void profileImage_deletedRoute_notFound() throws Exception {
+        User admin = user(1L, UserRole.ADMIN, TENANT_A);
+        MvcResult result = mockMvc.perform(withCaller(get(PROFILE_IMAGE), admin, null)).andReturn();
+        assertThat(result.getResponse().getStatus())
+                .as("삭제된 profile-image URL은 404(또는 405), 500 금지")
+                .isIn(404, 405);
+        if (result.getResponse().getStatus() == 404) {
+            assertThat(result.getResolvedException())
+                    .isInstanceOfAny(
+                            NoResourceFoundException.class,
+                            org.springframework.web.servlet.NoHandlerFoundException.class);
         }
-        verify(userService, org.mockito.Mockito.times(2)).getProfileImageInfo(CLIENT_ID);
-    }
-
-    @Test
-    @DisplayName("profile-image — 다른 테넌트 ADMIN → 403")
-    void profileImage_otherTenantAdmin_forbidden() throws Exception {
-        User adminB = user(900L, UserRole.ADMIN, TENANT_B);
-        mockMvc.perform(withCaller(get(PROFILE_IMAGE), adminB, TENANT_A)).andExpect(status().isForbidden());
-        verify(userService, never()).getProfileImageInfo(anyLong());
     }
 
     private void stubUserServiceHappyPaths() {
@@ -414,15 +391,6 @@ class UserControllerHttpStatusMatrixMvcTest {
         lenient().when(userService.findByEmail(anyString())).thenReturn(Optional.of(sample));
         lenient().when(userService.findByNickname(anyString())).thenReturn(Optional.of(sample));
         lenient().when(userService.findByPhone(anyString())).thenReturn(Optional.of(sample));
-        lenient().when(userService.getProfileImageInfo(anyLong()))
-                .thenReturn(ProfileImageInfo.builder()
-                        .userId(CLIENT_ID)
-                        .finalProfileImageUrl("/api/v1/files/profile-images/demo.png")
-                        .profileImageType("USER_PROFILE")
-                        .build());
-        lenient().when(mappingRepository.findAllByTenantIdAndConsultantIdAndClientIdOrderByCreatedAtDesc(
-                        anyString(), anyLong(), anyLong()))
-                .thenReturn(Collections.emptyList());
     }
 
     private static List<MockHttpServletRequestBuilder> writeRequests() {

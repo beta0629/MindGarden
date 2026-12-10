@@ -149,9 +149,11 @@ public class PermissionInitializationServiceImpl implements PermissionInitializa
         // createRolePermissions 가 본 메서드에서 호출되지 않으므로 제거(미사용 dead code).
         List<String> adminPermissions = getPermissionsFromCommonCode("ADMIN_PERMISSIONS");
 
-        // CONSULTANT 권한 (제한적)
+        // CONSULTANT 권한 (제한적) — CREATE/MODIFY_SCHEDULES·MANAGE_SCHEDULE 시드 제외(PR-F)
+        // MAPPING_VIEW 유지: 센터 전체 GET /admin/mappings 는 manager 게이트로 403 이지만,
+        // self-scoped GET /admin/mappings/consultant/{id}/clients 에 필요. 시드 revoke Flyway 금지.
         List<String> consultantPermissions = List.of(
-            "ACCESS_SCHEDULE_MANAGEMENT", "CREATE_SCHEDULES", "MODIFY_SCHEDULES",
+            "ACCESS_SCHEDULE_MANAGEMENT",
             "ACCESS_CONSULTATION_RECORDS", "CREATE_CONSULTATION_RECORDS",
             "ACCESS_STATISTICS", "VIEW_CONSULTATION_STATISTICS", "STATISTICS_VIEW", "MAPPING_VIEW"
         );
@@ -170,11 +172,13 @@ public class PermissionInitializationServiceImpl implements PermissionInitializa
             log.error("❌ ADMIN 권한 매핑 실패 (계속 진행): {}", e.getMessage(), e);
         }
         
-        // STAFF: 관리 메뉴 접근, 시스템 공지·메시지 관리/조회, ERP 제외 (원장이 권한 그룹으로 추가 부여 가능)
+        // STAFF: 관리 메뉴 접근, 메시지 관리/조회, 매핑·통계 조회
+        // (SYSTEM_CONFIGURATION / REFUND_MANAGE / MAPPING_MANAGE 는 AdminOnly — 시드 제외)
         List<String> staffPermissions = List.of(
             "MENU_GROUP_COMMON", "MENU_GROUP_ADMIN",
             "API_ACCESS_AUTH", "API_ACCESS_MENU", "API_ACCESS_USER", "VIEW_OWN_PROFILE",
-            "SYSTEM_NOTIFICATION_MANAGE", "MESSAGE_MANAGE", "MESSAGE_VIEW"
+            "MESSAGE_MANAGE", "MESSAGE_VIEW",
+            "MAPPING_VIEW", "STATISTICS_VIEW"
         );
         try {
             createRolePermissions(UserRole.STAFF.name(), staffPermissions);
@@ -346,6 +350,30 @@ public class PermissionInitializationServiceImpl implements PermissionInitializa
         }
         
         for (String permissionCode : uniqueCodes) {
+            // STAFF MAPPING_VIEW/STATISTICS_VIEW: baseline만 시드·재활성화 (tenant override 비활성 유지)
+            boolean staffViewBaselineOnly = UserRole.STAFF.name().equals(roleName)
+                    && ("MAPPING_VIEW".equals(permissionCode) || "STATISTICS_VIEW".equals(permissionCode));
+            if (staffViewBaselineOnly) {
+                var baselinePermission = rolePermissionRepository
+                        .findBaselineByRoleNameAndPermissionCode(roleName, permissionCode);
+                if (baselinePermission.isEmpty()) {
+                    RolePermission rolePermission = RolePermission.grant(roleName, permissionCode, "SYSTEM");
+                    permissionsToSave.add(rolePermission);
+                    createdCount++;
+                    log.debug("역할권한 baseline 생성 예정: {} - {}", roleName, permissionCode);
+                } else if (!Boolean.TRUE.equals(baselinePermission.get().getIsActive())) {
+                    baselinePermission.get().setIsActive(true);
+                    baselinePermission.get().setUpdatedAt(java.time.LocalDateTime.now());
+                    permissionsToSave.add(baselinePermission.get());
+                    createdCount++;
+                    log.debug("역할권한 baseline 활성화 예정: {} - {}", roleName, permissionCode);
+                } else {
+                    skippedCount++;
+                    log.debug("역할권한 baseline 이미 존재: {} - {}", roleName, permissionCode);
+                }
+                continue;
+            }
+
             // 권한이 존재하는지 확인 (is_active 상태와 관계없이)
             boolean exists = rolePermissionRepository.existsByRoleNameAndPermissionCode(roleName, permissionCode);
             

@@ -4,16 +4,23 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import com.coresolution.consultation.constant.AdminOnlyCatalogPermissions;
+import com.coresolution.consultation.constant.ErpRestrictedPermissions;
+import com.coresolution.consultation.constant.OpsExclusiveCatalogPermissions;
+import com.coresolution.consultation.constant.PermissionGrantUserFacingMessages;
 import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.entity.Permission;
 import com.coresolution.consultation.entity.User;
+import com.coresolution.consultation.exception.ForbiddenException;
 import com.coresolution.consultation.repository.PermissionRepository;
+import com.coresolution.consultation.security.PermissionExpressionConstants;
 import com.coresolution.consultation.service.DynamicPermissionService;
 import com.coresolution.consultation.util.EmailLogMasking;
 import com.coresolution.consultation.utils.SessionUtils;
 import com.coresolution.core.controller.BaseApiController;
 import com.coresolution.core.dto.ApiResponse;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -70,6 +77,15 @@ public class PermissionManagementController extends BaseApiController {
             log.error("❌ 권한 조회 실패 (빈 리스트 반환): 사용자={}, 오류={}", currentUser.getUserId(), e.getMessage(), e);
             permissions = new java.util.ArrayList<>();
         }
+
+        // 표시=집행: 비관리자는 AdminOnly·ErpRestricted 코드를 fail-closed 로 숨김
+        UserRole currentRole = currentUser.getRole();
+        if (currentRole == null || !currentRole.isAdmin()) {
+            permissions = permissions.stream()
+                    .filter(code -> !AdminOnlyCatalogPermissions.isAdminOnlyRestricted(code)
+                            && !ErpRestrictedPermissions.isErpRestricted(code))
+                    .collect(Collectors.toList());
+        }
         
         Map<String, Object> data = new HashMap<>();
         data.put("userRole", currentUser.getRole());
@@ -109,6 +125,7 @@ public class PermissionManagementController extends BaseApiController {
      * 특정 역할의 권한 목록 조회
      */
     @GetMapping("/role/{roleName}")
+    @PreAuthorize(PermissionExpressionConstants.HAS_PERMISSION_MANAGEMENT)
     public ResponseEntity<ApiResponse<Map<String, Object>>> getRolePermissions(@PathVariable String roleName) {
         log.info("🔍 역할 권한 조회: roleName={}", roleName);
         UserRole role = UserRole.fromString(roleName);
@@ -144,6 +161,7 @@ public class PermissionManagementController extends BaseApiController {
      * 특정 권한을 가진 역할 목록 조회
      */
     @GetMapping("/permission/{permissionCode}/roles")
+    @PreAuthorize(PermissionExpressionConstants.HAS_PERMISSION_MANAGEMENT)
     public ResponseEntity<ApiResponse<Map<String, Object>>> getRolesWithPermission(@PathVariable String permissionCode) {
         List<UserRole> roles = dynamicPermissionService.getRolesWithPermission(permissionCode);
         
@@ -159,6 +177,7 @@ public class PermissionManagementController extends BaseApiController {
      * 권한 체크 테스트
      */
     @PostMapping("/check")
+    @PreAuthorize(PermissionExpressionConstants.HAS_PERMISSION_MANAGEMENT)
     public ResponseEntity<ApiResponse<Map<String, Object>>> checkPermission(@RequestBody Map<String, String> request) {
         String roleName = request.get("role");
         String permissionCode = request.get("permission");
@@ -182,21 +201,19 @@ public class PermissionManagementController extends BaseApiController {
      * 모든 권한 코드 목록 조회
      */
     @GetMapping("/codes")
+    @PreAuthorize(PermissionExpressionConstants.HAS_PERMISSION_MANAGEMENT)
     public ResponseEntity<ApiResponse<Map<String, Object>>> getAllPermissionCodes() {
-        // 모든 권한 코드를 하드코딩 대신 동적으로 조회할 수 있도록 구현
-        Map<String, Object> permissionCodes = Map.of(
-            "ERD_ACCESS", "ERD 메뉴 접근",
-            "PAYMENT_ACCESS", "결제 기능 접근",
-            "SUPPLY_REQUEST", "비품구매 요청",
-            "SUPPLY_PAYMENT_REQUEST", "비품구매 결제 요청",
-            "SUPPLY_PAYMENT_APPROVE", "비품구매 결제 승인",
-            "SCHEDULER_REGISTER", "스케줄러 등록",
-            "SCHEDULER_CONSULTANT_VIEW", "스케줄러 상담사 조회",
-            "BRANCH_DETAILS_VIEW", "지점 내역 조회",
-            "BRANCH_MANAGE", "지점 관리",
-            "SYSTEM_MANAGE", "시스템 관리"
-        );
-        
+        // 카탈로그 SSOT — permissions 테이블 활성 행만 (하드코딩·미존재 코드 제거)
+        Map<String, Object> permissionCodes = new HashMap<>();
+        for (Permission permission : permissionRepository.findByIsActiveTrue()) {
+            if (permission.getPermissionCode() != null) {
+                permissionCodes.put(
+                        permission.getPermissionCode(),
+                        permission.getPermissionName() != null
+                                ? permission.getPermissionName()
+                                : permission.getPermissionCode());
+            }
+        }
         return success(permissionCodes);
     }
     
@@ -204,6 +221,7 @@ public class PermissionManagementController extends BaseApiController {
      * 사용자 역할에 따라 관리 가능한 권한만 조회
      */
     @GetMapping("/manageable")
+    @PreAuthorize(PermissionExpressionConstants.HAS_PERMISSION_MANAGEMENT)
     public ResponseEntity<ApiResponse<Map<String, Object>>> getManageablePermissions(HttpSession session) {
         log.info("🔍 관리 가능한 권한 조회 시작");
         
@@ -223,7 +241,7 @@ public class PermissionManagementController extends BaseApiController {
         
         if (!isAdmin) {
             log.warn("⚠️ 관리자 권한이 없습니다: 역할={}", currentUserRole);
-            throw new RuntimeException("권한이 없습니다. 관리자만 권한을 관리할 수 있습니다.");
+            throw new ForbiddenException("권한이 없습니다. 관리자만 권한을 관리할 수 있습니다.");
         }
 
         log.info("🔍 관리 가능한 권한 조회 요청: 사용자 역할={}", currentUserRole);
@@ -279,6 +297,7 @@ public class PermissionManagementController extends BaseApiController {
      * 역할별 권한 설정
      */
     @PostMapping("/role-permissions")
+    @PreAuthorize(PermissionExpressionConstants.HAS_PERMISSION_MANAGEMENT)
     public ResponseEntity<ApiResponse<Map<String, Object>>> setRolePermissions(@RequestBody Map<String, Object> request, HttpSession session) {
         User currentUser = SessionUtils.getCurrentUser(session);
         if (currentUser == null) {
@@ -295,7 +314,7 @@ public class PermissionManagementController extends BaseApiController {
         
         if (!isAdmin) {
             log.warn("❌ 관리자 권한 없음: 역할={}", currentUserRole);
-            throw new RuntimeException("권한이 없습니다. 관리자만 권한을 변경할 수 있습니다.");
+            throw new ForbiddenException("권한이 없습니다. 관리자만 권한을 변경할 수 있습니다.");
         }
         
         String roleName = (String) request.get("roleName");
@@ -305,9 +324,33 @@ public class PermissionManagementController extends BaseApiController {
         if (roleName == null || permissionCodes == null) {
             throw new RuntimeException("roleName과 permissionCodes가 필요합니다.");
         }
+
+        List<String> opsExclusiveCodes = permissionCodes.stream()
+                .filter(OpsExclusiveCatalogPermissions::isOpsExclusive)
+                .toList();
+        if (!opsExclusiveCodes.isEmpty()) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                    appendCodesWithoutDoublePunctuation(
+                            PermissionGrantUserFacingMessages.MSG_OPS_EXCLUSIVE_NOT_GRANTABLE_TO_TENANT_ROLE,
+                            opsExclusiveCodes));
+        }
+
+        UserRole targetRole = UserRole.fromString(roleName);
+        if (targetRole != null && !targetRole.isAdmin()) {
+            List<String> restrictedCodes = permissionCodes.stream()
+                    .filter(code -> ErpRestrictedPermissions.isErpRestricted(code)
+                            || AdminOnlyCatalogPermissions.isAdminOnlyRestricted(code))
+                    .toList();
+            if (!restrictedCodes.isEmpty()) {
+                throw new org.springframework.security.access.AccessDeniedException(
+                        appendCodesWithoutDoublePunctuation(
+                                PermissionGrantUserFacingMessages.MSG_ADMIN_ONLY_NOT_GRANTABLE_TO_NON_ADMIN_ROLE,
+                                restrictedCodes));
+            }
+        }
         
         // 역할 계층 구조에 따른 권한 변경 제한 (표준화 2025-12-05: 표준 역할만 사용)
-        UserRole roleNameEnum = UserRole.fromString(roleName);
+        UserRole roleNameEnum = targetRole;
         boolean canManageRole = false;
         
         // 자신의 역할에 대한 권한 변경은 항상 허용
@@ -318,8 +361,11 @@ public class PermissionManagementController extends BaseApiController {
         // 표준 관리자 역할은 다른 표준 관리자 역할과 일반 역할(CONSULTANT, CLIENT) 관리 가능
         // 표준화 2025-12-05: 레거시 역할 제거, 표준 관리자 역할만 사용
         else if (currentUserRole.isAdmin()) {
-            // 표준 관리자는 다른 표준 관리자 역할, 상담사, 내담자 역할 관리 가능
-            if (roleNameEnum.isAdmin() || roleNameEnum == UserRole.CONSULTANT || roleNameEnum == UserRole.CLIENT) {
+            // 표준 관리자는 다른 표준 관리자 역할, 상담사, 내담자, 사무원 역할 관리 가능
+            if (roleNameEnum != null && (roleNameEnum.isAdmin()
+                    || roleNameEnum == UserRole.CONSULTANT
+                    || roleNameEnum == UserRole.CLIENT
+                    || roleNameEnum.isStaff())) {
                 canManageRole = true;
             }
         }
@@ -337,7 +383,21 @@ public class PermissionManagementController extends BaseApiController {
         Map<String, Object> data = new HashMap<>();
         data.put("roleName", roleName);
         data.put("permissionCount", permissionCodes.size());
-        
+
         return success("역할별 권한이 성공적으로 설정되었습니다.", data);
+    }
+
+    /**
+     * 메시지 끝의 마침표 뒤에 {@code : codes} 가 붙지 않도록 이어 붙인다.
+     *
+     * @param message 사용자 메시지 (마침표로 끝날 수 있음)
+     * @param codes   권한 코드 목록
+     * @return {@code 메시지(마침표 제거): [codes]} 형태
+     */
+    private static String appendCodesWithoutDoublePunctuation(String message, List<String> codes) {
+        String base = message != null && message.endsWith(".")
+                ? message.substring(0, message.length() - 1)
+                : message;
+        return base + ": " + codes;
     }
 }

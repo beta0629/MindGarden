@@ -4,14 +4,11 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Map;
 import com.coresolution.consultation.constant.ProcedureUserFacingMessages;
-import com.coresolution.consultation.entity.User;
-import com.coresolution.consultation.service.DynamicPermissionService;
 import com.coresolution.consultation.service.PlSqlAccountingService;
-import com.coresolution.consultation.util.EmailLogMasking;
 import com.coresolution.consultation.util.ProcedureResults;
 import com.coresolution.consultation.util.ServerErrorResponses;
-import com.coresolution.consultation.utils.SessionUtils;
 import org.springframework.http.ResponseEntity;
+import com.coresolution.consultation.security.PermissionExpressionConstants;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -37,52 +34,12 @@ import lombok.extern.slf4j.Slf4j;
 @RestController
 @RequestMapping("/api/v1/admin/plsql-accounting") // 표준화 2025-12-05: 레거시 경로 제거
 @RequiredArgsConstructor
-@PreAuthorize("isAuthenticated()")
+@PreAuthorize(PermissionExpressionConstants.HAS_ERP_ACCESS)
 public class PlSqlAccountingController {
 
     private final PlSqlAccountingService plSqlAccountingService;
-    private final DynamicPermissionService dynamicPermissionService;
 
-    /**
-     * ERP 접근 권한 체크 ({@code ErpController.checkErpAccess} 와 동일 패턴).
-     *
-     * @param session HTTP 세션
-     * @return 거부 시 401/403, 허용 시 null
-     * @author MindGarden
-     * @since 2026-09-08
-     */
-    private ResponseEntity<?> checkErpAccess(HttpSession session) {
-        User currentUser = SessionUtils.getCurrentUser(session);
-        if (currentUser == null) {
-            return ResponseEntity.status(401).body(
-                    Map.of("success", false, "message", "로그인이 필요합니다.", "redirectToLogin", true));
-        }
-
-        if (currentUser.getRole() != null && currentUser.getRole().isAdmin()) {
-            log.debug("관리자 역할로 ERP 접근 허용, 사용자={}, 역할={}",
-                    EmailLogMasking.maskForLog(currentUser.getEmail()), currentUser.getRole());
-            return null;
-        }
-
-        if (currentUser.getRole() != null && currentUser.getRole().isStaff()) {
-            log.warn("❌ STAFF ERP 접근 차단: 사용자={}, 역할={}",
-                    EmailLogMasking.maskForLog(currentUser.getEmail()), currentUser.getRole());
-            return ResponseEntity.status(403)
-                    .body(Map.of("success", false, "message",
-                            "ERP 접근 권한이 없습니다. 테넌트 관리자(ADMIN)에게 문의하세요."));
-        }
-
-        if (!dynamicPermissionService.hasPermission(currentUser, "ERP_ACCESS")) {
-            log.warn("❌ ERP 접근 권한 없음: 사용자={}, 역할={}",
-                    EmailLogMasking.maskForLog(currentUser.getEmail()), currentUser.getRole());
-            return ResponseEntity.status(403)
-                    .body(Map.of("success", false, "message",
-                            "ERP 접근 권한이 없습니다. 테넌트 관리자(ADMIN)에게 문의하세요."));
-        }
-
-        return null;
-    }
-
+    
     /**
      * 통합 금액 검증 및 일관성 검사
      *
@@ -94,12 +51,6 @@ public class PlSqlAccountingController {
     public ResponseEntity<Map<String, Object>> validateIntegratedAmount(
             @RequestBody Map<String, Object> request,
             HttpSession session) {
-        ResponseEntity<?> accessCheck = checkErpAccess(session);
-        if (accessCheck != null) {
-            @SuppressWarnings("unchecked")
-            ResponseEntity<Map<String, Object>> denied = (ResponseEntity<Map<String, Object>>) accessCheck;
-            return denied;
-        }
         try {
             Long mappingId = request.get("mappingId") != null ?
                 ((Number) request.get("mappingId")).longValue() : null;
@@ -139,12 +90,6 @@ public class PlSqlAccountingController {
             @RequestParam(required = false) String endDate,
             @RequestParam(required = false) String branchCodes,
             HttpSession session) {
-        ResponseEntity<?> accessCheck = checkErpAccess(session);
-        if (accessCheck != null) {
-            @SuppressWarnings("unchecked")
-            ResponseEntity<Map<String, Object>> denied = (ResponseEntity<Map<String, Object>>) accessCheck;
-            return denied;
-        }
 
         try {
             LocalDate start = startDate != null ? LocalDate.parse(startDate) :
@@ -182,12 +127,6 @@ public class PlSqlAccountingController {
     public ResponseEntity<Map<String, Object>> processDiscountAccounting(
             @RequestBody Map<String, Object> request,
             HttpSession session) {
-        ResponseEntity<?> accessCheck = checkErpAccess(session);
-        if (accessCheck != null) {
-            @SuppressWarnings("unchecked")
-            ResponseEntity<Map<String, Object>> denied = (ResponseEntity<Map<String, Object>>) accessCheck;
-            return denied;
-        }
         try {
             Long mappingId = request.get("mappingId") != null ?
                 ((Number) request.get("mappingId")).longValue() : null;
@@ -238,12 +177,6 @@ public class PlSqlAccountingController {
             @RequestParam(required = false) String periodEnd,
             @RequestParam(required = false) String branchCode,
             HttpSession session) {
-        ResponseEntity<?> accessCheck = checkErpAccess(session);
-        if (accessCheck != null) {
-            @SuppressWarnings("unchecked")
-            ResponseEntity<Map<String, Object>> denied = (ResponseEntity<Map<String, Object>>) accessCheck;
-            return denied;
-        }
 
         try {
             String type = reportType != null ? reportType : "monthly";
@@ -273,12 +206,6 @@ public class PlSqlAccountingController {
      */
     @GetMapping("/status")
     public ResponseEntity<Map<String, Object>> checkPlSqlStatus(HttpSession session) {
-        ResponseEntity<?> accessCheck = checkErpAccess(session);
-        if (accessCheck != null) {
-            @SuppressWarnings("unchecked")
-            ResponseEntity<Map<String, Object>> denied = (ResponseEntity<Map<String, Object>>) accessCheck;
-            return denied;
-        }
         try {
             log.info("🔍 PL/SQL 프로시저 상태 확인 요청");
 

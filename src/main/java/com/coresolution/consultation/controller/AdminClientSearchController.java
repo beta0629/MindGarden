@@ -4,6 +4,7 @@ import com.coresolution.consultation.constant.AdminClientSearchConstants;
 import com.coresolution.consultation.dto.admin.client.AdminClientSearchPage;
 import com.coresolution.consultation.service.AdminClientSearchService;
 import com.coresolution.consultation.service.DynamicPermissionService;
+import com.coresolution.consultation.service.support.ClientPathAccessGuard;
 import com.coresolution.consultation.util.PermissionCheckUtils;
 import com.coresolution.consultation.utils.SessionUtils;
 import com.coresolution.core.controller.BaseApiController;
@@ -50,11 +51,11 @@ public class AdminClientSearchController extends BaseApiController {
         ResponseEntity<?> denied = PermissionCheckUtils.checkPermission(session,
                 AdminClientSearchConstants.PERMISSION_CLIENT_MANAGE, dynamicPermissionService);
         if (denied != null) {
-            throw new AccessDeniedException(AdminClientSearchConstants.MSG_FORBIDDEN);
+            throw new AccessDeniedException(ClientPathAccessGuard.DENIAL_ADMIN_READ_ONLY);
         }
         String tenantId = SessionUtils.getTenantId(session);
         if (tenantId == null || tenantId.isBlank()) {
-            throw new AccessDeniedException(AdminClientSearchConstants.MSG_FORBIDDEN);
+            throw new AccessDeniedException(ClientPathAccessGuard.DENIAL_ADMIN_READ_ONLY);
         }
         return success(adminClientSearchService.search(tenantId, q, page, size));
     }

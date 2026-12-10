@@ -408,7 +408,7 @@ public class AdminController extends BaseApiController {
         ResponseEntity<?> permissionResponse = PermissionCheckUtils.checkPermission(session,
                 "MAPPING_MANAGE", dynamicPermissionService);
         if (permissionResponse != null) {
-            throw new org.springframework.security.access.AccessDeniedException("권한이 없습니다.");
+            throw new org.springframework.security.access.AccessDeniedException(ClientPathAccessGuard.DENIAL_ADMIN_READ_ONLY);
         }
 
         Map<String, Object> statistics = adminService.getSessionStatistics();
@@ -426,7 +426,7 @@ public class AdminController extends BaseApiController {
         ResponseEntity<?> permissionResponse = PermissionCheckUtils.checkPermission(session,
                 "MAPPING_MANAGE", dynamicPermissionService);
         if (permissionResponse != null) {
-            throw new org.springframework.security.access.AccessDeniedException("권한이 없습니다.");
+            throw new org.springframework.security.access.AccessDeniedException(ClientPathAccessGuard.DENIAL_ADMIN_READ_ONLY);
         }
 
         List<Map<String, Object>> sessions = adminService.getSessions();
@@ -448,7 +448,7 @@ public class AdminController extends BaseApiController {
         ResponseEntity<?> permissionResponse = PermissionCheckUtils.checkPermission(session,
                 "CONSULTANT_MANAGE", dynamicPermissionService);
         if (permissionResponse != null) {
-            throw new org.springframework.security.access.AccessDeniedException("권한이 없습니다.");
+            throw new org.springframework.security.access.AccessDeniedException(ClientPathAccessGuard.DENIAL_ADMIN_READ_ONLY);
         }
 
         User currentUser = SessionUtils.getCurrentUser(session);
@@ -549,7 +549,7 @@ public class AdminController extends BaseApiController {
         ResponseEntity<?> permissionResponse = PermissionCheckUtils.checkPermission(session,
                 "CLIENT_MANAGE", dynamicPermissionService);
         if (permissionResponse != null) {
-            throw new org.springframework.security.access.AccessDeniedException("권한이 없습니다.");
+            throw new org.springframework.security.access.AccessDeniedException(ClientPathAccessGuard.DENIAL_ADMIN_READ_ONLY);
         }
 
         User currentUser = SessionUtils.getCurrentUser(session);
@@ -1061,7 +1061,7 @@ public class AdminController extends BaseApiController {
         ResponseEntity<?> permissionResponse = PermissionCheckUtils.checkPermission(session,
                 "DASHBOARD_VIEW", dynamicPermissionService);
         if (permissionResponse != null) {
-            throw new org.springframework.security.access.AccessDeniedException("권한이 없습니다.");
+            throw new org.springframework.security.access.AccessDeniedException(ClientPathAccessGuard.DENIAL_ADMIN_READ_ONLY);
         }
 
         User currentUser = SessionUtils.getCurrentUser(session);
@@ -1228,7 +1228,7 @@ public class AdminController extends BaseApiController {
         ResponseEntity<?> permissionResponse = PermissionCheckUtils.checkPermission(session,
                 "SCHEDULE_VIEW", dynamicPermissionService);
         if (permissionResponse != null) {
-            throw new org.springframework.security.access.AccessDeniedException("권한이 없습니다.");
+            throw new org.springframework.security.access.AccessDeniedException(ClientPathAccessGuard.DENIAL_ADMIN_READ_ONLY);
         }
 
         java.time.LocalDate today = java.time.LocalDate.now();
@@ -1259,7 +1259,7 @@ public class AdminController extends BaseApiController {
         ResponseEntity<?> permissionResponse = PermissionCheckUtils.checkPermission(session,
                 "FINANCE_VIEW", dynamicPermissionService);
         if (permissionResponse != null) {
-            throw new org.springframework.security.access.AccessDeniedException("권한이 없습니다.");
+            throw new org.springframework.security.access.AccessDeniedException(ClientPathAccessGuard.DENIAL_ADMIN_READ_ONLY);
         }
 
         Map<String, Object> summary = new java.util.HashMap<>();
@@ -4098,7 +4098,7 @@ public class AdminController extends BaseApiController {
             if (!currentUser.getRole().isAdmin()) {
                 Map<String, Object> response = new HashMap<>();
                 response.put("success", false);
-                response.put("message", "세금 관리 권한이 없습니다.");
+                response.put("message", ClientPathAccessGuard.DENIAL_ADMIN_READ_ONLY);
                 return ResponseEntity.status(403).body(response);
             }
 
@@ -4529,7 +4529,7 @@ public class AdminController extends BaseApiController {
 
             if (!dynamicPermissionService.hasPermission(currentUser, "CONSULTANT_MANAGE")) {
                 return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                        .body(Map.of("success", false, "message", "상담사 관리 권한이 없습니다."));
+                        .body(Map.of("success", false, "message", ClientPathAccessGuard.DENIAL_ADMIN_READ_ONLY));
             }
 
             List<Map<String, Object>> consultantsList =

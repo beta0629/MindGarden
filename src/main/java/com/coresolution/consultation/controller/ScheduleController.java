@@ -619,38 +619,6 @@ public class ScheduleController extends BaseApiController {
 
     /**
      /**
-     * 현재 사용자 권한 확인 (디버깅용)
-     * GET /api/schedules/debug/user-role
-     */
-    @GetMapping("/debug/user-role")
-    public ResponseEntity<ApiResponse<Map<String, Object>>> debugUserRole(HttpSession session) {
-        User currentUser = SessionUtils.getCurrentUser(session);
-        if (currentUser == null) {
-            throw new org.springframework.security.access.AccessDeniedException("로그인이 필요합니다.");
-        }
-        
-        Map<String, Object> debugInfo = new HashMap<>();
-        debugInfo.put("userId", currentUser.getId());
-        debugInfo.put("userId", currentUser.getUserId());
-        debugInfo.put("email", currentUser.getEmail());
-        debugInfo.put("role", currentUser.getRole());
-        debugInfo.put("roleName", currentUser.getRole().name());
-        debugInfo.put("roleDisplayName", currentUser.getRole().getDisplayName());
-        debugInfo.put("isAdmin", currentUser.getRole().isAdmin());
-        debugInfo.put("isBranchManager",
-            roleCommonCodeAuthorizationService.isStaffRoleFromCommonCode(currentUser.getRole()));
-        debugInfo.put("isHeadquartersAdmin",
-            roleCommonCodeAuthorizationService.isAdminRoleFromCommonCode(currentUser.getRole()));
-        debugInfo.put("isBranchSuperAdmin",
-            roleCommonCodeAuthorizationService.isAdminRoleFromCommonCode(currentUser.getRole()));
-        // 표준화 2025-12-06: branchCode는 더 이상 사용하지 않음
-        debugInfo.put("tenantId", com.coresolution.core.context.TenantContextHolder.getTenantId());
-        
-        return success(debugInfo);
-    }
-
-    /**
-     /**
      * 상담사별 스케줄 조회
      * GET /api/schedules/consultant/{consultantId}
      */

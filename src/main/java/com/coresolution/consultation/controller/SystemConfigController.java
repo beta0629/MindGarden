@@ -7,6 +7,7 @@ import com.coresolution.consultation.constant.SystemConfigAccessPolicy;
 import com.coresolution.consultation.entity.User;
 import com.coresolution.consultation.service.SystemConfigService;
 import com.coresolution.consultation.service.SessionSecurityPolicyService;
+import com.coresolution.consultation.service.support.ClientPathAccessGuard;
 import com.coresolution.consultation.util.SecretValueMasking;
 import com.coresolution.consultation.utils.SessionUtils;
 import com.coresolution.core.context.TenantContextHolder;
@@ -138,7 +139,7 @@ public class SystemConfigController {
     @GetMapping("/{configKey:.+}")
     public ResponseEntity<Map<String, Object>> getConfig(@PathVariable String configKey, HttpSession session) {
         if (!hasAdminPermission(session)) {
-            return errorResponse(403, "접근 권한이 없습니다.");
+            return errorResponse(403, ClientPathAccessGuard.DENIAL_ADMIN_READ_ONLY);
         }
         if (!SystemConfigAccessPolicy.isReadable(configKey)) {
             log.warn("허용되지 않은 설정 키 조회 시도: configKey={}", configKey);
@@ -227,7 +228,7 @@ public class SystemConfigController {
     @GetMapping("/category/{category}")
     public ResponseEntity<Map<String, Object>> getConfigsByCategory(@PathVariable String category, HttpSession session) {
         if (!hasAdminPermission(session)) {
-            return errorResponse(403, "접근 권한이 없습니다.");
+            return errorResponse(403, ClientPathAccessGuard.DENIAL_ADMIN_READ_ONLY);
         }
         String tenantId = resolveSessionTenantId(session);
         if (tenantId == null) {
@@ -256,7 +257,7 @@ public class SystemConfigController {
     @GetMapping("/openai")
     public ResponseEntity<Map<String, Object>> getOpenAIConfig(HttpSession session) {
         if (!hasAdminPermission(session)) {
-            return errorResponse(403, "접근 권한이 없습니다.");
+            return errorResponse(403, ClientPathAccessGuard.DENIAL_ADMIN_READ_ONLY);
         }
         try {
             String apiKey = systemConfigService.getOpenAIApiKey();
@@ -279,7 +280,7 @@ public class SystemConfigController {
     @GetMapping("/ai-default-provider")
     public ResponseEntity<Map<String, Object>> getAiDefaultProvider(HttpSession session) {
         if (!hasAdminPermission(session)) {
-            return errorResponse(403, "접근 권한이 없습니다.");
+            return errorResponse(403, ClientPathAccessGuard.DENIAL_ADMIN_READ_ONLY);
         }
         try {
             String providerId = systemConfigService.getAiDefaultProvider();

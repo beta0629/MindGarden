@@ -7,6 +7,7 @@ import com.coresolution.consultation.constant.NotificationSchedulerFlagKeys;
 import com.coresolution.consultation.dto.NotificationSchedulerFlagDto;
 import com.coresolution.consultation.entity.User;
 import com.coresolution.consultation.service.SystemConfigService;
+import com.coresolution.consultation.service.support.ClientPathAccessGuard;
 import com.coresolution.consultation.util.AdminRoleUtils;
 import com.coresolution.consultation.utils.SessionUtils;
 import jakarta.servlet.http.HttpSession;
@@ -72,7 +73,7 @@ public class AdminNotificationSchedulerController {
     @GetMapping("/flags")
     public ResponseEntity<Map<String, Object>> listFlags(HttpSession session) {
         if (!hasAdminPermission(session)) {
-            return forbidden();
+            return forbidden(ClientPathAccessGuard.DENIAL_ADMIN_READ_ONLY);
         }
         try {
             List<NotificationSchedulerFlagDto> flags =
@@ -127,9 +128,13 @@ public class AdminNotificationSchedulerController {
     }
 
     private ResponseEntity<Map<String, Object>> forbidden() {
+        return forbidden(MSG_FORBIDDEN);
+    }
+
+    private ResponseEntity<Map<String, Object>> forbidden(String message) {
         Map<String, Object> body = new HashMap<>();
         body.put("success", false);
-        body.put("message", MSG_FORBIDDEN);
+        body.put("message", message);
         return ResponseEntity.status(403).body(body);
     }
 

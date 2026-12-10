@@ -33,10 +33,9 @@ function resolveKakaoAppKeyForNative(): string {
 
 /**
  * 네이버 네이티브 플러그인·iOS Plist·`extra`·JS 초기화가 동일 값을 쓰도록 단일 해석.
- * EXPO_PUBLIC_* → NAVER_* 순, 없으면 iOS와 동일한 개발 폴백(저장소에 이미 노출된 값).
+ * EXPO_PUBLIC_* → NAVER_* 순. Client Secret 은 저장소에 폴백을 두지 않는다(EAS 시크릿·로컬 .env 로만 주입).
  */
 const NAVER_DEV_CLIENT_ID = 'vTKNlxYKIfo1uCCXaDfk';
-const NAVER_DEV_CLIENT_SECRET = 'V_b3omW5pu';
 
 function resolveNaverClientIdForNative(): string {
   return (
@@ -50,7 +49,7 @@ function resolveNaverClientSecretForNative(): string {
   return (
     process.env.EXPO_PUBLIC_NAVER_CLIENT_SECRET?.trim() ||
     process.env.NAVER_CLIENT_SECRET?.trim() ||
-    NAVER_DEV_CLIENT_SECRET
+    ''
   );
 }
 

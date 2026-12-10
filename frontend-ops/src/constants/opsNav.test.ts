@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -195,5 +195,17 @@ describe("ops env label", () => {
     assert.equal(resolveOpsEnvLabel(undefined), OPS_ENV_COPY.DEV);
     assert.equal(resolveOpsEnvLabel("production"), OPS_ENV_COPY.DEV);
     assert.equal(resolveOpsEnvLabel(""), OPS_ENV_COPY.DEV);
+  });
+
+  it("prod/dev deploy workflows inject NEXT_PUBLIC_OPS_APP_ENV for the build", () => {
+    const workflowsDir = fileURLToPath(new URL("../../../.github/workflows/", import.meta.url));
+    const expected: Array<[string, string]> = [
+      ["deploy-ops-prod.yml", OPS_ENV_VALUE.PROD],
+      ["deploy-ops-dev.yml", OPS_ENV_VALUE.DEV]
+    ];
+    for (const [file, value] of expected) {
+      const text = readFileSync(path.join(workflowsDir, file), "utf8");
+      assert.match(text, new RegExp(`NEXT_PUBLIC_OPS_APP_ENV:\\s*"${value}"`), file);
+    }
   });
 });

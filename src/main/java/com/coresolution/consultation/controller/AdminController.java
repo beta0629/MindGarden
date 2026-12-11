@@ -296,8 +296,7 @@ public class AdminController extends BaseApiController {
             log.error("❌ User 객체의 tenantId: {}", currentUser.getTenantId());
             log.error("❌ TenantContextHolder의 tenantId: {}",
                     com.coresolution.core.context.TenantContextHolder.getTenantId());
-            log.error("❌ 세션 정보 확인: sessionId={}, 세션 tenantId={}",
-                    session != null ? session.getId() : "null",
+            log.error("❌ 세션 정보 확인: sessionId=***, 세션 tenantId={}",
                     session != null ? session.getAttribute(
                             com.coresolution.consultation.constant.SessionConstants.TENANT_ID)
                             : "null");
@@ -2381,7 +2380,7 @@ public class AdminController extends BaseApiController {
         log.info("🔧 SessionUtils.getCurrentUser() 결과: {}", currentUser);
 
         if (currentUser == null) {
-            log.warn("❌ 세션이 없습니다. 로그인이 필요합니다. 세션ID: {}", session.getId());
+            log.warn("❌ 세션이 없습니다. 로그인이 필요합니다. 세션ID: ***");
             throw new org.springframework.security.access.AccessDeniedException("로그인이 필요합니다.");
         }
 

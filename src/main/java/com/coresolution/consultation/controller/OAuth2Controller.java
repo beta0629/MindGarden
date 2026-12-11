@@ -37,6 +37,7 @@ import com.coresolution.consultation.service.RefreshTokenService;
 import com.coresolution.consultation.service.UserSessionService;
 import com.coresolution.consultation.util.OAuth2DomainUtil;
 import com.coresolution.consultation.util.PersonalDataEncryptionUtil;
+import com.coresolution.consultation.util.SocialSignupVerifiedIdentity;
 import com.coresolution.consultation.utils.SessionUtils;
 import com.coresolution.core.controller.BaseApiController;
 import com.coresolution.core.util.HttpRequestClientIp;
@@ -1069,22 +1070,6 @@ public class OAuth2Controller extends BaseApiController {
     }
 
     /**
-     * 세션 ID 진단 마스킹 (개인정보·세션 하이재킹 방지). 첫 6자만 노출하고 나머지는 {@code "..."} 로 대체.
-     *
-     * @param sessionId nullable 세션 ID
-     * @return 마스킹 문자열 또는 {@code "<no-session>"}
-     */
-    static String maskSessionIdForLog(String sessionId) {
-        if (sessionId == null || sessionId.isEmpty()) {
-            return "<no-session>";
-        }
-        if (sessionId.length() <= 6) {
-            return sessionId + "...";
-        }
-        return sessionId.substring(0, 6) + "...";
-    }
-
-    /**
      * tenant 미해결 분기 진입 사유를 분류한다 (P3 진단).
      *
      * <ul>
@@ -1260,7 +1245,6 @@ public class OAuth2Controller extends BaseApiController {
                 exchangeCode = s.trim();
             }
         }
-        String maskedSessionId = maskSessionIdForLog(session != null ? session.getId() : null);
 
         User sessionUser = SessionUtils.getCurrentUser(session);
         String accessToken = "";
@@ -1295,7 +1279,7 @@ public class OAuth2Controller extends BaseApiController {
                     refreshToken = entry.refreshToken();
                     userId = entry.userId();
                     tenantId = entry.tenantId();
-                    log.info("웹 OAuth JWT 교환: 일회용 코드 경로 sessionIdMasked={}", maskedSessionId);
+                    log.info("웹 OAuth JWT 교환: 일회용 코드 경로");
                 }
             }
         }
@@ -1306,11 +1290,10 @@ public class OAuth2Controller extends BaseApiController {
                     ? WEB_OAUTH_CLAIM_REASON_NO_SESSION_USER
                     : WEB_OAUTH_CLAIM_REASON_NO_JWT_STASH;
             log.warn(
-                    "웹 OAuth JWT 교환 실패: reasonCode={}, sessionUserPresent={}, hasExchangeCode={}, sessionIdMasked={}",
+                    "웹 OAuth JWT 교환 실패: reasonCode={}, sessionUserPresent={}, hasExchangeCode={}",
                     reasonCode,
                     sessionUser != null,
-                    exchangeCode != null,
-                    maskedSessionId);
+                    exchangeCode != null);
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(ApiResponse.<Map<String, Object>>builder()
                             .success(false)
@@ -1328,7 +1311,7 @@ public class OAuth2Controller extends BaseApiController {
         if (tenantId != null && !tenantId.isBlank()) {
             data.put("tenantId", tenantId);
         }
-        log.info("웹 OAuth JWT 1회 교환 완료: userId={}, sessionIdMasked={}", userId, maskedSessionId);
+        log.info("웹 OAuth JWT 1회 교환 완료: userId={}", userId);
         return success(data);
     }
 
@@ -1381,6 +1364,19 @@ public class OAuth2Controller extends BaseApiController {
     /**
      * OAuth 리다이렉트 Location 전체를 INFO에 남기지 않고 요약만 기록한다.
      */
+    /**
+     * 서버가 OAuth 응답으로 직접 얻은 신규 사용자 소셜 신원을 세션에 기록한다(가입 단계에서 본문 값과 대조).
+     *
+     * @param session HTTP 세션
+     * @param provider 소셜 제공자 이름
+     * @param socialUserInfo 서버 검증 결과 소셜 사용자 정보(null 이면 기록하지 않음)
+     */
+    private static void rememberVerifiedSignupIdentity(HttpSession session, String provider,
+            SocialUserInfo socialUserInfo) {
+        SocialSignupVerifiedIdentity.remember(session, provider,
+                socialUserInfo != null ? socialUserInfo.getProviderUserId() : null);
+    }
+
     private void logOAuthRedirectLocationSummary(String contextLabel, String redirectUrl) {
         if (redirectUrl == null) {
             log.info("{} 리다이렉트 요약: (null)", contextLabel);
@@ -2171,9 +2167,8 @@ public class OAuth2Controller extends BaseApiController {
         String normalizedState = normalizeOAuth2StateQueryValue(state);
         OAuthCompositeState compositeState = parseCompositeOAuthState(normalizedState, oauthStateSigner);
         String stateBasedTenantId = compositeState.tenantId;
-        log.info("네이버 OAuth2 콜백 - state 검증: savedStatePresent={}, stateLen={}, sessionId={}",
-                Boolean.valueOf(savedState != null), normalizedState != null ? normalizedState.length() : 0,
-                session.getId());
+        log.info("네이버 OAuth2 콜백 - state 검증: savedStatePresent={}, stateLen={}",
+                Boolean.valueOf(savedState != null), normalizedState != null ? normalizedState.length() : 0);
 
         if (stateBasedTenantId != null) {
             log.info("네이버 OAuth2 콜백 - state에서 tenantId 디코딩 성공: tenantId={}, nonceLen={}",
@@ -2199,16 +2194,15 @@ public class OAuth2Controller extends BaseApiController {
             String tenantIdKey = "oauth2_naver_tenant_id_" + normalizedState;
             stateBasedTenantId = (String) session.getAttribute(tenantIdKey);
             log.info(
-                    "네이버 OAuth2 콜백 - 세션에서 state로 tenant_id 조회 시도: stateLen={}, tenantIdKeyFound={}, sessionId={}",
-                    normalizedState.length(), Boolean.valueOf(stateBasedTenantId != null),
-                    session.getId());
+                    "네이버 OAuth2 콜백 - 세션에서 state로 tenant_id 조회 시도: stateLen={}, tenantIdKeyFound={}",
+                    normalizedState.length(), Boolean.valueOf(stateBasedTenantId != null));
             if (stateBasedTenantId != null && !stateBasedTenantId.isEmpty()) {
                 log.info("네이버 OAuth2 콜백 - 세션에서 state로 tenant_id 조회 성공: tenantId={}, stateLen={}",
                         stateBasedTenantId, normalizedState.length());
                 session.removeAttribute(tenantIdKey);
             } else {
-                log.warn("⚠️ 네이버 OAuth2 콜백 - state로 tenant_id를 찾지 못함: stateLen={}, sessionId={}",
-                        normalizedState.length(), session.getId());
+                log.warn("⚠️ 네이버 OAuth2 콜백 - state로 tenant_id를 찾지 못함: stateLen={}",
+                        normalizedState.length());
             }
         }
 
@@ -2418,8 +2412,8 @@ public class OAuth2Controller extends BaseApiController {
                     String savedRedirectUri =
                             (String) session.getAttribute("oauth2_naver_redirect_uri");
                     log.info(
-                            "네이버 콜백 - 세션에서 저장된 redirect_uri 확인: savedRedirectUri={}, callbackRedirectUri={}, sessionId={}",
-                            savedRedirectUri, callbackRedirectUri, session.getId());
+                            "네이버 콜백 - 세션에서 저장된 redirect_uri 확인: savedRedirectUri={}, callbackRedirectUri={}",
+                            savedRedirectUri, callbackRedirectUri);
 
                     // 네이버 개발자 센터에 등록된 URL 목록 (설정 파일에서 읽어옴)
                     // OAuth 4종 표준화(옵션 B′): 동일 헬퍼로 검증 로깅 우선 수행 (흐름 차단 없음)
@@ -2740,6 +2734,8 @@ public class OAuth2Controller extends BaseApiController {
                 // 회원가입이 필요한 경우 처리 (카카오와 동일한 방식)
                 if (response.isRequiresSignup()) {
                     log.info("네이버 OAuth2 간편 회원가입 필요: {}", response.getSocialUserInfo());
+                    rememberVerifiedSignupIdentity(session, OAuthProvider.NAVER.name(),
+                            response.getSocialUserInfo());
 
                     // tenant_id 확인 (TenantContextHolder 우선, 그 다음 세션)
                     String tenantId =
@@ -2924,8 +2920,7 @@ public class OAuth2Controller extends BaseApiController {
 
                     // 세션 정보 디버깅 로그 추가
                     log.info(
-                            "세션 정보 확인: sessionId={}, userInSession={}, sessionMaxInactiveInterval={}",
-                            session.getId(),
+                            "세션 정보 확인: userInSession={}, sessionMaxInactiveInterval={}",
                             SessionUtils.getCurrentUser(session) != null ? "설정됨" : "없음",
                             session.getMaxInactiveInterval());
 
@@ -2976,7 +2971,6 @@ public class OAuth2Controller extends BaseApiController {
                                 buildMindGardenOAuthDeepLinkUrl("NAVER", user, sessionId);
 
                         logOAuthRedirectLocationSummary("네이버 Deep Link", deepLinkUrl);
-                        log.info("Deep Link 세션 ID: {}", sessionId);
 
                         // HTML 페이지 생성 (iOS Safari 보안 정책으로 버튼 포함, 자동 시도도 함께)
                         String escapedDeepLink = deepLinkUrl.replace("'", "\\'");
@@ -2996,6 +2990,8 @@ public class OAuth2Controller extends BaseApiController {
             } else if (response.isRequiresSignup()) {
                 // 간편 회원가입이 필요한 경우
                 log.info("네이버 OAuth2 간편 회원가입 필요: {}", response.getSocialUserInfo());
+                rememberVerifiedSignupIdentity(session, OAuthProvider.NAVER.name(),
+                        response.getSocialUserInfo());
 
                 // 세션에서 tenant_id 확인 (서브도메인에서 추출한 값)
                 String tenantId = (String) session.getAttribute("oauth2_tenant_id");
@@ -3116,9 +3112,9 @@ public class OAuth2Controller extends BaseApiController {
         String normalizedKakaoState = normalizeOAuth2StateQueryValue(state);
         OAuthCompositeState kakaoComposite = parseCompositeOAuthState(normalizedKakaoState, oauthStateSigner);
         String stateBasedTenantId = kakaoComposite.tenantId;
-        log.info("카카오 OAuth2 콜백 - state 검증: savedStatePresent={}, stateLen={}, sessionId={}",
+        log.info("카카오 OAuth2 콜백 - state 검증: savedStatePresent={}, stateLen={}",
                 Boolean.valueOf(savedState != null),
-                normalizedKakaoState != null ? normalizedKakaoState.length() : 0, session.getId());
+                normalizedKakaoState != null ? normalizedKakaoState.length() : 0);
 
         if (stateBasedTenantId != null) {
             log.info("카카오 OAuth2 콜백 - state에서 tenantId 디코딩 성공: tenantId={}, nonceLen={}",
@@ -3518,8 +3514,7 @@ public class OAuth2Controller extends BaseApiController {
 
                     // 세션 정보 디버깅 로그 추가
                     log.info(
-                            "세션 정보 확인: sessionId={}, userInSession={}, sessionMaxInactiveInterval={}",
-                            session.getId(),
+                            "세션 정보 확인: userInSession={}, sessionMaxInactiveInterval={}",
                             SessionUtils.getCurrentUser(session) != null ? "설정됨" : "없음",
                             session.getMaxInactiveInterval());
 
@@ -3539,7 +3534,6 @@ public class OAuth2Controller extends BaseApiController {
                                 buildMindGardenOAuthDeepLinkUrl("KAKAO", user, sessionId);
 
                         logOAuthRedirectLocationSummary("카카오 Deep Link", deepLinkUrl);
-                        log.info("Deep Link 세션 ID: {}", sessionId);
 
                         // HTML 페이지 생성 (iOS Safari 보안 정책으로 버튼 포함, 자동 시도도 함께)
                         String escapedDeepLink = deepLinkUrl.replace("'", "\\'");
@@ -3587,6 +3581,8 @@ public class OAuth2Controller extends BaseApiController {
             } else if (response.isRequiresSignup()) {
                 // 간편 회원가입이 필요한 경우
                 log.info("카카오 OAuth2 간편 회원가입 필요: {}", response.getSocialUserInfo());
+                rememberVerifiedSignupIdentity(session, OAuthProvider.KAKAO.name(),
+                        response.getSocialUserInfo());
 
                 // 세션에서 tenant_id 확인 (서브도메인에서 추출한 값)
                 String tenantId = (String) session.getAttribute("oauth2_tenant_id");
@@ -3704,10 +3700,9 @@ public class OAuth2Controller extends BaseApiController {
         String normalizedGoogleState = normalizeOAuth2StateQueryValue(state);
         OAuthCompositeState googleComposite = parseCompositeOAuthState(normalizedGoogleState, oauthStateSigner);
         String stateBasedTenantId = googleComposite.tenantId;
-        log.info("Google OAuth2 콜백 - state 검증: savedStatePresent={}, stateLen={}, sessionId={}",
+        log.info("Google OAuth2 콜백 - state 검증: savedStatePresent={}, stateLen={}",
                 Boolean.valueOf(savedState != null),
-                normalizedGoogleState != null ? normalizedGoogleState.length() : 0,
-                session.getId());
+                normalizedGoogleState != null ? normalizedGoogleState.length() : 0);
 
         if (!prefixedOAuthSavedStateMatches(savedState, normalizedGoogleState, googleComposite)) {
             session.removeAttribute("oauth2_google_state");
@@ -3755,13 +3750,12 @@ public class OAuth2Controller extends BaseApiController {
                     log.warn(
                             "⚠️ Google OAuth2 콜백 - tenant_id 를 찾을 수 없습니다 (사용자에게 MSG_TENANT_NOT_REGISTERED redirect): "
                                     + "reason={}, stateLen={}, stateEncodedPrefix={}, savedStatePresent={}, "
-                                    + "hostSuggestsSubdomain={}, sessionIdMasked={}",
+                                    + "hostSuggestsSubdomain={}",
                             unresolvedReason,
                             normalizedGoogleState != null ? normalizedGoogleState.length() : 0,
                             oauth2StateEncodedSegmentPrefixForLog(normalizedGoogleState),
                             Boolean.valueOf(savedStatePresent),
-                            Boolean.valueOf(callbackHostSuggestsSubdomain(request)),
-                            maskSessionIdForLog(session != null ? session.getId() : null));
+                            Boolean.valueOf(callbackHostSuggestsSubdomain(request)));
                     String redirectTenantId = resolveTenantIdForRedirect(session, state);
                     String frontendUrl = getTenantAwareFrontendBaseUrl(request, redirectTenantId);
                     return ResponseEntity.status(302)
@@ -4074,6 +4068,8 @@ public class OAuth2Controller extends BaseApiController {
                         response.getSocialUserInfo() != null
                                 ? response.getSocialUserInfo().getProviderUserId()
                                 : null);
+                rememberVerifiedSignupIdentity(session, OAuthProvider.GOOGLE.name(),
+                        response.getSocialUserInfo());
 
                 String tenantId = (String) session.getAttribute("oauth2_tenant_id");
                 if (tenantId != null && !tenantId.isEmpty()) {
@@ -4240,10 +4236,9 @@ public class OAuth2Controller extends BaseApiController {
         String normalizedAppleState = normalizeOAuth2StateQueryValue(state);
         OAuthCompositeState appleComposite = parseCompositeOAuthState(normalizedAppleState, oauthStateSigner);
         String stateBasedTenantId = appleComposite.tenantId;
-        log.info("Apple OAuth2 콜백 - state 검증: savedStatePresent={}, stateLen={}, sessionId={}",
+        log.info("Apple OAuth2 콜백 - state 검증: savedStatePresent={}, stateLen={}",
                 Boolean.valueOf(savedState != null),
-                normalizedAppleState != null ? normalizedAppleState.length() : 0,
-                session != null ? session.getId() : "<no-session>");
+                normalizedAppleState != null ? normalizedAppleState.length() : 0);
 
         if (!prefixedOAuthSavedStateMatches(savedState, normalizedAppleState, appleComposite)) {
             if (session != null) {
@@ -4301,13 +4296,12 @@ public class OAuth2Controller extends BaseApiController {
                     log.warn(
                             "⚠️ Apple OAuth2 콜백 - tenant_id 를 찾을 수 없습니다 (사용자에게 MSG_TENANT_NOT_REGISTERED redirect): "
                                     + "reason={}, stateLen={}, stateEncodedPrefix={}, savedStatePresent={}, "
-                                    + "hostSuggestsSubdomain={}, sessionIdMasked={}",
+                                    + "hostSuggestsSubdomain={}",
                             unresolvedReason,
                             normalizedAppleState != null ? normalizedAppleState.length() : 0,
                             oauth2StateEncodedSegmentPrefixForLog(normalizedAppleState),
                             Boolean.valueOf(savedStatePresent),
-                            Boolean.valueOf(callbackHostSuggestsSubdomain(request)),
-                            maskSessionIdForLog(session != null ? session.getId() : null));
+                            Boolean.valueOf(callbackHostSuggestsSubdomain(request)));
                     String redirectTenantId = resolveTenantIdForRedirect(session, state);
                     String frontendUrl = getTenantAwareFrontendBaseUrl(request, redirectTenantId);
                     return ResponseEntity.status(302)
@@ -4440,6 +4434,10 @@ public class OAuth2Controller extends BaseApiController {
 
             // 신규 가입 분기 (apple_sub·email 모두 미매칭 + 테넌트 미선택) — signup-required 화면으로 redirect.
             if (response.isRequiresSignup()) {
+                SocialSignupVerifiedIdentity.remember(session, OAuthProvider.APPLE.name(),
+                        response.getSocialUserInfo() != null
+                                ? response.getSocialUserInfo().getProviderUserId()
+                                : null);
                 String redirectTenantId = resolveTenantIdForRedirect(session, state);
                 if (redirectTenantId == null || redirectTenantId.isBlank()) {
                     redirectTenantId = finalTenantId;
@@ -4541,8 +4539,8 @@ public class OAuth2Controller extends BaseApiController {
             String sessionId = (String) requestBody.get("sessionId"); // Deep Link에서 받은 세션 ID
             String userIdStr = (String) requestBody.get("userId"); // Deep Link에서 받은 userId
 
-            log.info("모바일 OAuth2 콜백 요청: provider={}, sessionId={}, userId={}", provider,
-                    sessionId != null ? "있음" : "없음", userIdStr);
+            log.info("모바일 OAuth2 콜백 요청: provider={}, sessionId=***, userId={}", provider,
+                    userIdStr);
 
             // userId로 사용자 정보 조회
             if (userIdStr == null || userIdStr.isEmpty()) {
@@ -4572,23 +4570,21 @@ public class OAuth2Controller extends BaseApiController {
                     HttpSession existingSession = request.getSession(false);
                     if (existingSession != null && existingSession.getId().equals(sessionId)) {
                         session = existingSession;
-                        log.info("모바일 OAuth2 콜백 - 기존 세션 사용: sessionId={}", sessionId);
+                        log.info("모바일 OAuth2 콜백 - 기존 세션 사용");
                     } else {
                         // 세션 ID가 일치하지 않으면 새 세션 생성
                         session = request.getSession(true);
-                        log.info("모바일 OAuth2 콜백 - 새 세션 생성 (기존 세션 ID 불일치): sessionId={}",
-                                session.getId());
+                        log.info("모바일 OAuth2 콜백 - 새 세션 생성 (기존 세션 ID 불일치)");
                     }
                 } catch (Exception e) {
                     // 기존 세션 조회 실패 시 새 세션 생성
                     session = request.getSession(true);
-                    log.info("모바일 OAuth2 콜백 - 새 세션 생성 (기존 세션 조회 실패): sessionId={}",
-                            session.getId());
+                    log.info("모바일 OAuth2 콜백 - 새 세션 생성 (기존 세션 조회 실패)");
                 }
             } else {
                 // 세션 ID가 없으면 새 세션 생성
                 session = request.getSession(true);
-                log.info("모바일 OAuth2 콜백 - 새 세션 생성: sessionId={}", session.getId());
+                log.info("모바일 OAuth2 콜백 - 새 세션 생성");
             }
 
             // 세션에 사용자 정보 저장
@@ -4606,8 +4602,8 @@ public class OAuth2Controller extends BaseApiController {
             persistOAuthDbUserSession(request, session, user,
                     provider != null ? provider : "UNKNOWN");
 
-            log.info("모바일 OAuth2 콜백 - 세션 설정 완료: userId={}, role={}, sessionId={}", user.getId(),
-                    user.getRole(), session.getId());
+            log.info("모바일 OAuth2 콜백 - 세션 설정 완료: userId={}, role={}", user.getId(),
+                    user.getRole());
 
             // 사용자 정보 반환
             Map<String, Object> userInfo = Map.of("id", user.getId(), "email", user.getEmail(),
@@ -4727,11 +4723,11 @@ public class OAuth2Controller extends BaseApiController {
             userSessionService.createSession(user, sessionId, clientIp, userAgent,
                     SessionManagementConstants.LOGIN_TYPE_SOCIAL, socialProvider);
             session.setAttribute(SessionConstants.SESSION_ID, sessionId);
-            log.info("✅ OAuth UserSession 생성: sessionId={}, userId={}, provider={}",
-                    sessionId, user.getId(), socialProvider);
+            log.info("✅ OAuth UserSession 생성: userId={}, provider={}",
+                    user.getId(), socialProvider);
         } catch (Exception e) {
-            log.error("❌ OAuth UserSession 생성 실패: sessionId={}, provider={}, userId={}, error={}",
-                    sessionId, socialProvider, user.getId(), e.getMessage(), e);
+            log.error("❌ OAuth UserSession 생성 실패: provider={}, userId={}, error={}",
+                    socialProvider, user.getId(), e.getMessage(), e);
             throw new IllegalStateException(
                     "OAuth 세션 생성에 실패했습니다. 다시 로그인해 주세요.", e);
         }
@@ -4998,6 +4994,9 @@ public class OAuth2Controller extends BaseApiController {
                     return ResponseEntity.ok(errorResponse);
                 }
 
+                // 서버가 토큰을 검증해 얻은 신원만 가입 단계(/social/signup)에서 인정한다.
+                SocialSignupVerifiedIdentity.remember(session, provider, pid);
+
                 Map<String, Object> socialUserInfoMap = new HashMap<>();
                 socialUserInfoMap.put("email",
                         socialUserInfo.getEmail() != null ? socialUserInfo.getEmail() : "");
@@ -5023,8 +5022,7 @@ public class OAuth2Controller extends BaseApiController {
 
             // 세션 저장 확인 (iOS 디버깅용)
             User savedUser = SessionUtils.getCurrentUser(session);
-            log.info("🍎 iOS - 세션에 사용자 저장 확인: sessionId={}, savedUser={}", session.getId(),
-                    savedUser != null ? savedUser.getEmail() : "null");
+            log.info("🍎 iOS - 세션에 사용자 저장 확인: savedUserPresent={}", savedUser != null);
 
             // SecurityContext 설정
             setSpringSecurityAuthentication(user);
@@ -5050,8 +5048,8 @@ public class OAuth2Controller extends BaseApiController {
             String jwtToken = jwtService.generateTokenForOAuth(user, permissions);
             String refreshToken = jwtService.generateRefreshTokenForOAuth(user);
 
-            log.info("네이티브 SDK 로그인 성공: userId={}, email={}, role={}, sessionId={}", user.getId(),
-                    user.getEmail(), user.getRole(), session.getId());
+            log.info("네이티브 SDK 로그인 성공: userId={}, role={}", user.getId(),
+                    user.getRole());
 
             // iOS 네이티브: SessionCookieSupport 로 웹/필터와 동일 속성(+ Max-Age) 발급
             response.setHeader("Set-Cookie", sessionCookieSupport.buildJsessionSetCookieHeader(
@@ -5079,8 +5077,13 @@ public class OAuth2Controller extends BaseApiController {
      * 네이티브 SDK 토큰을 공급자에서 검증(앱·audience)한 뒤 사용자 정보를 만든다.
      * <ul>
      *   <li>KAKAO: access_token_info app_id 검증 후 사용자 조회, 회원번호 일치 확인</li>
-     *   <li>GOOGLE: idToken 이 있으면 aud 검증된 claims 사용, 없으면 access token aud 검증 후 userinfo sub 일치 확인</li>
-     *   <li>NAVER: 공급자에 토큰 발급 앱 확인 API 가 없어 기존과 같이 사용자 조회만</li>
+     *   <li>GOOGLE: idToken 이 있으면 aud 검증된 claims 사용, 없으면 access token aud 검증 후 userinfo sub 일치 확인.
+     *       aud 는 서버 {@code GOOGLE_CLIENT_ID}(+선택 추가 audience)와만 대조하므로, 앱 {@code webClientId} 가
+     *       서버 {@code GOOGLE_CLIENT_ID} 와 같다고 가정한다.</li>
+     *   <li>NAVER: 공급자에 토큰 발급 앱(소유권)을 확인하는 API 가 없어 <b>앱 소유권은 검증하지 않는다</b>.
+     *       사용자 조회(providerUserId 는 공급자 응답에서 서버가 얻음)만 수행한다.</li>
+     *   <li>APPLE: 이 경로로 처리하지 않는다. {@code /social-login} 은 Apple 에 400 을 반환하고,
+     *       Apple 은 전용 라우트({@code /api/v1/auth/apple/login}, identityToken aud 검증)로만 처리한다.</li>
      * </ul>
      *
      * @throws com.coresolution.consultation.integration.oauth.NativeSocialTokenRejectedException 검증 실패

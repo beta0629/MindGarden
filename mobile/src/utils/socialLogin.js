@@ -44,6 +44,12 @@ const debugSessionId = (label) => {
  * iOS와 Android 모두 지원
  */
 let naverSDKInitialized = false;
+/**
+ * 빈 값 = 네이티브(빌드 주입) Client Secret 사용.
+ * Android: resValue naver_client_secret (build.gradle, 빌드 env) / iOS: Info.plist 네이버 secret 키(빌드 설정 치환).
+ * patches/@react-native-seoul+naver-login+4.2.2.patch 가 빈 값일 때 네이티브 값을 읽는다. JS 는 secret 을 읽지 않는다.
+ */
+export const NAVER_NATIVE_HELD_CONSUMER_SECRET = '';
 export const initializeNaverSDK = async () => {
   if (naverSDKInitialized) {
     return;
@@ -56,7 +62,7 @@ export const initializeNaverSDK = async () => {
     const initConfig = {
       appName: naverConfig.APP_NAME,
       consumerKey: naverConfig.CLIENT_ID,
-      consumerSecret: naverConfig.CLIENT_SECRET,
+      consumerSecret: NAVER_NATIVE_HELD_CONSUMER_SECRET,
     };
     
     // iOS만 serviceUrlSchemeIOS 필요

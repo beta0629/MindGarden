@@ -40,6 +40,8 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.core.env.Environment;
 import org.springframework.mock.web.MockHttpServletRequest;
+import com.coresolution.core.security.OAuthStateSigner;
+import org.mockito.Spy;
 
 /**
  * 웹 OAuth {@code issueWebOAuthJwtPair} smoke — Access 발급은 JwtService 훅이 sid 등록.
@@ -69,6 +71,10 @@ class OAuth2ControllerJwtBearerIdleBindTest {
     @Mock private OAuthWebSessionExchangeCodeService oauthWebSessionExchangeCodeService;
 
     private final MeterRegistry meterRegistry = new SimpleMeterRegistry();
+
+    @Spy
+    private OAuthStateSigner oauthStateSigner =
+            new OAuthStateSigner("unit-test-jwt-secret-for-oauth-state-minimum-32-chars");
 
     @InjectMocks
     private OAuth2Controller controller;

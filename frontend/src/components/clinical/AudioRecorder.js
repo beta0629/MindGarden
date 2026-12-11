@@ -194,7 +194,7 @@ export const AudioRecorder = ({
             setUploadProgress(100);
             setIsUploading(false);
 
-            console.log('✅ 업로드 완료:', data);
+            console.log('✅ 업로드 완료');
 
             // 콜백 호출
             if (onRecordingComplete) {

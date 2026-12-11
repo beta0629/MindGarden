@@ -716,7 +716,7 @@ const WidgetBasedDashboard = ({ dashboardConfig, dashboard, user, businessType: 
           const response = await apiGet(`/api/admin/branding`);
           if (response?.tenantId) {
             // 브랜딩 정보에서 업종 추출 또는 별도 API 호출
-            console.debug('브랜딩 정보에서 테넌트 정보 확인:', response);
+            console.debug('브랜딩 정보에서 테넌트 정보 확인');
           }
           
         } catch (error) {

@@ -568,7 +568,7 @@ const UnifiedScheduleComponent = ({
             
             const response = await apiGet(`/api/v1/admin/consultants/with-vacation?date=${dateStr}`);
             
-            console.log('👥 상담사 목록 API 응답:', response);
+            console.log('👥 상담사 목록 API 응답');
             console.log('👥 응답 타입:', typeof response, Array.isArray(response));
             
             // apiGet unwrap → { consultants } / 배열 우선, 레거시 data 래핑은 후순위
@@ -703,7 +703,7 @@ const UnifiedScheduleComponent = ({
                 response = await apiGet(url);
             }
 
-            console.log('📅 API 응답:', response);
+            console.log('📅 API 응답');
             console.log('📅 API 응답 타입:', typeof response, Array.isArray(response));
             console.log('📅 API 응답 키:', response ? Object.keys(response) : 'null');
 
@@ -725,7 +725,7 @@ const UnifiedScheduleComponent = ({
             
             // 응답이 배열인 경우 (상담사 API 응답)
             if (Array.isArray(response)) {
-                console.log('📅 배열 형태 응답 받음:', response);
+                console.log('📅 배열 형태 응답 받음');
                 scheduleEvents = response.map(schedule => {
                     console.log('📅 스케줄 데이터 처리:', schedule);
                     
@@ -835,7 +835,7 @@ const UnifiedScheduleComponent = ({
             }
             // 응답이 객체인 경우 (apiGet이 이미 data를 추출했으므로, response는 data 부분)
             else if (response && typeof response === 'object' && !Array.isArray(response)) {
-                console.log('📅 객체 형태 응답 받음:', response);
+                console.log('📅 객체 형태 응답 받음');
                 
                 // apiGet이 이미 ApiResponse의 data를 추출했으므로, response는 { schedules: [...], count: N } 형태
                 let schedules = [];
@@ -860,7 +860,7 @@ const UnifiedScheduleComponent = ({
                     schedules = response;
                     console.log('📅 response (배열)에서 추출:', schedules.length, t('schedule:UnifiedScheduleComponent.t_11600c9a'));
                 } else {
-                    console.warn('⚠️ 응답 형식을 파악할 수 없습니다:', response);
+                    console.warn('⚠️ 응답 형식을 파악할 수 없습니다');
                 }
                 
                 console.log('📅 최종 추출된 스케줄 데이터:', schedules);
@@ -986,7 +986,7 @@ const UnifiedScheduleComponent = ({
                     console.warn('📅 스케줄 데이터가 배열이 아니거나 비어있습니다:', schedules);
                 }
             } else {
-                console.warn('📅 API 응답 실패 또는 빈 응답:', response);
+                console.warn('📅 API 응답 실패 또는 빈 응답');
             }
 
             // 표준화 2025-12-08: 휴가 이벤트는 상담사 목록에 이미 포함되어 있으므로 별도 로드 불필요

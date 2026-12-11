@@ -26,7 +26,6 @@ export async function clientApiFetch<T>(
     console.error("[clientApiFetch] 토큰이 없습니다:", {
       path,
       apiToken: apiToken ? "존재하지만 빈 문자열" : "null/undefined",
-      cookie: typeof document !== "undefined" ? document.cookie : "N/A",
       actorId,
       actorRole
     });

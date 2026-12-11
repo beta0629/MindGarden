@@ -759,7 +759,7 @@ export const useOnboarding = () => {
         sessionStorage.removeItem(SESSION_STORAGE_KEYS.ONBOARDING_CAPTCHA_TOKEN);
       }
       setStep(TRINITY_CONSTANTS.ONBOARDING_STEP.COMPLETION);
-      console.log("온보딩 요청 성공:", result);
+      console.log("온보딩 요청 성공");
     } catch (err) {
       console.error("온보딩 요청 실패:", err);
       setError(

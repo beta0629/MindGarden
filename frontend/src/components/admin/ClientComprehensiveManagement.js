@@ -343,7 +343,7 @@ const ClientComprehensiveManagement = ({ embedded = false, initialOpenUserId = n
                     selectActiveConsultants(Array.isArray(consultantsList) ? consultantsList : [])
                 );
             } else {
-                console.warn('상담사 목록 응답 실패:', response);
+                console.warn('상담사 목록 응답 실패');
                 setConsultants([]);
             }
         } catch (error) {
@@ -393,7 +393,7 @@ const ClientComprehensiveManagement = ({ embedded = false, initialOpenUserId = n
                 logger.debug('✅ 상담 이력 페이로드:', list.length, '건');
                 setConsultations(list);
             } else {
-                console.warn('⚠️ 상담 이력 응답 실패:', response);
+                console.warn('⚠️ 상담 이력 응답 실패');
                 setConsultations([]);
             }
         } catch (error) {

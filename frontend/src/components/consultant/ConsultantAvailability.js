@@ -240,7 +240,7 @@ const ConsultantAvailability = () => {
       const response = await StandardizedApi.get(`/api/v1/consultants/${user.id}/availability`);
       
       if (Array.isArray(response) || response?.success || response?.id || response?.success === undefined) {
-        console.log('✅ 상담 가능 시간 로드 성공:', response);
+        console.log('✅ 상담 가능 시간 로드 성공');
         setAvailability(Array.isArray(response) ? response : (response?.data || []));
       } else {
         console.error('❌ 상담 가능 시간 로드 실패:', response?.message);

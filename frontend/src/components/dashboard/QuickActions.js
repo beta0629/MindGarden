@@ -60,7 +60,7 @@ const QuickActions = ({ user }) => {
   };
 
   const handleConsultantApplicationSuccess = async(result) => {
-    console.log('상담사 신청 성공:', result);
+    console.log('상담사 신청 성공');
     try {
       await checkSession(true);
     } catch (err) {

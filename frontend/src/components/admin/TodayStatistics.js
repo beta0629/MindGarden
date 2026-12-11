@@ -54,7 +54,7 @@ const TodayStatistics = ({ userRole, userId, onShowStatistics }) => {
 
             if (response.ok) {
                 const data = await response.json();
-                console.log('📊 오늘의 통계 데이터:', data);
+                console.log('📊 오늘의 통계 데이터');
                 
                 const newStatistics = {
                     totalToday: data.totalToday || 0,

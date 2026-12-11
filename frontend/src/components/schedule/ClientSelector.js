@@ -68,7 +68,7 @@ const ClientSelector = ({
 
             if (response.ok) {
                 const responseData = await response.json();
-                console.log('📊 API 응답 데이터:', responseData);
+                console.log('📊 API 응답 데이터');
                 
                 // ApiResponse 래퍼 처리: { success: true, data: { mappings: [...], count: N } }
                 let mappingsData = [];
@@ -262,10 +262,10 @@ const ClientSelector = ({
             }
 
             const data = await response.json();
-            console.log('📊 응답 데이터:', data);
+            console.log('📊 응답 데이터');
 
             if (data.success) {
-                console.log('매핑 정보 확인 성공:', data.data);
+                console.log('매핑 정보 확인 성공');
                 return {
                     hasMapping: data.data.hasMapping,
                     remainingSessions: data.data.remainingSessions || 0,

@@ -65,14 +65,14 @@ const StatisticsModal = ({ isOpen, onClose, userRole = USER_ROLES.ADMIN }) => {
       }
       
       const data = await response.json();
-      console.log('📊 통계 API 응답:', data);
+      console.log('📊 통계 API 응답');
       
       // 백엔드에서 Map<String, Object>를 직접 반환하므로 success 필드 없음
       if (data && typeof data === 'object') {
         setStatistics(data);
         console.log('✅ 통계 데이터 설정 완료');
       } else {
-        console.error('❌ 잘못된 응답 형식:', data);
+        console.error('❌ 잘못된 응답 형식');
         setError(true);
       }
     } catch (err) {
@@ -115,14 +115,14 @@ const StatisticsModal = ({ isOpen, onClose, userRole = USER_ROLES.ADMIN }) => {
       }
       
       const data = await response.json();
-      console.log('📊 오늘 통계 API 응답:', data);
+      console.log('📊 오늘 통계 API 응답');
       
       // 백엔드에서 Map<String, Object>를 직접 반환하므로 success 필드 없음
       if (data && typeof data === 'object') {
         setTodayStatistics(data);
         console.log('✅ 오늘 통계 데이터 설정 완료');
       } else {
-        console.error('❌ 잘못된 응답 형식:', data);
+        console.error('❌ 잘못된 응답 형식');
         setError(true);
       }
     } catch (err) {

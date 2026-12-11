@@ -399,7 +399,7 @@ const IntegratedFinanceDashboard = ({
       }
 
       setDashboardData(result);
-      console.log('✅ ERP 대시보드 데이터 로드 완료:', result);
+      console.log('✅ ERP 대시보드 데이터 로드 완료');
 
       try {
         const envelope = await StandardizedApi.get(ERP_API.COMMON_CODES_FINANCIAL);

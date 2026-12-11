@@ -117,9 +117,8 @@ public class SolapiAlimTalkClient {
                 url, new HttpEntity<>(body, headers), String.class);
             return parseResponse(response.getStatusCode().value(), response.getBody());
         } catch (RestClientResponseException e) {
-            String maskedBody = SolapiSmsProvider.maskResponseBody(e.getResponseBodyAsString());
-            log.warn("Solapi 알림톡 HTTP 오류: status={}, body length={}, body={}",
-                e.getStatusCode(), safeLength(e.getResponseBodyAsString()), maskedBody);
+            log.warn("Solapi 알림톡 HTTP 오류: status={}, body length={}",
+                e.getStatusCode(), safeLength(e.getResponseBodyAsString()));
             return parseResponse(e.getStatusCode().value(), e.getResponseBodyAsString());
         } catch (Exception e) {
             log.error("Solapi 알림톡 호출 실패: {}", e.getMessage(), e);
@@ -295,10 +294,9 @@ public class SolapiAlimTalkClient {
                 groupStatus, registeredFailed);
 
             log.warn("Solapi ATA 응답 실패: status={}, groupId={}, errorCode={}, errorMessage={},"
-                + " registeredFailed={}, failedMessageList.size={}, bodyPreview={}",
+                + " registeredFailed={}, failedMessageList.size={}",
                 statusCode, groupId, resolvedErrorCode, resolvedErrorMessage,
-                registeredFailed, failedListSize,
-                SolapiSmsProvider.maskResponseBody(truncate(body, FALLBACK_ERROR_BODY_LIMIT)));
+                registeredFailed, failedListSize);
 
             return SolapiAlimTalkResponse.failure(statusCode, groupId, messageId,
                 resolvedErrorCode, resolvedErrorMessage);

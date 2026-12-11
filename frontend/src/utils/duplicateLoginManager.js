@@ -101,7 +101,7 @@ class DuplicateLoginManager {
                     console.debug('✅ 중복 로그인 없음');
                 }
             } else {
-                console.warn('중복 로그인 체크 실패: 응답 형식 오류', response);
+                console.warn('중복 로그인 체크 실패: 응답 형식 오류');
                 // 체크 실패 시 다음 체크까지 대기 시간을 늘림 (서버 부하 방지)
                 if (this.checkInterval) {
                     clearInterval(this.checkInterval);

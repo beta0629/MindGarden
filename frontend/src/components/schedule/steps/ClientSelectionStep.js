@@ -70,7 +70,7 @@ const ClientSelectionStep = ({
 
             if (response.ok) {
                 const responseData = await response.json();
-                console.log('👤 API 응답 데이터:', responseData);
+                console.log('👤 API 응답 데이터');
                 
                 // ApiResponse 래퍼 처리: { success: true, data: { mappings: [...], count: N } }
                 let mappingsData = [];

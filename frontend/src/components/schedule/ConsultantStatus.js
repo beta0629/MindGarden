@@ -72,7 +72,7 @@ const ConsultantStatus = () => {
       console.log(`🔍 상담사 ${consultant.name} (ID: ${consultant.id}) 상태 계산 시작`);
 
       const response = await apiGet(`/api/v1/schedules?userId=${consultant.id}&userRole=CONSULTANT`);
-      console.log(`📅 상담사 ${consultant.name} 스케줄 데이터:`, response);
+      console.log(`📅 상담사 ${consultant.name} 스케줄 데이터`);
 
       if (response && Array.isArray(response)) {
         const todaySchedules = response.filter((schedule) =>

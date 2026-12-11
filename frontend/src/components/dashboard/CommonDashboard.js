@@ -569,7 +569,7 @@ const CommonDashboard = ({ user: propUser }) => {
                
                if (response.ok) {
                  const result = await response.json();
-                 console.log('📋 지연된 세션 확인 응답 데이터:', result);
+                 console.log('📋 지연된 세션 확인 응답 데이터');
                  
                  if ((result.success && result.user) || (result.role && result.name)) {
                    const userData = result.success ? result.user : result;

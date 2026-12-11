@@ -66,7 +66,7 @@ const RatableConsultationsSection = ({ sessionUserOverride }) => {
 
       console.log('💖 API 응답 상태:', response.status);
       const result = await response.json();
-      console.log('💖 API 응답 데이터:', result);
+      console.log('💖 API 응답 데이터');
 
       if (result.success) {
         // result.data가 배열인지 확인

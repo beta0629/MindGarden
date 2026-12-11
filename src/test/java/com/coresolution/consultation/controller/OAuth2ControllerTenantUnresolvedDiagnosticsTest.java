@@ -398,11 +398,11 @@ class OAuth2ControllerTenantUnresolvedDiagnosticsTest {
     }
 
     @Test
-    @DisplayName("maskSessionIdForLog: 6자 초과는 첫 6자 + \"...\"")
+    @DisplayName("maskSessionIdForLog: 항상 고정 마스크 \"***\"")
     void maskSessionIdForLog_truncates() {
         assertThat(OAuth2Controller.maskSessionIdForLog("ABCDEF1234567890"))
-                .isEqualTo("ABCDEF...");
-        assertThat(OAuth2Controller.maskSessionIdForLog(null)).isEqualTo("<no-session>");
-        assertThat(OAuth2Controller.maskSessionIdForLog("")).isEqualTo("<no-session>");
+                .isEqualTo("***");
+        assertThat(OAuth2Controller.maskSessionIdForLog(null)).isEqualTo("***");
+        assertThat(OAuth2Controller.maskSessionIdForLog("")).isEqualTo("***");
     }
 }

@@ -14,6 +14,7 @@ import com.coresolution.consultation.constant.oauth.OAuth2UserFacingMessages;
 import com.coresolution.consultation.dto.SocialSignupRequest;
 import com.coresolution.consultation.dto.SocialSignupResponse;
 import com.coresolution.consultation.service.SocialAuthService;
+import com.coresolution.consultation.util.SocialSignupVerifiedIdentity;
 import com.coresolution.core.context.TenantContextHolder;
 import com.coresolution.core.domain.Tenant;
 import com.coresolution.core.repository.TenantRepository;
@@ -29,6 +30,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
@@ -111,6 +113,7 @@ class SocialSignupMvcIntegrationTest {
         });
 
         mockMvc.perform(post("/api/v1/auth/social/signup")
+                .session(verifiedSession(body))
                 .header("Host", tenantHost)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(body)))
@@ -142,6 +145,7 @@ class SocialSignupMvcIntegrationTest {
         });
 
         mockMvc.perform(post("/api/v1/auth/social/signup")
+                .session(verifiedSession(body))
                 .header("Host", tenantHost)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(body)))
@@ -172,6 +176,7 @@ class SocialSignupMvcIntegrationTest {
         });
 
         mockMvc.perform(post("/api/v1/auth/social/signup")
+                .session(verifiedSession(body))
                 .param("tenantId", otherTenantId)
                 .header("Host", tenantHost)
                 .header("X-Tenant-Id", otherTenantId)
@@ -200,6 +205,92 @@ class SocialSignupMvcIntegrationTest {
             .andExpect(jsonPath("$.message").value(OAuth2UserFacingMessages.MSG_TENANT_INFO_MISSING_SUBDOMAIN));
 
         verify(socialAuthService, never()).createUserFromSocial(any());
+    }
+
+    @Test
+    @DisplayName("신원 검증: 본문 providerUserId 가 서버 검증 신원과 다르면(위조) 403, 서비스 미호출")
+    void socialSignup_forgedProviderUserId_rejected() throws Exception {
+        Map<String, Object> body = baseSignupBody("mvc-forged@test.com");
+        MockHttpSession session = verifiedSession(body);
+        body.put("providerUserId", "kakao-victim-" + UUID.randomUUID());
+
+        mockMvc.perform(post("/api/v1/auth/social/signup")
+                .session(session)
+                .header("Host", tenantHost)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(body)))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.success").value(false))
+            .andExpect(jsonPath("$.message")
+                .value(OAuth2UserFacingMessages.MSG_SOCIAL_SIGNUP_IDENTITY_NOT_VERIFIED));
+
+        verify(socialAuthService, never()).createUserFromSocial(any());
+    }
+
+    @Test
+    @DisplayName("신원 검증: provider 가 서버 검증 신원과 다르면 403, 서비스 미호출")
+    void socialSignup_providerMismatch_rejected() throws Exception {
+        Map<String, Object> body = baseSignupBody("mvc-provider-mismatch@test.com");
+        MockHttpSession session = verifiedSession(body);
+        body.put("provider", "NAVER");
+
+        mockMvc.perform(post("/api/v1/auth/social/signup")
+                .session(session)
+                .header("Host", tenantHost)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(body)))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.success").value(false));
+
+        verify(socialAuthService, never()).createUserFromSocial(any());
+    }
+
+    @Test
+    @DisplayName("신원 검증: 서버 검증 기록이 없는 세션(OAuth 미경유)은 403, 서비스 미호출")
+    void socialSignup_noVerifiedIdentity_rejected() throws Exception {
+        Map<String, Object> body = baseSignupBody("mvc-no-verify@test.com");
+
+        mockMvc.perform(post("/api/v1/auth/social/signup")
+                .header("Host", tenantHost)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(body)))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.success").value(false))
+            .andExpect(jsonPath("$.message")
+                .value(OAuth2UserFacingMessages.MSG_SOCIAL_SIGNUP_IDENTITY_NOT_VERIFIED));
+
+        verify(socialAuthService, never()).createUserFromSocial(any());
+    }
+
+    @Test
+    @DisplayName("신원 검증: 가입 성공 후 검증 기록은 소진되어 같은 세션으로 재사용할 수 없다")
+    void socialSignup_success_consumesVerifiedIdentity() throws Exception {
+        Map<String, Object> body = baseSignupBody("mvc-consume@test.com");
+        MockHttpSession session = verifiedSession(body);
+        when(socialAuthService.createUserFromSocial(any())).thenReturn(SocialSignupResponse.builder()
+            .success(true).message("ok").userId(9L).email("mvc-consume@test.com").build());
+
+        mockMvc.perform(post("/api/v1/auth/social/signup")
+                .session(session)
+                .header("Host", tenantHost)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(body)))
+            .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/v1/auth/social/signup")
+                .session(session)
+                .header("Host", tenantHost)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(body)))
+            .andExpect(status().isForbidden());
+    }
+
+    /** 서버가 OAuth 콜백/토큰 검증으로 얻은 신원이 본문과 같은 세션(정상 흐름). */
+    private static MockHttpSession verifiedSession(Map<String, Object> body) {
+        MockHttpSession session = new MockHttpSession();
+        SocialSignupVerifiedIdentity.remember(session, (String) body.get("provider"),
+            (String) body.get("providerUserId"));
+        return session;
     }
 
     private static Map<String, Object> baseSignupBody(String email) {

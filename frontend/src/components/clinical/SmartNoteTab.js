@@ -61,7 +61,6 @@ const SmartNoteTab = ({ consultationRecordId, consultationId }) => {
      * 녹음 완료 핸들러
      */
     const handleRecordingComplete = (data) => {
-        console.log('녹음 완료:', data);
         setAudioFileId(data.audioFileId);
         setTranscriptionStatus('PENDING');
         setError(null);

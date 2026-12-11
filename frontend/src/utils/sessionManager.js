@@ -613,7 +613,7 @@ class SessionManager {
             this.sessionInfo = normalizeSessionInfoForClient(sessionData);
             // storage 폴백 만료 시각도 함께 슬라이딩 (로그인 시각 기준 절대 4h 두 번째 시계 방지)
             syncStoredSessionExpiry(this.sessionInfo);
-            console.log('✅ 세션 정보도 로드 완료:', this.sessionInfo);
+            console.log('✅ 세션 정보도 로드 완료, 존재:', !!this.sessionInfo);
           }
         } catch (sessionError) {
           console.warn('⚠️ 세션 정보 로드 실패 (무시):', sessionError);

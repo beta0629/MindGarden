@@ -114,7 +114,7 @@ const CommonDashboard = ({ user: propUser }) => {
           return isToday;
         });
         
-        console.log('📅 오늘의 상담 결과 (내담자):', todaySchedules);
+        console.log('📅 오늘의 상담 결과 (내담자) 건수:', Array.isArray(todaySchedules) ? todaySchedules.length : 0);
         
         const weeklySchedules = schedules.filter(schedule => {
           const scheduleDate = new Date(schedule.date);
@@ -235,7 +235,7 @@ const CommonDashboard = ({ user: propUser }) => {
         userRole: USER_ROLES.CONSULTANT
       });
       
-      console.log('📅 상담사 스케줄 응답:', scheduleResponse);
+      console.log('📅 상담사 스케줄 응답 수신');
       
       // apiGet unwrap → schedules 배열/래핑 객체 직접 수용
       if (hasApiGetPayload(scheduleResponse)) {
@@ -266,7 +266,7 @@ const CommonDashboard = ({ user: propUser }) => {
           return isToday;
         });
         
-        console.log('📅 오늘의 상담 결과 (상담사):', todaySchedules);
+        console.log('📅 오늘의 상담 결과 (상담사) 건수:', Array.isArray(todaySchedules) ? todaySchedules.length : 0);
         
         const weeklySchedules = schedules.filter(schedule => {
           const scheduleDate = new Date(schedule.date);
@@ -388,7 +388,7 @@ const CommonDashboard = ({ user: propUser }) => {
           userRole: USER_ROLES.CONSULTANT
         });
         
-        console.log('📊 상담사 통계 응답:', statsResponse);
+        console.log('📊 상담사 통계 응답 수신');
         
         const statsPayload = resolveApiObjectData(statsResponse)
           || (hasApiGetPayload(statsResponse) ? statsResponse : null);
@@ -398,7 +398,7 @@ const CommonDashboard = ({ user: propUser }) => {
             rating: statsPayload.averageRating || 0
           }));
           
-          console.log('✅ 상담사 통계 로드 완료:', statsPayload);
+          console.log('✅ 상담사 통계 로드 완료');
         }
       } catch (statsError) {
         console.warn('⚠️ 상담사 통계 로드 실패, 기본값 사용:', statsError);

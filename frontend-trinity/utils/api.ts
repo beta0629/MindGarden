@@ -205,7 +205,6 @@ async function apiRequest<T>(
           endpoint,
           status: response.status,
           statusText: response.statusText,
-          jsonData,
         });
       }
 
@@ -263,7 +262,6 @@ async function apiRequest<T>(
           hasData: !!apiResponse.data,
           dataType: typeof apiResponse.data,
           isArray: Array.isArray(apiResponse.data),
-          data: apiResponse.data,
         });
       }
       return apiResponse.data as T;
@@ -272,7 +270,6 @@ async function apiRequest<T>(
     if (process.env.NODE_ENV === 'development' && endpoint.includes('/business-categories')) {
       console.log('[DEBUG] No ApiResponse wrapper, returning jsonData as-is:', {
         endpoint,
-        jsonData,
         jsonDataType: typeof jsonData,
         isArray: Array.isArray(jsonData),
       });

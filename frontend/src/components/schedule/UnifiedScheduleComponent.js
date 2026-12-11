@@ -590,7 +590,7 @@ const UnifiedScheduleComponent = ({
                 }
             }
             
-            console.log('👥 최종 상담사 목록:', consultantsList);
+            console.log('👥 최종 상담사 목록 건수:', Array.isArray(consultantsList) ? consultantsList.length : 0);
             setConsultants(consultantsList);
         } catch (error) {
             console.error('❌ 상담사 목록 로드 실패:', error);

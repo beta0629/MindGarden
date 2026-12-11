@@ -95,7 +95,7 @@ const RatableConsultationsSection = ({ sessionUserOverride }) => {
   }, [effectiveUser?.id]);
 
   useEffect(() => {
-    console.log('💖 RatableConsultationsSection 마운트됨, 사용자:', effectiveUser);
+    console.log('💖 RatableConsultationsSection 마운트됨, 사용자 존재:', !!effectiveUser);
     if (effectiveUser?.id) {
       console.log('💖 평가 가능한 상담 로드 시작, 사용자 ID:', effectiveUser.id);
       loadRatableSchedules(false);

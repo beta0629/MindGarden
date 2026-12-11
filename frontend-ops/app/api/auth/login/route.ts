@@ -41,7 +41,7 @@ export async function POST(request: Request) {
     }
 
     const backendUrl = `${DEFAULT_API_BASE_URL}/ops/auth/login`;
-    console.log(`[Ops Auth] 로그인 시도: username=${username}, backend=${backendUrl}`);
+    console.log(`[Ops Auth] 로그인 시도: backend=${backendUrl}`);
 
     // 백엔드 API는 userId를 기대하므로 변환
     const backendResponse = await fetch(backendUrl, {

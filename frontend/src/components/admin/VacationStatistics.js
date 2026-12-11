@@ -103,7 +103,7 @@ const VacationStatistics = ({ className = "" }) => {
                 console.log('🏖️ 휴가 통계 API 응답');
                 
                 if (data.success) {
-                    console.log('📊 상담사별 휴가 데이터:', data.consultantStats);
+                    console.log('📊 상담사별 휴가 데이터 건수:', Array.isArray(data.consultantStats) ? data.consultantStats.length : 0);
                     
                     // 각 상담사의 vacationDaysByType 데이터 확인
                     data.consultantStats?.forEach(consultant => {

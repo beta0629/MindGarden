@@ -55,8 +55,7 @@ public class HttpSessionInvalidator {
         boolean registryHit = expireInSessionRegistry(sessionId);
         boolean redisHit = deleteFromSpringSessionRepository(sessionId);
         if (!trackerHit && !registryHit && !redisHit) {
-            log.debug("HttpSessionInvalidator: 추적/레지스트리/Redis에 세션 없음 — 필터 검증에 위임 sessionId={}",
-                sessionId);
+            log.debug("HttpSessionInvalidator: 추적/레지스트리/Redis에 세션 없음 — 필터 검증에 위임 sessionId=***");
         }
     }
 
@@ -70,10 +69,10 @@ public class HttpSessionInvalidator {
                 return false;
             }
             info.expireNow();
-            log.info("🔓 SessionRegistry expireNow 완료 sessionId={}", sessionId);
+            log.info("🔓 SessionRegistry expireNow 완료 sessionId=***");
             return true;
         } catch (Exception e) {
-            log.warn("SessionRegistry expire 실패 sessionId={}, error={}", sessionId, e.getMessage());
+            log.warn("SessionRegistry expire 실패 sessionId=***, error={}", e.getMessage());
             return false;
         }
     }
@@ -90,11 +89,11 @@ public class HttpSessionInvalidator {
         }
         try {
             sessionRepository.deleteById(sessionId);
-            log.info("🔓 Spring SessionRepository deleteById 완료 sessionId={}", sessionId);
+            log.info("🔓 Spring SessionRepository deleteById 완료 sessionId=***");
             return true;
         } catch (Exception e) {
-            log.warn("Spring SessionRepository delete 실패 sessionId={}, error={}",
-                    sessionId, e.getMessage());
+            log.warn("Spring SessionRepository delete 실패 sessionId=***, error={}",
+                    e.getMessage());
             return false;
         }
     }

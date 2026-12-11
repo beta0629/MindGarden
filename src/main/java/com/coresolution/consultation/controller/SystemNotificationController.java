@@ -216,7 +216,7 @@ public class SystemNotificationController extends BaseApiController {
      */
     @GetMapping("/unread-count")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getUnreadCount(HttpSession session) {
-        log.info("📢 읽지 않은 공지 수 조회 요청 - 세션 ID: {}", session != null ? session.getId() : "null");
+        log.info("📢 읽지 않은 공지 수 조회 요청 - 세션 ID: ***");
         
         User currentUser = SessionUtils.getCurrentUser(session);
         

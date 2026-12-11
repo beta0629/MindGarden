@@ -41,6 +41,8 @@ public class SocialAuthController {
     private final SessionManager sessionManager;
     private final UserRepository userRepository;
     private final UserSocialAccountRepository userSocialAccountRepository;
+    private final com.coresolution.core.security.OAuthStateSigner oauthStateSigner;
+    private final com.coresolution.core.repository.TenantRepository tenantRepository;
 
     /**
      * 소셜 회원가입
@@ -51,10 +53,29 @@ public class SocialAuthController {
     @PostMapping("/signup")
     public ResponseEntity<SocialSignupResponse> socialSignup(
             @RequestBody SocialSignupRequest request,
+            @org.springframework.web.bind.annotation.RequestHeader(
+                    value = com.coresolution.consultation.constant.oauth.SocialSignupTenantToken.HEADER,
+                    required = false) String signupTenantToken,
             HttpSession session) {
         // 테넌트는 TenantContextFilter 가 서버 측 근거(세션·Host 서브도메인)로만 정한다.
         // 클라이언트가 보낸 query tenantId·X-Tenant-Id 는 신뢰하지 않는다(PublicApiPathPolicy STRICT 경로).
-        String tenantId = TenantContextHolder.getTenantId();
+        // 공용 앱(공용 호스트)은 social-login 이 발급한 서명 테넌트 토큰으로만 테넌트를 전달한다.
+        String hostTenantId = TenantContextHolder.getTenantId();
+        String tenantId = hostTenantId;
+        if (StringUtils.hasText(signupTenantToken)) {
+            String tokenTenantId = verifySignupTenantToken(signupTenantToken.trim(), hostTenantId);
+            if (tokenTenantId == null) {
+                return ResponseEntity.badRequest().body(SocialSignupResponse.builder()
+                        .success(false)
+                        .message(com.coresolution.consultation.constant.oauth.SocialSignupTenantToken
+                                .MSG_TOKEN_REJECTED)
+                        .build());
+            }
+            if (!StringUtils.hasText(hostTenantId)) {
+                TenantContextHolder.setTenantId(tokenTenantId);
+            }
+            tenantId = tokenTenantId;
+        }
         log.info("소셜 회원가입 요청: email={}, tenantId={}", EmailLogMasking.maskForLog(request.getEmail()), tenantId);
         if (!StringUtils.hasText(tenantId)) {
             log.warn("소셜 회원가입 거부: 서버 측에서 테넌트를 확인할 수 없음");
@@ -132,5 +153,30 @@ public class SocialAuthController {
             t = t.getCause();
         }
         return null;
+    }
+
+    /**
+     * 서명 가입 테넌트 토큰 검증. 무서명·위변조·만료·Host 테넌트와 불일치·미등록 테넌트면 null.
+     *
+     * @param token        헤더 값
+     * @param hostTenantId Host·세션으로 정해진 테넌트(없을 수 있음)
+     * @return 검증된 테넌트 ID 또는 null
+     */
+    private String verifySignupTenantToken(String token, String hostTenantId) {
+        com.coresolution.core.security.OAuthStateSigner.Verification verification = oauthStateSigner.verify(token);
+        if (verification.status() != com.coresolution.core.security.OAuthStateSigner.Status.VALID) {
+            log.warn("소셜 회원가입 거부: 가입 테넌트 토큰 검증 실패(status={})", verification.status());
+            return null;
+        }
+        String tokenTenantId = verification.tenantId();
+        if (StringUtils.hasText(hostTenantId) && !hostTenantId.equals(tokenTenantId)) {
+            log.warn("소셜 회원가입 거부: 가입 테넌트 토큰과 Host 테넌트 불일치");
+            return null;
+        }
+        if (tenantRepository.findByTenantIdAndIsDeletedFalse(tokenTenantId).isEmpty()) {
+            log.warn("소셜 회원가입 거부: 가입 테넌트 토큰의 테넌트가 존재하지 않음");
+            return null;
+        }
+        return tokenTenantId;
     }
 }

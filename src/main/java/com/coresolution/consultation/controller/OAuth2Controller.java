@@ -1598,8 +1598,10 @@ public class OAuth2Controller extends BaseApiController {
                         "KAKAO_REDIRECT_URI_MISSING");
             }
 
+            // 테넌트 행 → 플랫폼 기본 행 → env 폴백(전환기). 콜백 토큰 교환도 같은 resolver 를 쓴다.
+            String webKakaoClientId = resolveWebOAuthClientId(OAuthProvider.KAKAO, tenantId);
             String authUrl = "https://kauth.kakao.com/oauth/authorize?" + "client_id="
-                    + kakaoClientId + "&redirect_uri="
+                    + URLEncoder.encode(webKakaoClientId, StandardCharsets.UTF_8) + "&redirect_uri="
                     + URLEncoder.encode(callbackUrl, StandardCharsets.UTF_8) + "&response_type=code"
                     + "&scope=" + kakaoScope + "&state="
                     + URLEncoder.encode(state, StandardCharsets.UTF_8).replace("+", "%20");
@@ -2117,7 +2119,9 @@ public class OAuth2Controller extends BaseApiController {
                 log.warn("네이버 OAuth2 - 동적 생성 실패, 설정값 사용: {}", callbackUrl);
             }
 
-            log.info("네이버 OAuth2 인증 URL 생성: client_id={}, redirect_uri={}, state={}", naverClientId,
+            // 테넌트 행 → 플랫폼 기본 행 → env 폴백(전환기). 콜백 토큰 교환도 같은 resolver 를 쓴다.
+            String webNaverClientId = resolveWebOAuthClientId(OAuthProvider.NAVER, tenantId);
+            log.info("네이버 OAuth2 인증 URL 생성: client_id={}, redirect_uri={}, state={}", webNaverClientId,
                     callbackUrl, state);
 
             // 네이버 인증 URL 생성 시 사용한 redirect_uri를 세션에 저장 (콜백에서 일치 여부 확인용)
@@ -2125,7 +2129,7 @@ public class OAuth2Controller extends BaseApiController {
             log.info("네이버 OAuth2 - 세션에 redirect_uri 저장: {}", callbackUrl);
 
             String authUrl = "https://nid.naver.com/oauth2.0/authorize?" + "response_type=code"
-                    + "&client_id=" + naverClientId + "&redirect_uri="
+                    + "&client_id=" + URLEncoder.encode(webNaverClientId, StandardCharsets.UTF_8) + "&redirect_uri="
                     + URLEncoder.encode(callbackUrl, StandardCharsets.UTF_8) + "&state="
                     + URLEncoder.encode(state, StandardCharsets.UTF_8).replace("+", "%20")
                     + "&scope=" + naverScope;
@@ -5011,6 +5015,10 @@ public class OAuth2Controller extends BaseApiController {
                 signupRequiredResponse.put("requiresSignup", true);
                 signupRequiredResponse.put("socialUserInfo", socialUserInfoMap);
                 signupRequiredResponse.put("message", OAuth2UserFacingMessages.MSG_SIGNUP_REQUIRED);
+                // 공용 앱(공용 호스트) 가입: 서버가 확정한 테넌트를 서명해 내려주고, 가입 요청 헤더로만 되받는다.
+                signupRequiredResponse.put(
+                        com.coresolution.consultation.constant.oauth.SocialSignupTenantToken.RESPONSE_KEY,
+                        oauthStateSigner.mint(tenantIdForNative));
 
                 return ResponseEntity.ok(signupRequiredResponse);
             }
@@ -5119,6 +5127,25 @@ public class OAuth2Controller extends BaseApiController {
             throw new com.coresolution.consultation.integration.oauth.NativeSocialTokenRejectedException(
                     provider, "provider_user_mismatch");
         }
+    }
+
+    /**
+     * 웹 authorize 용 client id. 콜백 토큰 교환과 같은 resolver(테넌트 행 → 플랫폼 기본 행 → env 폴백)를 쓴다.
+     *
+     * @param provider 카카오·네이버
+     * @param tenantId authorize 에서 확정한 테넌트
+     * @return client id
+     * @throws IllegalStateException 자격 증명이 없거나 서비스가 웹 resolver 를 지원하지 않을 때(fail-closed)
+     */
+    private String resolveWebOAuthClientId(OAuthProvider provider, String tenantId) {
+        OAuth2Service service = oauth2FactoryService.getOAuth2Service(provider.name());
+        if (service instanceof com.coresolution.consultation.service.impl.KakaoOAuth2ServiceImpl kakao) {
+            return kakao.resolveWebCredential(tenantId).clientId();
+        }
+        if (service instanceof com.coresolution.consultation.service.impl.NaverOAuth2ServiceImpl naver) {
+            return naver.resolveWebCredential(tenantId).clientId();
+        }
+        throw new IllegalStateException("웹 OAuth 자격 증명을 해석할 수 없습니다: " + provider);
     }
 
     /**

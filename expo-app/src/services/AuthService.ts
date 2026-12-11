@@ -147,6 +147,8 @@ interface SocialLoginResponse {
   refreshToken?: string;
   sessionId?: string;
   requiresSignup?: boolean;
+  /** 가입 필요 시 서버가 서명한 가입 테넌트 토큰(공용 앱 → 가입 요청 헤더로만 되돌려 보냄). */
+  signupTenantToken?: string;
   requiresPhoneAccountSelection?: boolean;
   /**
    * provider-agnostic OAuth 휴대폰 매칭 신호 — Kakao/Naver/Google 응답에서 true 면
@@ -367,6 +369,10 @@ export type DuplicateLoginRetryOutcome =
   | { kind: 'error'; message: string };
 
 let naverInitialized = false;
+/** 공용 앱 소셜 가입 테넌트 전달 헤더 — BE `SocialSignupTenantToken.HEADER` 와 계약. */
+const SOCIAL_SIGNUP_TENANT_TOKEN_HEADER = 'X-Social-Signup-Tenant-Token';
+/** 직전 social-login 가입 필요 응답의 서명 테넌트 토큰(메모리 전용, 가입 요청 후 폐기). */
+let pendingSignupTenantToken: string | null = null;
 /** 빈 값 = 네이티브(빌드 주입) Client Secret 사용. patches/@react-native-seoul+naver-login 와 계약. */
 const NAVER_NATIVE_HELD_CONSUMER_SECRET = '';
 
@@ -755,6 +761,10 @@ function mapNativeSocialResponse(
   }
 
   if (response.requiresSignup) {
+    pendingSignupTenantToken =
+      typeof response.signupTenantToken === 'string' && response.signupTenantToken.trim()
+        ? response.signupTenantToken.trim()
+        : null;
     const draft = parseSocialUserInfoDraft(response.socialUserInfo, provider, profileImageUrl);
     if (!draft) {
       return {
@@ -1606,7 +1616,8 @@ export const AuthService = {
 
   /**
    * 소셜 간편 가입 — `POST /api/v1/auth/social/signup`
-   * 테넌트는 서버가 접속 Host(서브도메인)로만 정한다. query tenantId·X-Tenant-Id 는 서버에서 무시된다.
+   * 테넌트는 서버가 접속 Host(서브도메인)로 정한다. 공용 호스트(공용 앱)는 social-login 이 내려준 서명 토큰을
+   * `X-Social-Signup-Tenant-Token` 헤더로만 되돌려 보낸다. query tenantId·X-Tenant-Id 는 서버에서 무시된다.
    * 응답은 `SocialSignupResponse`(래퍼 없음). 실패 시 400 등으로 axios reject.
    */
   async socialSignup(body: SocialSignupRequestBody): Promise<SocialSignupResponseDto> {
@@ -1619,7 +1630,15 @@ export const AuthService = {
     }
 
     try {
-      const raw = await apiPost<SocialSignupResponseDto>(AUTH_API.SOCIAL_SIGNUP, body);
+      const token = pendingSignupTenantToken;
+      const raw = token
+        ? await apiPost<SocialSignupResponseDto>(AUTH_API.SOCIAL_SIGNUP, body, {
+            headers: { [SOCIAL_SIGNUP_TENANT_TOKEN_HEADER]: token },
+          })
+        : await apiPost<SocialSignupResponseDto>(AUTH_API.SOCIAL_SIGNUP, body);
+      if (raw?.success) {
+        pendingSignupTenantToken = null;
+      }
       return raw ?? { success: false, message: '응답 본문이 없습니다.' };
     } catch (err: unknown) {
       return { success: false, message: readSignupErrorMessage(err) };

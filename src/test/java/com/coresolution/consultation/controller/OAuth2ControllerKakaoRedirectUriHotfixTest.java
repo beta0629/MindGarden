@@ -145,6 +145,14 @@ class OAuth2ControllerKakaoRedirectUriHotfixTest {
         // authorize: 세션 tenantId (Host 가 127.0.0.1 이라 서브도메인 추출 불가)
         MockHttpSession session = new MockHttpSession();
         session.setAttribute("tenantId", TENANT_ID);
+        // 웹 authorize client id 는 서비스 resolver(테넌트 행 → 플랫폼 기본 → env)에서 온다.
+        com.coresolution.consultation.service.impl.KakaoOAuth2ServiceImpl kakaoService =
+                org.mockito.Mockito.mock(com.coresolution.consultation.service.impl.KakaoOAuth2ServiceImpl.class);
+        when(kakaoService.resolveWebCredential(TENANT_ID)).thenReturn(
+                new com.coresolution.core.service.social.SocialOAuthClientCredential("test-kakao-client-id",
+                        "unused-in-authorize",
+                        com.coresolution.core.service.social.SocialOAuthClientCredential.Source.TENANT));
+        when(oauth2FactoryService.getOAuth2Service("KAKAO")).thenReturn(kakaoService);
         ResponseEntity<?> authorizeResponse =
                 controller.kakaoAuthorize(null, null, request, session);
         assertThat(authorizeResponse.getStatusCode().is2xxSuccessful()).isTrue();

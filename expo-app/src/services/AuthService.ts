@@ -1605,7 +1605,8 @@ export const AuthService = {
   },
 
   /**
-   * 소셜 간편 가입 — `POST /api/v1/auth/social/signup?tenantId=`
+   * 소셜 간편 가입 — `POST /api/v1/auth/social/signup`
+   * 테넌트는 서버가 접속 Host(서브도메인)로만 정한다. query tenantId·X-Tenant-Id 는 서버에서 무시된다.
    * 응답은 `SocialSignupResponse`(래퍼 없음). 실패 시 400 등으로 axios reject.
    */
   async socialSignup(body: SocialSignupRequestBody): Promise<SocialSignupResponseDto> {
@@ -1617,11 +1618,8 @@ export const AuthService = {
       };
     }
 
-    const q = new URLSearchParams({ tenantId });
-    const url = `${AUTH_API.SOCIAL_SIGNUP}?${q.toString()}`;
-
     try {
-      const raw = await apiPost<SocialSignupResponseDto>(url, body);
+      const raw = await apiPost<SocialSignupResponseDto>(AUTH_API.SOCIAL_SIGNUP, body);
       return raw ?? { success: false, message: '응답 본문이 없습니다.' };
     } catch (err: unknown) {
       return { success: false, message: readSignupErrorMessage(err) };

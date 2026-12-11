@@ -1,5 +1,6 @@
 package com.coresolution.consultation.controller;
 
+import com.coresolution.consultation.constant.oauth.OAuth2UserFacingMessages;
 import com.coresolution.consultation.dto.SocialSignupRequest;
 import com.coresolution.consultation.dto.SocialSignupResponse;
 import com.coresolution.consultation.entity.User;
@@ -9,14 +10,15 @@ import com.coresolution.consultation.service.SocialAuthService;
 import com.coresolution.consultation.util.EmailLogMasking;
 import com.coresolution.consultation.util.SessionManager;
 import com.coresolution.consultation.utils.SessionUtils;
+import com.coresolution.core.context.TenantContextHolder;
 import com.coresolution.core.security.PasswordService;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import org.springframework.http.ResponseEntity;
+import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import jakarta.servlet.http.HttpSession;
 import lombok.RequiredArgsConstructor;
@@ -49,17 +51,20 @@ public class SocialAuthController {
     @PostMapping("/signup")
     public ResponseEntity<SocialSignupResponse> socialSignup(
             @RequestBody SocialSignupRequest request,
-            @RequestParam(required = false) String tenantId,
             HttpSession session) {
+        // 테넌트는 TenantContextFilter 가 서버 측 근거(세션·Host 서브도메인)로만 정한다.
+        // 클라이언트가 보낸 query tenantId·X-Tenant-Id 는 신뢰하지 않는다(PublicApiPathPolicy STRICT 경로).
+        String tenantId = TenantContextHolder.getTenantId();
         log.info("소셜 회원가입 요청: email={}, tenantId={}", EmailLogMasking.maskForLog(request.getEmail()), tenantId);
+        if (!StringUtils.hasText(tenantId)) {
+            log.warn("소셜 회원가입 거부: 서버 측에서 테넌트를 확인할 수 없음");
+            return ResponseEntity.badRequest().body(SocialSignupResponse.builder()
+                    .success(false)
+                    .message(OAuth2UserFacingMessages.MSG_TENANT_INFO_MISSING_SUBDOMAIN)
+                    .build());
+        }
         
         try {
-            // 서브도메인에서 추출한 tenantId가 있으면 TenantContext에 설정
-            if (tenantId != null && !tenantId.isEmpty()) {
-                com.coresolution.core.context.TenantContextHolder.setTenantId(tenantId);
-                log.info("✅ 서브도메인에서 추출한 tenantId 사용: tenantId={}", tenantId);
-            }
-            
             // 세션에서 현재 사용자의 지점 정보 가져오기 (관리자가 등록하는 경우)
             // 2026-06-13: User.branch ManyToOne 매핑 제거 — User.branchCode 컬럼 직접 사용 (PR-7 회귀 차단).
             User currentUser = SessionUtils.getCurrentUser(session);

@@ -2,6 +2,7 @@ package com.coresolution.consultation.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -9,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.coresolution.consultation.ConsultationManagementApplication;
+import com.coresolution.consultation.constant.oauth.OAuth2UserFacingMessages;
 import com.coresolution.consultation.dto.SocialSignupRequest;
 import com.coresolution.consultation.dto.SocialSignupResponse;
 import com.coresolution.consultation.service.SocialAuthService;
@@ -36,7 +38,8 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>
  * 실제 {@code User} 영속화는 Lombok {@code @Builder} 하위 타입에서 상위 {@code is_deleted} 등이 비어
  * H2 배치 INSERT가 실패할 수 있어(코더 쪽 엔티티 빌더 정합 과제), 여기서는 서비스를 목으로 두고
- * 공개 API 분기에서 {@code X-Tenant-Id} 가 컨트롤러 호출 시점까지 컨텍스트에 잡히는지·HTTP 계약을 검증한다.
+ * 공개 API 분기에서 Host 서브도메인 테넌트가 컨트롤러 호출 시점까지 컨텍스트에 잡히는지·HTTP 계약을 검증한다.
+ * 클라이언트가 보낸 query {@code tenantId}·{@code X-Tenant-Id} 로 다른 테넌트에 가입시키는 우회는 막혀야 한다.
  */
 @SpringBootTest(classes = ConsultationManagementApplication.class)
 @AutoConfigureMockMvc
@@ -57,23 +60,39 @@ class SocialSignupMvcIntegrationTest {
     @MockBean
     private SocialAuthService socialAuthService;
 
+    private static final String HOST_SUFFIX = ".dev.core-solution.co.kr";
+    private static final String HOST_WITHOUT_TENANT = "dev.core-solution.co.kr";
+
     private String tenantId;
+    private String tenantHost;
+    private String otherTenantId;
 
     @BeforeEach
     void createTenant() {
         tenantId = UUID.randomUUID().toString();
+        String subdomain = "smvc" + UUID.randomUUID().toString().replace("-", "").substring(0, 10);
+        tenantHost = subdomain + HOST_SUFFIX;
         tenantRepository.save(Tenant.builder()
             .tenantId(tenantId)
             .name("소셜 MockMvc 테넌트")
             .businessType("CONSULTATION")
             .status(Tenant.TenantStatus.ACTIVE)
+            .subdomain(subdomain)
             .contactEmail("social-mvc+" + tenantId + "@example.com")
+            .build());
+        otherTenantId = UUID.randomUUID().toString();
+        tenantRepository.save(Tenant.builder()
+            .tenantId(otherTenantId)
+            .name("소셜 MockMvc 다른 테넌트")
+            .businessType("CONSULTATION")
+            .status(Tenant.TenantStatus.ACTIVE)
+            .contactEmail("social-mvc+" + otherTenantId + "@example.com")
             .build());
     }
 
     @Test
-    @DisplayName("해피 패스: X-Tenant-Id + 비밀번호 포함 본문 → 200, 서비스 호출 시 테넌트 컨텍스트 일치")
-    void socialSignup_withPassword_andTenantHeader_returns200() throws Exception {
+    @DisplayName("해피 패스: 테넌트 서브도메인 Host + 비밀번호 포함 본문 → 200, 서비스 호출 시 테넌트 컨텍스트 일치")
+    void socialSignup_withPassword_andTenantHost_returns200() throws Exception {
         String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 12);
         String email = "mvc-pw-" + suffix + "@test.com";
         Map<String, Object> body = baseSignupBody(email);
@@ -92,7 +111,7 @@ class SocialSignupMvcIntegrationTest {
         });
 
         mockMvc.perform(post("/api/v1/auth/social/signup")
-                .header("X-Tenant-Id", tenantId)
+                .header("Host", tenantHost)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(body)))
             .andExpect(status().isOk())
@@ -103,8 +122,8 @@ class SocialSignupMvcIntegrationTest {
     }
 
     @Test
-    @DisplayName("해피 패스(SNS A안): 비밀번호 필드 없이 X-Tenant-Id만으로 200, 서비스에 요청 전달")
-    void socialSignup_withoutPassword_andTenantHeader_returns200() throws Exception {
+    @DisplayName("해피 패스(SNS A안): 비밀번호 필드 없이 테넌트 서브도메인 Host 로 200, 서비스에 요청 전달")
+    void socialSignup_withoutPassword_andTenantHost_returns200() throws Exception {
         String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 12);
         String email = "mvc-nopw-" + suffix + "@test.com";
         Map<String, Object> body = baseSignupBody(email);
@@ -123,7 +142,7 @@ class SocialSignupMvcIntegrationTest {
         });
 
         mockMvc.perform(post("/api/v1/auth/social/signup")
-                .header("X-Tenant-Id", tenantId)
+                .header("Host", tenantHost)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(body)))
             .andExpect(status().isOk())
@@ -131,6 +150,56 @@ class SocialSignupMvcIntegrationTest {
             .andExpect(jsonPath("$.email").value(email));
 
         verify(socialAuthService).createUserFromSocial(any(SocialSignupRequest.class));
+    }
+
+    @Test
+    @DisplayName("우회 차단: 서브도메인 A 에서 query tenantId·X-Tenant-Id 로 테넌트 B 를 지정해도 A 로 처리")
+    void socialSignup_queryAndHeaderTenantOfOtherTenant_isIgnored() throws Exception {
+        String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        String email = "mvc-bypass-" + suffix + "@test.com";
+        Map<String, Object> body = baseSignupBody(email);
+
+        when(socialAuthService.createUserFromSocial(any())).thenAnswer(invocation -> {
+            assertThat(TenantContextHolder.getTenantId()).isEqualTo(tenantId).isNotEqualTo(otherTenantId);
+            SocialSignupRequest req = invocation.getArgument(0);
+            return SocialSignupResponse.builder()
+                .success(true)
+                .message("ok")
+                .userId(3L)
+                .email(req.getEmail())
+                .name(req.getName())
+                .build();
+        });
+
+        mockMvc.perform(post("/api/v1/auth/social/signup")
+                .param("tenantId", otherTenantId)
+                .header("Host", tenantHost)
+                .header("X-Tenant-Id", otherTenantId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(body)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.success").value(true));
+
+        verify(socialAuthService).createUserFromSocial(any(SocialSignupRequest.class));
+    }
+
+    @Test
+    @DisplayName("우회 차단: 서브도메인 없는 Host 에서 query tenantId·X-Tenant-Id 만으로는 가입 불가(400, 서비스 미호출)")
+    void socialSignup_withoutTenantHost_queryOrHeaderTenantRejected() throws Exception {
+        String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        Map<String, Object> body = baseSignupBody("mvc-nohost-" + suffix + "@test.com");
+
+        mockMvc.perform(post("/api/v1/auth/social/signup")
+                .param("tenantId", otherTenantId)
+                .header("Host", HOST_WITHOUT_TENANT)
+                .header("X-Tenant-Id", otherTenantId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(body)))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.success").value(false))
+            .andExpect(jsonPath("$.message").value(OAuth2UserFacingMessages.MSG_TENANT_INFO_MISSING_SUBDOMAIN));
+
+        verify(socialAuthService, never()).createUserFromSocial(any());
     }
 
     private static Map<String, Object> baseSignupBody(String email) {

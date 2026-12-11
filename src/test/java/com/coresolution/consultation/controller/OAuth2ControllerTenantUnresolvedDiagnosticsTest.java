@@ -42,7 +42,7 @@ import com.coresolution.core.security.OAuthStateSigner;
 
 /**
  * P3 진단 보강 — OAuth2 콜백 tenant_id 결락 분기의 ERROR→WARN 강등 + Micrometer Counter
- * + 진단 필드(stateEncodedPrefix/sessionIdMasked/savedStatePresent/hostSuggestsSubdomain) 회귀 방지.
+ * + 진단 필드(stateEncodedPrefix/savedStatePresent/hostSuggestsSubdomain) 회귀 방지.
  *
  * <p>대상: {@link OAuth2Controller#googleCallback} / {@link OAuth2Controller#appleCallback}
  * 의 {@code MSG_TENANT_NOT_REGISTERED} redirect 분기. 정상 경로(state 디코드 성공) 에서는
@@ -326,11 +326,11 @@ class OAuth2ControllerTenantUnresolvedDiagnosticsTest {
     }
 
     // ==================================================================
-    // 진단 필드(WARN 로그) 검증 — stateEncodedPrefix + sessionIdMasked 노출
+    // 진단 필드(WARN 로그) 검증 — stateEncodedPrefix 노출 · 세션 ID 비노출
     // ==================================================================
 
     @Test
-    @DisplayName("WARN 로그 진단 필드: stateEncodedPrefix · sessionIdMasked 노출 + 레벨이 WARN (ERROR 아님)")
+    @DisplayName("WARN 로그 진단 필드: stateEncodedPrefix 노출 · 세션 ID 비노출 + 레벨이 WARN (ERROR 아님)")
     void googleCallback_warnLog_includesDiagnosticFields() {
         try {
             String state = UUID.randomUUID().toString();
@@ -355,7 +355,7 @@ class OAuth2ControllerTenantUnresolvedDiagnosticsTest {
             assertThat(formatted).contains("stateEncodedPrefix=");
             assertThat(formatted).contains("savedStatePresent=");
             assertThat(formatted).contains("hostSuggestsSubdomain=");
-            assertThat(formatted).contains("sessionIdMasked=");
+            assertThat(formatted).doesNotContain("sessionId");
         } finally {
             detachAppender();
         }
@@ -397,12 +397,46 @@ class OAuth2ControllerTenantUnresolvedDiagnosticsTest {
                 .isEqualTo(OAuth2Controller.OAUTH2_TENANT_UNRESOLVED_REASON_STATE_MISSING);
     }
 
+    // ==================================================================
+    // 세션 ID 로그 비노출 — 전체·접두·길이 모두 금지
+    // ==================================================================
+
+    private static final String SENSITIVE_SESSION_ID = "SESSIONID-ABCDEF-1234567890";
+
+    private void assertNoSessionIdInAnyLog() {
+        for (ILoggingEvent ev : logAppender.list) {
+            String msg = ev.getFormattedMessage();
+            assertThat(msg).doesNotContain(SENSITIVE_SESSION_ID);
+            assertThat(msg).doesNotContain(SENSITIVE_SESSION_ID.substring(0, 6));
+            assertThat(msg).doesNotContain("sessionIdMasked");
+        }
+    }
+
     @Test
-    @DisplayName("maskSessionIdForLog: 6자 초과는 첫 6자 + \"...\"")
-    void maskSessionIdForLog_truncates() {
-        assertThat(OAuth2Controller.maskSessionIdForLog("ABCDEF1234567890"))
-                .isEqualTo("ABCDEF...");
-        assertThat(OAuth2Controller.maskSessionIdForLog(null)).isEqualTo("<no-session>");
-        assertThat(OAuth2Controller.maskSessionIdForLog("")).isEqualTo("<no-session>");
+    @DisplayName("Google 콜백: 어떤 로그에도 세션 ID(전체·접두)가 남지 않는다")
+    void googleCallback_logsNeverContainSessionId() {
+        try {
+            MockHttpSession session = new MockHttpSession(null, SENSITIVE_SESSION_ID);
+            controller.googleCallback("g-code", UUID.randomUUID().toString(), null, null,
+                    apexCallbackRequest("/api/v1/auth/google/callback"), session);
+            assertThat(logAppender.list).isNotEmpty();
+            assertNoSessionIdInAnyLog();
+        } finally {
+            detachAppender();
+        }
+    }
+
+    @Test
+    @DisplayName("Apple 콜백: 어떤 로그에도 세션 ID(전체·접두)가 남지 않는다")
+    void appleCallback_logsNeverContainSessionId() {
+        try {
+            MockHttpSession session = new MockHttpSession(null, SENSITIVE_SESSION_ID);
+            controller.appleCallback("a-code", UUID.randomUUID().toString(), null, null, null, null,
+                    apexCallbackRequest("/api/v1/auth/apple/callback"), session);
+            assertThat(logAppender.list).isNotEmpty();
+            assertNoSessionIdInAnyLog();
+        } finally {
+            detachAppender();
+        }
     }
 }

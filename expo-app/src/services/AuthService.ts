@@ -1463,9 +1463,10 @@ export const AuthService = {
    *  3. BE `/api/v1/auth/social-login` 호출 (idToken 우선, accessToken 동봉)
    *  4. 응답을 `mapNativeSocialResponse` 로 분기 (인증 / 가입 / OAuth 휴대폰 매칭 등)</p>
    *
-   * <p>BE `GoogleOAuth2ServiceImpl` 은 idToken `aud` 를 `allowedAudiences` (`webClientId` /
-   * `iosClientId` / `androidClientId`) 로 검증하고, accessToken 이 함께 오면 `userinfo` API 로
-   * 추가 보강한다 (#197 fix).</p>
+   * <p>BE `NativeSocialTokenVerifier` 는 idToken `aud` 를 서버 설정 `GOOGLE_CLIENT_ID`
+   * (+ 선택 `GOOGLE_NATIVE_ADDITIONAL_AUDIENCES`) 와 대조한다. 앱 `webClientId` 가 서버
+   * `GOOGLE_CLIENT_ID` 와 같다고 가정하며, `iosClientId` / `androidClientId` 는 BE 허용 목록에
+   * 자동 포함되지 않는다. accessToken 이 함께 오면 `userinfo` API 로 추가 보강한다 (#197 fix).</p>
    *
    * @param overrideOutcome 테스트·재시도 분기에서 외부 outcome 을 직접 주입할 때 사용 (옵션).
    */

@@ -20,6 +20,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestTemplate;
+import org.springframework.util.StringUtils;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 
@@ -64,10 +65,10 @@ public class NaverOAuth2ServiceImpl extends AbstractOAuth2Service {
     @PostConstruct
     public void init() {
         // 의존성 주입 완료 후 로깅으로 값 확인
-        log.info("네이버 OAuth2 설정 로드: clientId={}, clientSecret={} (길이: {}), redirectUri={}", 
-                clientId != null ? clientId.substring(0, Math.min(10, clientId.length())) + "..." : "null",
-                clientSecret != null ? (clientSecret.length() > 5 ? clientSecret.substring(0, 5) + "..." : "***") : "null",
-                clientSecret != null ? clientSecret.length() : 0,
+        // 비밀값은 일부·길이도 로그에 남기지 않는다(설정 여부만).
+        log.info("네이버 OAuth2 설정 로드: clientIdConfigured={}, clientSecretConfigured={}, redirectUri={}",
+                StringUtils.hasText(clientId),
+                StringUtils.hasText(clientSecret),
                 redirectUri);
     }
 
@@ -163,32 +164,9 @@ public class NaverOAuth2ServiceImpl extends AbstractOAuth2Service {
             // 네이버 OAuth2 토큰 요청에는 state 파라미터가 필요 없음 (인증 요청 시에만 사용)
             params.add("redirect_uri", redirectUriToUse);
             
-            log.info("네이버 액세스 토큰 획득 시도: client_id={}, redirect_uri={}, code={}", 
-                    clientId, redirectUriToUse, code != null ? code.substring(0, Math.min(10, code.length())) + "..." : "null");
-            log.info("네이버 토큰 요청 전체 파라미터: grant_type={}, client_id={}, client_secret={}, redirect_uri={}, code={}", 
-                     "authorization_code", clientId, clientSecret != null ? clientSecret.substring(0, Math.min(5, clientSecret.length())) + "..." : "null", 
-                     redirectUriToUse, code != null ? code.substring(0, Math.min(10, code.length())) + "..." : "null");
-            log.debug("네이버 토큰 요청 파라미터: grant_type={}, client_id={}, redirect_uri={}", 
-                     "authorization_code", clientId, redirectUriToUse);
-            
-            // 실제 전송되는 요청 URL과 파라미터 로깅
-            StringBuilder requestUrl = new StringBuilder("https://nid.naver.com/oauth2.0/token");
-            StringBuilder paramLog = new StringBuilder();
-            params.forEach((key, values) -> {
-                if (values != null && !values.isEmpty()) {
-                    String value = values.get(0);
-                    // client_secret은 일부만 로깅
-                    if ("client_secret".equals(key)) {
-                        value = value != null && value.length() > 5 ? value.substring(0, 5) + "..." : value;
-                    }
-                    // code는 일부만 로깅
-                    if ("code".equals(key)) {
-                        value = value != null && value.length() > 10 ? value.substring(0, 10) + "..." : value;
-                    }
-                    paramLog.append(key).append("=").append(value).append("&");
-                }
-            });
-            log.info("네이버 토큰 요청 URL: {}, 파라미터: {}", requestUrl.toString(), paramLog.toString());
+            // client_secret·인가 code·토큰은 일부·길이도 로그에 남기지 않는다.
+            log.info("네이버 액세스 토큰 획득 시도: client_id={}, redirect_uri={}, codePresent={}",
+                    clientId, redirectUriToUse, StringUtils.hasText(code));
             
             HttpEntity<MultiValueMap<String, String>> entity = new HttpEntity<>(params, headers);
             
@@ -210,13 +188,10 @@ public class NaverOAuth2ServiceImpl extends AbstractOAuth2Service {
                 throw new RuntimeException("네이버 액세스 토큰을 가져올 수 없습니다. 네트워크 에러: " + e.getMessage(), e);
             }
             
-            log.info("네이버 토큰 응답 상태: {}, 헤더: {}", response.getStatusCode(), response.getHeaders());
+            log.info("네이버 토큰 응답 상태: {}, redirect_uri={}", response.getStatusCode(), redirectUriToUse);
             
+            // 응답 본문(access_token·refresh_token 포함)은 로그에 남기지 않는다.
             Map<String, Object> tokenInfo = response.getBody();
-            
-            // 응답 본문 전체 로깅 (디버깅용)
-            log.info("네이버 토큰 응답 본문: {}", tokenInfo);
-            log.info("네이버 토큰 요청 시 사용한 redirect_uri: {}", redirectUriToUse);
             
             if (tokenInfo == null) {
                 log.error("네이버 토큰 응답이 null 입니다. status={}, headers={}", response.getStatusCode(), response.getHeaders());
@@ -226,13 +201,13 @@ public class NaverOAuth2ServiceImpl extends AbstractOAuth2Service {
             if (tokenInfo.containsKey("error")) {
                 String error = (String) tokenInfo.getOrDefault("error", "");
                 String errorDescription = (String) tokenInfo.getOrDefault("error_description", "");
-                log.error("네이버 OAuth2 에러 응답: error={}, description={}, redirect_uri={}, raw={}", 
-                        error, errorDescription, redirectUriToUse, tokenInfo);
+                log.error("네이버 OAuth2 에러 응답: error={}, description={}, redirect_uri={}",
+                        error, errorDescription, redirectUriToUse);
                 throw new RuntimeException("네이버 액세스 토큰을 가져올 수 없습니다. (" + error + ": " + errorDescription + ")");
             }
             
             if (!tokenInfo.containsKey("access_token")) {
-                log.error("네이버 토큰 응답에 access_token이 없습니다: {}", tokenInfo);
+                log.error("네이버 토큰 응답에 access_token이 없습니다: keys={}", tokenInfo.keySet());
                 throw new RuntimeException("네이버 액세스 토큰을 가져올 수 없습니다.");
             }
             

@@ -21,6 +21,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestTemplate;
+import org.springframework.util.StringUtils;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 
@@ -72,10 +73,10 @@ public class GoogleOAuth2ServiceImpl extends AbstractOAuth2Service {
     
     @PostConstruct
     public void init() {
-        log.info("Google OAuth2 설정 로드: clientId={}, clientSecret={} (길이: {}), redirectUri={}", 
-                clientId != null ? clientId.substring(0, Math.min(10, clientId.length())) + "..." : "null",
-                clientSecret != null ? (clientSecret.length() > 5 ? clientSecret.substring(0, 5) + "..." : "***") : "null",
-                clientSecret != null ? clientSecret.length() : 0,
+        // 비밀값은 일부·길이도 로그에 남기지 않는다(설정 여부만).
+        log.info("Google OAuth2 설정 로드: clientIdConfigured={}, clientSecretConfigured={}, redirectUri={}",
+                StringUtils.hasText(clientId),
+                StringUtils.hasText(clientSecret),
                 redirectUri);
     }
 

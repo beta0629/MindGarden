@@ -36,7 +36,7 @@ const debugSessionId = (label) => {
     return;
   }
   const currentSession = SessionManager.getState().sessionId;
-  console.log(`${label}:`, currentSession ? `${currentSession.substring(0, 10)}... (길이: ${currentSession.length})` : '없음');
+  console.log(`${label}:`, currentSession ? '존재' : '없음');
 };
 
 /**
@@ -208,7 +208,7 @@ export const naverLogin = async () => {
       throw new Error('네이버 로그인 응답에서 accessToken을 찾을 수 없습니다.');
     }
     
-    console.log(`${platform} - ✅ 네이버 accessToken 획득:`, accessToken.substring(0, 20) + '...');
+    console.log(`${platform} - ✅ 네이버 accessToken 획득:`, '존재');
     
     // 네이버 프로필 정보 가져오기 (accessToken 사용)
     let userId = null;
@@ -412,7 +412,6 @@ export const handleOAuthCallback = async (url) => {
           try {
             sessionId = decodeURIComponent(match[1]);
             console.log(`${logPrefix} - 🔧 정규식으로 sessionId 추출 성공:`, sessionId);
-            console.log(`${logPrefix} - sessionId 길이:`, sessionId.length);
             // params에 강제로 추가
             params.set('sessionId', sessionId);
             break;
@@ -434,7 +433,7 @@ export const handleOAuthCallback = async (url) => {
       success, 
       provider, 
       userId, 
-      sessionId: sessionId ? `${sessionId.substring(0, 10)}... (길이: ${sessionId.length})` : '없음' 
+      sessionId: sessionId ? '존재' : '없음' 
     });
     
     // iOS 전용: sessionId 상세 확인
@@ -480,7 +479,6 @@ export const handleOAuthCallback = async (url) => {
         finalSessionId = finalSessionId.trim();
         await SessionManager.setSession({ sessionId: finalSessionId });
         console.log(`${logPrefix} - ✅ Deep Link에서 받은 세션 ID 저장:`, finalSessionId);
-        console.log(`${logPrefix} - 세션 ID 길이:`, finalSessionId.length);
 
         if (isIOS) {
           debugSessionId(`${logPrefix} - 📦 세션 ID 저장 확인`);
@@ -495,7 +493,7 @@ export const handleOAuthCallback = async (url) => {
       const requestSessionId = params.get('sessionId') || sessionId;
       
       console.log(`${logPrefix} - 📤 /api/auth/oauth2/callback 호출 시작`);
-      console.log(`${logPrefix} - 📤 요청 데이터:`, { provider, userId, sessionId: requestSessionId ? `${requestSessionId.substring(0, 10)}...` : '없음' });
+      console.log(`${logPrefix} - 📤 요청 데이터:`, { provider, userId, sessionId: requestSessionId ? '존재' : '없음' });
       
       // iOS 전용: AsyncStorage에서 저장된 세션 ID 확인
       if (isIOS) {
@@ -512,7 +510,7 @@ export const handleOAuthCallback = async (url) => {
       });
       
       console.log(`${logPrefix} - 📊 백엔드 OAuth2 콜백 응답:`, response);
-      console.log(`${logPrefix} - 📊 응답 세션 ID:`, response?.sessionId ? `${response.sessionId.substring(0, 10)}...` : '없음');
+      console.log(`${logPrefix} - 📊 응답 세션 ID:`, response?.sessionId ? '존재' : '없음');
       
       if (response && response.success) {
         // 세션 ID 저장 (API 응답에서 받은 것 우선, 없으면 Deep Link에서 받은 것 사용)

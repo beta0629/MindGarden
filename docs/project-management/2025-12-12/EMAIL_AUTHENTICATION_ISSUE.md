@@ -13,7 +13,7 @@
 
 ### 현재 설정
 - **MAIL_USERNAME**: `mindgarden1013@gmail.com`
-- **MAIL_PASSWORD**: `pvvlfwygmbrsfqcb` (coreSolution 계정으로 재생성)
+- **MAIL_PASSWORD**: `[REDACTED] (GitHub Secret 참조)` (coreSolution 계정으로 재생성)
 - **MAIL_HOST**: `smtp.gmail.com`
 - **MAIL_PORT**: `587`
 
@@ -25,7 +25,7 @@
 
 2. **비밀번호 전달 확인**:
    - 프로세스 정보에서 비밀번호가 전달되고 있음 확인
-   - `-Dspring.mail.password=pvvlfwygmbrsfqcb` (따옴표 없이 정상 전달)
+   - `-Dspring.mail.password=[REDACTED] (GitHub Secret 참조)` (따옴표 없이 정상 전달)
 
 ---
 

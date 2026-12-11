@@ -89,7 +89,7 @@ isDevelopment: true
         enabled: true  # OAuth2 활성화 ✅
         kakao:
           client-id: "cbb457cfb5f9351fd495be4af2b11a34"
-          client-secret: "LH53SXuqZk7iEVeDkKfQuKxW0sdxYmEG"
+          client-secret: "[REDACTED] (GitHub Secret 참조)"
           redirect-uri: "http://localhost:8080/api/auth/kakao/callback"
         naver:
           client-id: "vTKNlxYKIfo1uCCXaDfk"

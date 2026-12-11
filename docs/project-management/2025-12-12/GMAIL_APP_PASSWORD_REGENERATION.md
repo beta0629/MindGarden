@@ -25,7 +25,7 @@
 4. **앱 선택**: "메일"
 5. **기기 선택**: "기타(맞춤 이름)" → "MindGarden Dev Server" 입력
 6. **생성** 클릭
-7. **16자리 비밀번호 복사** (공백 없이 표시됨, 예: `abcd efgh ijkl mnop` → `abcdefghijklmnop`)
+7. **16자리 비밀번호 복사** (공백 없이 표시됨, 예: `[REDACTED] (GitHub Secret 참조)` → `[REDACTED] (GitHub Secret 참조)`)
 
 ---
 
@@ -60,9 +60,9 @@ sudo journalctl -u mindgarden-dev.service -f | grep -E '이메일|email|Mail'
 ## ⚠️ 중요 사항
 
 ### 비밀번호 형식
-- ✅ **올바른 형식**: `MAIL_PASSWORD="abcdefghijklmnop"` (따옴표 포함, 공백 없음)
-- ❌ **잘못된 형식**: `MAIL_PASSWORD=abc def ghi jkl` (공백 포함)
-- ❌ **잘못된 형식**: `MAIL_PASSWORD=abcdefghijklmnop` (따옴표 없음, 공백 포함 시 문제)
+- ✅ **올바른 형식**: `MAIL_PASSWORD="[REDACTED] (GitHub Secret 참조)"` (따옴표 포함, 공백 없음)
+- ❌ **잘못된 형식**: `MAIL_PASSWORD=[REDACTED] (GitHub Secret 참조)` (공백 포함)
+- ❌ **잘못된 형식**: `MAIL_PASSWORD=[REDACTED] (GitHub Secret 참조)` (따옴표 없음, 공백 포함 시 문제)
 
 ### 보안
 - 앱 비밀번호는 절대 Git에 커밋하지 않음

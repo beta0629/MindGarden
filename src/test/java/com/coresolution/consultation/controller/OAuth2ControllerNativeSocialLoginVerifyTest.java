@@ -11,14 +11,18 @@ import java.util.HashMap;
 import java.util.Map;
 
 import com.coresolution.consultation.constant.oauth.OAuth2UserFacingMessages;
+import com.coresolution.consultation.dto.OAuthExistingUserResolution;
 import com.coresolution.consultation.dto.SocialUserInfo;
 import com.coresolution.consultation.integration.oauth.NativeSocialTokenRejectedException;
 import com.coresolution.consultation.integration.oauth.NativeSocialTokenVerifier;
 import com.coresolution.consultation.service.OAuth2FactoryService;
 import com.coresolution.consultation.service.impl.GoogleOAuth2ServiceImpl;
 import com.coresolution.consultation.service.impl.KakaoOAuth2ServiceImpl;
+import com.coresolution.consultation.util.SocialSignupVerifiedIdentity;
+import com.coresolution.core.context.TenantContextHolder;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -135,5 +139,47 @@ class OAuth2ControllerNativeSocialLoginVerifyTest {
         assertThat(res.getStatusCode().value()).isEqualTo(400);
         assertThat(res.getBody()).containsEntry("message", OAuth2UserFacingMessages.MSG_UNSUPPORTED_SOCIAL_PLATFORM);
         verify(oauth2FactoryService, never()).getOAuth2Service(anyString());
+    }
+
+    @AfterEach
+    void clearTenant() {
+        TenantContextHolder.clear();
+    }
+
+    @Test
+    @DisplayName("Kakao 신규 사용자: 서버 검증 신원(token_info 회원번호)만 세션에 기록 — 가입 단계 대조용")
+    void kakao_newUser_recordsServerVerifiedIdentityInSession() {
+        TenantContextHolder.setTenantId("tenant-native-signup");
+        KakaoOAuth2ServiceImpl kakao = mock(KakaoOAuth2ServiceImpl.class);
+        when(oauth2FactoryService.getOAuth2Service("KAKAO")).thenReturn(kakao);
+        when(kakao.getProviderName()).thenReturn("KAKAO");
+        when(nativeSocialTokenVerifier.verifyKakaoAccessToken("tok")).thenReturn("42");
+        when(kakao.getUserInfo("tok")).thenReturn(SocialUserInfo.builder().providerUserId("42").build());
+        when(kakao.resolveExistingUserForSocialLinkOrLogin(org.mockito.ArgumentMatchers.any()))
+                .thenReturn(OAuthExistingUserResolution.builder().build());
+        MockHttpSession session = new MockHttpSession();
+
+        ResponseEntity<Map<String, Object>> res = controller.socialLoginWithAccessToken(
+                body("KAKAO", "tok", null), new MockHttpServletRequest(), new MockHttpServletResponse(), session);
+
+        assertThat(res.getBody()).containsEntry("requiresSignup", true);
+        assertThat(SocialSignupVerifiedIdentity.matches(session, "KAKAO", "42")).isTrue();
+        assertThat(SocialSignupVerifiedIdentity.matches(session, "KAKAO", "43")).isFalse();
+    }
+
+    @Test
+    @DisplayName("토큰 거부(401) 시 세션에 검증 신원을 기록하지 않는다")
+    void rejectedToken_doesNotRecordIdentity() {
+        TenantContextHolder.setTenantId("tenant-native-signup");
+        KakaoOAuth2ServiceImpl kakao = mock(KakaoOAuth2ServiceImpl.class);
+        when(oauth2FactoryService.getOAuth2Service("KAKAO")).thenReturn(kakao);
+        when(nativeSocialTokenVerifier.verifyKakaoAccessToken("bad"))
+                .thenThrow(new NativeSocialTokenRejectedException("KAKAO", "app_id_mismatch"));
+        MockHttpSession session = new MockHttpSession();
+
+        controller.socialLoginWithAccessToken(body("KAKAO", "bad", null), new MockHttpServletRequest(),
+                new MockHttpServletResponse(), session);
+
+        assertThat(session.getAttribute(SocialSignupVerifiedIdentity.SESSION_ATTR)).isNull();
     }
 }

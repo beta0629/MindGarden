@@ -323,11 +323,7 @@ const ConsultantComprehensiveManagement = ({ embedded = false, initialOpenUserId
                     tenantIdTrimmed === 'tenant-unknown' || tenantIdTrimmed === 'tenant-default';
                 
                 if (isInvalidDefault) {
-                    console.warn('⚠️ 상담사 목록 로딩: tenantId 없음, 재시도 대기...', {
-                        userId: user?.id,
-                        email: user?.email,
-                        role: user?.role
-                    });
+                    console.warn('⚠️ 상담사 목록 로딩: tenantId 없음, 재시도 대기...', { userId: user?.id, role: user?.role });
                     
                     // 조금 더 기다린 후 재시도
                     await new Promise(resolve => setTimeout(resolve, 500));

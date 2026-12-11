@@ -126,7 +126,7 @@ public class SalaryBatchController {
                 ));
             }
             
-            log.info("🚀 현재 달 급여 배치 실행: 사용자={}", currentUser.getName());
+            log.info("🚀 현재 달 급여 배치 실행");
             
             // 현재 달 배치 실행
             SalaryBatchService.BatchResult result = salaryBatchService.executeCurrentMonthBatch();

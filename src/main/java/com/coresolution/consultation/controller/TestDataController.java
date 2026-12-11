@@ -246,7 +246,7 @@ public class TestDataController {
             Client client = existingClient.get();
             result.put("client", client);
             result.put("clientReused", true);
-            log.info("✅ 기존 내담자 재사용 (비밀번호 미변경): {}", client.getName());
+            log.info("✅ 기존 내담자 재사용 (비밀번호 미변경)");
             return client;
         }
 
@@ -280,7 +280,7 @@ public class TestDataController {
         Client client = adminService.registerClient(clientDto);
         result.put("client", client);
         result.put("clientReused", false);
-        log.info("✅ 내담자 생성 완료: {}", client.getName());
+        log.info("✅ 내담자 생성 완료");
         return client;
     }
 
@@ -325,14 +325,14 @@ public class TestDataController {
             return forbidden;
         }
 
-        log.info("🧪 추가 내담자 등록: {}", request.getName());
+        log.info("🧪 추가 내담자 등록");
 
         try {
             if (request.getEmail() != null && findExistingUserByEmail(request.getEmail()).isPresent()) {
                 return ResponseEntity.status(409).body(Map.of("error", EMAIL_EXISTS_MESSAGE));
             }
             Client client = adminService.registerClient(request);
-            log.info("✅ 추가 내담자 등록 완료: {}", client.getName());
+            log.info("✅ 추가 내담자 등록 완료");
             return ResponseEntity.ok(client);
         } catch (Exception e) {
             log.error("❌ 추가 내담자 등록 실패: {}", e.getMessage(), e);
@@ -444,7 +444,7 @@ public class TestDataController {
             log.info("🔍 ClientRepository에서 조회된 내담자 수: {}", existingClients.size());
             if (!existingClients.isEmpty()) {
                 var client = existingClients.get(0);
-                log.info("🔍 기존 내담자 정보: ID={}, Name={}", client.getId(), client.getName());
+                log.info("🔍 기존 내담자 정보: ID={}", client.getId());
                 return ResponseEntity.ok(Map.of(
                         "success", true,
                         "message", "내담자가 이미 존재합니다.",
@@ -635,7 +635,7 @@ public class TestDataController {
 
             User consultant = adminService.registerConsultant(consultantRequest);
 
-            log.info("✅ 테스트용 상담사 생성 완료: ID={}, 이름={}", consultant.getId(), consultant.getName());
+            log.info("✅ 테스트용 상담사 생성 완료: ID={}", consultant.getId());
 
             return ResponseEntity.ok(Map.of(
                     "success", true,

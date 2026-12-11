@@ -215,7 +215,7 @@ public class MyPageServiceImpl implements MyPageService {
             try {
                 String encryptedName = encryptionUtil.encrypt(request.getName());
                 user.setName(encryptedName);
-                log.info("이름 암호화 완료: {} -> {}", request.getName(), encryptedName);
+                log.info("이름 암호화 완료");
             } catch (Exception e) {
                 log.error("이름 암호화 실패: {}", e.getMessage());
                 user.setName(request.getName());
@@ -231,7 +231,7 @@ public class MyPageServiceImpl implements MyPageService {
             try {
                 String encryptedPhone = encryptionUtil.encrypt(request.getPhone());
                 user.setPhone(encryptedPhone);
-                log.info("전화번호 암호화 완료: {} -> {}", request.getPhone(), encryptedPhone);
+                log.info("전화번호 암호화 완료");
             } catch (Exception e) {
                 log.error("전화번호 암호화 실패: {}", e.getMessage());
                 user.setPhone(request.getPhone());

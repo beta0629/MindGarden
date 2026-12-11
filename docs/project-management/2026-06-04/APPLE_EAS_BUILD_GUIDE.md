@@ -66,9 +66,8 @@ eas env:list --environment production
 |---|---|
 | `KAKAO_APP_KEY` | 운영 카카오 네이티브 앱 키 |
 | `EXPO_PUBLIC_NAVER_CLIENT_ID` | 네이버 클라이언트 ID |
-| `EXPO_PUBLIC_NAVER_CLIENT_SECRET` | 네이버 클라이언트 시크릿 |
 | `NAVER_CLIENT_ID` | 동일값 (네이티브 플러그인용) |
-| `NAVER_CLIENT_SECRET` | 동일값 |
+| `NAVER_CLIENT_SECRET` | 네이버 클라이언트 시크릿 — 빌드·네이티브 전용(visibility secret). `EXPO_PUBLIC_NAVER_CLIENT_SECRET` 은 사용하지 않음(있으면 삭제) |
 | `EXPO_PUBLIC_TOSS_PAYMENTS_CLIENT_KEY` | 토스 결제 |
 | `EXPO_PUBLIC_TOSS_PAYMENT_SUCCESS_URL` | |
 | `EXPO_PUBLIC_TOSS_PAYMENT_FAIL_URL` | |

@@ -54,7 +54,6 @@ jest.mock('expo-constants', () => ({
     expoConfig: {
       extra: {
         naverClientId: 'test-naver-client-id',
-        naverClientSecret: 'test-naver-client-secret',
       },
     },
   },

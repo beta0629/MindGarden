@@ -367,6 +367,8 @@ export type DuplicateLoginRetryOutcome =
   | { kind: 'error'; message: string };
 
 let naverInitialized = false;
+/** 빈 값 = 네이티브(빌드 주입) Client Secret 사용. patches/@react-native-seoul+naver-login 와 계약. */
+const NAVER_NATIVE_HELD_CONSUMER_SECRET = '';
 
 const AUTH_SERVICE_SOCIAL_LOGIN_LOG_PREFIX = '[AuthService][social-login]';
 
@@ -832,26 +834,32 @@ function readSignupErrorMessage(err: unknown): string {
   return '회원가입 요청에 실패했습니다.';
 }
 
+/**
+ * 네이버 SDK 초기화 — JS 는 Client ID(공개 값)만 전달한다.
+ *
+ * <p>Client Secret 은 JS·`extra`·번들에 두지 않는다. 빈 문자열을 넘기면 패치된
+ * `@react-native-seoul/naver-login` 네이티브 모듈이 빌드 시 주입된 네이티브 값
+ * (Android `naver_client_secret` 문자열 리소스 / iOS Info.plist `NAVER_CLIENT_SECRET`)을 사용한다.
+ * 주입은 `plugins/withNaverNativeClientSecret` 가 담당한다.</p>
+ */
 const initializeNaverSDK = () => {
   if (naverInitialized) return;
   if (NativeModules.RNNaverLogin == null) {
     return;
   }
 
-  const extra = Constants.expoConfig?.extra as
-    | { naverClientId?: string; naverClientSecret?: string }
-    | undefined;
+  const extra = Constants.expoConfig?.extra as { naverClientId?: string } | undefined;
   const consumerKey = (
     extra?.naverClientId ??
     process.env.EXPO_PUBLIC_NAVER_CLIENT_ID ??
     ''
   ).trim();
-  const consumerSecret = (
-    extra?.naverClientSecret ??
-    process.env.EXPO_PUBLIC_NAVER_CLIENT_SECRET ??
-    ''
-  ).trim();
   const appName = 'MindGardenMobileApp';
+
+  if (!consumerKey) {
+    console.warn('[AuthService] 네이버 SDK: consumerKey 비어 있음 — app.config extra 확인');
+    return;
+  }
 
   const initConfig: {
     appName: string;
@@ -861,16 +869,12 @@ const initializeNaverSDK = () => {
   } = {
     appName,
     consumerKey,
-    consumerSecret,
+    /** 네이티브 보관 값 사용 신호 — JS 에서는 secret 을 읽지 않는다 */
+    consumerSecret: NAVER_NATIVE_HELD_CONSUMER_SECRET,
   };
 
   if (Platform.OS === 'ios') {
     initConfig.serviceUrlSchemeIOS = 'naverMindGardenMobileApp';
-  }
-
-  if (!consumerKey || !consumerSecret) {
-    console.warn('[AuthService] 네이버 SDK: consumerKey/Secret 비어 있음 — app.config extra 확인');
-    return;
   }
 
   NaverLogin.initialize(initConfig);

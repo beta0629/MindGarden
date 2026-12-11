@@ -67,8 +67,8 @@ const LoginScreen = () => {
   // 로그인 성공 후 처리 로직
   const handleLoginSuccess = async (user, accessToken, refreshToken, sessionId = null) => {
     console.log('🔑 토큰 확인:', {
-      accessToken: accessToken ? `존재 (길이: ${accessToken.length})` : '없음',
-      refreshToken: refreshToken ? `존재 (길이: ${refreshToken.length})` : '없음',
+      accessToken: accessToken ? '존재' : '없음',
+      refreshToken: refreshToken ? '존재' : '없음',
       user: user ? `존재 (ID: ${user.id})` : '없음'
     });
 

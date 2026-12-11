@@ -411,7 +411,7 @@ export const handleOAuthCallback = async (url) => {
         if (match && match[1]) {
           try {
             sessionId = decodeURIComponent(match[1]);
-            console.log(`${logPrefix} - 🔧 정규식으로 sessionId 추출 성공:`, sessionId);
+            console.log(`${logPrefix} - 🔧 정규식으로 sessionId 추출 성공:`, '***');
             // params에 강제로 추가
             params.set('sessionId', sessionId);
             break;
@@ -425,7 +425,7 @@ export const handleOAuthCallback = async (url) => {
       }
       
       if (!sessionId) {
-        console.error(`${logPrefix} - ❌ sessionId를 찾을 수 없습니다! URL 전체:`, url);
+        console.error(`${logPrefix} - ❌ sessionId를 찾을 수 없습니다!`);
       }
     }
     
@@ -438,8 +438,8 @@ export const handleOAuthCallback = async (url) => {
     
     // iOS 전용: sessionId 상세 확인
     if (isIOS && sessionId) {
-      console.log(`${logPrefix} - ✅ sessionId 파싱 성공:`, sessionId);
-      console.log(`${logPrefix} - sessionId 전체:`, sessionId);
+      console.log(`${logPrefix} - ✅ sessionId 파싱 성공:`, '***');
+      console.log(`${logPrefix} - sessionId: ***`);
     }
     
     if (error) {
@@ -478,7 +478,7 @@ export const handleOAuthCallback = async (url) => {
       if (finalSessionId) {
         finalSessionId = finalSessionId.trim();
         await SessionManager.setSession({ sessionId: finalSessionId });
-        console.log(`${logPrefix} - ✅ Deep Link에서 받은 세션 ID 저장:`, finalSessionId);
+        console.log(`${logPrefix} - ✅ Deep Link에서 받은 세션 ID 저장`);
 
         if (isIOS) {
           debugSessionId(`${logPrefix} - 📦 세션 ID 저장 확인`);

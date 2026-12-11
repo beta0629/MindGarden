@@ -8,7 +8,6 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Base64;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -102,6 +101,8 @@ public class OAuth2Controller extends BaseApiController {
      */
     private final com.coresolution.consultation.service.OAuthWebSessionExchangeCodeService
             oauthWebSessionExchangeCodeService;
+    /** OAuth state tenant 구간 HMAC 서명·검증 (위변조 state 로 다른 테넌트 로그인 차단). */
+    private final com.coresolution.core.security.OAuthStateSigner oauthStateSigner;
 
     /**
      * OAuth 콜백 tenant 미해결 분기 카운터 이름 (P3 진단). 태그: provider, reason.
@@ -916,9 +917,9 @@ public class OAuth2Controller extends BaseApiController {
      * TenantContextHolder
      */
     private String resolveTenantIdForRedirect(HttpSession session, String state) {
-        // 1) state에서 tenantId 디코딩 (형식: {base64TenantId}.{nonce})
+        // 1) 서명 검증된 state 에서만 tenantId 사용 (위변조 state 는 무시)
         String normalized = normalizeOAuth2StateQueryValue(state);
-        OAuthCompositeState parsed = parseCompositeOAuthState(normalized);
+        OAuthCompositeState parsed = parseCompositeOAuthState(normalized, oauthStateSigner);
         if (parsed.tenantId != null && !parsed.tenantId.isEmpty()) {
             return parsed.tenantId;
         }
@@ -984,101 +985,65 @@ public class OAuth2Controller extends BaseApiController {
     }
 
     /**
-     * authorize 단계에서 붙인 URL-safe Base64 테넌트 접두를 디코드한다. URL-safe 실패 시 표준 Base64+패딩을 시도한다.
+     * OAuth state 파싱 결과.
      *
-     * @param encodedSegment 첫 '.' 앞 구간
-     * @return UTF-8 원시 바이트 디코드 결과
-     */
-    static byte[] decodeOAuthStateTenantSegment(String encodedSegment) {
-        if (encodedSegment == null || encodedSegment.isEmpty()) {
-            throw new IllegalArgumentException("empty segment");
-        }
-        String norm = encodedSegment.trim().replace(' ', '+');
-        try {
-            return Base64.getUrlDecoder().decode(norm);
-        } catch (IllegalArgumentException ignored) {
-            String std = norm.replace('-', '+').replace('_', '/');
-            int pad = (4 - std.length() % 4) % 4;
-            StringBuilder sb = new StringBuilder(std);
-            for (int i = 0; i < pad; i++) {
-                sb.append('=');
-            }
-            return Base64.getDecoder().decode(sb.toString());
-        }
-    }
-
-    /**
-     * OAuth state (복합: base64url(tenant).nonce 또는 nonce 단일) 파싱 결과.
-     *
-     * @param tenantId 복합 형식에서만 비어 있지 않음
-     * @param nonceOrFull 복합 성공 시 dot 뒤 nonce, 그 외에는 정규화된 전체 state
+     * @param tenantId 서명 검증을 통과한 복합 state 에서만 비어 있지 않음
+     * @param nonceOrFull 서명 state 는 nonce, 단일 nonce state 는 정규화된 전체 state
+     * @param tampered tenant 구간이 있으나 서명·형식·만료 검증 실패(위변조·구형식)
      */
     static final class OAuthCompositeState {
         final String tenantId;
         final String nonceOrFull;
+        final boolean tampered;
 
-        OAuthCompositeState(String tenantId, String nonceOrFull) {
+        OAuthCompositeState(String tenantId, String nonceOrFull, boolean tampered) {
             this.tenantId = tenantId;
             this.nonceOrFull = nonceOrFull;
+            this.tampered = tampered;
         }
     }
 
     /**
-     * Naver/Kakao 등에서 공통으로 쓰는 {@code {base64url(tenant)}.{nonce}} state 파싱.
+     * {@link com.coresolution.core.security.OAuthStateSigner} 로 state 를 검증·파싱한다.
+     * tenant 구간이 있는 state 는 서명이 맞을 때만 tenantId 를 돌려주고, 아니면 {@code tampered=true}.
      *
      * @param state {@link #normalizeOAuth2StateQueryValue(String)} 적용 권장
-     * @return tenant 미디코드 시 tenantId 는 null, nonceOrFull 은 판단용 전체 문자열
+     * @param signer state 서명기
+     * @return 파싱 결과
      */
-    static OAuthCompositeState parseCompositeOAuthState(String state) {
+    static OAuthCompositeState parseCompositeOAuthState(String state,
+            com.coresolution.core.security.OAuthStateSigner signer) {
         String normalized = normalizeOAuth2StateQueryValue(state);
-        if (normalized == null || normalized.isEmpty()) {
-            return new OAuthCompositeState(null, null);
-        }
-        if (!normalized.contains(".")) {
-            return new OAuthCompositeState(null, normalized);
-        }
-        String[] parts = normalized.split("\\.", 2);
-        if (parts.length != 2 || parts[0].isEmpty()) {
-            return new OAuthCompositeState(null, normalized);
-        }
-        try {
-            byte[] raw = decodeOAuthStateTenantSegment(parts[0]);
-            String tenant = new String(raw, StandardCharsets.UTF_8).trim();
-            if (tenant.isEmpty()) {
-                return new OAuthCompositeState(null, normalized);
-            }
-            return new OAuthCompositeState(tenant, parts[1]);
-        } catch (Exception e) {
-            return new OAuthCompositeState(null, normalized);
+        com.coresolution.core.security.OAuthStateSigner.Verification verification = signer.verify(normalized);
+        switch (verification.status()) {
+            case VALID:
+                return new OAuthCompositeState(verification.tenantId(), verification.nonce(), false);
+            case INVALID:
+                return new OAuthCompositeState(null, normalized, true);
+            default:
+                return new OAuthCompositeState(null, verification.nonce(), false);
         }
     }
 
     /**
-     * OAuth 콜백 CSRF: 세션의 state와 콜백 state 비교. 세션 소실({@code savedState==null})이면 통과.
-     * 인가 응답과 콜백 간 state 문자열이 미세하게 달라도 nonce 구간이 일치하면 허용한다.
+     * OAuth 콜백 CSRF: 세션의 state와 콜백 state 비교. 세션 소실({@code savedState==null})이면 통과(기존 정책 유지).
+     * 단, tenant 구간이 있는데 서명 검증에 실패한 state 는 세션 유무와 관계없이 거부한다.
+     * 인가 응답과 콜백 간 state 문자열이 미세하게 달라도 서명 state 의 nonce 구간이 일치하면 허용한다.
      */
     private static boolean prefixedOAuthSavedStateMatches(String savedState, String normalizedCallbackState,
             OAuthCompositeState parsed) {
+        if (parsed.tampered) {
+            return false;
+        }
         if (savedState == null) {
             return true;
         }
         if (normalizedCallbackState != null && savedState.equals(normalizedCallbackState)) {
             return true;
         }
-        if (parsed.tenantId != null) {
-            String nonce = parsed.nonceOrFull;
-            if (nonce != null && savedState.endsWith("." + nonce)) {
-                return true;
-            }
-            if (normalizedCallbackState != null && normalizedCallbackState.contains(".")
-                    && savedState.contains(".")) {
-                String cbNonce = normalizedCallbackState.split("\\.", 2)[1];
-                String savedNonce = savedState.split("\\.", 2)[1];
-                if (cbNonce.equals(savedNonce)) {
-                    return true;
-                }
-            }
-            return false;
+        if (parsed.tenantId != null && parsed.nonceOrFull != null) {
+            String[] savedParts = savedState.split("\\.", -1);
+            return savedParts.length > 1 && parsed.nonceOrFull.equals(savedParts[1]);
         }
         return false;
     }
@@ -1599,14 +1564,11 @@ public class OAuth2Controller extends BaseApiController {
                 }
             }
 
-            // state 생성: tenantId가 있으면 base64로 인코딩하여 포함 (세션/도메인에 의존하지 않도록)
+            // state 생성: tenantId 가 있으면 HMAC 서명 state(OAuthStateSigner), 없으면 단일 nonce
             String state = UUID.randomUUID().toString();
             if (tenantId != null && !tenantId.isEmpty()) {
-                String encodedTenantId = java.util.Base64.getUrlEncoder().withoutPadding()
-                        .encodeToString(tenantId.getBytes(StandardCharsets.UTF_8));
-                state = encodedTenantId + "." + state;
-                log.info("카카오 OAuth2 - state에 tenantId 인코딩: tenantId={}, encodedState={}", tenantId,
-                        state);
+                state = oauthStateSigner.mint(tenantId);
+                log.info("카카오 OAuth2 - 서명 state 발급: tenantId={}", tenantId);
                 // 호환성 유지: 세션에도 tenantId 저장
                 if (session != null) {
                     session.setAttribute("oauth2_tenant_id", tenantId);
@@ -1703,14 +1665,11 @@ public class OAuth2Controller extends BaseApiController {
                 }
             }
 
-            // state 생성: base64url(tenantId) + "." + UUID nonce — 카카오/네이버 공통 형식
+            // state 생성: tenantId 가 있으면 HMAC 서명 state(OAuthStateSigner), 없으면 단일 nonce
             String state = UUID.randomUUID().toString();
             if (tenantId != null && !tenantId.isEmpty()) {
-                String encodedTenantId = java.util.Base64.getUrlEncoder().withoutPadding()
-                        .encodeToString(tenantId.getBytes(StandardCharsets.UTF_8));
-                state = encodedTenantId + "." + state;
-                log.info("Google OAuth2 - state에 tenantId 인코딩: tenantId={}, encodedStateLen={}",
-                        tenantId, state.length());
+                state = oauthStateSigner.mint(tenantId);
+                log.info("Google OAuth2 - 서명 state 발급: tenantId={}", tenantId);
                 if (session != null) {
                     session.setAttribute("oauth2_tenant_id", tenantId);
                 }
@@ -1885,15 +1844,12 @@ public class OAuth2Controller extends BaseApiController {
                 }
             }
 
-            // state 생성: base64url(tenantId) + "." + UUID nonce — 카카오/네이버/구글 공통 형식.
+            // state 생성: tenantId 가 있으면 HMAC 서명 state(OAuthStateSigner), 없으면 단일 nonce
             String state = UUID.randomUUID().toString();
             String nonce = UUID.randomUUID().toString();
             if (tenantId != null && !tenantId.isEmpty()) {
-                String encodedTenantId = java.util.Base64.getUrlEncoder().withoutPadding()
-                        .encodeToString(tenantId.getBytes(StandardCharsets.UTF_8));
-                state = encodedTenantId + "." + state;
-                log.info("Apple OAuth2 - state에 tenantId 인코딩: tenantId={}, encodedStateLen={}",
-                        tenantId, state.length());
+                state = oauthStateSigner.mint(tenantId);
+                log.info("Apple OAuth2 - 서명 state 발급: tenantId={}", tenantId);
                 if (session != null) {
                     session.setAttribute("oauth2_tenant_id", tenantId);
                 }
@@ -2061,15 +2017,11 @@ public class OAuth2Controller extends BaseApiController {
                 }
             }
 
-            // state 생성: tenantId가 있으면 base64로 인코딩하여 포함 (세션과 무관하게 조회 가능)
+            // state 생성: tenantId 가 있으면 HMAC 서명 state(OAuthStateSigner), 없으면 단일 nonce
             String state = UUID.randomUUID().toString();
             if (tenantId != null && !tenantId.isEmpty()) {
-                // state에 tenantId를 base64로 인코딩하여 포함
-                String encodedTenantId = java.util.Base64.getUrlEncoder().withoutPadding()
-                        .encodeToString(tenantId.getBytes(StandardCharsets.UTF_8));
-                state = encodedTenantId + "." + state;
-                log.info("네이버 OAuth2 - state에 tenantId 인코딩: tenantId={}, encodedState={}", tenantId,
-                        state);
+                state = oauthStateSigner.mint(tenantId);
+                log.info("네이버 OAuth2 - 서명 state 발급: tenantId={}", tenantId);
             }
 
             session.setAttribute("oauth2_naver_state", state);
@@ -2214,7 +2166,7 @@ public class OAuth2Controller extends BaseApiController {
 
         String savedState = (String) session.getAttribute("oauth2_naver_state");
         String normalizedState = normalizeOAuth2StateQueryValue(state);
-        OAuthCompositeState compositeState = parseCompositeOAuthState(normalizedState);
+        OAuthCompositeState compositeState = parseCompositeOAuthState(normalizedState, oauthStateSigner);
         String stateBasedTenantId = compositeState.tenantId;
         log.info("네이버 OAuth2 콜백 - state 검증: savedStatePresent={}, stateLen={}, sessionId={}",
                 Boolean.valueOf(savedState != null), normalizedState != null ? normalizedState.length() : 0,
@@ -3159,7 +3111,7 @@ public class OAuth2Controller extends BaseApiController {
 
         String savedState = (String) session.getAttribute("oauth2_kakao_state");
         String normalizedKakaoState = normalizeOAuth2StateQueryValue(state);
-        OAuthCompositeState kakaoComposite = parseCompositeOAuthState(normalizedKakaoState);
+        OAuthCompositeState kakaoComposite = parseCompositeOAuthState(normalizedKakaoState, oauthStateSigner);
         String stateBasedTenantId = kakaoComposite.tenantId;
         log.info("카카오 OAuth2 콜백 - state 검증: savedStatePresent={}, stateLen={}, sessionId={}",
                 Boolean.valueOf(savedState != null),
@@ -3747,7 +3699,7 @@ public class OAuth2Controller extends BaseApiController {
 
         String savedState = (String) session.getAttribute("oauth2_google_state");
         String normalizedGoogleState = normalizeOAuth2StateQueryValue(state);
-        OAuthCompositeState googleComposite = parseCompositeOAuthState(normalizedGoogleState);
+        OAuthCompositeState googleComposite = parseCompositeOAuthState(normalizedGoogleState, oauthStateSigner);
         String stateBasedTenantId = googleComposite.tenantId;
         log.info("Google OAuth2 콜백 - state 검증: savedStatePresent={}, stateLen={}, sessionId={}",
                 Boolean.valueOf(savedState != null),
@@ -4283,7 +4235,7 @@ public class OAuth2Controller extends BaseApiController {
 
         String savedState = session != null ? (String) session.getAttribute("oauth2_apple_state") : null;
         String normalizedAppleState = normalizeOAuth2StateQueryValue(state);
-        OAuthCompositeState appleComposite = parseCompositeOAuthState(normalizedAppleState);
+        OAuthCompositeState appleComposite = parseCompositeOAuthState(normalizedAppleState, oauthStateSigner);
         String stateBasedTenantId = appleComposite.tenantId;
         log.info("Apple OAuth2 콜백 - state 검증: savedStatePresent={}, stateLen={}, sessionId={}",
                 Boolean.valueOf(savedState != null),

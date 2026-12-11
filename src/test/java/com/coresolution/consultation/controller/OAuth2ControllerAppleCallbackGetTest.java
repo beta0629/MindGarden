@@ -4,7 +4,6 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.util.Base64;
 import java.util.Optional;
 
 import com.coresolution.consultation.constant.oauth.OAuth2UserFacingMessages;
@@ -31,6 +30,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
+import com.coresolution.core.security.OAuthStateSigner;
+import org.mockito.Spy;
 
 /**
  * {@link OAuth2Controller#appleCallbackGet} P0 hotfix 단위 테스트 — Apple SIWA 콜백
@@ -72,6 +73,10 @@ class OAuth2ControllerAppleCallbackGetTest {
     @Mock private org.springframework.core.env.Environment environment;
     @Mock private com.coresolution.consultation.service.AppleSignInService appleSignInService;
 
+    @Spy
+    private OAuthStateSigner oauthStateSigner =
+            new OAuthStateSigner("unit-test-jwt-secret-for-oauth-state-minimum-32-chars");
+
     @InjectMocks
     private OAuth2Controller controller;
 
@@ -82,12 +87,10 @@ class OAuth2ControllerAppleCallbackGetTest {
     }
 
     /**
-     * state 형식: {@code base64url(tenantId)} + {@code .} + {@code nonce}
+     * 서버가 발급하는 서명 state(OAuthStateSigner). nonce 는 서명기가 매번 새로 만든다(라벨은 가독용).
      */
-    private static String buildCompositeState(String tenantId, String nonce) {
-        String encoded = Base64.getUrlEncoder().withoutPadding()
-                .encodeToString(tenantId.getBytes(StandardCharsets.UTF_8));
-        return encoded + "." + nonce;
+    private String buildCompositeState(String tenantId, String nonceLabel) {
+        return oauthStateSigner.mint(tenantId);
     }
 
     private MockHttpServletRequest tenantSubdomainRequest() {

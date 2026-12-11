@@ -5,7 +5,6 @@ import java.lang.reflect.Method;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.util.Base64;
 import java.util.Map;
 import java.util.Optional;
 
@@ -33,6 +32,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import com.coresolution.core.security.OAuthStateSigner;
+import org.mockito.Spy;
 
 /**
  * P0 핫픽스: Kakao OAuth authorize/callback {@code redirect_uri} 정합 + 빈 code 조기 차단.
@@ -67,6 +68,10 @@ class OAuth2ControllerKakaoRedirectUriHotfixTest {
     @Mock private org.springframework.core.env.Environment environment;
     @Mock private com.coresolution.consultation.service.AppleSignInService appleSignInService;
 
+    @Spy
+    private OAuthStateSigner oauthStateSigner =
+            new OAuthStateSigner("unit-test-jwt-secret-for-oauth-state-minimum-32-chars");
+
     @InjectMocks
     private OAuth2Controller controller;
 
@@ -84,10 +89,11 @@ class OAuth2ControllerKakaoRedirectUriHotfixTest {
         return (String) method.invoke(controller, request);
     }
 
-    private static String buildCompositeState(String tenantId, String nonce) {
-        String encoded = Base64.getUrlEncoder().withoutPadding()
-                .encodeToString(tenantId.getBytes(StandardCharsets.UTF_8));
-        return encoded + "." + nonce;
+    /**
+     * 서버가 발급하는 서명 state(OAuthStateSigner). nonce 는 서명기가 매번 새로 만든다(라벨은 가독용).
+     */
+    private String buildCompositeState(String tenantId, String nonceLabel) {
+        return oauthStateSigner.mint(tenantId);
     }
 
     /**

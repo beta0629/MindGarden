@@ -17,6 +17,8 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import com.coresolution.core.security.OAuthStateSigner;
+import org.mockito.Spy;
 
 /**
  * {@link OAuth2Controller#assertRegisteredCallbackUrl} 단위 테스트 — OAuth 4종(Naver/Kakao/Google/Apple)
@@ -58,6 +60,10 @@ class OAuth2ControllerRegisteredUrlsTest {
     @Mock private com.coresolution.core.repository.TenantRepository tenantRepository;
     @Mock private org.springframework.core.env.Environment environment;
     @Mock private com.coresolution.consultation.service.AppleSignInService appleSignInService;
+
+    @Spy
+    private OAuthStateSigner oauthStateSigner =
+            new OAuthStateSigner("unit-test-jwt-secret-for-oauth-state-minimum-32-chars");
 
     @InjectMocks
     private OAuth2Controller controller;

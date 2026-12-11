@@ -3,7 +3,6 @@ package com.coresolution.consultation.controller;
 import java.lang.reflect.Field;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -39,6 +38,7 @@ import ch.qos.logback.core.read.ListAppender;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
+import com.coresolution.core.security.OAuthStateSigner;
 
 /**
  * P3 진단 보강 — OAuth2 콜백 tenant_id 결락 분기의 ERROR→WARN 강등 + Micrometer Counter
@@ -78,6 +78,13 @@ class OAuth2ControllerTenantUnresolvedDiagnosticsTest {
 
     @Spy
     private MeterRegistry meterRegistry = new SimpleMeterRegistry();
+
+    /** OAuth state 서명기(테스트 키). */
+    static final OAuthStateSigner STATE_SIGNER =
+            new OAuthStateSigner("unit-test-jwt-secret-for-oauth-state-minimum-32-chars");
+
+    @Spy
+    private OAuthStateSigner oauthStateSigner = STATE_SIGNER;
 
     @InjectMocks
     private OAuth2Controller controller;
@@ -136,10 +143,8 @@ class OAuth2ControllerTenantUnresolvedDiagnosticsTest {
         return request;
     }
 
-    private static String composite(String tenant, String nonce) {
-        String enc = Base64.getUrlEncoder().withoutPadding()
-                .encodeToString(tenant.getBytes(StandardCharsets.UTF_8));
-        return enc + "." + nonce;
+    private static String composite(String tenant) {
+        return STATE_SIGNER.mint(tenant);
     }
 
     private double counterCount(String provider, String reason) {
@@ -182,8 +187,8 @@ class OAuth2ControllerTenantUnresolvedDiagnosticsTest {
     }
 
     @Test
-    @DisplayName("Google: state == \"garbage.uuid\" → reason=state_decode_failed")
-    void googleCallback_stateDecodeFailed_reasonStateDecodeFailed() {
+    @DisplayName("Google: state == \"garbage.uuid\" (서명 불일치) → 세션 없어도 보안 검증 실패, 토큰 교환 전 차단")
+    void googleCallback_stateDecodeFailed_rejectedAsTampered() {
         try {
             String state = "!!!notbase64!!!." + UUID.randomUUID();
             ResponseEntity<?> response = controller.googleCallback(
@@ -195,10 +200,10 @@ class OAuth2ControllerTenantUnresolvedDiagnosticsTest {
             String location = response.getHeaders().getFirst("Location");
             assertThat(location).contains("provider=GOOGLE");
             assertThat(location).contains(URLEncoder.encode(
-                    OAuth2UserFacingMessages.MSG_TENANT_NOT_REGISTERED, StandardCharsets.UTF_8));
+                    OAuth2UserFacingMessages.ERR_LOGIN_SECURITY_VERIFICATION_FAILED, StandardCharsets.UTF_8));
             assertThat(counterCount("GOOGLE",
                     OAuth2Controller.OAUTH2_TENANT_UNRESOLVED_REASON_STATE_DECODE_FAILED))
-                    .isEqualTo(1d);
+                    .isZero();
         } finally {
             detachAppender();
         }
@@ -251,8 +256,8 @@ class OAuth2ControllerTenantUnresolvedDiagnosticsTest {
     }
 
     @Test
-    @DisplayName("Apple: state == \"garbage.uuid\" → reason=state_decode_failed")
-    void appleCallback_stateDecodeFailed_reasonStateDecodeFailed() {
+    @DisplayName("Apple: state == \"garbage.uuid\" (서명 불일치) → 세션 없어도 보안 검증 실패, 토큰 교환 전 차단")
+    void appleCallback_stateDecodeFailed_rejectedAsTampered() {
         try {
             String state = "!!!badbase!!!." + UUID.randomUUID();
             ResponseEntity<?> response = controller.appleCallback(
@@ -261,9 +266,11 @@ class OAuth2ControllerTenantUnresolvedDiagnosticsTest {
                     sessionWithoutTenant());
 
             assertThat(response.getStatusCode().value()).isEqualTo(302);
+            assertThat(response.getHeaders().getFirst("Location")).contains(URLEncoder.encode(
+                    OAuth2UserFacingMessages.ERR_LOGIN_SECURITY_VERIFICATION_FAILED, StandardCharsets.UTF_8));
             assertThat(counterCount("APPLE",
                     OAuth2Controller.OAUTH2_TENANT_UNRESOLVED_REASON_STATE_DECODE_FAILED))
-                    .isEqualTo(1d);
+                    .isZero();
         } finally {
             detachAppender();
         }
@@ -296,7 +303,7 @@ class OAuth2ControllerTenantUnresolvedDiagnosticsTest {
     @DisplayName("Google: state == \"bWluZGdhcmRlbg.uuid\" (정상) → tenant 미해결 카운터 증가 0")
     void googleCallback_validComposite_doesNotIncrementUnresolvedCounter() {
         try {
-            String state = composite(TENANT_ID, UUID.randomUUID().toString());
+            String state = composite(TENANT_ID);
             // 후속 토큰 교환 단계는 OAuth2Service 가 mock 이라 사실상 no-op 또는 실패하지만,
             // 이 테스트는 "tenant 미해결 분기 미도달" 만 검증한다.
             try {
@@ -326,7 +333,7 @@ class OAuth2ControllerTenantUnresolvedDiagnosticsTest {
     @DisplayName("WARN 로그 진단 필드: stateEncodedPrefix · sessionIdMasked 노출 + 레벨이 WARN (ERROR 아님)")
     void googleCallback_warnLog_includesDiagnosticFields() {
         try {
-            String state = "!!!notbase64!!!." + UUID.randomUUID();
+            String state = UUID.randomUUID().toString();
             controller.googleCallback("g-code", state, null, null,
                     apexCallbackRequest("/api/v1/auth/google/callback"),
                     sessionWithoutTenant());
@@ -362,7 +369,7 @@ class OAuth2ControllerTenantUnresolvedDiagnosticsTest {
     @DisplayName("classifyOAuth2TenantUnresolvedReason: state==null + 세션 없음 → session_only_path_missing")
     void classifyReason_stateNullSessionMissing() {
         OAuth2Controller.OAuthCompositeState parsed =
-                OAuth2Controller.parseCompositeOAuthState(null);
+                OAuth2Controller.parseCompositeOAuthState(null, STATE_SIGNER);
         assertThat(OAuth2Controller.classifyOAuth2TenantUnresolvedReason(null, parsed, false))
                 .isEqualTo(OAuth2Controller
                         .OAUTH2_TENANT_UNRESOLVED_REASON_SESSION_ONLY_PATH_MISSING);
@@ -373,7 +380,7 @@ class OAuth2ControllerTenantUnresolvedDiagnosticsTest {
     void classifyReason_dotPresentDecodeFailed() {
         String s = "!!!notbase!!!." + UUID.randomUUID();
         OAuth2Controller.OAuthCompositeState parsed =
-                OAuth2Controller.parseCompositeOAuthState(s);
+                OAuth2Controller.parseCompositeOAuthState(s, STATE_SIGNER);
         assertThat(parsed.tenantId).isNull();
         assertThat(OAuth2Controller.classifyOAuth2TenantUnresolvedReason(s, parsed, true))
                 .isEqualTo(OAuth2Controller
@@ -385,7 +392,7 @@ class OAuth2ControllerTenantUnresolvedDiagnosticsTest {
     void classifyReason_noDot() {
         String s = UUID.randomUUID().toString();
         OAuth2Controller.OAuthCompositeState parsed =
-                OAuth2Controller.parseCompositeOAuthState(s);
+                OAuth2Controller.parseCompositeOAuthState(s, STATE_SIGNER);
         assertThat(OAuth2Controller.classifyOAuth2TenantUnresolvedReason(s, parsed, false))
                 .isEqualTo(OAuth2Controller.OAUTH2_TENANT_UNRESOLVED_REASON_STATE_MISSING);
     }

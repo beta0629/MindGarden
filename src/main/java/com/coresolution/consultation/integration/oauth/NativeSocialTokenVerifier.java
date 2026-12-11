@@ -27,6 +27,13 @@ import lombok.extern.slf4j.Slf4j;
  *   <li>Kakao: {@code /v1/user/access_token_info} 의 {@code app_id} 가 허용 목록에 있어야 한다.</li>
  *   <li>Google: {@code tokeninfo} 의 {@code aud}(access token 은 {@code aud}/{@code azp}) 가 허용 client id 여야 한다.</li>
  * </ul>
+ * 범위 밖(의도된 현재 상태):
+ * <ul>
+ *   <li>Naver: 공급자에 토큰 발급 앱(소유권)을 확인하는 API 가 없어 앱 소유권은 검증하지 않는다.</li>
+ *   <li>Google: aud 를 서버 {@code GOOGLE_CLIENT_ID}(+선택 추가 audience)와만 대조한다.
+ *       앱 {@code webClientId} 가 서버 {@code GOOGLE_CLIENT_ID} 와 같다고 가정한다.</li>
+ *   <li>Apple: 이 클래스·{@code /social-login} 을 거치지 않는다(400). 전용 Apple 라우트에서만 처리한다.</li>
+ * </ul>
  * 허용 값은 기존 설정(Google client id) 과 선택 설정(추가 audience·Kakao app id) 에서만 읽는다. 하드코딩 없음.
  *
  * @author MindGarden

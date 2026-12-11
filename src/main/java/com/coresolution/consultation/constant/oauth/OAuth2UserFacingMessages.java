@@ -64,6 +64,10 @@ public final class OAuth2UserFacingMessages {
 
     public static final String MSG_SIGNUP_REQUIRED = "간편 회원가입이 필요합니다.";
 
+    /** 서버가 검증한 소셜 신원과 가입 요청의 소셜 정보가 다르거나, 검증 기록이 없는 경우. */
+    public static final String MSG_SOCIAL_SIGNUP_IDENTITY_NOT_VERIFIED =
+            "소셜 계정 인증 정보를 확인할 수 없습니다. 소셜 로그인을 처음부터 다시 진행해 주세요.";
+
     public static final String MSG_USER_NOT_FOUND_USER_ID_FMT = "사용자를 찾을 수 없습니다: userId=%s";
 
     public static final String MSG_UNEXPECTED_ERROR_FMT = "예상치 못한 오류가 발생했습니다: %s";

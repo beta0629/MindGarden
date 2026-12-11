@@ -119,12 +119,12 @@ class SctTenantPublicUrlResolverTest {
     }
 
     @Test
-    @DisplayName("토큰·URL·SMS 본문 마스킹 — 앞 6자만 노출")
-    void maskingHelpers_keepTokenPrefixOnly() {
+    @DisplayName("토큰·URL·SMS 본문 마스킹 — 고정 마스크(접두·길이 비노출)")
+    void maskingHelpers_useFixedMask() {
         String maskedToken = SctTenantPublicUrlResolver.maskTokenForLog(RAW_TOKEN);
-        assertTrue(maskedToken.startsWith("abcdef"));
-        assertEquals(RAW_TOKEN.length(), maskedToken.length());
-        assertTrue(maskedToken.substring(6).chars().allMatch(c -> c == '*'));
+        assertEquals(SctTenantPublicUrlResolver.TOKEN_LOG_MASK, maskedToken);
+        assertTrue(!maskedToken.contains(RAW_TOKEN.substring(0, 3)));
+        assertEquals(maskedToken, SctTenantPublicUrlResolver.maskTokenForLog(RAW_TOKEN + "extra-length"));
 
         String absolute = "https://acme.dev.example.test/public/sct/" + RAW_TOKEN;
         String maskedUrl = SctTenantPublicUrlResolver.maskAbsoluteUrlForLog(absolute);

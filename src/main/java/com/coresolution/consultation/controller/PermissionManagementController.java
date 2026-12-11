@@ -56,7 +56,7 @@ public class PermissionManagementController extends BaseApiController {
     @GetMapping("/my-permissions")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getMyPermissions(HttpSession session) {
         log.info("🔍 권한 조회 API 호출 시작");
-        log.info("🔍 세션 ID: {}", session.getId());
+        log.info("🔍 세션 ID: ***");
         
         User currentUser = SessionUtils.getCurrentUser(session);
         log.info("🔍 세션에서 가져온 사용자: {}", currentUser != null ? EmailLogMasking.maskForLog(currentUser.getEmail()) : "null");

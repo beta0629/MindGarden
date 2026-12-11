@@ -61,6 +61,8 @@ public class SolapiSmsProvider implements SmsProvider {
         "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}");
     /** api_key·signature·salt 등 20자 이상 영숫자(시크릿 후보) 패턴. */
     private static final Pattern SECRET_LIKE_PATTERN = Pattern.compile("[A-Za-z0-9]{20,}");
+    /** 시크릿 유사 토큰 고정 마스크(길이·접두 비노출). */
+    private static final String SECRET_LIKE_MASK = "****";
 
     /** 직전 호출 실패 상세(상태코드 + 마스킹 본문). 호출 스레드 단위. */
     private static final ThreadLocal<String> LAST_ERROR_DETAIL = new ThreadLocal<>();
@@ -234,7 +236,7 @@ public class SolapiSmsProvider implements SmsProvider {
         StringBuilder secretBuf = new StringBuilder();
         while (secretMatcher.find()) {
             String token = secretMatcher.group();
-            String masked = token.length() <= 4 ? "****" : token.substring(0, 4) + "****";
+            String masked = SECRET_LIKE_MASK;
             secretMatcher.appendReplacement(secretBuf, Matcher.quoteReplacement(masked));
         }
         secretMatcher.appendTail(secretBuf);

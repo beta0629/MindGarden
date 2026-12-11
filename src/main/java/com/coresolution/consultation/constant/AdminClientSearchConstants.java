@@ -19,5 +19,4 @@ public final class AdminClientSearchConstants {
     /** 마스킹이 꺼진 환경에서도 전체 번호를 내보내지 않기 위한 접두 */
     public static final String MASKED_PHONE_PREFIX = "***-****-";
     public static final String PERMISSION_CLIENT_MANAGE = "CLIENT_MANAGE";
-    public static final String MSG_FORBIDDEN = "권한이 없습니다.";
 }

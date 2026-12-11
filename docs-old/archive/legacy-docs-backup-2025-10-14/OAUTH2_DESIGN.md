@@ -74,7 +74,7 @@ scope: profile_nickname,profile_image,account_email
 ### **Naver OAuth2**
 ```yaml
 client-id: vTKNlxYKIfo1uCCXaDfk
-client-secret: V_b3omW5pu
+client-secret: <NAVER_CLIENT_SECRET>
 redirect-uri: http://localhost:3000/oauth2/callback
 scope: profile_nickname,profile_image,account_email
 ```

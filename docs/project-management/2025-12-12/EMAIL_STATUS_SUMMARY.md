@@ -20,7 +20,7 @@
   - `MAIL_HOST=smtp.gmail.com`
   - `MAIL_PORT=587`
   - `MAIL_USERNAME=mindgarden1013@gmail.com`
-  - `MAIL_PASSWORD="ombe ansd pbcx wgrz"` (Gmail 앱 비밀번호)
+  - `MAIL_PASSWORD="<MAIL_APP_PASSWORD>"` (Gmail 앱 비밀번호)
 
 ### 시작 스크립트
 - ✅ `/opt/mindgarden/start.sh`에 이메일 환경 변수 export 추가됨
@@ -53,7 +53,7 @@ ssh root@beta0629.cafe24.com "journalctl -u mindgarden-dev.service --since '5 mi
 
 ### Gmail 앱 비밀번호
 - Gmail 앱 비밀번호는 16자리 문자열 (공백 포함)
-- 현재 설정: `"ombe ansd pbcx wgrz"` (따옴표 포함)
+- 현재 설정: `"<MAIL_APP_PASSWORD>"` (따옴표 포함)
 - 공백이 포함되어 있으므로 따옴표로 감싸야 함
 
 ### application-dev.yml 설정

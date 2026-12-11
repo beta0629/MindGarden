@@ -40,7 +40,7 @@ spring:
     host: smtp.gmail.com
     port: 587
     username: mindgarden1013@gmail.com
-    password: ombe ansd pbcx wgrz
+    password: ${MAIL_PASSWORD:}  # 필수: 환경 변수로 설정 (Gmail 앱 비밀번호 등 — 파일에 기재 금지)
     properties:
       mail:
         smtp:
@@ -89,15 +89,15 @@ spring:
 
 # JWT TTL SSOT — Access 1h / Refresh 7d (HttpSession 4h와 별개 — 세션 4h ≠ JWT 1h)
 jwt:
-  secret: ${JWT_SECRET:mindgarden-jwt-secret-key-2025-local-development-only}
+  secret: ${JWT_SECRET:}
   expiration: 3600000   # Access JWT 1시간 (밀리초)
   refresh-expiration: 604800000  # 7일 (밀리초)
 
 # 개인정보 암호화 설정
 encryption:
   personal-data:
-    key: ${PERSONAL_DATA_ENCRYPTION_KEY:mindgarden_encryption_key_2025_local_dev}
-    iv: ${PERSONAL_DATA_ENCRYPTION_IV:mindgarden_iv_2025_local}
+    key: ${PERSONAL_DATA_ENCRYPTION_KEY:}
+    iv: ${PERSONAL_DATA_ENCRYPTION_IV:}
     algorithm: AES-256
     transformation: AES/CBC/PKCS5Padding
 

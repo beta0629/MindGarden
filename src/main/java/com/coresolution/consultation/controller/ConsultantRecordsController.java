@@ -144,7 +144,8 @@ public class ConsultantRecordsController {
         }
         if (!SessionUtils.isAdmin(session) && !consultantId.equals(currentUser.getId())) {
             return ResponseEntity.status(403)
-                    .body(Map.of("success", false, "message", "본인의 상담일지만 조회할 수 있습니다."));
+                    .body(Map.of("success", false, "message",
+                            nonOwnerReadDenial(currentUser, "본인의 상담일지만 조회할 수 있습니다.")));
         }
         String tenantId = currentUser.getTenantId();
         if (tenantId == null || tenantId.trim().isEmpty()) {
@@ -299,7 +300,8 @@ public class ConsultantRecordsController {
         }
         if (!SessionUtils.isAdmin(session) && !consultantId.equals(currentUser.getId())) {
             return ResponseEntity.status(403)
-                    .body(Map.of("success", false, "message", "본인 담당 내담자만 조회할 수 있습니다."));
+                    .body(Map.of("success", false, "message",
+                            nonOwnerReadDenial(currentUser, "본인 담당 내담자만 조회할 수 있습니다.")));
         }
         String tenantId = currentUser.getTenantId();
         if (tenantId == null || tenantId.trim().isEmpty()) {
@@ -348,6 +350,12 @@ public class ConsultantRecordsController {
             // 동적 권한 체크
             ResponseEntity<?> permissionResponse = PermissionCheckUtils.checkPermission(session, "ACCESS_CONSULTATION_RECORDS", dynamicPermissionService);
             if (permissionResponse != null) {
+                User deniedUser = SessionUtils.getCurrentUser(session);
+                if (deniedUser != null && deniedUser.getRole() != null && deniedUser.getRole().isStaff()
+                        && permissionResponse.getStatusCode().value() == 403) {
+                    return ResponseEntity.status(403).body(Map.of("success", false, "message",
+                            ClientPathAccessGuard.DENIAL_ADMIN_READ_ONLY));
+                }
                 return (ResponseEntity<Map<String, Object>>) permissionResponse;
             }
             User sessionUser = SessionUtils.getCurrentUser(session);
@@ -597,6 +605,20 @@ public class ConsultantRecordsController {
         }
     }
     
+    /**
+     * 본인 범위 조회 거부 문구. 사무원(STAFF)에게는 관리자 전용 조회 문구를, 그 외에는 본인 범위 문구를 쓴다.
+     *
+     * @param currentUser 세션 사용자
+     * @param ownerOnlyMessage 본인 범위 거부 문구
+     * @return 거부 문구
+     */
+    private static String nonOwnerReadDenial(User currentUser, String ownerOnlyMessage) {
+        if (currentUser.getRole() != null && currentUser.getRole().isStaff()) {
+            return ClientPathAccessGuard.DENIAL_ADMIN_READ_ONLY;
+        }
+        return ownerOnlyMessage;
+    }
+
     /**
      * 상담 기록에 해당하는 스케줄 존재 여부 확인 헬퍼 메서드
      */

@@ -24,11 +24,11 @@ Caused by: jakarta.mail.AuthenticationFailedException: failed to connect, no pas
   - `MAIL_HOST=smtp.gmail.com`
   - `MAIL_PORT=587`
   - `MAIL_USERNAME=mindgarden1013@gmail.com`
-  - `MAIL_PASSWORD="ombe ansd pbcx wgrz"` (따옴표 포함)
+  - `MAIL_PASSWORD="<MAIL_APP_PASSWORD>"` (따옴표 포함)
 
 - **시작 스크립트**: `/opt/mindgarden/start.sh`
   - 환경 변수 export
-  - Java 시스템 프로퍼티로 전달: `-Dspring.mail.password="ombe ansd pbcx wgrz"`
+  - Java 시스템 프로퍼티로 전달: `-Dspring.mail.password="<MAIL_APP_PASSWORD>"`
 
 ---
 
@@ -60,7 +60,7 @@ Caused by: jakarta.mail.AuthenticationFailedException: failed to connect, no pas
 ```yaml
 spring:
   mail:
-    password: "ombe ansd pbcx wgrz"  # 직접 설정 (보안 주의)
+    password: "<MAIL_APP_PASSWORD>"  # 직접 설정 (보안 주의)
 ```
 
 ### 방법 3: 비밀번호 공백 제거

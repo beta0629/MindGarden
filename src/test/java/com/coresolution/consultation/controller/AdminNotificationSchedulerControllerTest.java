@@ -18,6 +18,7 @@ import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.dto.NotificationSchedulerFlagDto;
 import com.coresolution.consultation.entity.User;
 import com.coresolution.consultation.service.SystemConfigService;
+import com.coresolution.consultation.service.support.ClientPathAccessGuard;
 import com.coresolution.consultation.utils.SessionUtils;
 import jakarta.servlet.http.HttpSession;
 import java.time.LocalDateTime;
@@ -88,6 +89,23 @@ class AdminNotificationSchedulerControllerTest {
             assertEquals(HttpStatus.FORBIDDEN, response.getStatusCode());
             assertNotNull(response.getBody());
             assertEquals(false, response.getBody().get("success"));
+            verify(systemConfigService, never()).listNotificationSchedulerFlags();
+        }
+    }
+
+    @Test
+    @DisplayName("listFlags — STAFF 403 문구는 DENIAL_ADMIN_READ_ONLY")
+    void listFlags_staff_returnsAdminReadDenialCopy() {
+        User staff = User.builder().email("staff@example.com").build();
+        staff.setRole(UserRole.STAFF);
+        try (MockedStatic<SessionUtils> mocked = mockStatic(SessionUtils.class)) {
+            mocked.when(() -> SessionUtils.getCurrentUser(session)).thenReturn(staff);
+
+            ResponseEntity<Map<String, Object>> response = controller.listFlags(session);
+
+            assertEquals(HttpStatus.FORBIDDEN, response.getStatusCode());
+            assertNotNull(response.getBody());
+            assertEquals(ClientPathAccessGuard.DENIAL_ADMIN_READ_ONLY, response.getBody().get("message"));
             verify(systemConfigService, never()).listNotificationSchedulerFlags();
         }
     }

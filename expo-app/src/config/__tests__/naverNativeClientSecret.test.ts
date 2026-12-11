@@ -25,7 +25,12 @@ const plugin = require('../../../plugins/withNaverNativeClientSecret') as ((
 };
 
 const DUMMY_BUILD_SECRET = 'dummy-build-only-secret-for-test';
-const ENV_KEYS = ['NAVER_CLIENT_SECRET', 'EXPO_PUBLIC_NAVER_CLIENT_SECRET', 'EAS_BUILD'] as const;
+const ENV_KEYS = [
+  'NAVER_CLIENT_SECRET',
+  'EXPO_PUBLIC_NAVER_CLIENT_SECRET',
+  'EXPO_PUBLIC_NAVER_CLIENT_ID',
+  'EAS_BUILD',
+] as const;
 
 describe('withNaverNativeClientSecret', () => {
   const saved: Record<string, string | undefined> = {};
@@ -99,6 +104,7 @@ describe('withNaverNativeClientSecret', () => {
   test('app.config 평가 결과(public config·extra)에 secret 이 없고 플러그인이 등록돼 있다', () => {
     process.env.NAVER_CLIENT_SECRET = DUMMY_BUILD_SECRET;
     process.env.EXPO_PUBLIC_NAVER_CLIENT_SECRET = DUMMY_BUILD_SECRET;
+    process.env.EXPO_PUBLIC_NAVER_CLIENT_ID = 'test-naver-client-id';
     delete process.env.EAS_BUILD;
     jest.spyOn(console, 'warn').mockImplementation(() => undefined);
 
@@ -113,7 +119,7 @@ describe('withNaverNativeClientSecret', () => {
     const serialized = JSON.stringify(appConfig);
     expect(serialized).not.toContain(DUMMY_BUILD_SECRET);
     expect(serialized).not.toContain('naverClientSecret');
-    expect(appConfig.extra?.naverClientId).toBeTruthy();
+    expect(appConfig.extra?.naverClientId).toBe('test-naver-client-id');
     const pluginNames = (appConfig.plugins ?? []).map((entry) =>
       typeof entry === 'function' ? entry.name : null,
     );

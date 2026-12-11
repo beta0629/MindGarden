@@ -41,7 +41,8 @@ public class SocialAuthController {
     private final SessionManager sessionManager;
     private final UserRepository userRepository;
     private final UserSocialAccountRepository userSocialAccountRepository;
-    private final com.coresolution.core.security.OAuthStateSigner oauthStateSigner;
+    private final com.coresolution.core.security.SocialSignupTenantTokenSigner signupTenantTokenSigner;
+    private final com.coresolution.consultation.service.SocialSignupTenantTokenUseService signupTenantTokenUseService;
     private final com.coresolution.core.repository.TenantRepository tenantRepository;
 
     /**
@@ -63,7 +64,7 @@ public class SocialAuthController {
         String hostTenantId = TenantContextHolder.getTenantId();
         String tenantId = hostTenantId;
         if (StringUtils.hasText(signupTenantToken)) {
-            String tokenTenantId = verifySignupTenantToken(signupTenantToken.trim(), hostTenantId);
+            String tokenTenantId = verifySignupTenantToken(signupTenantToken.trim(), hostTenantId, request);
             if (tokenTenantId == null) {
                 return ResponseEntity.badRequest().body(SocialSignupResponse.builder()
                         .success(false)
@@ -156,25 +157,40 @@ public class SocialAuthController {
     }
 
     /**
-     * 서명 가입 테넌트 토큰 검증. 무서명·위변조·만료·Host 테넌트와 불일치·미등록 테넌트면 null.
+     * 서명 가입 토큰 검증. 서명·만료 실패, 본문 provider·providerUserId 불일치, Host 테넌트 불일치, 미등록 테넌트,
+     * 재사용(jti 이미 사용)이면 null. 1회용 소비는 모든 대조를 통과한 뒤에만 한다.
      *
      * @param token        헤더 값
      * @param hostTenantId Host·세션으로 정해진 테넌트(없을 수 있음)
+     * @param request      가입 본문
      * @return 검증된 테넌트 ID 또는 null
      */
-    private String verifySignupTenantToken(String token, String hostTenantId) {
-        com.coresolution.core.security.OAuthStateSigner.Verification verification = oauthStateSigner.verify(token);
-        if (verification.status() != com.coresolution.core.security.OAuthStateSigner.Status.VALID) {
-            log.warn("소셜 회원가입 거부: 가입 테넌트 토큰 검증 실패(status={})", verification.status());
+    private String verifySignupTenantToken(String token, String hostTenantId,
+            com.coresolution.consultation.dto.SocialSignupRequest request) {
+        com.coresolution.core.security.SocialSignupTenantTokenSigner.Claims claims = signupTenantTokenSigner.verify(token);
+        if (claims == null) {
+            log.warn("소셜 회원가입 거부: 가입 테넌트 토큰 검증 실패(서명·형식·만료)");
             return null;
         }
-        String tokenTenantId = verification.tenantId();
-        if (StringUtils.hasText(hostTenantId) && !hostTenantId.equals(tokenTenantId)) {
+        String bodyProvider = com.coresolution.consultation.util.SocialProvider.normalize(request.getProvider());
+        String bodyProviderUserId = request.getProviderUserId() == null ? null : request.getProviderUserId().trim();
+        if (bodyProvider == null || !claims.provider().equals(bodyProvider)
+                || !org.springframework.util.StringUtils.hasText(bodyProviderUserId)
+                || !claims.providerUserId().equals(bodyProviderUserId)) {
+            log.warn("소셜 회원가입 거부: 가입 토큰의 공급자·사용자 식별자와 본문 불일치");
+            return null;
+        }
+        String tokenTenantId = claims.tenantId();
+        if (org.springframework.util.StringUtils.hasText(hostTenantId) && !hostTenantId.equals(tokenTenantId)) {
             log.warn("소셜 회원가입 거부: 가입 테넌트 토큰과 Host 테넌트 불일치");
             return null;
         }
         if (tenantRepository.findByTenantIdAndIsDeletedFalse(tokenTenantId).isEmpty()) {
             log.warn("소셜 회원가입 거부: 가입 테넌트 토큰의 테넌트가 존재하지 않음");
+            return null;
+        }
+        if (!signupTenantTokenUseService.consume(claims.jti(), claims.expiresAtEpoch())) {
+            log.warn("소셜 회원가입 거부: 가입 테넌트 토큰 재사용");
             return null;
         }
         return tokenTenantId;

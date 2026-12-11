@@ -31,12 +31,9 @@ import org.springframework.util.StringUtils;
 @RequiredArgsConstructor
 public class TenantSocialOAuthConfigService {
 
-    static final String ACTION_CREATE = "CREATE";
-    static final String ACTION_UPDATE = "UPDATE";
     static final String FIELD_CLIENT_ID = "clientId";
     static final String FIELD_CLIENT_SECRET = "clientSecret";
     static final String FIELD_ENABLED = "enabled";
-    private static final String FIELD_SEPARATOR = ",";
 
     private final TenantSocialOAuthConfigRepository repository;
     private final TenantSocialOAuthConfigHistoryRepository historyRepository;
@@ -145,8 +142,7 @@ public class TenantSocialOAuthConfigService {
             history.setScopeType(scope);
             history.setTenantId(tenantId);
             history.setProvider(provider);
-            history.setAction(creating ? ACTION_CREATE : ACTION_UPDATE);
-            history.setChangedFields(String.join(FIELD_SEPARATOR, changed));
+            history.setHasSecret(StringUtils.hasText(saved.getClientSecretEncrypted()));
             history.setChangedBy(changedBy);
             historyRepository.save(history);
         }

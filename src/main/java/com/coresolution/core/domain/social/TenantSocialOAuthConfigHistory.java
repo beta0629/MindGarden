@@ -14,7 +14,8 @@ import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
 
 /**
- * 소셜 OAuth 자격 증명 변경 이력. 값·해시·길이는 저장하지 않고 변경 항목 이름만 남긴다.
+ * 소셜 OAuth 자격 증명 변경 이력. 누가(changed_by)·언제(changed_at)·어느 테넌트·어느 공급자·hasSecret 만 저장한다.
+ * 값·해시·길이·변경 항목 값은 저장하지 않는다.
  *
  * @author CoreSolution
  * @since 2026-12-12
@@ -44,11 +45,8 @@ public class TenantSocialOAuthConfigHistory {
     @Column(name = "provider", length = 20, nullable = false)
     private SocialOAuthProvider provider;
 
-    @Column(name = "action", length = 20, nullable = false)
-    private String action;
-
-    @Column(name = "changed_fields", length = 255, nullable = false)
-    private String changedFields;
+    @Column(name = "has_secret", nullable = false)
+    private Boolean hasSecret = Boolean.FALSE;
 
     @Column(name = "changed_by", length = 100, nullable = false)
     private String changedBy;

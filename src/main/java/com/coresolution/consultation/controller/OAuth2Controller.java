@@ -103,6 +103,9 @@ public class OAuth2Controller extends BaseApiController {
             oauthWebSessionExchangeCodeService;
     /** OAuth state tenant 구간 HMAC 서명·검증 (위변조 state 로 다른 테넌트 로그인 차단). */
     private final com.coresolution.core.security.OAuthStateSigner oauthStateSigner;
+
+    /** 공용 앱 가입 토큰(테넌트·provider·providerUserId 결속, jti 1회용) 서명기. */
+    private final com.coresolution.core.security.SocialSignupTenantTokenSigner signupTenantTokenSigner;
     /** 네이티브 SDK 토큰의 앱·audience 검증. */
     private final com.coresolution.consultation.integration.oauth.NativeSocialTokenVerifier
             nativeSocialTokenVerifier;
@@ -5018,7 +5021,8 @@ public class OAuth2Controller extends BaseApiController {
                 // 공용 앱(공용 호스트) 가입: 서버가 확정한 테넌트를 서명해 내려주고, 가입 요청 헤더로만 되받는다.
                 signupRequiredResponse.put(
                         com.coresolution.consultation.constant.oauth.SocialSignupTenantToken.RESPONSE_KEY,
-                        oauthStateSigner.mint(tenantIdForNative));
+                        signupTenantTokenSigner.mint(tenantIdForNative,
+                                com.coresolution.consultation.util.SocialProvider.normalize(provider), pid));
 
                 return ResponseEntity.ok(signupRequiredResponse);
             }

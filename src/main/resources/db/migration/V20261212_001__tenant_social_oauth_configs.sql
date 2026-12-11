@@ -34,10 +34,18 @@ CREATE TABLE IF NOT EXISTS tenant_social_oauth_config_history (
     scope_type VARCHAR(20) NOT NULL,
     tenant_id VARCHAR(36) NULL,
     provider VARCHAR(20) NOT NULL,
-    action VARCHAR(20) NOT NULL COMMENT 'CREATE | UPDATE',
-    changed_fields VARCHAR(255) NOT NULL COMMENT '예: clientId,clientSecret,enabled',
+    has_secret BOOLEAN NOT NULL COMMENT '변경 후 secret 저장 여부(값·해시·길이 미저장)',
     changed_by VARCHAR(100) NOT NULL,
     changed_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     INDEX idx_tsoch_config (config_id, changed_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-COMMENT='소셜 OAuth 자격 증명 변경 이력(값 미저장)';
+COMMENT='소셜 OAuth 자격 증명 변경 이력 — 누가·언제·어느 테넌트·어느 공급자·hasSecret 만';
+
+-- 공용 앱 소셜 가입 서명 토큰 1회용 사용 기록 (다중 인스턴스 공유). jti 만 저장, 만료 후 정리
+CREATE TABLE IF NOT EXISTS social_signup_tenant_token_uses (
+    jti VARCHAR(64) NOT NULL PRIMARY KEY COMMENT '토큰 1회용 식별자',
+    expires_at DATETIME(6) NOT NULL COMMENT '토큰 만료(발급+900초+시계오차) — 이후 삭제 가능',
+    used_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    INDEX idx_ssttu_expires (expires_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+COMMENT='소셜 가입 테넌트 토큰 사용 기록(재사용 차단)';

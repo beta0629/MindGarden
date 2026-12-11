@@ -61,35 +61,28 @@ if [ "$ACTIVE" = blue ]; then INACTIVE=green; A_PORT=8080; I_PORT=8081; else INA
 A_UNIT="mindgarden-core-${ACTIVE}.service"; I_UNIT="mindgarden-core-${INACTIVE}.service"
 echo "ACTIVE=${ACTIVE}(:${A_PORT}) INACTIVE=${INACTIVE}(:${I_PORT})"
 
-# 유닛 Environment= 인라인 KAKAO 확인. EnvironmentFile= 이 Environment= 보다 우선(systemd.exec)임을
-# 실측으로 증명할 때만 진행: 실행 중 값 == prod.env 값 이고 인라인 값 != prod.env 값.
+# 유닛 인라인 Environment= KAKAO_CLIENT_SECRET: 리더 결정(option 1) — 있어도 허용, 유닛 파일은 수정하지 않음.
+# 읽기 전용으로 blue/green 각각의 인라인 유무(yes/no)만 보고. EnvironmentFile 에 prod.env 포함 여부만 확인.
 OLD_FILE_V=$(strip_q "$(file_value "$ENV_FILE")")
-for u in "$A_UNIT" "$I_UNIT"; do
+for u in mindgarden-core-blue.service mindgarden-core-green.service; do
   ef=$(systemctl show -p EnvironmentFiles --value "$u" 2>/dev/null | awk '{print $1}' | tr '\n' ' ')
   case " $ef " in *" $ENV_FILE "*|*" -$ENV_FILE "*) ;; *) die "$u EnvironmentFile 에 $ENV_FILE 없음 — 중단(변경 없음)";; esac
-  for d in $(systemctl show -p DropInPaths --value "$u" 2>/dev/null); do
-    if sudo -n grep -qE "^[[:space:]]*Environment(File)?=.*${KEY}" "$d" 2>/dev/null; then echo "drop-in 에 ${KEY} 언급: $d"; fi
-  done
-  IV=$(systemctl show -p Environment --value "$u" 2>/dev/null | tr ' ' '\n' | grep -m1 "^${KEY}=" | cut -d= -f2-)
-  if [ -n "$IV" ]; then
-    IV=$(strip_q "$IV")
-    pid=$(systemctl show -p MainPID --value "$u")
-    PV=$(sudo -n sh -c 'tr "\\0" "\\n" < /proc/'"$pid"'/environ' 2>/dev/null | grep -m1 "^${KEY}=" | cut -d= -f2-)
-    s1=불일치; [ "$PV" = "$OLD_FILE_V" ] && s1=일치
-    s2=불일치; [ "$IV" = "$OLD_FILE_V" ] && s2=일치
-    echo "$u: 인라인 Environment= ${KEY} 있음 / 실행값↔prod.env=${s1} / 인라인↔prod.env=${s2}"
-    if [ "$s1" = 일치 ] && [ "$s2" = 불일치 ]; then
-      echo "  → 실행값이 prod.env 를 따름(EnvironmentFile 우선 실측 확인) — 진행"
-    else
-      unset IV PV OLD_FILE_V; die "$u 인라인 ${KEY} 우선순위 증명 불가 — 재시작 전 중단(변경 없음)"
-    fi
-    unset IV PV
-  else
-    echo "$u: 인라인 Environment= ${KEY} 없음"
-  fi
+  ek=$(systemctl show -p Environment --value "$u" 2>/dev/null | tr ' ' '\n' | grep -c "^${KEY}=" || true)
+  inl=no; [ "${ek:-0}" != "0" ] && inl=yes
+  echo "$u: 인라인 Environment= ${KEY} = ${inl} (유닛 미수정)"
 done
+
+# ---- 재시작 전(18:02 KST ~ 지금) 카카오 토큰 교환 실패 건수 (건수만) ----
+PRE_SINCE="@$(TZ=Asia/Seoul date -d "$(TZ=Asia/Seoul date +%Y-%m-%d) 18:02:00" +%s)"
+echo "=== 재시작 전 로그 집계 (${PRE_SINCE} KST ~ $(kst), 건수만) ==="
+for u in mindgarden-core-blue.service mindgarden-core-green.service; do
+  J=$(sudo -n journalctl -u "$u" --since "$PRE_SINCE" --no-pager -o cat 2>/dev/null)
+  echo "  $u: lines=$(printf '%s\n' "$J" | grep -c .) invalid_client=$(printf '%s\n' "$J" | grep -ci 'invalid_client') KOE=$(printf '%s\n' "$J" | grep -cE 'KOE[0-9]{3}') kakao_token_fail=$(printf '%s\n' "$J" | grep -iE 'kakao|카카오' | grep -ciE 'token|토큰')"
+  printf '%s\n' "$J" | grep -iE 'kakao|카카오' | grep -iE 'token|토큰' | grep -oiE '(ERROR|WARN|INFO)' | sort | uniq -c | awk -v u="$u" '{printf "    %s kakao+token 레벨 %s: %s\n", u, $2, $1}'
+  unset J
+done
+
 NEW_EQ_OLD=불일치; [ "$OLD_FILE_V" = "$KAKAO_NEW" ] && NEW_EQ_OLD=일치
-unset OLD_FILE_V
 echo "신규값↔현재 prod.env 값: ${NEW_EQ_OLD}"
 
 # ---- 1) 백업 ----
@@ -126,55 +119,90 @@ echo "prod.env 교체 완료 ($(kst)) 권한=$(sudo -n stat -c '%a %U:%G' "$ENV_
 
 RESTART_EPOCH=$(date +%s)
 
+health_up() {
+  curl -sf --max-time 5 "http://127.0.0.1:$1/actuator/health" 2>/dev/null | grep -qiE '"status"[[:space:]]*:[[:space:]]*"UP"'
+}
+
+# 전체 롤백: prod.env 백업 복원 → 비활성(신규 슬롯) 재시작 → (전환했다면) nginx 를 원래 ACTIVE 로 → 구활성 재시작
+rollback_all() {
+  echo "↩️ 롤백 시작: $1 ($(kst))"
+  restore_backup
+  if [ "${SWITCHED:-no}" = yes ]; then
+    sudo -n systemctl restart "$I_UNIT"; wait_health_up "$I_PORT" "ROLLBACK ${INACTIVE}" || true
+    { echo 'upstream mindgarden_core_backend {'; echo "    server 127.0.0.1:${A_PORT};"; echo '    keepalive 32;'; echo '}'; } | sudo -n tee "$UPSTREAM_SNIP" >/dev/null
+    if sudo -n nginx -t >/dev/null 2>&1; then sudo -n systemctl reload nginx || sudo -n nginx -s reload; echo "$ACTIVE" | sudo -n tee "$ACTIVE_FILE" >/dev/null; echo "↩️ 트래픽 → ${ACTIVE} (원래 ACTIVE)"; else echo "::error::롤백 nginx -t 실패"; fi
+    sudo -n systemctl restart "$A_UNIT"; wait_health_up "$A_PORT" "ROLLBACK ${ACTIVE}" || true
+  else
+    sudo -n systemctl restart "$I_UNIT"; wait_health_up "$I_PORT" "ROLLBACK ${INACTIVE}" || true
+  fi
+  for u in mindgarden-core-blue.service mindgarden-core-green.service; do
+    echo "  롤백 후 $u: active=$(systemctl is-active "$u") 실행값↔원래값=$(OLDV_MATCH "$u")"
+  done
+}
+OLDV_MATCH() {
+  local pid v r=불일치
+  pid=$(systemctl show -p MainPID --value "$1")
+  [ -n "$pid" ] && [ "$pid" != "0" ] || { echo nopid; return; }
+  v=$(sudo -n sh -c 'tr "\0" "\n" < /proc/'"$pid"'/environ' 2>/dev/null | grep -m1 "^${KEY}=" | cut -d= -f2-)
+  [ -n "$v" ] && [ "$v" = "$OLD_FILE_V" ] && r=일치; unset v; echo "$r"
+}
+SWITCHED=no
+
+RESTART_EPOCH=$(date +%s)
+echo "재시작 시작 epoch=$RESTART_EPOCH ($(kst))"
+
 # ---- 3) 비활성 슬롯 재시작 ----
 echo "🔄 1) INACTIVE ${I_UNIT} 재시작 ($(kst))"
 if ! sudo -n systemctl restart "$I_UNIT" || ! wait_health_up "$I_PORT" "INACTIVE(${INACTIVE})"; then
-  restore_backup; sudo -n systemctl restart "$I_UNIT"; wait_health_up "$I_PORT" "INACTIVE(${INACTIVE}) 복원후" || true
-  die "INACTIVE 실패 — 백업 복원·트래픽 전환 없음 (ACTIVE=${ACTIVE} 유지)"
+  rollback_all "INACTIVE health 실패"; die "INACTIVE health 실패 — 롤백 완료, 트래픽 전환 없음"
 fi
 IM=$(proc_match "$(systemctl show -p MainPID --value "$I_UNIT")")
 echo "INACTIVE(${INACTIVE}) 실행값↔신규: ${IM}"
 if [ "$IM" != 일치 ]; then
-  restore_backup; sudo -n systemctl restart "$I_UNIT"; wait_health_up "$I_PORT" "INACTIVE(${INACTIVE}) 복원후" || true
-  die "INACTIVE 실행값 불일치 — 백업 복원·트래픽 전환 없음"
+  rollback_all "INACTIVE 실행값 불일치"; die "INACTIVE 실행값 불일치 — 롤백 완료, 트래픽 전환 없음"
 fi
 
-# ---- 4) nginx 전환 (prod-core-be-rolling-restart.yml 과 동일 방식) ----
+# ---- 4) nginx 전환 ----
 echo "🌐 2) nginx upstream → :${I_PORT}"
-SNIP_BAK="/tmp/mg-upstream-snip.$$"; sudo -n cp -p "$UPSTREAM_SNIP" "$SNIP_BAK" 2>/dev/null || true
 { echo 'upstream mindgarden_core_backend {'; echo "    server 127.0.0.1:${I_PORT};"; echo '    keepalive 32;'; echo '}'; } | sudo -n tee "$UPSTREAM_SNIP" >/dev/null
 if ! sudo -n nginx -t >/dev/null 2>&1; then
-  [ -f "$SNIP_BAK" ] && sudo -n cp -p "$SNIP_BAK" "$UPSTREAM_SNIP"
-  die "nginx -t 실패 — upstream 원복, 트래픽 ${ACTIVE} 유지 (prod.env 는 신규값, ${INACTIVE} 만 신규값)"
+  { echo 'upstream mindgarden_core_backend {'; echo "    server 127.0.0.1:${A_PORT};"; echo '    keepalive 32;'; echo '}'; } | sudo -n tee "$UPSTREAM_SNIP" >/dev/null
+  rollback_all "nginx -t 실패"; die "nginx -t 실패 — upstream 원복·롤백"
 fi
 sudo -n systemctl reload nginx || sudo -n nginx -s reload
 echo "$INACTIVE" | sudo -n tee "$ACTIVE_FILE" >/dev/null
-sudo -n rm -f "$SNIP_BAK"
+SWITCHED=yes
 echo "✅ 트래픽 → ${INACTIVE} ($(kst))"
 
 # ---- 5) 구 ACTIVE 재시작 ----
 echo "🔄 3) FORMER_ACTIVE ${A_UNIT} 재시작 ($(kst))"
-if sudo -n systemctl restart "$A_UNIT" && wait_health_up "$A_PORT" "FORMER_ACTIVE(${ACTIVE})"; then :; else
-  echo "::warning::FORMER_ACTIVE(${ACTIVE}) health 실패 — 트래픽은 ${INACTIVE}(신규값) 유지"
-fi
-AM=$(proc_match "$(systemctl show -p MainPID --value "$A_UNIT")")
-echo "FORMER_ACTIVE(${ACTIVE}) 실행값↔신규: ${AM}"
+A_OK=yes
+if sudo -n systemctl restart "$A_UNIT" && wait_health_up "$A_PORT" "FORMER_ACTIVE(${ACTIVE})"; then :; else A_OK=no; fi
 
-# ---- 6) 요약 ----
+# ---- 6) 양쪽 검증 ----
+sleep 3
+FAIL=""
+for c in blue green; do
+  u="mindgarden-core-${c}.service"; port=8080; [ "$c" = green ] && port=8081
+  h=DOWN; health_up "$port" && h=UP
+  m=$(proc_match "$(systemctl show -p MainPID --value "$u")")
+  echo "  검증 $c(:$port): health=${h} 실행값↔신규=${m}"
+  { [ "$h" = UP ] && [ "$m" = 일치 ]; } || FAIL="$FAIL $c"
+done
+if [ -n "$FAIL" ] || [ "$A_OK" = no ]; then
+  rollback_all "검증 실패:${FAIL:- former_active health}"; unset OLD_FILE_V; die "재시작 후 검증 실패(${FAIL:-former_active}) — 롤백 수행"
+fi
+unset OLD_FILE_V
+
+# ---- 7) 요약 + 재시작 이후 로그 (건수만) ----
 echo "=== 요약 ($(kst)) ==="
 echo "active-backend=$(sudo -n cat "$ACTIVE_FILE" | tr -d '\r\n')"
-for p in 8080 8081; do echo "  :$p health $(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "http://127.0.0.1:$p/actuator/health") $(curl -s --max-time 5 "http://127.0.0.1:$p/actuator/health" | head -c 40)"; done
-for u in mindgarden-core-blue.service mindgarden-core-green.service; do
-  echo "  $u MainPID 실행값↔신규: $(proc_match "$(systemctl show -p MainPID --value "$u")")"
-done
-# ---- 7) 로그 점검 (건수만) ----
 sleep 20
 for u in mindgarden-core-blue.service mindgarden-core-green.service; do
   J=$(sudo -n journalctl -u "$u" --since "@${RESTART_EPOCH}" --no-pager -o cat 2>/dev/null)
-  echo "  $u 재시작 이후 로그: lines=$(printf '%s\n' "$J" | grep -c . ) invalid_client=$(printf '%s\n' "$J" | grep -ci 'invalid_client') KOE=$(printf '%s\n' "$J" | grep -cE 'KOE[0-9]{3}')"
+  echo "  $u 재시작 이후 로그: lines=$(printf '%s\n' "$J" | grep -c .) invalid_client=$(printf '%s\n' "$J" | grep -ci 'invalid_client') KOE=$(printf '%s\n' "$J" | grep -cE 'KOE[0-9]{3}') kakao_token_fail=$(printf '%s\n' "$J" | grep -iE 'kakao|카카오' | grep -ciE 'token|토큰')"
   unset J
 done
 echo "백업 파일: $BAK"
-echo "RESTART_EPOCH=$RESTART_EPOCH"
 unset KAKAO_NEW
 exit 0

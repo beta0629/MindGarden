@@ -45,9 +45,9 @@ public class AuthService {
         boolean passwordMatches = passwordMatches(request.password());
 
         if (!usernameMatches) {
-            log.warn("로그인 실패 - 존재하지 않는 계정 요청: {}", request.username());
+            log.warn("로그인 실패 - 존재하지 않는 계정 요청");
         } else if (!passwordMatches) {
-            log.warn("로그인 실패 - 비밀번호 불일치: {}", request.username());
+            log.warn("로그인 실패 - 비밀번호 불일치");
         }
 
         if (!usernameMatches || !passwordMatches) {

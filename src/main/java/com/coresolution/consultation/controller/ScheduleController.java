@@ -1198,7 +1198,7 @@ public class ScheduleController extends BaseApiController {
      */
     @PostMapping("/client/mapping/check")
     public ResponseEntity<ApiResponse<Map<String, Object>>> checkClientMapping(@RequestBody Map<String, Object> request) {
-        log.info("매칭 확인 요청 받음: request={}", request);
+        log.info("매칭 확인 요청 받음");
         
         Long clientId = Long.valueOf(request.get("clientId").toString());
         Long consultantId = Long.valueOf(request.get("consultantId").toString());

@@ -88,7 +88,7 @@ public class ConsultantAvailabilityController {
             HttpSession session) {
         
         clientPathAccessGuard.requireConsultantAccess(session, consultantId);
-        log.info("상담 가능 시간 추가: consultantId={}, dto={}", consultantId, dto);
+        log.info("상담 가능 시간 추가: consultantId={}", consultantId);
         
         try {
             dto.setConsultantId(consultantId);
@@ -122,7 +122,7 @@ public class ConsultantAvailabilityController {
             HttpSession session) {
         
         resourceOwnerAccessGuard.requireAvailabilityWrite(session, id);
-        log.info("상담 가능 시간 수정: id={}, dto={}", id, dto);
+        log.info("상담 가능 시간 수정: id={}", id);
         
         try {
             ConsultantAvailabilityDto updated = availabilityService.updateAvailability(id, dto);
@@ -387,7 +387,7 @@ public class ConsultantAvailabilityController {
         if (blocked != null) {
             return blocked;
         }
-        log.info("휴무 데이터 직접 설정 요청: {}", request);
+        log.info("휴무 데이터 직접 설정 요청");
         
         try {
             Long consultantId = Long.valueOf(request.get("consultantId").toString());

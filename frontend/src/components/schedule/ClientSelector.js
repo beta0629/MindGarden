@@ -251,7 +251,6 @@ const ClientSelector = ({
                 consultantId: selectedConsultant?.originalId || selectedConsultant?.id
             };
             
-            console.log('📤 요청 데이터:', requestBody);
             
             const response = await csrfTokenManager.post(API_ENDPOINTS.CHECK_MAPPING, requestBody);
 

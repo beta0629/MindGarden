@@ -80,8 +80,8 @@ public class CustomUserDetailsService implements UserDetailsService {
                 user.getIsActive()  // enabled
             );
             
-            log.debug("✅ CustomUserDetails 생성 완료: username={}, userId={}", 
-                userDetails.getUsername(), userDetails.getUserId());
+            log.debug("✅ CustomUserDetails 생성 완료: userId={}", 
+                userDetails.getUserId());
             
             return userDetails;
         } catch (UsernameNotFoundException e) {

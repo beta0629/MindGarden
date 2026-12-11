@@ -427,7 +427,7 @@ public class AuthController extends BaseApiController {
             !StringUtils.hasText(request.getConfirmPassword()) ||
             !StringUtils.hasText(request.getName()) ||
             !StringUtils.hasText(request.getPhone())) {
-            log.warn("⚠️ 회원가입 필수 항목 누락: {}", request);
+            log.warn("⚠️ 회원가입 필수 항목 누락");
             throw new IllegalArgumentException("필수 입력 항목이 누락되었습니다.");
         }
 

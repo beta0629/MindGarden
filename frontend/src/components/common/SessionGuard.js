@@ -96,7 +96,6 @@ const SessionGuard = ({ children }) => {
 
                         console.warn('⚠️ [SessionGuard] tenantId 없음 - 강제 세션 갱신:', {
                             userId: user.id,
-                            email: user.email,
                             role: user.role,
                             tenantId: tenantId || 'null'
                         });

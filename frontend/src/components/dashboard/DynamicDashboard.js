@@ -426,7 +426,6 @@ const DynamicDashboard = ({ user: propUser, dashboard: propDashboard }) => {
     superAdminRoles,
     userInfo: {
       id: currentUser?.id,
-      email: currentUser?.email,
       tenantId: currentUser?.tenant?.tenantId,
       businessType: currentUser?.tenant?.businessType
     }

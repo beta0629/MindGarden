@@ -255,7 +255,6 @@ export const getAllConsultantsWithStats = async() => {
                 if (isRetryInvalidDefault) {
                     console.error('❌ getAllConsultantsWithStats: tenantId를 가져올 수 없습니다.', {
                         userId: user?.id,
-                        email: user?.email,
                         role: user?.role
                     });
                     throw new Error(i18n.t('common:utils.consultantHelper.t_b393bf27'));

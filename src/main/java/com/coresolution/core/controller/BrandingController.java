@@ -105,7 +105,7 @@ public class BrandingController extends BaseApiController {
     public ResponseEntity<ApiResponse<BrandingInfo>> updateBrandingInfo(
             @Parameter(description = "브랜딩 정보 업데이트 요청") @Valid @RequestBody BrandingUpdateRequest request) {
         String tenantId = TenantContextHolder.getRequiredTenantId();
-        log.info("브랜딩 정보 업데이트 요청: tenantId={}, request={}", tenantId, request);
+        log.info("브랜딩 정보 업데이트 요청: tenantId={}", tenantId);
         
         BrandingInfo updatedBranding = brandingService.updateBrandingInfo(tenantId, request);
         return updated(updatedBranding);
@@ -178,7 +178,7 @@ public class BrandingController extends BaseApiController {
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
                     .body(ApiResponse.error("다른 테넌트 접근 권한 없음"));
         }
-        log.info("특정 테넌트 브랜딩 정보 업데이트 요청: tenantId={}, request={}", tenantId, request);
+        log.info("특정 테넌트 브랜딩 정보 업데이트 요청: tenantId={}", tenantId);
 
         BrandingInfo updatedBranding = brandingService.updateBrandingInfo(tenantId, request);
         return updated(updatedBranding);

@@ -53,7 +53,7 @@ public class BankTransferServiceImpl implements BankTransferService {
         payment.setExpiresAt(request.getExpiresAt());
         paymentRepository.save(payment);
         
-        log.info("가상계좌 생성 완료: {}", virtualAccountNumber);
+        log.info("가상계좌 생성 완료");
         
         return BankTransferResponse.builder()
                 .paymentId(payment.getPaymentId())
@@ -169,14 +169,14 @@ public class BankTransferServiceImpl implements BankTransferService {
     @Override
     public boolean processDepositNotification(String virtualAccountNumber, Long amount, 
                                            String depositorName, LocalDateTime depositTime) {
-        log.info("가상계좌 입금 알림 처리: {}, 금액: {}, 입금자: {}", 
-                virtualAccountNumber, amount, depositorName);
+        log.info("가상계좌 입금 알림 처리, 금액: {}", 
+                amount);
         
         try {
             Payment payment = findPaymentByVirtualAccount(virtualAccountNumber);
             
             if (payment == null) {
-                log.warn("가상계좌에 해당하는 결제를 찾을 수 없습니다: {}", virtualAccountNumber);
+                log.warn("가상계좌에 해당하는 결제를 찾을 수 없습니다");
                 return false;
             }
             
@@ -199,7 +199,7 @@ public class BankTransferServiceImpl implements BankTransferService {
                 log.error("수입 거래 자동 생성 실패: {}", e.getMessage(), e);
             }
             
-            log.info("가상계좌 입금 알림 처리 완료: {}", virtualAccountNumber);
+            log.info("가상계좌 입금 알림 처리 완료");
             return true;
             
         } catch (Exception e) {
@@ -276,7 +276,7 @@ public class BankTransferServiceImpl implements BankTransferService {
                 throw new RuntimeException("가상계좌번호 길이가 올바르지 않습니다.");
             }
             
-            log.info("가상계좌번호 생성 완료: {}", virtualAccountNumber);
+            log.info("가상계좌번호 생성 완료");
             return virtualAccountNumber;
             
         } catch (Exception e) {
@@ -319,7 +319,7 @@ public class BankTransferServiceImpl implements BankTransferService {
     }
     
     private Payment findPaymentByVirtualAccount(String virtualAccountNumber) {
-        log.info("가상계좌번호로 결제 조회: {}", virtualAccountNumber);
+        log.info("가상계좌번호로 결제 조회");
         
         try {
             if (virtualAccountNumber == null || virtualAccountNumber.length() != BankTransferConstants.VIRTUAL_ACCOUNT_LENGTH) {
@@ -329,7 +329,7 @@ public class BankTransferServiceImpl implements BankTransferService {
             List<Payment> payments = paymentRepository.findByVirtualAccountNumberAndIsDeletedFalse(virtualAccountNumber);
             
             if (payments.isEmpty()) {
-                log.warn("가상계좌번호에 해당하는 결제를 찾을 수 없음: {}", virtualAccountNumber);
+                log.warn("가상계좌번호에 해당하는 결제를 찾을 수 없음");
                 return null;
             }
             

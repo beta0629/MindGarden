@@ -687,7 +687,7 @@ public class CommonCodeController extends BaseApiController {
     public ResponseEntity<ApiResponse<Map<String, Object>>> deactivateCommonCodes(
             @RequestBody Map<String, Object> request,
             HttpSession session) {
-        log.info("공통코드 비활성화 요청: {}", request);
+        log.info("공통코드 비활성화 요청");
 
         User currentUser = requireLoggedInUser(session);
         String tenantId = TenantContextHolder.getTenantId();

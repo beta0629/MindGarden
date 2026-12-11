@@ -42,7 +42,7 @@ import com.coresolution.core.security.OAuthStateSigner;
 
 /**
  * P3 진단 보강 — OAuth2 콜백 tenant_id 결락 분기의 ERROR→WARN 강등 + Micrometer Counter
- * + 진단 필드(stateEncodedPrefix/sessionIdMasked/savedStatePresent/hostSuggestsSubdomain) 회귀 방지.
+ * + 진단 필드(sessionIdMasked/savedStatePresent/hostSuggestsSubdomain; state 접두는 로그에 남기지 않음) 회귀 방지.
  *
  * <p>대상: {@link OAuth2Controller#googleCallback} / {@link OAuth2Controller#appleCallback}
  * 의 {@code MSG_TENANT_NOT_REGISTERED} redirect 분기. 정상 경로(state 디코드 성공) 에서는
@@ -326,11 +326,11 @@ class OAuth2ControllerTenantUnresolvedDiagnosticsTest {
     }
 
     // ==================================================================
-    // 진단 필드(WARN 로그) 검증 — stateEncodedPrefix + sessionIdMasked 노출
+    // 진단 필드(WARN 로그) 검증 — sessionIdMasked 노출(state 접두 비노출)
     // ==================================================================
 
     @Test
-    @DisplayName("WARN 로그 진단 필드: stateEncodedPrefix · sessionIdMasked 노출 + 레벨이 WARN (ERROR 아님)")
+    @DisplayName("WARN 로그 진단 필드: sessionIdMasked 노출 · state 접두 비노출 + 레벨이 WARN (ERROR 아님)")
     void googleCallback_warnLog_includesDiagnosticFields() {
         try {
             String state = UUID.randomUUID().toString();
@@ -352,7 +352,7 @@ class OAuth2ControllerTenantUnresolvedDiagnosticsTest {
             assertThat(target.getLevel()).as("ERROR → WARN 강등 회귀 방지").isEqualTo(Level.WARN);
             String formatted = target.getFormattedMessage();
             assertThat(formatted).contains("reason=");
-            assertThat(formatted).contains("stateEncodedPrefix=");
+            assertThat(formatted).doesNotContain("stateEncodedPrefix");
             assertThat(formatted).contains("savedStatePresent=");
             assertThat(formatted).contains("hostSuggestsSubdomain=");
             assertThat(formatted).contains("sessionIdMasked=");

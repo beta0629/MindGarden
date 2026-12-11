@@ -87,7 +87,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             if (authHeader != null && authHeader.startsWith("Bearer ")) {
                 token = authHeader.substring(7);
                 if (isOpsApi) {
-                    log.debug("JWT 토큰 발견: path={}, tokenLength={}", logPath, token.length());
+                    log.debug("JWT 토큰 발견: path={}", logPath);
                 }
             } else {
                 if (isOpsApi) {

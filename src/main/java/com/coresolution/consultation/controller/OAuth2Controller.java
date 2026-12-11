@@ -103,6 +103,9 @@ public class OAuth2Controller extends BaseApiController {
             oauthWebSessionExchangeCodeService;
     /** OAuth state tenant 구간 HMAC 서명·검증 (위변조 state 로 다른 테넌트 로그인 차단). */
     private final com.coresolution.core.security.OAuthStateSigner oauthStateSigner;
+    /** 네이티브 SDK 토큰의 앱·audience 검증. */
+    private final com.coresolution.consultation.integration.oauth.NativeSocialTokenVerifier
+            nativeSocialTokenVerifier;
 
     /**
      * OAuth 콜백 tenant 미해결 분기 카운터 이름 (P3 진단). 태그: provider, reason.
@@ -4905,6 +4908,13 @@ public class OAuth2Controller extends BaseApiController {
                                 OAuth2UserFacingMessages.MSG_PROVIDER_AND_ACCESS_TOKEN_REQUIRED));
             }
 
+            // Apple 은 이 경로에서 토큰 검증 수단이 없다(전용 /api/v1/auth/apple/login 이 identityToken aud 검증).
+            if (OAuthProvider.APPLE.name().equalsIgnoreCase(provider.trim())) {
+                return ResponseEntity.badRequest()
+                        .body(Map.of("success", false, "message",
+                                OAuth2UserFacingMessages.MSG_UNSUPPORTED_SOCIAL_PLATFORM));
+            }
+
             // OAuth2 서비스 가져오기
             OAuth2Service oauth2Service = oauth2FactoryService.getOAuth2Service(provider);
             if (oauth2Service == null) {
@@ -4913,14 +4923,15 @@ public class OAuth2Controller extends BaseApiController {
                                 OAuth2UserFacingMessages.MSG_UNSUPPORTED_SOCIAL_PLATFORM));
             }
 
-            // accessToken 우선, 없으면 Google idToken 폴백으로 사용자 정보 조회.
+            // 토큰이 우리 앱(클라이언트)에 발급된 것인지 공급자에 확인한 뒤에만 사용자 정보를 쓴다.
             SocialUserInfo socialUserInfo;
-            if (isGoogleIdTokenFallback
-                    && oauth2Service instanceof com.coresolution.consultation.service.impl.GoogleOAuth2ServiceImpl googleService) {
-                log.info("Google idToken-only 폴백으로 사용자 정보 조회 (accessToken 부재)");
-                socialUserInfo = googleService.getUserInfoFromIdToken(idToken);
-            } else {
-                socialUserInfo = oauth2Service.getUserInfo(accessToken);
+            try {
+                socialUserInfo = loadVerifiedNativeSocialUser(provider, oauth2Service, accessToken, idToken);
+            } catch (com.coresolution.consultation.integration.oauth.NativeSocialTokenRejectedException e) {
+                log.warn("네이티브 SDK 로그인 토큰 거부: provider={}, reason={}", e.getProvider(), e.getReason());
+                return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                        .body(Map.of("success", false, "message",
+                                OAuth2UserFacingMessages.MSG_NATIVE_SOCIAL_TOKEN_REJECTED));
             }
             socialUserInfo.setProvider(provider);
             // SocialAccount 연동 시 빈 accessToken 저장을 막기 위해 실제 보유 토큰만 세팅.
@@ -5061,6 +5072,52 @@ public class OAuth2Controller extends BaseApiController {
                     Map.of("success", false, "message",
                             String.format(OAuth2UserFacingMessages.MSG_NATIVE_LOGIN_FAILED_FMT,
                                     e.getMessage())));
+        }
+    }
+
+    /**
+     * 네이티브 SDK 토큰을 공급자에서 검증(앱·audience)한 뒤 사용자 정보를 만든다.
+     * <ul>
+     *   <li>KAKAO: access_token_info app_id 검증 후 사용자 조회, 회원번호 일치 확인</li>
+     *   <li>GOOGLE: idToken 이 있으면 aud 검증된 claims 사용, 없으면 access token aud 검증 후 userinfo sub 일치 확인</li>
+     *   <li>NAVER: 공급자에 토큰 발급 앱 확인 API 가 없어 기존과 같이 사용자 조회만</li>
+     * </ul>
+     *
+     * @throws com.coresolution.consultation.integration.oauth.NativeSocialTokenRejectedException 검증 실패
+     */
+    private SocialUserInfo loadVerifiedNativeSocialUser(String provider, OAuth2Service oauth2Service,
+            String accessToken, String idToken) {
+        boolean hasAccessToken = accessToken != null && !accessToken.isBlank();
+        boolean hasIdToken = idToken != null && !idToken.isBlank();
+        if (OAuthProvider.KAKAO.name().equalsIgnoreCase(provider.trim())) {
+            String kakaoUserId = nativeSocialTokenVerifier.verifyKakaoAccessToken(accessToken);
+            SocialUserInfo info = oauth2Service.getUserInfo(accessToken);
+            requireSameProviderUser(provider, kakaoUserId, info);
+            return info;
+        }
+        if (OAuthProvider.GOOGLE.name().equalsIgnoreCase(provider.trim())
+                && oauth2Service instanceof com.coresolution.consultation.service.impl.GoogleOAuth2ServiceImpl googleService) {
+            if (hasIdToken) {
+                return googleService.convertIdTokenClaimsToSocialUserInfo(
+                        nativeSocialTokenVerifier.verifyGoogleIdToken(idToken));
+            }
+            String sub = nativeSocialTokenVerifier.verifyGoogleAccessToken(accessToken);
+            SocialUserInfo info = oauth2Service.getUserInfo(accessToken);
+            requireSameProviderUser(provider, sub, info);
+            return info;
+        }
+        if (!hasAccessToken) {
+            throw new com.coresolution.consultation.integration.oauth.NativeSocialTokenRejectedException(
+                    provider, "token_missing");
+        }
+        return oauth2Service.getUserInfo(accessToken);
+    }
+
+    private static void requireSameProviderUser(String provider, String verifiedUserId, SocialUserInfo info) {
+        if (info == null || info.getProviderUserId() == null
+                || !info.getProviderUserId().equals(verifiedUserId)) {
+            throw new com.coresolution.consultation.integration.oauth.NativeSocialTokenRejectedException(
+                    provider, "provider_user_mismatch");
         }
     }
 

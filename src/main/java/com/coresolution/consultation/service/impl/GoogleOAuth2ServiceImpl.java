@@ -328,7 +328,7 @@ public class GoogleOAuth2ServiceImpl extends AbstractOAuth2Service {
      * ID Token claims 는 `id` 대신 `sub` 키를 쓰며 사진 키는 `picture` 로 동일하다. name 누락 시
      * `given_name`+`family_name` 조합 폴백은 동일하다.</p>
      */
-    private SocialUserInfo convertIdTokenClaimsToSocialUserInfo(Map<String, Object> claims) {
+    public SocialUserInfo convertIdTokenClaimsToSocialUserInfo(Map<String, Object> claims) {
         String providerUserId = claims.get("sub") != null ? claims.get("sub").toString() : null;
         String email = (String) claims.get("email");
         String name = (String) claims.get("name");

@@ -65,6 +65,8 @@ jobs:
           echo "점검 시각: $(TZ=Asia/Seoul date '+%F %T KST')"
           echo "=== systemd 유닛 (EnvironmentFiles / Environment= 대상키 개수) ==="
           grep '^U|' <<< "$SRV" | awk -F'|' '{printf "%s active=%s envfiles=%s env_inline_target_keys=%s\n",$2,$3,$4,$5}'
+          echo "=== drop-in (대상 키 이름 포함 파일만) ==="
+          grep '^D|' <<< "$SRV" | awk -F'|' '{printf "%s %s in %s\n",$2,$3,$4}'
           echo "=== 키 존재 ==="
           grep '^K|' <<< "$SRV" | awk -F'|' '{printf "%s @ %s: %s occurrences=%s nonempty=%s\n",$2,$3,$4,$5,$6}'
 

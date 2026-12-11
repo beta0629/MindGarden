@@ -107,7 +107,7 @@ export const kakaoLogin = async () => {
     
     // 카카오 프로필 정보 가져오기
     const profile = await getKakaoProfile();
-    console.log(`${platform} - ✅ 카카오 프로필 정보:`, profile);
+    console.log(`${platform} - ✅ 카카오 프로필 정보:`, { hasProfile: !!profile });
     
     // 백엔드로 로그인 정보 전송
     const response = await apiPost(AUTH_API.SOCIAL_LOGIN, {
@@ -179,8 +179,7 @@ export const naverLogin = async () => {
     
     // 네이버 SDK로 로그인
     const loginResult = await NaverLogin.login();
-    console.log(`${platform} - ✅ 네이버 SDK 로그인 성공:`, loginResult);
-    console.log(`${platform} - 📊 네이버 SDK 응답 구조:`, JSON.stringify(loginResult, null, 2));
+    console.log(`${platform} - ✅ 네이버 SDK 로그인 성공:`, { hasResult: !!loginResult });
     
     // 네이버 SDK 응답 구조 확인 (iOS와 Android가 다를 수 있음)
     // iOS: { isSuccess: true, successResponse: { accessToken, refreshToken, ... } }
@@ -204,7 +203,7 @@ export const naverLogin = async () => {
     }
     
     if (!accessToken) {
-      console.error(`${platform} - ❌ 네이버 로그인 응답 구조:`, JSON.stringify(loginResult, null, 2));
+      console.error(`${platform} - ❌ 네이버 로그인 응답에 accessToken 없음`);
       throw new Error('네이버 로그인 응답에서 accessToken을 찾을 수 없습니다.');
     }
     
@@ -218,7 +217,7 @@ export const naverLogin = async () => {
     
     try {
       const profileResult = await NaverLogin.getProfile(accessToken);
-      console.log(`${platform} - ✅ 네이버 프로필 정보:`, profileResult);
+      console.log(`${platform} - ✅ 네이버 프로필 정보:`, { hasProfile: !!profileResult });
       
       if (profileResult?.response) {
         userId = profileResult.response.id || profileResult.response.userId;
@@ -508,7 +507,7 @@ export const handleOAuthCallback = async (url) => {
         state,
       });
       
-      console.log(`${logPrefix} - 📊 백엔드 OAuth2 콜백 응답:`, response);
+      console.log(`${logPrefix} - 📊 백엔드 OAuth2 콜백 응답:`, { success: response?.success });
       console.log(`${logPrefix} - 📊 응답 세션 ID:`, response?.sessionId ? '존재' : '없음');
       
       if (response && response.success) {
@@ -530,7 +529,7 @@ export const handleOAuthCallback = async (url) => {
         
         if (finalUser) {
           await SessionManager.setSession({ user: finalUser });
-          console.log('✅ 소셜 로그인 사용자 정보 저장 완료:', finalUser);
+          console.log('✅ 소셜 로그인 사용자 정보 저장 완료');
         } else {
           // 백엔드에서 user 정보를 반환하지 않았지만 userId가 있으면
           // 현재 사용자 정보를 가져오기 위해 GET_CURRENT_USER 호출
@@ -542,7 +541,7 @@ export const handleOAuthCallback = async (url) => {
             if (userResponse && userResponse.user) {
               finalUser = userResponse.user;
               await SessionManager.setSession({ user: finalUser });
-              console.log('✅ 현재 사용자 정보 조회 및 저장 완료:', finalUser);
+              console.log('✅ 현재 사용자 정보 조회 및 저장 완료');
             } else {
               console.warn('⚠️ GET_CURRENT_USER 응답에 사용자 정보가 없습니다.');
             }
@@ -566,7 +565,7 @@ export const handleOAuthCallback = async (url) => {
                 profileImageUrl: profileImage || ''
               };
               await SessionManager.setSession({ user: finalUser });
-              console.log('✅ Deep Link 정보로 사용자 객체 생성 및 저장:', finalUser);
+              console.log('✅ Deep Link 정보로 사용자 객체 생성 및 저장');
             }
           }
         }

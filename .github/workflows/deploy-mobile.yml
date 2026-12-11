@@ -293,7 +293,7 @@ jobs:
         NAVER_CLIENT_SECRET: ${{ secrets.NAVER_CLIENT_SECRET }}
       run: |
         cd mobile/ios
-        # 빌드 설정 NAVER_CLIENT_SECRET → Info.plist $(NAVER_CLIENT_SECRET) 치환, env → RN 번들(babel 인라인)
+        # 빌드 설정 NAVER_CLIENT_SECRET → Info.plist $(NAVER_CLIENT_SECRET) 치환 (네이티브 전용 — RN JS 번들에는 넣지 않음)
         xcodebuild -workspace MindGardenMobile.xcworkspace \
           -scheme MindGardenMobile \
           -configuration Release \

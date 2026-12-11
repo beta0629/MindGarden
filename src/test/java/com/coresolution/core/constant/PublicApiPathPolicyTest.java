@@ -56,6 +56,7 @@ class PublicApiPathPolicyTest {
         assertThat(PublicApiPathPolicy.isStrictHostPath(BASE)).isTrue();
         assertThat(PublicApiPathPolicy.isStrictHostPath(LEGACY_BASE + "/groups/X")).isTrue();
         assertThat(PublicApiPathPolicy.isStrictHostPath("/api/v1/auth/login")).isFalse();
+        assertThat(PublicApiPathPolicy.isStrictHostPath("/api/v1/auth/social/signup?tenantId=x")).isTrue();
         assertThat(PublicApiPathPolicy.isStrictHostPath("/api/v1/accounts/integration/status")).isFalse();
     }
 

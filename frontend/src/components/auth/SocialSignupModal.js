@@ -297,22 +297,8 @@ const SocialSignupModal = ({
           return;
         }
         response = bodyJson || {};
-      } else if (socialUser.tenantId) {
-        try {
-          response = await StandardizedApi.post(
-            `${AUTH_API.SOCIAL_SIGNUP}?tenantId=${encodeURIComponent(socialUser.tenantId)}`,
-            signupData
-          );
-        } catch (error) {
-          const submitFailMsg = toDisplayString(
-            toErrorMessage(error?.response?.data ?? error, ''),
-            statusToFallbackMessage(error?.status)
-          );
-          setErrors({ submit: submitFailMsg });
-          notificationManager.show(submitFailMsg, 'error');
-          return;
-        }
       } else {
+        // 테넌트는 서버가 접속 서브도메인으로만 정한다(query tenantId 미사용).
         try {
           response = await StandardizedApi.post(AUTH_API.SOCIAL_SIGNUP, signupData);
         } catch (error) {

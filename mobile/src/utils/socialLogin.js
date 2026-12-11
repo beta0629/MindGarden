@@ -103,7 +103,7 @@ export const kakaoLogin = async () => {
     
     // 카카오 SDK로 로그인
     const token = await kakaoSDKLogin();
-    console.log(`${platform} - ✅ 카카오 SDK 로그인 성공:`, token);
+    console.log(`${platform} - ✅ 카카오 SDK 로그인 성공:`, token ? '존재' : '없음');
     
     // 카카오 프로필 정보 가져오기
     const profile = await getKakaoProfile();
@@ -356,7 +356,7 @@ export const handleOAuthCallback = async (url) => {
     const isIOS = Platform.OS === 'ios';
     const logPrefix = isIOS ? '🍎 iOS' : '🤖 Android';
     
-    console.log(`${logPrefix} - OAuth2 콜백 처리 시작:`, url);
+    console.log(`${logPrefix} - OAuth2 콜백 처리 시작`);
     
     // URL 파라미터 파싱 (Deep Link 및 일반 URL 모두 지원)
     let params;
@@ -367,8 +367,8 @@ export const handleOAuthCallback = async (url) => {
       const urlParts = url.split('?');
       const queryString = urlParts.length > 1 ? urlParts[1] : '';
       params = new URLSearchParams(queryString);
-      console.log(`${logPrefix} - Deep Link 형식 감지:`, url);
-      console.log(`${logPrefix} - Query String:`, queryString);
+      console.log(`${logPrefix} - Deep Link 형식 감지`);
+      console.log(`${logPrefix} - Query String:`, queryString ? '***' : '없음');
       
       // iOS 전용: URL 디코딩 확인
       if (isIOS) {
@@ -416,7 +416,7 @@ export const handleOAuthCallback = async (url) => {
             params.set('sessionId', sessionId);
             break;
           } catch (e) {
-            console.warn(`${logPrefix} - 🔧 URL 디코딩 실패, 원본 사용:`, match[1]);
+            console.warn(`${logPrefix} - 🔧 URL 디코딩 실패, 원본 사용`);
             sessionId = match[1];
             params.set('sessionId', sessionId);
             break;
@@ -450,7 +450,7 @@ export const handleOAuthCallback = async (url) => {
     // 저장된 state 확인
     const savedState = await AsyncStorage.getItem('oauth_state');
     if (state && state !== savedState) {
-      console.error('❌ State 검증 실패:', { received: state, saved: savedState });
+      console.error('❌ State 검증 실패:', { received: state ? '***' : null, saved: savedState ? '***' : null });
       return { success: false, message: 'OAuth2 state 검증 실패' };
     }
     
@@ -471,7 +471,7 @@ export const handleOAuthCallback = async (url) => {
         const sessionIdMatch = url.match(/[&?]sessionId=([^&]+)/);
         if (sessionIdMatch && sessionIdMatch[1]) {
           finalSessionId = decodeURIComponent(sessionIdMatch[1]);
-          console.log(`${logPrefix} - 🔧 URL에서 sessionId 재추출:`, finalSessionId);
+          console.log(`${logPrefix} - 🔧 URL에서 sessionId 재추출:`, '***');
         }
       }
       
@@ -485,8 +485,7 @@ export const handleOAuthCallback = async (url) => {
         }
       } else {
         console.error(`${logPrefix} - ❌ sessionId를 찾을 수 없습니다!`);
-        console.error(`${logPrefix} - URL 전체:`, url);
-        console.error(`${logPrefix} - params 객체:`, Object.fromEntries(params));
+        console.error(`${logPrefix} - params 키:`, Array.from(params.keys()));
       }
       
       // 백엔드로 세션 복원 요청 (Deep Link에서 받은 userId, sessionId 전달)
@@ -517,7 +516,7 @@ export const handleOAuthCallback = async (url) => {
         const finalSessionId = response.sessionId || requestSessionId;
         if (finalSessionId) {
           await SessionManager.setSession({ sessionId: finalSessionId });
-          console.log(`${logPrefix} - ✅ 최종 세션 ID 저장:`, finalSessionId);
+          console.log(`${logPrefix} - ✅ 최종 세션 ID 저장`);
 
           if (isIOS) {
             debugSessionId(`${logPrefix} - ✅ 최종 세션 ID 저장 확인`);

@@ -94,7 +94,7 @@ const LoginScreen = () => {
     }
 
     if (sessionId) {
-      console.log('🔐 세션 ID 저장 완료:', sessionId);
+      console.log('🔐 세션 ID 저장 완료');
     }
     
     const loginResult = await login();

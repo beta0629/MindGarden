@@ -559,7 +559,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       /**
        * Google OAuth 2.0 Client IDs — `@react-native-google-signin/google-signin` Native SDK
        * (Build #16, 2026-06-10) 가 다음을 사용:
-       *  - `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`     : OAuth 2.0 Web Client (idToken `aud` 검증 + BE allowedAudiences)
+       *  - `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`     : OAuth 2.0 Web Client (idToken `aud` — BE 는 이 값이 서버 `GOOGLE_CLIENT_ID` 와 같다고 가정하고 대조)
        *  - `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`     : OAuth 2.0 iOS Client (Bundle ID `com.mindgarden.MindGardenMobile`)
        *  - `EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID` : OAuth 2.0 Android Client (Package `com.mindgardenmobile` + SHA-1)
        *

@@ -342,8 +342,8 @@ const SessionManagement = () => {
       const consultantsData = allUsers.filter(u => u.role === 'CONSULTANT');
       const clientsData = allUsers.filter(u => u.role === 'CLIENT');
 
-      console.log('📋 매핑 모달 - 로드된 상담사 목록:', consultantsData.map(c => ({ id: c.id, name: c.name })));
-      console.log('📋 매핑 모달 - 로드된 클라이언트 목록:', clientsData.map(c => ({ id: c.id, name: c.name })));
+      console.log('📋 매핑 모달 - 로드된 상담사 목록:', consultantsData.map(c => ({ id: c.id })));
+      console.log('📋 매핑 모달 - 로드된 클라이언트 목록:', clientsData.map(c => ({ id: c.id })));
       console.log('📋 매핑 모달 - 전체 매핑 개수:', mappingsData?.data?.length || 0);
       console.log('📋 매핑 모달 - 활성 매핑 개수:', activeMappings.length);
       console.log('📋 매핑 모달 - 로드된 매핑 목록:', activeMappings.map(m => ({ 
@@ -357,7 +357,7 @@ const SessionManagement = () => {
       // 김선희2 상담사 확인
       const kimSeonHee2 = consultantsData.find(c => c.name === '김선희2' || c.name?.includes('김선희2'));
       if (kimSeonHee2) {
-        console.log('✅ 김선희2 상담사 발견:', { id: kimSeonHee2.id, name: kimSeonHee2.name });
+        console.log('✅ 김선희2 상담사 발견:', { id: kimSeonHee2.id });
         const kimSeonHee2Mappings = mappingsToShow.filter(m => m.consultantId === kimSeonHee2.id);
         console.log('📋 김선희2의 매핑 개수 (표시 목록):', kimSeonHee2Mappings.length);
         console.log('📋 김선희2의 매핑 목록:', kimSeonHee2Mappings);
@@ -374,7 +374,6 @@ const SessionManagement = () => {
         })));
       } else {
         console.log('❌ 김선희2 상담사를 찾을 수 없음');
-        console.log('📋 상담사 이름 목록:', consultantsData.map(c => c.name));
       }
 
       setMappings(mappingsToShow);
@@ -2330,9 +2329,9 @@ const SessionManagement = () => {
       clientName: client?.name || schedule.clientName || '',
     };
     
-    console.log('📋 상세 보기 - 보강된 스케줄 데이터:', enrichedSchedule);
-    console.log('📋 상세 보기 - consultantName:', enrichedSchedule.consultantName);
-    console.log('📋 상세 보기 - clientName:', enrichedSchedule.clientName);
+    console.log('📋 상세 보기 - 보강된 스케줄 데이터:', { id: enrichedSchedule?.id });
+    console.log('📋 상세 보기 - hasConsultantName:', !!enrichedSchedule.consultantName);
+    console.log('📋 상세 보기 - hasClientName:', !!enrichedSchedule.clientName);
     console.log('📋 상세 보기 - date:', enrichedSchedule.date);
     console.log('📋 상세 보기 - startTime:', enrichedSchedule.startTime);
     console.log('📋 상세 보기 - endTime:', enrichedSchedule.endTime);

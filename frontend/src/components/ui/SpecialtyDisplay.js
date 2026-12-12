@@ -96,7 +96,7 @@ const SpecialtyDisplay = ({
             console.log('📊 원본 specialties 배열:', rawSpecialties);
             console.log('📊 한글 변환된 specialties 배열:', koreanSpecialties);
             console.log('📊 중복 제거된 specialties 배열:', uniqueSpecialties);
-            console.log('📊 최종 specialties 배열 (maxItems 적용):', result);
+            console.log('📊 최종 specialties 배열 (maxItems 적용)');
             console.log('📊 최종 specialties 길이:', result.length);
         }
         

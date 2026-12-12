@@ -95,7 +95,7 @@ const ConsultantSelectionStepNew = ({
                 } else {
                     data = [];
                 }
-                console.log('👨‍⚕️ 추출된 데이터:', data);
+                console.log('👨‍⚕️ 추출된 데이터');
                 console.log('👨‍⚕️ 상담사 데이터 건수:', data.length);
                 
                 if (!Array.isArray(data)) {

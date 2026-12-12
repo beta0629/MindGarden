@@ -163,15 +163,14 @@ public class TenantContextFilter implements Filter {
                                 "🚨 보안 위험: Tenant ID가 없습니다! Request URI: {}, Method: {}, IP: {}, User-Agent: {}, User ID: {}, User Role: {}, User TenantId: {}",
                                 requestURI, method, clientIP, userAgent, user.getId(),
                                 user.getRole(), user.getTenantId());
-                        log.error("🚨 세션 속성 확인: sessionId={}, TENANT_ID={}, USER_OBJECT={}",
-                                session.getId(), session.getAttribute(SessionConstants.TENANT_ID),
-                                session.getAttribute(SessionConstants.USER_OBJECT) != null ? "있음"
+                        log.error("🚨 세션 속성 확인: sessionId=***, TENANT_ID={}, USER_OBJECT={}",
+                                session.getAttribute(SessionConstants.TENANT_ID), session.getAttribute(SessionConstants.USER_OBJECT) != null ? "있음"
                                         : "없음");
                     } else {
                         log.error(
                                 "🚨 보안 위험: Tenant ID가 없습니다! Request URI: {}, Method: {}, IP: {}, User-Agent: {}, 세션에 사용자 정보 없음",
                                 requestURI, method, clientIP, userAgent);
-                        log.error("🚨 세션 속성 목록: sessionId={}", session.getId());
+                        log.error("🚨 세션 속성 목록: sessionId=***");
                         java.util.Enumeration<String> attrNames = session.getAttributeNames();
                         while (attrNames.hasMoreElements()) {
                             String attrName = attrNames.nextElement();

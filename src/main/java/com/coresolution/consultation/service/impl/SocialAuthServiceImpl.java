@@ -143,7 +143,7 @@ public class SocialAuthServiceImpl implements SocialAuthService {
             log.info("소셜 회원가입: 비밀번호 미입력 — 내부용 강난수 생성 후 정책 검증·해시 저장");
         } else {
             if (trimmedPassword.length() < PasswordPolicy.LOGIN_PASSWORD_MIN_LENGTH) {
-                log.warn("비밀번호가 너무 짧음: {}", trimmedPassword.length());
+                log.warn("비밀번호가 최소 길이 미만");
                 return SocialSignupResponse.builder()
                     .success(false)
                     .message(String.format("비밀번호는 %d자 이상이어야 합니다.", PasswordPolicy.LOGIN_PASSWORD_MIN_LENGTH))

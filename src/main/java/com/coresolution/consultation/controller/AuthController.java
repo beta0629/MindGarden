@@ -227,9 +227,9 @@ public class AuthController extends BaseApiController {
         // 인증되지 않은 사용자에 대해서는 401 Unauthorized 반환
         if (currentUser == null) {
             boolean duplicateTerminated = isDuplicateLoginSessionTerminated(httpRequest, session);
-            log.warn("current-user 401: 세션존재={}, sessionId={}, 세션사용자={}, duplicateTerminated={}",
-                    session != null, session != null ? session.getId() : "N/A",
-                    sessionUser != null, duplicateTerminated);
+            log.warn("current-user 401: 세션존재={}, sessionId=***, 세션사용자={}, duplicateTerminated={}",
+                    session != null, sessionUser != null,
+                    duplicateTerminated);
             if (duplicateTerminated) {
                 expireJsessionCookieOnResponse(httpRequest, httpResponse);
                 Map<String, Object> errorData = new HashMap<>();
@@ -601,7 +601,7 @@ public class AuthController extends BaseApiController {
             jakarta.servlet.http.HttpServletRequest httpRequest,
             @RequestBody(required = false) Map<String, String> request) {
         String sessionId = session.getId();
-        log.info("🔓 로그아웃 요청: sessionId={}", sessionId);
+        log.info("🔓 로그아웃 요청: sessionId=***");
         
         try {
             User logoutUser = SessionUtils.getCurrentUser(session);
@@ -618,9 +618,9 @@ public class AuthController extends BaseApiController {
             // HTTP 세션 정리
             SessionUtils.clearSession(session);
             
-            log.info("✅ 로그아웃 완료: sessionId={}", sessionId);
+            log.info("✅ 로그아웃 완료: sessionId=***");
         } catch (Exception e) {
-            log.error("❌ 로그아웃 실패: sessionId={}, error={}", sessionId, e.getMessage(), e);
+            log.error("❌ 로그아웃 실패: sessionId=***, error={}", e.getMessage(), e);
             // 로그아웃은 실패해도 성공으로 처리
         }
         
@@ -983,7 +983,7 @@ public class AuthController extends BaseApiController {
         String sessionId = session.getId();
         
         // 중복로그인 방지 기능이 포함된 세션 기반 인증
-        log.info("🔐 authenticateWithSession 호출 시작: loginPrincipal={}, sessionId={}", loginPrincipal, sessionId);
+        log.info("🔐 authenticateWithSession 호출 시작: loginPrincipal={}, sessionId=***", loginPrincipal);
         
         AuthResponse authResponse = authService.authenticateWithSession(
             loginPrincipal, 

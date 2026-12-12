@@ -78,7 +78,7 @@ const ConsultantSelectionStepNew = ({
 
             if (response.ok) {
                 const responseData = await response.json();
-                console.log('👨‍⚕️ API 응답 데이터:', responseData);
+                console.log('👨‍⚕️ API 응답 데이터');
                 console.log('👨‍⚕️ API URL:', `/api/v1/admin/consultants/with-vacation?date=${dateStr}`);
                 
                 // API 응답 구조에 따라 데이터 추출
@@ -95,11 +95,11 @@ const ConsultantSelectionStepNew = ({
                 } else {
                     data = [];
                 }
-                console.log('👨‍⚕️ 추출된 데이터:', data);
+                console.log('👨‍⚕️ 추출된 데이터');
                 console.log('👨‍⚕️ 상담사 데이터 건수:', data.length);
                 
                 if (!Array.isArray(data)) {
-                    console.error('상담사 데이터가 배열이 아닙니다:', data);
+                    console.error('상담사 데이터가 배열이 아닙니다');
                     setConsultants([]);
                     return;
                 }

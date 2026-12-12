@@ -156,7 +156,7 @@ const ConsultantProfileModal = ({
             } else if (response && Array.isArray(response.data)) {
                 list = response.data;
             } else {
-                console.warn('옵션 유형 데이터 형식이 예상과 다릅니다:', response);
+                console.warn('옵션 유형 데이터 형식이 예상과 다릅니다');
                 list = [];
             }
             setOptionTypes(list.map(normalizeSalaryDropdownItem));

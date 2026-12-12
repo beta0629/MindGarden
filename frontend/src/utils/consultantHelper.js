@@ -406,7 +406,7 @@ export const getAllClientsWithStats = async() => {
             const clientsList = response.clients || response;
             return Array.isArray(clientsList) ? clientsList : [];
         }
-        console.error('전체 내담자 통계 조회 실패: 응답이 올바르지 않음', response);
+        console.error('전체 내담자 통계 조회 실패: 응답이 올바르지 않음');
         return [];
     } catch (error) {
         console.error('전체 내담자 통계 조회 중 오류:', error);

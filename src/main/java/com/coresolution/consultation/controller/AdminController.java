@@ -2726,7 +2726,7 @@ public class AdminController extends BaseApiController {
         ResponseEntity<?> permissionResponse = PermissionCheckUtils.checkPermission(session,
                 "MAPPING_DELETE", dynamicPermissionService);
         if (permissionResponse != null) {
-            log.error("❌ 권한 체크 실패: {}", permissionResponse.getBody());
+            log.error("❌ 권한 체크 실패: status={}", permissionResponse.getStatusCode());
             throw new org.springframework.security.access.AccessDeniedException("권한이 없습니다.");
         }
         log.info("✅ 권한 체크 통과");

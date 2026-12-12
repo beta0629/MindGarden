@@ -2476,9 +2476,8 @@ public class OAuth2Controller extends BaseApiController {
                     }
 
                     log.info("네이버 콜백 - 토큰 요청 시 사용할 redirect_uri: {}", callbackRedirectUri);
-                    log.info("네이버 콜백 - 토큰 요청 파라미터: code={}, redirect_uri={}",
-                            code != null ? code.substring(0, Math.min(10, code.length())) + "..."
-                                    : "null",
+                    log.info("네이버 콜백 - 토큰 요청 파라미터: hasCode={}, redirect_uri={}",
+                            code != null,
                             callbackRedirectUri);
                     log.info("네이버 콜백 - 최종 redirect_uri 결정: {} (세션 저장 여부: {}, 등록된 URL 목록 포함 여부: {})",
                             callbackRedirectUri,

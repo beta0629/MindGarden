@@ -108,8 +108,8 @@ public class AsyncConfig implements AsyncConfigurer {
     @Override
     public AsyncUncaughtExceptionHandler getAsyncUncaughtExceptionHandler() {
         return (ex, method, params) -> {
-            log.error("❌ [비동기 작업 예외] 메서드: {}, 파라미터: {}, 오류: {}", 
-                    method.getName(), params, ex.getMessage(), ex);
+            log.error("❌ [비동기 작업 예외] 메서드: {}, 파라미터 개수: {}, 오류: {}", 
+                    method.getName(), params != null ? params.length : 0, ex.getMessage(), ex);
             
             // 필요시 알림 발송, 모니터링 시스템 연동 등 추가 가능
         };

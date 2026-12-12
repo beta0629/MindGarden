@@ -15,7 +15,7 @@ export async function decideOnboarding(
     method: "POST",
     body: JSON.stringify(payload)
   });
-  console.log("[onboardingClient] decideOnboarding 응답:", result);
+  console.log("[onboardingClient] decideOnboarding 응답");
   return result;
 }
 

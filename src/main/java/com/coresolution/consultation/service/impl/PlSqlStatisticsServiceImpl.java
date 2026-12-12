@@ -146,7 +146,7 @@ public class PlSqlStatisticsServiceImpl implements PlSqlStatisticsService {
             params.put("p_stat_date", java.sql.Date.valueOf(statDate));
             params.put("p_updated_by", updatedBy);
 
-            log.debug("📋 PL/SQL 파라미터: {}", params);
+            log.debug("📋 PL/SQL 파라미터 개수: {}", params.size());
             Map<String, Object> out = jdbcCall.execute(params);
             Boolean success = (Boolean) out.get("p_success");
             String message = (String) out.get("p_message");

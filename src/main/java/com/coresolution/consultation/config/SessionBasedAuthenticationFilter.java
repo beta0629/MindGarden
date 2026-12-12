@@ -208,12 +208,12 @@ public class SessionBasedAuthenticationFilter extends OncePerRequestFilter {
                     user = null;
                 } else {
                 // iOS 디버깅: 세션 속성 확인
-                StringBuilder attributes = new StringBuilder();
+                int attributeCount = 0;
                 while (attributeNames.hasMoreElements()) {
-                    String attrName = attributeNames.nextElement();
-                    attributes.append(attrName).append(", ");
+                    attributeNames.nextElement();
+                    attributeCount++;
                 }
-                log.info("🍎 iOS - 세션 속성 목록 (sessionId=***): {}", attributes.toString());
+                log.info("🍎 iOS - 세션 속성 목록 (sessionId=***): count={}", attributeCount);
                 
                 user = SessionUtils.getCurrentUser(session);
                 log.info("🔍 세션에서 사용자 조회: {}", user != null ? EmailLogMasking.maskForLog(user.getEmail()) : "null");

@@ -1072,7 +1072,7 @@ export const authAPI = {
           throw subdomainError;
         }
         
-        console.error('로그인 실패 응답:', responseData);
+        console.error('로그인 실패 응답');
         throw new Error(buildAjaxLoginHttpErrorMessage(response.status, responseData));
       }
       

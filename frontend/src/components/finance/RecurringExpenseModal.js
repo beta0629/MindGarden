@@ -83,7 +83,7 @@ const RecurringExpenseModal = ({ isOpen, onClose }) => {
             setLoading(true);
             console.log('🔄 반복 지출 목록 API 호출 시작');
             const response = await apiGet(API_ERP_RECURRING_EXPENSES);
-            console.log('📋 반복 지출 목록 API 응답:', response);
+            console.log('📋 반복 지출 목록 API 응답');
             if (response && response.success !== false) {
                 const list = response.data?.expenses || response.data || [];
                 setExpenses(Array.isArray(list) ? list : []);

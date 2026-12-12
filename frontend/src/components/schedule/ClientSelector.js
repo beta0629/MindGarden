@@ -68,7 +68,7 @@ const ClientSelector = ({
 
             if (response.ok) {
                 const responseData = await response.json();
-                console.log('📊 API 응답 데이터:', responseData);
+                console.log('📊 API 응답 데이터');
                 
                 // ApiResponse 래퍼 처리: { success: true, data: { mappings: [...], count: N } }
                 let mappingsData = [];
@@ -116,7 +116,7 @@ const ClientSelector = ({
                 });
                 
                 setClientMappings(allClientMappings);
-                console.log('📊 모든 내담자 매핑 정보 일괄 로드 완료:', allClientMappings);
+                console.log('📊 모든 내담자 매핑 정보 일괄 로드 완료');
             } else {
                 console.error('❌ 매핑 정보 일괄 조회 실패:', response.status);
                 const defaultMappings = {};
@@ -169,7 +169,7 @@ const ClientSelector = ({
             
             const mappingInfo = await getClientMappingInfo(client);
             
-            console.log('📊 내담자 매핑 정보 로드 완료:', mappingInfo);
+            console.log('📊 내담자 매핑 정보 로드 완료');
             setClientMappings(prev => ({ ...prev, [clientId]: mappingInfo }));
         } catch (error) {
             console.error('❌ 내담자 매핑 정보 로드 오류:', error);
@@ -209,7 +209,7 @@ const ClientSelector = ({
             // apiGet unwrap → 히스토리 페이로드를 직접 사용 (response.success 게이트 금지)
             if (response != null && response.success !== false) {
                 const historyPayload = response.data !== undefined ? response.data : response;
-                console.log('📋 내담자 히스토리 조회 완료:', historyPayload);
+                console.log('📋 내담자 히스토리 조회 완료');
                 setClientHistory(prev => ({ ...prev, [displayId]: historyPayload }));
             } else {
                 console.warn('📋 내담자 히스토리 조회 실패:', response?.message);
@@ -261,10 +261,10 @@ const ClientSelector = ({
             }
 
             const data = await response.json();
-            console.log('📊 응답 데이터:', data);
+            console.log('📊 응답 데이터');
 
             if (data.success) {
-                console.log('매핑 정보 확인 성공:', data.data);
+                console.log('매핑 정보 확인 성공');
                 return {
                     hasMapping: data.data.hasMapping,
                     remainingSessions: data.data.remainingSessions || 0,

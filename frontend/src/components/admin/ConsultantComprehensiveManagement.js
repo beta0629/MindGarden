@@ -1167,7 +1167,7 @@ const ConsultantComprehensiveManagement = ({ embedded = false, initialOpenUserId
                 }));
                 return { success: true };
             } else {
-                console.error('❌ 상담사 등록 실패: 응답이 올바르지 않음', response);
+                console.error('❌ 상담사 등록 실패: 응답이 올바르지 않음');
                 window.dispatchEvent(new CustomEvent('showNotification', {
                     detail: { message: (response && response.message) || t('admin:consultantMgmt.msg.createFailed'), type: 'error' }
                 }));

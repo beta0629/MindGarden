@@ -66,7 +66,7 @@ const RatableConsultationsSection = ({ sessionUserOverride }) => {
 
       console.log('💖 API 응답 상태:', response.status);
       const result = await response.json();
-      console.log('💖 API 응답 데이터:', result);
+      console.log('💖 API 응답 데이터');
 
       if (result.success) {
         // result.data가 배열인지 확인
@@ -95,7 +95,7 @@ const RatableConsultationsSection = ({ sessionUserOverride }) => {
   }, [effectiveUser?.id]);
 
   useEffect(() => {
-    console.log('💖 RatableConsultationsSection 마운트됨, 사용자:', effectiveUser);
+    console.log('💖 RatableConsultationsSection 마운트됨, 사용자 존재:', !!effectiveUser);
     if (effectiveUser?.id) {
       console.log('💖 평가 가능한 상담 로드 시작, 사용자 ID:', effectiveUser.id);
       loadRatableSchedules(false);

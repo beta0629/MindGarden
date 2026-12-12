@@ -1715,7 +1715,7 @@ public class AuthController extends BaseApiController {
             //     log.info("네이버 클라우드 SMS 발송 성공");
             //     return true;
             // } else {
-            //     log.error("네이버 클라우드 SMS 발송 실패: {}", response.getBody());
+            //     log.error("네이버 클라우드 SMS 발송 실패");
             //     return false;
             // }
             
@@ -1783,7 +1783,7 @@ public class AuthController extends BaseApiController {
             //     log.info("카카오 알림톡 발송 성공");
             //     return true;
             // } else {
-            //     log.error("카카오 알림톡 발송 실패: {}", alimtalkResponse.getBody());
+            //     log.error("카카오 알림톡 발송 실패");
             //     return false;
             // }
             

@@ -205,7 +205,6 @@ async function apiRequest<T>(
           endpoint,
           status: response.status,
           statusText: response.statusText,
-          jsonData,
         });
       }
 
@@ -263,7 +262,6 @@ async function apiRequest<T>(
           hasData: !!apiResponse.data,
           dataType: typeof apiResponse.data,
           isArray: Array.isArray(apiResponse.data),
-          data: apiResponse.data,
         });
       }
       return apiResponse.data as T;
@@ -272,7 +270,6 @@ async function apiRequest<T>(
     if (process.env.NODE_ENV === 'development' && endpoint.includes('/business-categories')) {
       console.log('[DEBUG] No ApiResponse wrapper, returning jsonData as-is:', {
         endpoint,
-        jsonData,
         jsonDataType: typeof jsonData,
         isArray: Array.isArray(jsonData),
       });
@@ -465,7 +462,7 @@ export async function checkSubdomainDuplicate(subdomain: string): Promise<{
       }
     }
     
-    console.warn('서브도메인 중복 확인 응답 형식 오류:', data);
+    console.warn('서브도메인 중복 확인 응답 형식 오류');
     throw new Error('서브도메인 중복 확인에 실패했습니다.');
   } catch (error) {
     console.error('서브도메인 중복 확인 API 호출 실패:', error);
@@ -517,7 +514,7 @@ export async function checkEmailDuplicate(email: string): Promise<{
       }
     }
     
-    console.warn('이메일 중복 확인 응답 형식 오류:', data);
+    console.warn('이메일 중복 확인 응답 형식 오류');
     throw new Error('이메일 중복 확인에 실패했습니다.');
   } catch (error) {
     console.error('이메일 중복 확인 API 호출 실패:', error);
@@ -603,7 +600,7 @@ export async function getPublicOnboardingRequests(
     // response가 배열인 경우
     if (Array.isArray(response)) {
       if (process.env.NODE_ENV === 'development') {
-        console.log('[DEBUG] Onboarding requests loaded:', response.length, response);
+        console.log('[DEBUG] Onboarding requests loaded:', response.length);
       }
       return response;
     }
@@ -625,7 +622,7 @@ export async function getPublicOnboardingRequests(
     }
     
     if (process.env.NODE_ENV === 'development') {
-      console.warn('[DEBUG] Unexpected response format for onboarding requests:', response);
+      console.warn('[DEBUG] Unexpected response format for onboarding requests');
     }
     return [];
   } catch (error) {
@@ -663,7 +660,7 @@ export async function getPublicOnboardingRequest(
     // response가 객체인 경우
     if (response && typeof response === 'object' && 'id' in response) {
       if (process.env.NODE_ENV === 'development') {
-        console.log('[DEBUG] Onboarding request loaded:', response);
+        console.log('[DEBUG] Onboarding request loaded');
       }
       return response;
     }
@@ -785,7 +782,7 @@ export async function getRootBusinessCategories(): Promise<BusinessCategory[]> {
     // response가 배열인 경우
     if (Array.isArray(response)) {
       if (process.env.NODE_ENV === 'development') {
-        console.log('[DEBUG] Business categories loaded:', response.length, response);
+        console.log('[DEBUG] Business categories loaded:', response.length);
       }
       return response;
     }
@@ -807,7 +804,7 @@ export async function getRootBusinessCategories(): Promise<BusinessCategory[]> {
     }
     
     if (process.env.NODE_ENV === 'development') {
-      console.warn('[DEBUG] Unexpected response format for business categories:', response);
+      console.warn('[DEBUG] Unexpected response format for business categories');
     }
     return [];
   } catch (error) {
@@ -839,7 +836,7 @@ export async function getBusinessCategoryItems(
     // response가 배열인 경우
     if (Array.isArray(response)) {
       if (process.env.NODE_ENV === 'development') {
-        console.log('[DEBUG] Business category items loaded:', response.length, response);
+        console.log('[DEBUG] Business category items loaded:', response.length);
       }
       return response;
     }
@@ -853,7 +850,7 @@ export async function getBusinessCategoryItems(
     }
     
     if (process.env.NODE_ENV === 'development') {
-      console.warn('[DEBUG] Unexpected response format for business category items:', response);
+      console.warn('[DEBUG] Unexpected response format for business category items');
     }
     return [];
   } catch (error) {

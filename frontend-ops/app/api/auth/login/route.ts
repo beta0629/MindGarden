@@ -41,7 +41,7 @@ export async function POST(request: Request) {
     }
 
     const backendUrl = `${DEFAULT_API_BASE_URL}/ops/auth/login`;
-    console.log(`[Ops Auth] 로그인 시도: username=${username}, backend=${backendUrl}`);
+    console.log(`[Ops Auth] 로그인 시도: backend=${backendUrl}`);
 
     // 백엔드 API는 userId를 기대하므로 변환
     const backendResponse = await fetch(backendUrl, {
@@ -97,7 +97,7 @@ export async function POST(request: Request) {
         }
       }
       
-      console.error(`[Ops Auth] 백엔드 오류: status=${backendResponse.status}, message=${errorMessage}, data=`, JSON.stringify(data));
+      console.error(`[Ops Auth] 백엔드 오류: status=${backendResponse.status}, message=${errorMessage}, dataKeys=`, data ? Object.keys(data).length : 0);
       
       // 400 Bad Request의 경우 백엔드 응답 상태 그대로 전달
       // 401 Unauthorized는 401로 전달 (로그인 실패)
@@ -115,11 +115,11 @@ export async function POST(request: Request) {
     let responseData = data;
     if (data && typeof data === 'object' && 'success' in data && 'data' in data && data.success) {
       responseData = data.data;
-      console.log(`[Ops Auth] ApiResponse 래퍼 처리: data=`, responseData);
+      console.log(`[Ops Auth] ApiResponse 래퍼 처리: data=`);
     }
     
     if (!responseData || !responseData.token) {
-      console.error(`[Ops Auth] 토큰 없음: responseData=`, responseData, `original data=`, data);
+      console.error(`[Ops Auth] 토큰 없음: responseDataKeys=`, responseData ? Object.keys(responseData).length : 0, `original dataKeys=`, data ? Object.keys(data).length : 0);
       return NextResponse.json(
         {
           message: "로그인 응답을 해석할 수 없습니다. 관리자에게 문의하세요."

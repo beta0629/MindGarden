@@ -773,7 +773,7 @@ public class ScheduleController extends BaseApiController {
             ResponseEntity<?> permissionResponse =
                 PermissionCheckUtils.checkPermission(session, "SCHEDULE_MODIFY", dynamicPermissionService);
             if (permissionResponse != null) {
-                log.warn("❌ 권한 체크 실패: {}", permissionResponse.getBody());
+                log.warn("❌ 권한 체크 실패: status={}", permissionResponse.getStatusCode());
                 throw new org.springframework.security.access.AccessDeniedException("스케줄 수정 권한이 없습니다.");
             }
         } else {

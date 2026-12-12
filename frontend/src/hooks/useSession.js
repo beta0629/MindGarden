@@ -19,7 +19,7 @@ export const useSession = () => {
         console.log('🚀 useSession 초기화 시작...');
         
         const handleSessionChange = (newState) => {
-            console.log('🔄 세션 상태 변경:', newState);
+            console.log('🔄 세션 상태 변경, 사용자 존재:', !!newState?.user);
             setSessionState(prevState => {
                 // 상태가 실제로 변경된 경우만 업데이트
                 if (prevState.user?.id !== newState.user?.id || 

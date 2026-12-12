@@ -179,8 +179,8 @@ public class NaverOAuth2ServiceImpl extends AbstractOAuth2Service {
                     Map.class
                 );
             } catch (org.springframework.web.client.HttpClientErrorException e) {
-                log.error("⚠️ 네이버 토큰 요청 HTTP 에러: status={}, responseBody={}, redirect_uri={}", 
-                        e.getStatusCode(), e.getResponseBodyAsString(), redirectUriToUse);
+                log.error("⚠️ 네이버 토큰 요청 HTTP 에러: status={}, redirect_uri={}", 
+                        e.getStatusCode(), redirectUriToUse);
                 throw new RuntimeException("네이버 액세스 토큰을 가져올 수 없습니다. HTTP 에러: " + e.getStatusCode() + " - " + e.getResponseBodyAsString(), e);
             } catch (org.springframework.web.client.RestClientException e) {
                 log.error("⚠️ 네이버 토큰 요청 네트워크 에러: message={}, redirect_uri={}", 

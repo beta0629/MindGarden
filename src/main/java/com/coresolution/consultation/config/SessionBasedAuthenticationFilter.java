@@ -116,7 +116,7 @@ public class SessionBasedAuthenticationFilter extends OncePerRequestFilter {
 
                 if (lastMatch != null) {
                     jsessionIdFromCookie = lastMatch;
-                    log.info("🔍 정규식으로 JSESSIONID 최종 추출: {}", jsessionIdFromCookie);
+                    log.info("🔍 정규식으로 JSESSIONID 최종 추출: ***");
                     if (cookies == null || cookies.length == 0) {
                         log.info("🍎 iOS - Cookie 헤더에서 JSESSIONID 발견, 하지만 request.getCookies()가 비어있음");
                     }
@@ -136,7 +136,7 @@ public class SessionBasedAuthenticationFilter extends OncePerRequestFilter {
                 }
             }
             if (jsessionIdFromCookie != null) {
-                log.info("🔍 쿠키에서 JSESSIONID 발견: {}", jsessionIdFromCookie);
+                log.info("🔍 쿠키에서 JSESSIONID 발견: ***");
             } else {
                 log.warn("⚠️ 쿠키에서 JSESSIONID를 찾을 수 없음. Cookie 헤더: {}", cookieHeader);
             }
@@ -147,7 +147,7 @@ public class SessionBasedAuthenticationFilter extends OncePerRequestFilter {
             // 따라서 쿠키의 JSESSIONID와 현재 세션 ID를 비교하여 일치하지 않으면
             // 세션을 강제로 생성하지 않도록 함
             HttpSession session = openSessionIfUsable(request);
-            log.info("🔍 세션 확인: {}", session != null ? session.getId() : "null");
+            log.info("🔍 세션 확인: ***");
             
             // iOS 모바일 앱: Cookie 헤더에서 JSESSIONID를 찾았지만 request.getCookies()가 비어있는 경우
             // Spring이 Cookie 헤더를 자동으로 파싱하지 않으므로, HttpServletRequest를 래핑하여 쿠키를 추가
@@ -164,14 +164,13 @@ public class SessionBasedAuthenticationFilter extends OncePerRequestFilter {
                 log.info("🍎 iOS - 모바일 앱 감지, Cookie 헤더에서 JSESSIONID 발견, request.getCookies()가 비어있음. 래핑하여 쿠키 추가");
                 requestToUse = new CookieRequestWrapper(request, jsessionIdFromCookie);
                 session = openSessionIfUsable(requestToUse);
-                log.info("🍎 iOS - 래핑된 요청으로 세션 조회 (false): {}", session != null ? session.getId() : "null");
+                log.info("🍎 iOS - 래핑된 요청으로 세션 조회 (false): ***");
             }
 
             // 쿠키 JSESSIONID(Base64 가능)와 컨테이너 raw 세션 ID 불일치 → 잘못된 신규 세션 (복원 전)
             if (jsessionIdFromCookie != null && session != null
                     && !SessionIdCookieCodec.matches(jsessionIdFromCookie, session.getId())) {
-                log.warn("⚠️ 쿠키의 JSESSIONID({})와 현재 세션 ID({})가 일치하지 않음 - 세션 무효 처리 후 DB 복원 시도",
-                        jsessionIdFromCookie, session.getId());
+                log.warn("⚠️ 쿠키의 JSESSIONID(***)와 현재 세션 ID(***)가 일치하지 않음 - 세션 무효 처리 후 DB 복원 시도");
                 session = null;
             }
 
@@ -186,8 +185,7 @@ public class SessionBasedAuthenticationFilter extends OncePerRequestFilter {
                 } else {
                     Authentication existingAuth = SecurityContextHolder.getContext().getAuthentication();
                     if (existingAuth == null || !existingAuth.isAuthenticated()) {
-                        log.warn("⚠️ 쿠키에 JSESSIONID({})가 있지만 세션/DB 복원 실패 — SecurityContext 초기화",
-                                jsessionIdFromCookie);
+                        log.warn("⚠️ 쿠키에 JSESSIONID(***)가 있지만 세션/DB 복원 실패 — SecurityContext 초기화");
                         SecurityContextHolder.clearContext();
                     }
                 }
@@ -215,14 +213,14 @@ public class SessionBasedAuthenticationFilter extends OncePerRequestFilter {
                     String attrName = attributeNames.nextElement();
                     attributes.append(attrName).append(", ");
                 }
-                log.info("🍎 iOS - 세션 속성 목록 (sessionId={}): {}", session.getId(), attributes.toString());
+                log.info("🍎 iOS - 세션 속성 목록 (sessionId=***): {}", attributes.toString());
                 
                 user = SessionUtils.getCurrentUser(session);
                 log.info("🔍 세션에서 사용자 조회: {}", user != null ? EmailLogMasking.maskForLog(user.getEmail()) : "null");
                 
                 // 세션은 존재하지만 사용자 정보가 없는 경우 — user_sessions 로 속성 주입
                 if (user == null && jsessionIdFromCookie != null && userSessionService != null) {
-                    log.warn("⚠️ 세션에 사용자 정보 없음. user_sessions 복원 시도: {}", jsessionIdFromCookie);
+                    log.warn("⚠️ 세션에 사용자 정보 없음. user_sessions 복원 시도: ***");
                     try {
                         UserSession userSession = findActiveUserSession(jsessionIdFromCookie);
                         if (userSession != null && userSession.getUser() != null) {
@@ -249,8 +247,7 @@ public class SessionBasedAuthenticationFilter extends OncePerRequestFilter {
                     // 중복 로그인 cleanup 후: user_sessions 비활성이면 HttpSession User 를 신뢰하지 않음
                     if (!isUserSessionActiveInDb(session, jsessionIdFromCookie)) {
                         log.warn(
-                            "⚠️ user_sessions 비활성 — SecurityContext/세션 클리어: httpSessionId={}",
-                            session.getId());
+                            "⚠️ user_sessions 비활성 — SecurityContext/세션 클리어: httpSessionId=***");
                         clearAuthenticationForInactiveSession(session, request, response);
                         user = null;
                         session = null;
@@ -295,7 +292,7 @@ public class SessionBasedAuthenticationFilter extends OncePerRequestFilter {
                     if (requestPath.contains("/social-account")) {
                         log.info("🔍 소셜 계정 요청 - 세션 쿠키 설정 확인");
                         String sessionId = session.getId();
-                        log.info("🔍 현재 세션 ID: {}", sessionId);
+                        log.info("🔍 현재 세션 ID: ***");
                         log.info("🔍 세션 만료 시간 설정: {}초 (role={})", roleTtlSeconds, user.getRole());
                     }
                     
@@ -362,8 +359,8 @@ public class SessionBasedAuthenticationFilter extends OncePerRequestFilter {
         try {
             return findActiveUserSession(dbSessionId) != null;
         } catch (Exception e) {
-            log.warn("⚠️ user_sessions 활성 검증 실패(통과 처리하지 않음): sessionId={}, error={}",
-                dbSessionId, e.getMessage());
+            log.warn("⚠️ user_sessions 활성 검증 실패(통과 처리하지 않음): sessionId=***, error={}",
+                e.getMessage());
             return false;
         }
     }
@@ -391,8 +388,8 @@ public class SessionBasedAuthenticationFilter extends OncePerRequestFilter {
                     timeoutSeconds,
                     SessionConstants.SESSION_SLIDING_THROTTLE_SECONDS);
         } catch (Exception e) {
-            log.warn("⚠️ user_sessions 슬라이딩 실패(인증 유지): sessionId={}, error={}",
-                    dbSessionId, e.getMessage());
+            log.warn("⚠️ user_sessions 슬라이딩 실패(인증 유지): sessionId=***, error={}",
+                    e.getMessage());
         }
     }
 
@@ -564,7 +561,7 @@ public class SessionBasedAuthenticationFilter extends OncePerRequestFilter {
             UserSession userSession = findActiveUserSession(jsessionId);
             if (userSession == null || userSession.getUser() == null
                     || userSession.getUser().getId() == null) {
-                log.warn("⚠️ user_sessions 활성 세션 없음: sessionId={}", jsessionId);
+                log.warn("⚠️ user_sessions 활성 세션 없음: sessionId=***");
                 return null;
             }
             String dbSessionId = resolveStoredSessionId(userSession, jsessionId);
@@ -588,7 +585,7 @@ public class SessionBasedAuthenticationFilter extends OncePerRequestFilter {
                     user.getId(), createHttpSession);
             return session;
         } catch (Exception e) {
-            log.error("❌ user_sessions 복원 실패: sessionId={}, error={}", jsessionId, e.getMessage(), e);
+            log.error("❌ user_sessions 복원 실패: sessionId=***, error={}", e.getMessage(), e);
             return null;
         }
     }
@@ -792,14 +789,11 @@ public class SessionBasedAuthenticationFilter extends OncePerRequestFilter {
                 jsessionCookie.setHttpOnly(false); // iOS에서는 HttpOnly를 false로 설정해야 할 수 있음
                 jsessionCookie.setMaxAge(-1); // 브라우저 세션 동안 유지
                 cookieList.add(jsessionCookie);
-                log.info("🍎 iOS - CookieRequestWrapper: JSESSIONID 쿠키 추가: {}", jsessionId);
+                log.info("🍎 iOS - CookieRequestWrapper: JSESSIONID 쿠키 추가: ***");
             }
             
             Cookie[] result = cookieList.toArray(new Cookie[0]);
             log.info("🍎 iOS - CookieRequestWrapper: getCookies() 반환: {} 개 쿠키", result.length);
-            for (Cookie c : result) {
-                log.info("🍎 iOS - CookieRequestWrapper: 쿠키 이름={}, 값={}", c.getName(), c.getValue());
-            }
             return result;
         }
         
@@ -811,7 +805,7 @@ public class SessionBasedAuthenticationFilter extends OncePerRequestFilter {
             
             HttpSession session = super.getSession(create);
             if (session != null) {
-                log.info("🍎 iOS - CookieRequestWrapper: 세션 찾음: {}", session.getId());
+                log.info("🍎 iOS - CookieRequestWrapper: 세션 찾음: ***");
             } else {
                 log.warn("🍎 iOS - CookieRequestWrapper: 세션을 찾을 수 없음 (create={})", create);
             }

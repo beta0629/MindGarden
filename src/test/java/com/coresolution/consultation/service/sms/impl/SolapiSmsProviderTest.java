@@ -246,7 +246,8 @@ class SolapiSmsProviderTest {
         assertThat(masked).doesNotContain("test@example.com");
         assertThat(masked).contains("t***@example.com");
         assertThat(masked).doesNotContain("NCSAAAABBBBCCCCDDDDEEEE");
-        assertThat(masked).contains("NCSA****");
+        assertThat(masked).doesNotContain("NCSA");
+        assertThat(masked).contains("\"apiKey\":\"****\"");
     }
 
     @Test

@@ -38,8 +38,8 @@ public class UserSessionServiceImpl implements UserSessionService {
     public UserSession createSession(User user, String sessionId, String clientIp, String userAgent, 
                                    String loginType, String socialProvider) {
         try {
-            log.info("🔐 새 세션 생성 시작: userId={}, sessionId={}, loginType={}", 
-                    user.getId(), sessionId, loginType);
+            log.info("🔐 새 세션 생성 시작: userId={}, sessionId=***, loginType={}", 
+                    user.getId(), loginType);
 
             LocalDateTime now = LocalDateTime.now();
             int timeoutSeconds = sessionTimeoutProperties.getTimeoutSecondsForRole(user.getRole());
@@ -64,18 +64,18 @@ public class UserSessionServiceImpl implements UserSessionService {
                     existing.setSocialProvider(socialProvider);
                 }
                 UserSession saved = userSessionRepository.save(existing);
-                log.info("✅ 세션 upsert(기존 활성 유지): userId={}, sessionId={}",
-                        user.getId(), sessionId);
+                log.info("✅ 세션 upsert(기존 활성 유지): userId={}, sessionId=***",
+                        user.getId());
                 return saved;
             }
 
             // 비활성·만료 행만 정리 후 신규 생성 (활성 행은 위 분기로 이미 return)
-            log.info("🧹 기존 비활성/만료 세션 정리 시작: sessionId={}", sessionId);
+            log.info("🧹 기존 비활성/만료 세션 정리 시작: sessionId=***");
             try {
                 userSessionRepository.deleteBySessionId(sessionId);
-                log.info("🗑️ 기존 세션 삭제 완료: sessionId={}", sessionId);
+                log.info("🗑️ 기존 세션 삭제 완료: sessionId=***");
             } catch (Exception e) {
-                log.warn("⚠️ 기존 세션 삭제 중 오류 (무시하고 계속): sessionId={}, error={}", sessionId, e.getMessage());
+                log.warn("⚠️ 기존 세션 삭제 중 오류 (무시하고 계속): sessionId=***, error={}", e.getMessage());
             }
 
             // 삭제~저장 사이 병렬 create 레이스: 다시 활성 확인
@@ -85,8 +85,8 @@ public class UserSessionServiceImpl implements UserSessionService {
                 existing.setLastActivityAt(LocalDateTime.now());
                 existing.extendExpirationSeconds(timeoutSeconds);
                 UserSession saved = userSessionRepository.save(existing);
-                log.info("✅ 세션 upsert(레이스 재확인): userId={}, sessionId={}",
-                        user.getId(), sessionId);
+                log.info("✅ 세션 upsert(레이스 재확인): userId={}, sessionId=***",
+                        user.getId());
                 return saved;
             }
             
@@ -111,12 +111,12 @@ public class UserSessionServiceImpl implements UserSessionService {
             userSession.setTenantId(tenantId);
             
             UserSession savedSession = userSessionRepository.save(userSession);
-            log.info("✅ 세션 생성 완료: userId={}, sessionId={}", user.getId(), sessionId);
+            log.info("✅ 세션 생성 완료: userId={}, sessionId=***", user.getId());
             return savedSession;
             
         } catch (Exception e) {
-            log.error("❌ 세션 생성 실패: userId={}, sessionId={}, error={}", 
-                     user.getId(), sessionId, e.getMessage(), e);
+            log.error("❌ 세션 생성 실패: userId={}, sessionId=***, error={}", 
+                     user.getId(), e.getMessage(), e);
             throw new RuntimeException("세션 생성에 실패했습니다.", e);
         }
     }
@@ -126,31 +126,31 @@ public class UserSessionServiceImpl implements UserSessionService {
     public UserSession getActiveSession(String sessionId) {
         try {
             LocalDateTime now = LocalDateTime.now();
-            log.info("🔍 활성 세션 조회 시작: sessionId={}, 현재 시간={}", sessionId, now);
+            log.info("🔍 활성 세션 조회 시작: sessionId=***, 현재 시간={}", now);
             
             Optional<UserSession> session = userSessionRepository.findActiveSessionBySessionId(sessionId, now);
             
             if (session.isPresent()) {
                 UserSession userSession = session.get();
-                log.info("✅ 활성 세션 조회 성공: sessionId={}, userId={}, isActive={}, expiresAt={}, now={}", 
-                        sessionId, userSession.getUser().getId(), userSession.getIsActive(), 
-                        userSession.getExpiresAt(), now);
+                log.info("✅ 활성 세션 조회 성공: sessionId=***, userId={}, isActive={}, expiresAt={}, now={}", 
+                        userSession.getUser().getId(), userSession.getIsActive(), userSession.getExpiresAt(), 
+                        now);
                 return userSession;
             } else {
-                log.warn("⚠️ 활성 세션 조회 실패: sessionId={}, 현재 시간={} - 세션을 찾을 수 없음", sessionId, now);
+                log.warn("⚠️ 활성 세션 조회 실패: sessionId=***, 현재 시간={} - 세션을 찾을 수 없음", now);
                 // 디버깅: 모든 세션 조회 (활성/비활성 포함)
                 List<UserSession> allSessions = userSessionRepository.findBySessionId(sessionId);
                 if (!allSessions.isEmpty()) {
                     UserSession firstSession = allSessions.get(0);
-                    log.warn("🔍 세션은 존재하지만 활성 조건 불일치: sessionId={}, isActive={}, expiresAt={}, now={}", 
-                            sessionId, firstSession.getIsActive(), firstSession.getExpiresAt(), now);
+                    log.warn("🔍 세션은 존재하지만 활성 조건 불일치: sessionId=***, isActive={}, expiresAt={}, now={}", 
+                            firstSession.getIsActive(), firstSession.getExpiresAt(), now);
                 } else {
-                    log.warn("🔍 세션 자체가 존재하지 않음: sessionId={}", sessionId);
+                    log.warn("🔍 세션 자체가 존재하지 않음: sessionId=***");
                 }
                 return null;
             }
         } catch (Exception e) {
-            log.error("❌ 활성 세션 조회 실패: sessionId={}, error={}", sessionId, e.getMessage(), e);
+            log.error("❌ 활성 세션 조회 실패: sessionId=***, error={}", e.getMessage(), e);
             return null;
         }
     }
@@ -233,12 +233,12 @@ public class UserSessionServiceImpl implements UserSessionService {
                     .count();
             
             if (otherActiveSessions > 0) {
-                log.warn("⚠️ 중복 로그인 감지 (현재 세션 제외): userId={}, otherActiveSessions={}, currentSessionId={}", 
-                        user.getId(), otherActiveSessions, currentSessionId);
+                log.warn("⚠️ 중복 로그인 감지 (현재 세션 제외): userId={}, otherActiveSessions={}, currentSessionId=***", 
+                        user.getId(), otherActiveSessions);
                 return true;
             }
             
-            log.debug("✅ 중복 로그인 없음: userId={}, currentSessionId={}", user.getId(), currentSessionId);
+            log.debug("✅ 중복 로그인 없음: userId={}, currentSessionId=***", user.getId());
             return false;
             
         } catch (Exception e) {
@@ -253,16 +253,16 @@ public class UserSessionServiceImpl implements UserSessionService {
             int updatedCount = userSessionRepository.deactivateSessionBySessionId(sessionId, LocalDateTime.now(), reason);
             
             if (updatedCount > 0) {
-                log.info("✅ 세션 비활성화 완료: sessionId={}, reason={}", sessionId, reason);
+                log.info("✅ 세션 비활성화 완료: sessionId=***, reason={}", reason);
                 return true;
             } else {
-                log.warn("⚠️ 세션 비활성화 실패: sessionId={}, reason={}", sessionId, reason);
+                log.warn("⚠️ 세션 비활성화 실패: sessionId=***, reason={}", reason);
                 return false;
             }
             
         } catch (Exception e) {
-            log.error("❌ 세션 비활성화 실패: sessionId={}, reason={}, error={}", 
-                     sessionId, reason, e.getMessage(), e);
+            log.error("❌ 세션 비활성화 실패: sessionId=***, reason={}, error={}", 
+                     reason, e.getMessage(), e);
             return false;
         }
     }
@@ -276,12 +276,12 @@ public class UserSessionServiceImpl implements UserSessionService {
         try {
             int updatedCount = userSessionRepository.deactivateSessionByTenantIdAndSessionId(
                 tenantId.trim(), sessionId, LocalDateTime.now(), reason);
-            log.info("✅ 테넌트 세션 비활성화: tenantId={}, sessionId={}, reason={}, count={}",
-                tenantId, sessionId, reason, updatedCount);
+            log.info("✅ 테넌트 세션 비활성화: tenantId={}, sessionId=***, reason={}, count={}",
+                tenantId, reason, updatedCount);
             return updatedCount > 0;
         } catch (Exception e) {
-            log.error("❌ 테넌트 세션 비활성화 실패: tenantId={}, sessionId={}, reason={}, error={}",
-                tenantId, sessionId, reason, e.getMessage(), e);
+            log.error("❌ 테넌트 세션 비활성화 실패: tenantId={}, sessionId=***, reason={}, error={}",
+                tenantId, reason, e.getMessage(), e);
             return false;
         }
     }
@@ -327,19 +327,19 @@ public class UserSessionServiceImpl implements UserSessionService {
             String excludeSessionId, String reason) {
         if (tenantId == null || tenantId.isBlank() || userId == null
                 || excludeSessionId == null || excludeSessionId.isBlank()) {
-            log.warn("⚠️ deactivateOtherSessionsForTenantUser 스킵: 필수값 없음 tenantId={}, userId={}, exclude={}",
-                    tenantId, userId, excludeSessionId);
+            log.warn("⚠️ deactivateOtherSessionsForTenantUser 스킵: 필수값 없음 tenantId={}, userId={}, exclude=***",
+                    tenantId, userId);
             return 0;
         }
         try {
             int updatedCount = userSessionRepository.deactivateOtherUserSessionsByTenantId(
                     tenantId.trim(), userId, excludeSessionId, LocalDateTime.now(), reason);
-            log.info("✅ 타 세션 비활성화(현재 제외): tenantId={}, userId={}, exclude={}, reason={}, count={}",
-                    tenantId, userId, excludeSessionId, reason, updatedCount);
+            log.info("✅ 타 세션 비활성화(현재 제외): tenantId={}, userId={}, exclude=***, reason={}, count={}",
+                    tenantId, userId, reason, updatedCount);
             return updatedCount;
         } catch (Exception e) {
-            log.error("❌ 타 세션 비활성화 실패: tenantId={}, userId={}, exclude={}, reason={}, error={}",
-                    tenantId, userId, excludeSessionId, reason, e.getMessage(), e);
+            log.error("❌ 타 세션 비활성화 실패: tenantId={}, userId={}, exclude=***, reason={}, error={}",
+                    tenantId, userId, reason, e.getMessage(), e);
             return 0;
         }
     }
@@ -356,7 +356,7 @@ public class UserSessionServiceImpl implements UserSessionService {
             return false;
             
         } catch (Exception e) {
-            log.error("❌ 세션 활동 시간 업데이트 실패: sessionId={}, error={}", sessionId, e.getMessage(), e);
+            log.error("❌ 세션 활동 시간 업데이트 실패: sessionId=***, error={}", e.getMessage(), e);
             return false;
         }
     }
@@ -368,14 +368,14 @@ public class UserSessionServiceImpl implements UserSessionService {
             if (session != null) {
                 session.extendExpiration(minutes);
                 userSessionRepository.save(session);
-                log.info("✅ 세션 연장 완료: sessionId={}, minutes={}", sessionId, minutes);
+                log.info("✅ 세션 연장 완료: sessionId=***, minutes={}", minutes);
                 return true;
             }
             return false;
             
         } catch (Exception e) {
-            log.error("❌ 세션 연장 실패: sessionId={}, minutes={}, error={}", 
-                     sessionId, minutes, e.getMessage(), e);
+            log.error("❌ 세션 연장 실패: sessionId=***, minutes={}, error={}", 
+                     minutes, e.getMessage(), e);
             return false;
         }
     }
@@ -395,8 +395,8 @@ public class UserSessionServiceImpl implements UserSessionService {
             if (throttleSeconds > 0
                     && lastActivity != null
                     && lastActivity.plusSeconds(throttleSeconds).isAfter(now)) {
-                log.debug("세션 슬라이딩 스로틀 스킵: sessionId={}, lastActivityAt={}",
-                        sessionId, lastActivity);
+                log.debug("세션 슬라이딩 스로틀 스킵: sessionId=***, lastActivityAt={}",
+                        lastActivity);
                 return true;
             }
             // 엔티티 save(@Version) 대신 조건부 UPDATE — 동시 요청 낙관적 락 충돌로 인한 401 방지
@@ -405,12 +405,12 @@ public class UserSessionServiceImpl implements UserSessionService {
                     now,
                     now.plusSeconds(timeoutSeconds),
                     now.minusSeconds(Math.max(0L, throttleSeconds)));
-            log.debug("✅ 세션 슬라이딩 연장: sessionId={}, timeoutSeconds={}, updated={}",
-                    sessionId, timeoutSeconds, updated);
+            log.debug("✅ 세션 슬라이딩 연장: sessionId=***, timeoutSeconds={}, updated={}",
+                    timeoutSeconds, updated);
             return true;
         } catch (Exception e) {
-            log.error("❌ 세션 슬라이딩 실패: sessionId={}, timeoutSeconds={}, error={}",
-                    sessionId, timeoutSeconds, e.getMessage(), e);
+            log.error("❌ 세션 슬라이딩 실패: sessionId=***, timeoutSeconds={}, error={}",
+                    timeoutSeconds, e.getMessage(), e);
             return false;
         }
     }
@@ -418,14 +418,14 @@ public class UserSessionServiceImpl implements UserSessionService {
     @Override
     public int cleanupDuplicateSessions(String sessionId) {
         try {
-            log.info("🧹 중복 세션 정리 시작: sessionId={}", sessionId);
+            log.info("🧹 중복 세션 정리 시작: sessionId=***");
             
             // 같은 sessionId를 가진 모든 세션 조회
             List<UserSession> duplicateSessions = userSessionRepository.findBySessionId(sessionId);
-            log.info("🔍 조회된 중복 세션 수: sessionId={}, count={}", sessionId, duplicateSessions.size());
+            log.info("🔍 조회된 중복 세션 수: sessionId=***, count={}", duplicateSessions.size());
             
             if (duplicateSessions.isEmpty()) {
-                log.info("✅ 중복 세션 없음: sessionId={}", sessionId);
+                log.info("✅ 중복 세션 없음: sessionId=***");
                 return 0;
             }
             
@@ -434,22 +434,22 @@ public class UserSessionServiceImpl implements UserSessionService {
                 .max(Comparator.comparing(UserSession::getCreatedAt))
                 .orElse(null);
             
-            log.info("📅 가장 최근 세션: sessionId={}, latestId={}", sessionId, latestSession != null ? latestSession.getId() : "null");
+            log.info("📅 가장 최근 세션: sessionId=***, latestId={}", latestSession != null ? latestSession.getId() : "null");
             
             int deletedCount = 0;
             for (UserSession session : duplicateSessions) {
                 if (!session.equals(latestSession)) {
                     userSessionRepository.delete(session);
                     deletedCount++;
-                    log.info("🗑️ 중복 세션 삭제: id={}, sessionId={}", session.getId(), sessionId);
+                    log.info("🗑️ 중복 세션 삭제: id={}, sessionId=***", session.getId());
                 }
             }
             
-            log.info("✅ 중복 세션 정리 완료: sessionId={}, deletedCount={}", sessionId, deletedCount);
+            log.info("✅ 중복 세션 정리 완료: sessionId=***, deletedCount={}", deletedCount);
             return deletedCount;
             
         } catch (Exception e) {
-            log.error("❌ 중복 세션 정리 실패: sessionId={}, error={}", sessionId, e.getMessage(), e);
+            log.error("❌ 중복 세션 정리 실패: sessionId=***, error={}", e.getMessage(), e);
             return 0;
         }
     }

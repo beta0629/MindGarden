@@ -4511,8 +4511,8 @@ public class OAuth2Controller extends BaseApiController {
             String sessionId = (String) requestBody.get("sessionId"); // Deep Link에서 받은 세션 ID
             String userIdStr = (String) requestBody.get("userId"); // Deep Link에서 받은 userId
 
-            log.info("모바일 OAuth2 콜백 요청: provider={}, sessionId={}, userId={}", provider,
-                    sessionId != null ? "있음" : "없음", userIdStr);
+            log.info("모바일 OAuth2 콜백 요청: provider={}, sessionId=***, userId={}", provider,
+                    userIdStr);
 
             // userId로 사용자 정보 조회
             if (userIdStr == null || userIdStr.isEmpty()) {

@@ -71,7 +71,7 @@ public class BankTransferServiceImpl implements BankTransferService {
     
     @Override
     public boolean confirmDeposit(String paymentId, Long amount, String depositorName) {
-        log.info("입금 확인 (수동): {}, 금액: {}, 입금자: {}", paymentId, amount, depositorName);
+        log.info("입금 확인 (수동): {}, 금액: {}", paymentId, amount);
         
         try {
             // 표준화 2025-12-06: deprecated 메서드 대체
@@ -169,8 +169,8 @@ public class BankTransferServiceImpl implements BankTransferService {
     @Override
     public boolean processDepositNotification(String virtualAccountNumber, Long amount, 
                                            String depositorName, LocalDateTime depositTime) {
-        log.info("가상계좌 입금 알림 처리, 금액: {}", 
-                amount);
+        log.info("가상계좌 입금 알림 처리: {}, 금액: {}", 
+                virtualAccountNumber, amount);
         
         try {
             Payment payment = findPaymentByVirtualAccount(virtualAccountNumber);

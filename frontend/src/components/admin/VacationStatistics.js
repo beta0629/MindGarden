@@ -107,11 +107,7 @@ const VacationStatistics = ({ className = "" }) => {
                     
                     // 각 상담사의 vacationDaysByType 데이터 확인
                     data.consultantStats?.forEach(consultant => {
-                        console.log(`👤 ${consultant.consultantName}:`, {
-                            vacationDays: consultant.vacationDays,
-                            vacationByType: consultant.vacationByType,
-                            vacationDaysByType: consultant.vacationDaysByType
-                        });
+                        console.log(`👤 상담사 ID ${consultant.consultantId}:`, { vacationDays: consultant.vacationDays, vacationByType: consultant.vacationByType, vacationDaysByType: consultant.vacationDaysByType });
                     });
                     
                     setVacationStats({

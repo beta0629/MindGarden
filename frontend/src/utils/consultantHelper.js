@@ -253,10 +253,7 @@ export const getAllConsultantsWithStats = async() => {
                     retryTenantIdTrimmed === 'tenant-unknown' || retryTenantIdTrimmed === 'tenant-default';
                 
                 if (isRetryInvalidDefault) {
-                    console.error('❌ getAllConsultantsWithStats: tenantId를 가져올 수 없습니다.', {
-                        userId: user?.id,
-                        role: user?.role
-                    });
+                    console.error('❌ getAllConsultantsWithStats: tenantId를 가져올 수 없습니다.', { userId: user?.id, role: user?.role });
                     throw new Error(i18n.t('common:utils.consultantHelper.t_b393bf27'));
                 }
             }

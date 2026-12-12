@@ -24,7 +24,7 @@
  * @returns {Object} 프로필 이미지 정보 { src, type, fallback, allImages }
  */
 export const getProfileImage = (user, socialAccounts = []) => {
-  console.log('🔍 getProfileImage 호출:', { user, socialAccounts });
+  console.log('🔍 getProfileImage 호출:', { hasUser: !!user, hasSocialAccounts: !!socialAccounts });
   
   // 모든 이미지 정보 수집
   const allImages = {

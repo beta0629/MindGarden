@@ -94,11 +94,7 @@ const SessionGuard = ({ children }) => {
                         }
                         lastSessionCheckFailedPathRef.current = currentPath;
 
-                        console.warn('⚠️ [SessionGuard] tenantId 없음 - 강제 세션 갱신:', {
-                            userId: user.id,
-                            role: user.role,
-                            tenantId: tenantId || 'null'
-                        });
+                        console.warn('⚠️ [SessionGuard] tenantId 없음 - 강제 세션 갱신:', { userId: user.id, role: user.role, tenantId: tenantId || 'null' });
 
                         // tenantId가 없으면 강제 갱신 (단, 체크 중 플래그를 유지하여 무한 루프 방지)
                         await checkSession(true);

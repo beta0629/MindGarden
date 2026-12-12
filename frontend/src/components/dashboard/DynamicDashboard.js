@@ -74,7 +74,7 @@ const DynamicDashboard = ({ user: propUser, dashboard: propDashboard }) => {
   
   // currentUser 및 tenant 정보 상세 로깅 (useEffect 대신 즉시 로깅)
   if (currentUser) {
-    console.log('DEBUG: currentUser 정보 (최상단)', currentUser);
+    console.log('DEBUG: currentUser 존재 (최상단)', { hasCurrentUser: !!currentUser, userId: currentUser?.id });
     console.log('DEBUG: currentUser.tenant 정보 (최상단)', currentUser.tenant);
     console.log('DEBUG: currentUser.tenant.businessType (최상단)', currentUser.tenant?.businessType);
   }
@@ -373,13 +373,7 @@ const DynamicDashboard = ({ user: propUser, dashboard: propDashboard }) => {
   const componentName = getDashboardComponentName(dashboardType);
   const DashboardComponent = DASHBOARD_COMPONENTS[componentName] || CommonDashboard;
 
-  console.log('🎯 동적 대시보드 렌더링:', {
-    userRole,
-    isAdmin,
-    hasDashboard: !!dashboard,
-    hasDashboardConfig: !!dashboard?.dashboardConfig,
-    user: currentUser
-  });
+  console.log('🎯 동적 대시보드 렌더링:', { userRole, isAdmin, hasDashboard: !!dashboard, hasDashboardConfig: !!dashboard?.dashboardConfig, userId: currentUser?.id });
 
   // 관리자 역할 확인 (확장된 역할 목록)
   // STAFF: ERP 제외 동일 노출 — tenantAdminRoles에 포함 (STAFF_PERMISSION_POLICY_PHASE2)
@@ -736,7 +730,7 @@ const WidgetBasedDashboard = ({ dashboardConfig, dashboard, user, businessType: 
   console.debug(`🔍 업종별 위젯 필터링 시작: ${widgets.length}개`, {
     businessType: businessType || 'undefined',
     userRole: user?.role || 'undefined',
-    user_object: user,
+    userId: user?.id,
     originalCount: widgets.length
   });
   

@@ -56,7 +56,7 @@ const StatisticsModal = ({ isOpen, onClose, userRole = USER_ROLES.ADMIN }) => {
       });
       
       console.log('📡 응답 상태:', response.status, response.statusText);
-      console.log('📡 응답 헤더:', Object.fromEntries(response.headers.entries()));
+      console.log('📡 응답 수신:', { status: response.status });
       
       if (!response.ok) {
         const errorText = await response.text();
@@ -106,7 +106,7 @@ const StatisticsModal = ({ isOpen, onClose, userRole = USER_ROLES.ADMIN }) => {
       });
       
       console.log('📡 응답 상태:', response.status, response.statusText);
-      console.log('📡 응답 헤더:', Object.fromEntries(response.headers.entries()));
+      console.log('📡 응답 수신:', { status: response.status });
       
       if (!response.ok) {
         const errorText = await response.text();

@@ -57,7 +57,7 @@ const ClientSelectionStep = ({
 
         setLoading(true);
         try {
-            console.log('👤 내담자 목록 로드 시작 - 상담사:', selectedConsultant.name);
+            console.log('👤 내담자 목록 로드 시작 - 상담사 ID:', selectedConsultant.id);
             
             // 표준화 2025-12-08: /api/v1/admin 경로로 통일
             const response = await fetch(`${API_BASE_URL}/api/v1/admin/mappings/consultant/${selectedConsultant.originalId || selectedConsultant.id}/clients`, {

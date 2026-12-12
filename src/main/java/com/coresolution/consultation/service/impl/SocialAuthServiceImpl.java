@@ -180,7 +180,7 @@ public class SocialAuthServiceImpl implements SocialAuthService {
             // 하이픈 제거 후 숫자만 추출
             phone = phone.replaceAll("[^0-9]", "");
             if (phone.length() != 11 || !phone.startsWith("01")) {
-                log.warn("올바르지 않은 휴대폰 번호 형식: {}", request.getPhone());
+                log.warn("올바르지 않은 휴대폰 번호 형식");
                 return SocialSignupResponse.builder()
                     .success(false)
                     .message("올바른 휴대폰 번호 형식이 아닙니다. (11자리 숫자, 01로 시작)")
@@ -227,9 +227,8 @@ public class SocialAuthServiceImpl implements SocialAuthService {
                 .build();
         user.setTenantId(tenantId);
             
-        log.info("User 엔티티 생성 완료: email={}, name={}, phone={}, branchCode={}, branch={}", 
-            EmailLogMasking.maskForLog(user.getEmail()), request.getName(), request.getPhone(), 
-            user.getBranchCode(), branch != null ? branch.getId() : "null");
+        log.info("User 엔티티 생성 완료: email={}, branchCode={}, branch={}", 
+            EmailLogMasking.maskForLog(user.getEmail()), user.getBranchCode(), branch != null ? branch.getId() : "null");
             
         log.info("User 엔티티 저장 시작");
         user = userRepository.saveAndFlush(user);
@@ -520,7 +519,7 @@ public class SocialAuthServiceImpl implements SocialAuthService {
         }
         String digits = request.getPhone().replaceAll("[^0-9]", "");
         if (digits.length() != 11 || !digits.startsWith("01")) {
-            log.warn("올바르지 않은 휴대폰 번호 형식(미완성 연동): {}", request.getPhone());
+            log.warn("올바르지 않은 휴대폰 번호 형식(미완성 연동)");
             return SocialSignupResponse.builder()
                 .success(false)
                 .message("올바른 휴대폰 번호 형식이 아닙니다. (11자리 숫자, 01로 시작)")

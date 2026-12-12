@@ -172,15 +172,7 @@ const ConsultantAvailability = () => {
   }, []);
 
   // 디버깅을 위한 로그
-  console.log('🔍 ConsultantAvailability 상태:', {
-    user,
-    isLoggedIn,
-    sessionLoading,
-    userRole: user?.role,
-    userId: user?.id,
-    userName: user?.name,
-    userEmail: user?.email
-  });
+  console.log('🔍 ConsultantAvailability 상태:', { hasUser: !!user, isLoggedIn, sessionLoading, userRole: user?.role, userId: user?.id });
   
   // 세션 상태 상세 분석
   console.log('🔍 세션 상태 분석:', {
@@ -355,10 +347,7 @@ const ConsultantAvailability = () => {
   };
 
   if (!sessionLoading) {
-    console.log('🔍 최종 세션 체크:', {
-      'useSession user': user,
-      'useSession isLoggedIn': isLoggedIn
-    });
+    console.log('🔍 최종 세션 체크:', { 'useSession user 존재': !!user, 'useSession isLoggedIn': isLoggedIn });
   }
 
   const userRole = user?.role;

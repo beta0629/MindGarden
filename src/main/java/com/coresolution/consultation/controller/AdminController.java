@@ -2182,7 +2182,7 @@ public class AdminController extends BaseApiController {
     public ResponseEntity<ApiResponse<Client>> registerClient(
             @RequestBody @Validated({Default.class, OnAdminClientRegister.class}) ClientRegistrationRequest request,
             HttpSession session) {
-        log.info("🔧 내담자 등록: {}", request.getName());
+        log.info("🔧 내담자 등록");
 
         ResponseEntity<?> permissionResponse = PermissionCheckUtils.checkPermission(session,
                 "CLIENT_MANAGE", dynamicPermissionService);
@@ -2205,7 +2205,7 @@ public class AdminController extends BaseApiController {
             throw new IllegalArgumentException(errorMessage);
         }
 
-        log.info("🔧 세션 사용자: {}, tenantId={}", currentUser.getName(), tenantId);
+        log.info("🔧 세션 사용자 확인: tenantId={}", tenantId);
 
         // TenantContextHolder에 tenantId 설정 (서비스에서 getTenantIdOrNull() 사용을 위해)
         com.coresolution.core.context.TenantContextHolder.setTenantId(tenantId);
@@ -2217,8 +2217,7 @@ public class AdminController extends BaseApiController {
          */
 
         Client client = adminService.registerClient(request);
-        log.info("✅ 내담자 등록 완료: id={}, name={}, branchCode={}", client.getId(), client.getName(),
-                request.getBranchCode());
+        log.info("✅ 내담자 등록 완료: id={}, branchCode={}", client.getId(), request.getBranchCode());
 
         return created("내담자가 성공적으로 등록되었습니다", client);
     }
@@ -2377,7 +2376,7 @@ public class AdminController extends BaseApiController {
         log.info("🔧 매칭 생성 시작: 상담사={}, 내담자={}", request.getConsultantId(), request.getClientId());
 
         User currentUser = SessionUtils.getCurrentUser(session);
-        log.info("🔧 SessionUtils.getCurrentUser() 결과: {}", currentUser);
+        log.info("🔧 SessionUtils.getCurrentUser() 결과 존재={}", currentUser != null);
 
         if (currentUser == null) {
             log.warn("❌ 세션이 없습니다. 로그인이 필요합니다. 세션ID: ***");
@@ -3857,7 +3856,7 @@ public class AdminController extends BaseApiController {
         userData.put("counselingEnabled", Boolean.TRUE.equals(user.getCounselingEnabled()));
         userData.put("professionalProviderTypeCode", user.getProfessionalProviderTypeCode());
 
-        log.info("✅ 사용자 상세 정보 조회 완료: {}({})", user.getName(), user.getRole());
+        log.info("✅ 사용자 상세 정보 조회 완료({})", user.getRole());
 
         return success(userData);
     }

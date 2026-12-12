@@ -132,8 +132,8 @@ public class AdminUserController {
                 userInfo.put("profileImageUrl", user.getProfileImageUrl());
                 
                 // 디버깅을 위한 로깅
-                log.info("👤 사용자 정보 - ID: {}, 이름: '{}', 이메일: '{}', 전화번호: '{}', 역할: '{}', 주소: '{}'", 
-                    user.getId(), name, EmailLogMasking.maskForLog(email), phone, user.getRole(), addressInfo.get("address"));
+                log.info("👤 사용자 정보 - ID: {}, 이메일: '{}', 역할: '{}', 주소: '{}'", 
+                    user.getId(), EmailLogMasking.maskForLog(email), user.getRole(), addressInfo.get("address"));
                 
                 userList.add(userInfo);
             }

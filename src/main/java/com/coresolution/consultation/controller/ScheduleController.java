@@ -1866,7 +1866,7 @@ public class ScheduleController extends BaseApiController {
      */
     private boolean isAdminUser(User user) {
         if (user == null || user.getRole() == null) {
-            log.warn("⚠️ 사용자 또는 역할이 null입니다: user={}, role={}", user, user != null ? user.getRole() : "null");
+            log.warn("⚠️ 사용자 또는 역할이 null입니다: userPresent={}, role={}", user != null, user != null ? user.getRole() : "null");
             return false;
         }
         

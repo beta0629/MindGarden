@@ -102,7 +102,7 @@ public class SalaryBatchServiceImpl implements SalaryBatchService {
             
             for (User consultant : consultants) {
                 try {
-                    log.info("💰 상담사 급여 계산: ID={}, 이름={}", consultant.getId(), consultant.getName());
+                    log.info("💰 상담사 급여 계산: ID={}", consultant.getId());
                     
                     Optional<SalaryCalculation> existing = payrollPeriodConfirmService.findPrimary(
                             tenantId, consultant.getId(), periodStart, periodEnd);
@@ -121,7 +121,7 @@ public class SalaryBatchServiceImpl implements SalaryBatchService {
                     
                     if ((Boolean) result.get("success")) {
                         successCount++;
-                        log.info("✅ 상담사 급여 계산 완료: ID={}, 이름={}", consultant.getId(), consultant.getName());
+                        log.info("✅ 상담사 급여 계산 완료: ID={}", consultant.getId());
                     } else {
                         errorCount++;
                         String errorMsg = String.format("상담사 %s(%d) 급여 계산 실패: %s", 

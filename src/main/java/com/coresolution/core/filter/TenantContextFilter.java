@@ -174,8 +174,7 @@ public class TenantContextFilter implements Filter {
                         java.util.Enumeration<String> attrNames = session.getAttributeNames();
                         while (attrNames.hasMoreElements()) {
                             String attrName = attrNames.nextElement();
-                            log.error("🚨 세션 속성: {} = {}", attrName,
-                                    session.getAttribute(attrName));
+                            log.error("🚨 세션 속성 존재: {}", attrName);
                         }
                     }
                 } else {

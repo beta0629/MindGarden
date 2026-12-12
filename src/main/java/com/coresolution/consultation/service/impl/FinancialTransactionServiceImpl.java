@@ -1262,8 +1262,8 @@ public class FinancialTransactionServiceImpl extends BaseTenantAwareService impl
                         builder.mappingStatusDisplay(toMappingStatusDisplay(mapping.getStatus()));
                         builder.mappingPaymentStatusDisplay(toMappingPaymentStatusDisplay(mapping.getPaymentStatus()));
                         builder.mappingRemainingSessions(mapping.getRemainingSessions());
-                        log.debug("✅ 매핑 정보 포함 (복호화): mappingId={}, 상담사={}, 내담자={}", 
-                                transaction.getRelatedEntityId(), consultantName, clientName);
+                        log.debug("✅ 매핑 정보 포함 (복호화): mappingId={}", 
+                                transaction.getRelatedEntityId());
                     }
                 } catch (Exception e) {
                     log.warn("⚠️ 매핑 정보 조회 실패: mappingId={}, error={}", 

@@ -427,7 +427,7 @@ public class AuthController extends BaseApiController {
             !StringUtils.hasText(request.getConfirmPassword()) ||
             !StringUtils.hasText(request.getName()) ||
             !StringUtils.hasText(request.getPhone())) {
-            log.warn("⚠️ 회원가입 필수 항목 누락: {}", request);
+            log.warn("⚠️ 회원가입 필수 항목 누락");
             throw new IllegalArgumentException("필수 입력 항목이 누락되었습니다.");
         }
 
@@ -1712,7 +1712,7 @@ public class AuthController extends BaseApiController {
             
             // 4. 응답 처리
             // if (response.getStatusCode().is2xxSuccessful()) {
-            //     log.info("네이버 클라우드 SMS 발송 성공: {}", phoneNumber);
+            //     log.info("네이버 클라우드 SMS 발송 성공");
             //     return true;
             // } else {
             //     log.error("네이버 클라우드 SMS 발송 실패: {}", response.getBody());
@@ -1780,7 +1780,7 @@ public class AuthController extends BaseApiController {
             
             // 5. 발송 결과 확인
             // if (alimtalkResponse.getStatusCode().is2xxSuccessful()) {
-            //     log.info("카카오 알림톡 발송 성공: {}", phoneNumber);
+            //     log.info("카카오 알림톡 발송 성공");
             //     return true;
             // } else {
             //     log.error("카카오 알림톡 발송 실패: {}", alimtalkResponse.getBody());
@@ -1837,10 +1837,10 @@ public class AuthController extends BaseApiController {
             
             // 4. 발송 결과 확인
             // if (publishResult.getMessageId() != null) {
-            //     log.info("AWS SNS 발송 성공: {} -> MessageId: {}", phoneNumber, publishResult.getMessageId());
+            //     log.info("AWS SNS 발송 성공 -> MessageId: {}", publishResult.getMessageId());
             //     return true;
             // } else {
-            //     log.error("AWS SNS 발송 실패: {}", phoneNumber);
+            //     log.error("AWS SNS 발송 실패");
             //     return false;
             // }
             

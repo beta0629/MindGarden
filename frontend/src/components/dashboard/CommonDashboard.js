@@ -543,8 +543,8 @@ const CommonDashboard = ({ user: propUser }) => {
           if (!currentUser || !currentUser.role) {
             console.log('⏳ 사용자 정보 없음, 1초 대기 후 재확인...');
             console.log('👤 propUser:', propUser);
-            console.log('👤 sessionUser:', sessionUser);
-            console.log('👤 sessionManager 사용자:', currentUser);
+            console.log('👤 sessionUser 존재:', !!sessionUser);
+            console.log('👤 sessionManager 사용자 존재:', !!currentUser);
             
             if (window.delayedSessionCheckExecuted) {
               console.log('🔄 지연된 세션 확인 이미 실행됨, 스킵');
@@ -573,7 +573,7 @@ const CommonDashboard = ({ user: propUser }) => {
                  
                  if ((result.success && result.user) || (result.role && result.name)) {
                    const userData = result.success ? result.user : result;
-                   console.log('✅ 지연된 세션 확인 성공, 사용자 정보 로드:', userData);
+                   console.log('✅ 지연된 세션 확인 성공, 사용자 정보 로드:', { userId: userData?.id, role: userData?.role });
                    
                    setUser(userData);
                    console.log('✅ 사용자 정보 설정 완료, 페이지 리로드 없이 계속 진행');
@@ -607,8 +607,8 @@ const CommonDashboard = ({ user: propUser }) => {
         const dashboardUser = currentUser;
         
         console.log('👤 propUser:', propUser);
-        console.log('👤 dashboardUser:', dashboardUser);
-        console.log('👤 sessionUser:', sessionUser);
+        console.log('👤 dashboardUser 존재:', !!dashboardUser);
+        console.log('👤 sessionUser 존재:', !!sessionUser);
         console.log('🔐 로그인 상태:', isLoggedIn);
         console.log('⏳ 세션 로딩 상태:', sessionLoading);
         
@@ -618,11 +618,11 @@ const CommonDashboard = ({ user: propUser }) => {
         }
         
         if (dashboardUser && dashboardUser.role) {
-          console.log('👤 현재 사용자 role:', dashboardUser.role, '이름:', dashboardUser.name || dashboardUser.nickname || dashboardUser.userId);
+          console.log('👤 현재 사용자 role:', dashboardUser.role, 'userId:', dashboardUser.id);
         }
         
         if (isMounted) {
-          console.log('✅ 사용자 정보 설정:', dashboardUser);
+          console.log('✅ 사용자 정보 설정:', { userId: dashboardUser.id, role: dashboardUser.role });
           setUser(dashboardUser);
         }
         

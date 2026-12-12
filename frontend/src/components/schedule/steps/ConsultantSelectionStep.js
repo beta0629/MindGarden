@@ -96,7 +96,7 @@ const ConsultantSelectionStepNew = ({
                     data = [];
                 }
                 console.log('👨‍⚕️ 추출된 데이터:', data);
-                console.log('👨‍⚕️ 김선희2 데이터 확인:', data.find(c => c.name === '김선희2'));
+                console.log('👨‍⚕️ 상담사 데이터 건수:', data.length);
                 
                 if (!Array.isArray(data)) {
                     console.error('상담사 데이터가 배열이 아닙니다:', data);
@@ -106,7 +106,7 @@ const ConsultantSelectionStepNew = ({
                 
                 // 선택 목록: 활성만 (with-vacation API는 비활성 포함 — 색 SSOT용)
                 const activeData = selectActiveConsultants(data);
-                console.log('🔍 필터링 전 상담사 목록:', activeData.map(c => ({ name: c.name, isOnVacation: c.isOnVacation, vacationType: c.vacationType })));
+                console.log('🔍 필터링 전 상담사 목록:', activeData.map(c => ({ id: c.id, isOnVacation: c.isOnVacation, vacationType: c.vacationType })));
                 
                 const consultantsWithAvailability = activeData
                     .map((consultant, index) => {
@@ -157,7 +157,7 @@ const ConsultantSelectionStepNew = ({
                     });
                 setConsultants(consultantsWithAvailability);
                 console.log('👨‍⚕️ 상담사 목록 로드 완료 (실제 API)');
-                console.log('👨‍⚕️ 필터링 후 상담사 목록:', consultantsWithAvailability.map(c => ({ name: c.name, isOnVacation: c.isOnVacation, vacationType: c.vacationType })));
+                console.log('👨‍⚕️ 필터링 후 상담사 목록:', consultantsWithAvailability.map(c => ({ id: c.id, isOnVacation: c.isOnVacation, vacationType: c.vacationType })));
                 console.log('👨‍⚕️ 필터링 후 상담사 수:', consultantsWithAvailability.length);
                 
                 // 김선희2가 필터링 후에도 남아있는지 확인

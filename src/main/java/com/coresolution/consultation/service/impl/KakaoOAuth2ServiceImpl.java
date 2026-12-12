@@ -41,6 +41,9 @@ public class KakaoOAuth2ServiceImpl extends AbstractOAuth2Service {
 
     private final RestTemplate restTemplate;
 
+    /** 웹 OAuth 자격 증명 해석(테넌트 행 → 플랫폼 기본 행 → env 폴백). */
+    private final com.coresolution.core.service.social.SocialOAuthCredentialResolver credentialResolver;
+
     @Value("${spring.security.oauth2.client.registration.kakao.client-id:${KAKAO_CLIENT_ID:dummy}}")
     private String clientId;
 
@@ -59,10 +62,12 @@ public class KakaoOAuth2ServiceImpl extends AbstractOAuth2Service {
             com.coresolution.consultation.service.DynamicPermissionService dynamicPermissionService,
             PersonalDataEncryptionUtil encryptionUtil,
             PasswordService passwordService,
-            UserService userService) {
+            UserService userService,
+            com.coresolution.core.service.social.SocialOAuthCredentialResolver credentialResolver) {
         super(userRepository, clientRepository, userSocialAccountRepository, jwtService,
             dynamicPermissionService, encryptionUtil, passwordService, userService);
         this.restTemplate = restTemplate;
+        this.credentialResolver = credentialResolver;
     }
     
     @jakarta.annotation.PostConstruct
@@ -73,6 +78,20 @@ public class KakaoOAuth2ServiceImpl extends AbstractOAuth2Service {
                 StringUtils.hasText(clientId),
                 StringUtils.hasText(clientSecret),
                 redirectUri);
+    }
+
+    /**
+     * 웹 OAuth(authorize·토큰 교환)에 쓸 자격 증명. 테넌트 행 → 플랫폼 기본 행 → env 폴백(전환기) 순.
+     * 네이티브 SDK 경로는 단일 플랫폼 앱 키만 쓰므로 이 메서드를 쓰지 않는다.
+     *
+     * @param tenantId 서명 state·Host 로 확정된 테넌트(없으면 플랫폼 기본·env)
+     * @return 자격 증명
+     * @throws IllegalStateException 어느 단계에도 없거나 복호화 실패(fail-closed)
+     */
+    public com.coresolution.core.service.social.SocialOAuthClientCredential resolveWebCredential(String tenantId) {
+        return credentialResolver.resolveWeb(tenantId,
+                com.coresolution.core.domain.social.SocialOAuthProvider.KAKAO, clientId, clientSecret)
+                .orElseThrow(() -> new IllegalStateException("카카오 OAuth 자격 증명을 찾을 수 없습니다."));
     }
 
     @Override
@@ -153,6 +172,9 @@ public class KakaoOAuth2ServiceImpl extends AbstractOAuth2Service {
      */
     public String getAccessToken(String code, String redirectUri) {
         String redirectUriToUse = (redirectUri != null && !redirectUri.isEmpty()) ? redirectUri : this.redirectUri;
+        // 콜백 시점 TenantContextHolder 는 서명 state 로 복원된 테넌트다(authorize 와 같은 행을 쓴다).
+        com.coresolution.core.service.social.SocialOAuthClientCredential credential =
+                resolveWebCredential(com.coresolution.core.context.TenantContextHolder.getTenantId());
         boolean codePresent = code != null && !code.isBlank();
 
         int maxRetries = 2;
@@ -169,14 +191,14 @@ public class KakaoOAuth2ServiceImpl extends AbstractOAuth2Service {
 
                 MultiValueMap<String, String> params = new LinkedMultiValueMap<>();
                 params.add("grant_type", "authorization_code");
-                params.add("client_id", clientId);
-                params.add("client_secret", clientSecret);
+                params.add("client_id", credential.clientId());
+                params.add("client_secret", credential.clientSecret());
                 params.add("code", code);
                 params.add("redirect_uri", redirectUriToUse);
 
                 log.info(
                         "카카오 토큰 요청 파라미터: grant_type={}, client_id={}, redirect_uri={}, codePresent={}",
-                        "authorization_code", clientId, redirectUriToUse, Boolean.valueOf(codePresent));
+                        "authorization_code", credential.clientId(), redirectUriToUse, Boolean.valueOf(codePresent));
 
                 HttpEntity<MultiValueMap<String, String>> entity = new HttpEntity<>(params, headers);
 

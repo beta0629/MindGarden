@@ -49,7 +49,7 @@ const ClientMessages = () => {
       if (Platform.OS === 'ios') {
         const AsyncStorage = require('@react-native-async-storage/async-storage').default;
         const sessionId = await AsyncStorage.getItem('sessionId');
-        console.log('🍎 iOS - 메시지 로드 시도: userId=', user.id, ', sessionId=', sessionId);
+        console.log('🍎 iOS - 메시지 로드 시도: hasUserId=', !!user.id, ', hasSessionId=', !!sessionId);
       }
       
       const endpoint = MESSAGE_API.GET_MESSAGES_BY_CLIENT(user.id);
@@ -78,7 +78,7 @@ const ClientMessages = () => {
       } else {
         // iOS 디버깅: 데이터 없음
         if (Platform.OS === 'ios') {
-          console.warn('⚠️ iOS - 메시지 데이터가 없습니다. response:', response);
+          console.warn('⚠️ iOS - 메시지 데이터가 없습니다.');
         }
       }
     } catch (error) {

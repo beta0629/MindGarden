@@ -27,7 +27,7 @@ public class PasswordValidationServiceImpl implements PasswordValidationService 
     
     @Override
     public Map<String, Object> validatePassword(String password) {
-        log.debug("🔍 비밀번호 검증: length={}", password != null ? password.length() : 0);
+        log.debug("🔍 비밀번호 검증 수행");
 
         Map<String, Object> result = new HashMap<>();
         Map<String, Object> policy = passwordConfigService.getPasswordPolicy();

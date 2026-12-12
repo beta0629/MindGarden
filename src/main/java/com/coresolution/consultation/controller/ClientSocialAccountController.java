@@ -71,11 +71,11 @@ public class ClientSocialAccountController extends BaseApiController {
      */
     @PostMapping("/social-account")
     public ResponseEntity<ApiResponse<Map<String, Object>>> manageSocialAccount(@RequestBody Map<String, Object> request, HttpSession session) {
-        log.info("🔍 소셜 계정 관리 요청 시작: sessionId={}", session != null ? session.getId() : "null");
+        log.info("🔍 소셜 계정 관리 요청 시작: sessionId=***");
         
         User currentUser = SessionUtils.getCurrentUser(session);
         if (currentUser == null) {
-            log.error("❌ 로그인된 사용자 정보가 없습니다 - 세션: {}", session != null ? session.getId() : "null");
+            log.error("❌ 로그인된 사용자 정보가 없습니다 - 세션: ***");
             throw new org.springframework.security.access.AccessDeniedException("접근 권한이 없습니다.");
         }
         

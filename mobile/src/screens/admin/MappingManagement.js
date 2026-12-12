@@ -248,7 +248,7 @@ const MappingManagement = () => {
       const result = isNotMapped && isActive;
       
       if (!result && client.role === 'CLIENT') {
-        console.log(`  ❌ 제외된 내담자: ${client.name} (매핑됨: ${!isNotMapped}, 활성: ${isActive})`);
+        console.log(`  ❌ 제외된 내담자: ${client.id} (매핑됨: ${!isNotMapped}, 활성: ${isActive})`);
       }
       
       return result;
@@ -1037,11 +1037,11 @@ const MappingManagement = () => {
                 <Text style={styles.sectionTitle}>활성 내담자 목록</Text>
                 {(() => {
                   const unmappedClients = getUnmappedClientsForConsultant(selectedConsultant.id);
-                  console.log('📋 매칭 모달 - 상담사:', selectedConsultant.name, 'ID:', selectedConsultant.id);
+                  console.log('📋 매칭 모달 - 상담사 ID:', selectedConsultant.id);
                   console.log('📋 매칭 모달 - 전체 내담자 수:', clients.length);
-                  console.log('📋 매칭 모달 - 전체 내담자 샘플:', clients.slice(0, 5).map(c => ({ id: c.id, name: c.name, role: c.role, isDeleted: c.isDeleted })));
+                  console.log('📋 매칭 모달 - 전체 내담자 샘플:', clients.slice(0, 5).map(c => ({ id: c.id, role: c.role, isDeleted: c.isDeleted })));
                   console.log('📋 매칭 모달 - 활성 미매칭 내담자 수:', unmappedClients.length);
-                  console.log('📋 매칭 모달 - 활성 미매칭 내담자 목록:', unmappedClients.map(c => ({ id: c.id, name: c.name, email: c.email })));
+                  console.log('📋 매칭 모달 - 활성 미매칭 내담자 목록:', unmappedClients.map(c => ({ id: c.id })));
                   
                   return unmappedClients.length > 0 ? (
                     <FlatList

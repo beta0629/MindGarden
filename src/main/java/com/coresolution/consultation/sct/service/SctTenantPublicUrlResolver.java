@@ -28,8 +28,8 @@ public class SctTenantPublicUrlResolver {
 
     private static final String PUBLIC_SCT_WEB_PREFIX = "/public/sct/";
 
-    /** 로그용 토큰 앞부분 길이 — {@code SctInvitationServiceImpl} tokenPrefix 6자와 정합. */
-    static final int TOKEN_LOG_PREFIX_LENGTH = 6;
+    /** 로그용 토큰 고정 마스크(길이·접두 비노출). */
+    public static final String TOKEN_LOG_MASK = "***";
 
     private static final String DOMAIN_UNAVAILABLE_MESSAGE =
             "SCT 공개 링크용 테넌트 도메인을 확인할 수 없습니다.";
@@ -121,7 +121,7 @@ public class SctTenantPublicUrlResolver {
     }
 
     /**
-     * 절대 URL의 토큰 구간만 앞 {@value #TOKEN_LOG_PREFIX_LENGTH}자 남기고 마스킹.
+     * 절대 URL의 토큰 구간을 고정 마스크({@value #TOKEN_LOG_MASK})로 대체.
      *
      * @param absoluteUrl 절대 URL
      * @return 마스킹된 URL(토큰 없으면 원문)
@@ -157,7 +157,7 @@ public class SctTenantPublicUrlResolver {
     }
 
     /**
-     * 토큰 앞 {@value #TOKEN_LOG_PREFIX_LENGTH}자만 남기고 나머지 {@code *}.
+     * 토큰 전체를 고정 마스크({@value #TOKEN_LOG_MASK})로 대체(길이·접두 비노출).
      *
      * @param rawToken 평문 토큰
      * @return 마스킹 토큰
@@ -166,10 +166,6 @@ public class SctTenantPublicUrlResolver {
         if (!StringUtils.hasText(rawToken)) {
             return rawToken;
         }
-        int keep = Math.min(TOKEN_LOG_PREFIX_LENGTH, rawToken.length());
-        if (keep >= rawToken.length()) {
-            return rawToken;
-        }
-        return rawToken.substring(0, keep) + "*".repeat(rawToken.length() - keep);
+        return TOKEN_LOG_MASK;
     }
 }

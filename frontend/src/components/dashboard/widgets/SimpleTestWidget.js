@@ -21,7 +21,7 @@ const SimpleTestWidget = ({ widget, user }) => {
   const message = config.message || '정적 데이터 표시 테스트';
   const color = config.color || 'primary';
   
-  console.log('🧪 SimpleTestWidget 렌더링:', { widget, user, config });
+  console.log('🧪 SimpleTestWidget 렌더링:', { widget, hasUser: !!user, config });
   
   return (
     <div className={`widget widget-simple-test widget-${color}`}>

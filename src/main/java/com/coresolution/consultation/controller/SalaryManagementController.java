@@ -228,7 +228,7 @@ public class SalaryManagementController extends BaseApiController {
         if (currentUser.getTenantId() != null) {
             TenantContextHolder.setTenantId(currentUser.getTenantId());
         }
-        log.info("급여 프로필 조회: 사용자 {}, 지점 {}", currentUser.getName(), currentUser.getBranchCode());
+        log.info("급여 프로필 조회: 사용자 ID {}, 지점 {}", currentUser.getId(), currentUser.getBranchCode());
         List<ConsultantSalaryProfile> profiles = salaryManagementService.getAllSalaryProfiles();
         return success("급여 프로필 목록을 조회했습니다.", profiles);
     }
@@ -246,7 +246,7 @@ public class SalaryManagementController extends BaseApiController {
             TenantContextHolder.setTenantId(currentUser.getTenantId());
         }
         resourceOwnerAccessGuard.requireConsultantResourceAccess(session, consultantId);
-        log.info("급여 계산 조회: 사용자 {}, 상담사 ID {}", currentUser.getName(), consultantId);
+        log.info("급여 계산 조회: 사용자 ID {}, 상담사 ID {}", currentUser.getId(), consultantId);
         List<SalaryCalculation> calculations = salaryManagementService.getSalaryCalculations(consultantId);
         List<Map<String, Object>> calculationDtos = calculations.stream()
             .map(SalaryCalculationResponseMapper::toCalculationDto)
@@ -292,7 +292,7 @@ public class SalaryManagementController extends BaseApiController {
             TenantContextHolder.setTenantId(currentUser.getTenantId());
         }
         resourceOwnerAccessGuard.requireSalaryCalculationAccess(session, calculationId);
-        log.info("세금 상세 조회: 사용자 {}, 계산 ID {}", currentUser.getName(), calculationId);
+        log.info("세금 상세 조회: 사용자 ID {}, 계산 ID {}", currentUser.getId(), calculationId);
         Map<String, Object> taxDetails = salaryManagementService.getTaxDetails(calculationId);
         return success("세금 상세 내역을 조회했습니다.", taxDetails);
     }
@@ -337,7 +337,7 @@ public class SalaryManagementController extends BaseApiController {
         if (currentUser.getTenantId() != null) {
             TenantContextHolder.setTenantId(currentUser.getTenantId());
         }
-        log.info("세금 통계 조회: 사용자 {}, 기간 {}, consultantId={}", currentUser.getName(), period, consultantId);
+        log.info("세금 통계 조회: 사용자 ID {}, 기간 {}, consultantId={}", currentUser.getId(), period, consultantId);
         Map<String, Object> statistics = salaryManagementService.getTaxStatistics(period, consultantId);
         return success("세금 통계를 조회했습니다.", statistics);
     }
@@ -617,7 +617,7 @@ public class SalaryManagementController extends BaseApiController {
         if (endDate.isBefore(startDate)) {
             throw new ValidationException("종료일은 시작일과 같거나 이후여야 합니다.");
         }
-        log.info("월 단위 확정 급여 계산 조회: 사용자 {}, 기간 {} ~ {}", currentUser.getName(), startDate, endDate);
+        log.info("월 단위 확정 급여 계산 조회: 사용자 ID {}, 기간 {} ~ {}", currentUser.getId(), startDate, endDate);
         List<SalaryCalculation> calculations =
                 salaryManagementService.getConfirmedSalaryCalculationsByPeriod(startDate, endDate);
         List<Map<String, Object>> calculationDtos = calculations.stream()

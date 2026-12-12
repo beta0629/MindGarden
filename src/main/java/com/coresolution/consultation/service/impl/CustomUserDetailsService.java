@@ -40,9 +40,9 @@ public class CustomUserDetailsService implements UserDetailsService {
             User user = userService.findByLoginPrincipal(email)
                 .orElseThrow(() -> new UsernameNotFoundException("사용자를 찾을 수 없습니다: " + email));
             
-            log.info("✅ 사용자 조회 성공: userId={}, email={}, tenantId={}, role={}, isActive={}, passwordHash={}", 
+            log.info("✅ 사용자 조회 성공: userId={}, email={}, tenantId={}, role={}, isActive={}", 
                 user.getUserId(), EmailLogMasking.maskForLog(user.getEmail()), user.getTenantId(), user.getRole(), 
-                user.getIsActive(), user.getPassword() != null ? user.getPassword().substring(0, 20) + "..." : "null");
+                user.getIsActive());
             
             // USER_LIFECYCLE_TERMINATION_POLICY §3.6 — lifecycle_state 게이트 (P1)
             // ACTIVE_LIKE_STATES 가 아닌 모든 상태(ANONYMIZED·DELETED_BY_ADMIN·HARD_DELETED 등)는 차단.
@@ -80,8 +80,8 @@ public class CustomUserDetailsService implements UserDetailsService {
                 user.getIsActive()  // enabled
             );
             
-            log.debug("✅ CustomUserDetails 생성 완료: username={}, userId={}", 
-                userDetails.getUsername(), userDetails.getUserId());
+            log.debug("✅ CustomUserDetails 생성 완료: userId={}", 
+                userDetails.getUserId());
             
             return userDetails;
         } catch (UsernameNotFoundException e) {

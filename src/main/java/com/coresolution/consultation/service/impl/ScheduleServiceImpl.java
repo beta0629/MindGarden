@@ -5685,7 +5685,7 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
             log.warn("상담사/클라이언트 정보 조회 실패: {}", e.getMessage());
         }
 
-        log.debug("✅ 최종 변환 결과: consultantName={}, clientName={}", consultantName, clientName);
+        log.debug("✅ 최종 변환 결과");
 
         ScheduleResponse response = ScheduleResponse.builder()
             .id(schedule.getId())

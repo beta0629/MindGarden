@@ -954,28 +954,6 @@ public class OAuth2Controller extends BaseApiController {
     }
 
     /**
-     * 로그용: state의 tenant 인코딩 구간(첫 '.' 앞)만 최대 8자까지, 전체 state/tenantId 원문은 남기지 않음.
-     *
-     * @param state OAuth state 쿼리 값 (nullable)
-     * @return 진단용 접두만; dot 없으면 {@code n/a}
-     */
-    private static String oauth2StateEncodedSegmentPrefixForLog(String state) {
-        if (state == null || !state.contains(".")) {
-            return "n/a";
-        }
-        String normalized = normalizeOAuth2StateQueryValue(state);
-        String encoded = normalized != null ? normalized.split("\\.", 2)[0] : "";
-        if (encoded.isEmpty()) {
-            return "empty";
-        }
-        final int max = 8;
-        if (encoded.length() <= max) {
-            return encoded;
-        }
-        return encoded.substring(0, max) + "...";
-    }
-
-    /**
      * OAuth2 state 쿼리 값 정규화 (공백·중개 프록시에 따른 미세 변형 완화).
      *
      * @param state 원본 state (nullable)
@@ -2175,8 +2153,7 @@ public class OAuth2Controller extends BaseApiController {
                     stateBasedTenantId,
                     compositeState.nonceOrFull != null ? compositeState.nonceOrFull.length() : 0);
         } else if (normalizedState != null && normalizedState.contains(".")) {
-            log.warn("⚠️ 네이버 OAuth2 콜백 - state에 '.'는 있으나 tenant 접두 디코딩 실패(형식 불일치 가능): prefix={}",
-                    oauth2StateEncodedSegmentPrefixForLog(normalizedState));
+            log.warn("⚠️ 네이버 OAuth2 콜백 - state에 '.'는 있으나 tenant 접두 디코딩 실패(형식 불일치 가능)");
         }
 
         if (!prefixedOAuthSavedStateMatches(savedState, normalizedState, compositeState)) {
@@ -2248,12 +2225,11 @@ public class OAuth2Controller extends BaseApiController {
                     // tenantId를 찾을 수 없으면 오류 페이지로 리다이렉트 (테넌트 등록 필요)
                     log.warn(
                             "네이버 OAuth2 콜백 - tenant 미결정 직전 진단: stateLen={}, stateHasDot={}, "
-                                    + "stateBasedTenantIdNonNull={}, savedStateNonNull={}, encodedSegmentPrefix={}, callbackHostSuggestsSubdomain={}",
+                                    + "stateBasedTenantIdNonNull={}, savedStateNonNull={}, callbackHostSuggestsSubdomain={}",
                             normalizedState != null ? normalizedState.length() : 0,
                             Boolean.valueOf(normalizedState != null && normalizedState.contains(".")),
                             Boolean.valueOf(stateBasedTenantId != null),
                             Boolean.valueOf(savedState != null),
-                            oauth2StateEncodedSegmentPrefixForLog(normalizedState),
                             Boolean.valueOf(callbackHostSuggestsSubdomain(request)));
                     log.error("❌ 네이버 OAuth2 콜백 - tenant_id를 찾을 수 없습니다. 테넌트 등록이 필요합니다.");
                     String redirectTenantId = resolveTenantIdForRedirect(session, state);
@@ -2274,12 +2250,11 @@ public class OAuth2Controller extends BaseApiController {
             if (finalTenantId == null || finalTenantId.isEmpty()) {
                 log.warn(
                         "네이버 OAuth2 콜백 - TenantContext 미설정 직전 진단: stateLen={}, stateHasDot={}, "
-                                + "stateBasedTenantIdNonNull={}, savedStateNonNull={}, encodedSegmentPrefix={}, callbackHostSuggestsSubdomain={}",
+                                + "stateBasedTenantIdNonNull={}, savedStateNonNull={}, callbackHostSuggestsSubdomain={}",
                         normalizedState != null ? normalizedState.length() : 0,
                         Boolean.valueOf(normalizedState != null && normalizedState.contains(".")),
                         Boolean.valueOf(stateBasedTenantId != null),
                         Boolean.valueOf(savedState != null),
-                        oauth2StateEncodedSegmentPrefixForLog(normalizedState),
                         Boolean.valueOf(callbackHostSuggestsSubdomain(request)));
                 log.error(
                         "❌ 네이버 OAuth2 콜백 - TenantContextHolder에 tenant_id가 설정되지 않았습니다. 테넌트 등록이 필요합니다.");
@@ -3120,8 +3095,7 @@ public class OAuth2Controller extends BaseApiController {
                     stateBasedTenantId,
                     kakaoComposite.nonceOrFull != null ? kakaoComposite.nonceOrFull.length() : 0);
         } else if (normalizedKakaoState != null && normalizedKakaoState.contains(".")) {
-            log.warn("⚠️ 카카오 OAuth2 콜백 - state에 '.'는 있으나 tenant 접두 디코딩 실패: prefix={}",
-                    oauth2StateEncodedSegmentPrefixForLog(normalizedKakaoState));
+            log.warn("⚠️ 카카오 OAuth2 콜백 - state에 '.'는 있으나 tenant 접두 디코딩 실패");
         }
 
         if (!prefixedOAuthSavedStateMatches(savedState, normalizedKakaoState, kakaoComposite)) {
@@ -3748,11 +3722,10 @@ public class OAuth2Controller extends BaseApiController {
                     incrementOAuth2TenantUnresolvedCounter("GOOGLE", unresolvedReason);
                     log.warn(
                             "⚠️ Google OAuth2 콜백 - tenant_id 를 찾을 수 없습니다 (사용자에게 MSG_TENANT_NOT_REGISTERED redirect): "
-                                    + "reason={}, stateLen={}, stateEncodedPrefix={}, savedStatePresent={}, "
+                                    + "reason={}, stateLen={}, savedStatePresent={}, "
                                     + "hostSuggestsSubdomain={}",
                             unresolvedReason,
                             normalizedGoogleState != null ? normalizedGoogleState.length() : 0,
-                            oauth2StateEncodedSegmentPrefixForLog(normalizedGoogleState),
                             Boolean.valueOf(savedStatePresent),
                             Boolean.valueOf(callbackHostSuggestsSubdomain(request)));
                     String redirectTenantId = resolveTenantIdForRedirect(session, state);
@@ -4294,11 +4267,10 @@ public class OAuth2Controller extends BaseApiController {
                     incrementOAuth2TenantUnresolvedCounter("APPLE", unresolvedReason);
                     log.warn(
                             "⚠️ Apple OAuth2 콜백 - tenant_id 를 찾을 수 없습니다 (사용자에게 MSG_TENANT_NOT_REGISTERED redirect): "
-                                    + "reason={}, stateLen={}, stateEncodedPrefix={}, savedStatePresent={}, "
+                                    + "reason={}, stateLen={}, savedStatePresent={}, "
                                     + "hostSuggestsSubdomain={}",
                             unresolvedReason,
                             normalizedAppleState != null ? normalizedAppleState.length() : 0,
-                            oauth2StateEncodedSegmentPrefixForLog(normalizedAppleState),
                             Boolean.valueOf(savedStatePresent),
                             Boolean.valueOf(callbackHostSuggestsSubdomain(request)));
                     String redirectTenantId = resolveTenantIdForRedirect(session, state);
@@ -4538,8 +4510,8 @@ public class OAuth2Controller extends BaseApiController {
             String sessionId = (String) requestBody.get("sessionId"); // Deep Link에서 받은 세션 ID
             String userIdStr = (String) requestBody.get("userId"); // Deep Link에서 받은 userId
 
-            log.info("모바일 OAuth2 콜백 요청: provider={}, sessionId={}, userId={}", provider,
-                    sessionId != null ? "있음" : "없음", userIdStr);
+            log.info("모바일 OAuth2 콜백 요청: provider={}, sessionId=***, userId={}", provider,
+                    userIdStr);
 
             // userId로 사용자 정보 조회
             if (userIdStr == null || userIdStr.isEmpty()) {
@@ -4642,8 +4614,8 @@ public class OAuth2Controller extends BaseApiController {
             // 세션에 SecurityContext 저장 (명시적으로)
             SecurityContext securityContext = SecurityContextHolder.getContext();
 
-            log.info("🔐 SpringSecurity 인증 컨텍스트 설정 완료: email={}, role={}, authorities={}",
-                    user.getEmail(), user.getRole(), authorities);
+            log.info("🔐 SpringSecurity 인증 컨텍스트 설정 완료: role={}, authorities={}",
+                    user.getRole(), authorities);
             log.info("🔐 SecurityContext 저장됨: {}", securityContext.getAuthentication() != null);
 
         } catch (Exception e) {
@@ -4881,9 +4853,8 @@ public class OAuth2Controller extends BaseApiController {
             String nickname = (String) requestBody.get("nickname");
             String profileImage = (String) requestBody.get("profileImage");
 
-            log.info("네이티브 SDK 로그인 요청: provider={}, userId={}, email={}, hasAccessToken={}, hasIdToken={}",
-                    provider, userIdStr, email,
-                    accessToken != null && !accessToken.isBlank(),
+            log.info("네이티브 SDK 로그인 요청: provider={}, userId={}, hasAccessToken={}, hasIdToken={}",
+                    provider, userIdStr, accessToken != null && !accessToken.isBlank(),
                     idToken != null && !idToken.isBlank());
 
             if (provider == null) {

@@ -1468,8 +1468,7 @@ public class ErpController extends BaseApiController {
             request.setBranchCode(null); // branchCode 무시
         }
 
-        log.info("수입/지출 거래 등록 요청: 사용자={}, tenantId={}, 거래={}", EmailLogMasking.maskForLog(currentUser.getEmail()), tenantId,
-                request);
+        log.info("수입/지출 거래 등록 요청: 사용자={}, tenantId={}", EmailLogMasking.maskForLog(currentUser.getEmail()), tenantId);
 
         FinancialTransactionResponse response =
                 financialTransactionService.createTransaction(request, currentUser);

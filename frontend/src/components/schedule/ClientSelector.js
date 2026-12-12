@@ -251,7 +251,6 @@ const ClientSelector = ({
                 consultantId: selectedConsultant?.originalId || selectedConsultant?.id
             };
             
-            console.log('📤 요청 데이터:', requestBody);
             
             const response = await csrfTokenManager.post(API_ENDPOINTS.CHECK_MAPPING, requestBody);
 
@@ -386,11 +385,7 @@ const ClientSelector = ({
                         totalSessions: 0
                     };
                     
-                    console.log(`🔍 내담자 ${client.name} (ID: ${clientId}) 매핑 정보:`, {
-                        mappingInfo,
-                        clientMappings: clientMappings[clientId],
-                        loadingMappings: loadingMappings[clientId]
-                    });
+                    console.log(`🔍 내담자 (ID: ${clientId}) 매핑 정보:`, { mappingInfo, clientMappings: clientMappings[clientId], loadingMappings: loadingMappings[clientId] });
                     
                     const isSelected = selectedClient?.id === client.id;
                     const isAvailable = mappingInfo.hasMapping && mappingInfo.remainingSessions > 0;

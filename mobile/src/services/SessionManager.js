@@ -266,7 +266,7 @@ const SessionManager = {
       await this.setSession(updates);
       if (__DEV__) {
         const platformIcon = Platform.OS === 'ios' ? '🍎' : '🤖';
-        console.log(`${platformIcon} SessionManager.handleResponse - 세션 업데이트`, updates);
+        console.log(`${platformIcon} SessionManager.handleResponse - 세션 업데이트`, Object.keys(updates));
       }
     }
 

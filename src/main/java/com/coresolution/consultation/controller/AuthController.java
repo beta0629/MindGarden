@@ -227,9 +227,9 @@ public class AuthController extends BaseApiController {
         // 인증되지 않은 사용자에 대해서는 401 Unauthorized 반환
         if (currentUser == null) {
             boolean duplicateTerminated = isDuplicateLoginSessionTerminated(httpRequest, session);
-            log.warn("current-user 401: 세션존재={}, sessionId={}, 세션사용자={}, duplicateTerminated={}",
-                    session != null, session != null ? session.getId() : "N/A",
-                    sessionUser != null, duplicateTerminated);
+            log.warn("current-user 401: 세션존재={}, sessionId=***, 세션사용자={}, duplicateTerminated={}",
+                    session != null, sessionUser != null,
+                    duplicateTerminated);
             if (duplicateTerminated) {
                 expireJsessionCookieOnResponse(httpRequest, httpResponse);
                 Map<String, Object> errorData = new HashMap<>();
@@ -427,7 +427,7 @@ public class AuthController extends BaseApiController {
             !StringUtils.hasText(request.getConfirmPassword()) ||
             !StringUtils.hasText(request.getName()) ||
             !StringUtils.hasText(request.getPhone())) {
-            log.warn("⚠️ 회원가입 필수 항목 누락: {}", request);
+            log.warn("⚠️ 회원가입 필수 항목 누락");
             throw new IllegalArgumentException("필수 입력 항목이 누락되었습니다.");
         }
 
@@ -601,7 +601,7 @@ public class AuthController extends BaseApiController {
             jakarta.servlet.http.HttpServletRequest httpRequest,
             @RequestBody(required = false) Map<String, String> request) {
         String sessionId = session.getId();
-        log.info("🔓 로그아웃 요청: sessionId={}", sessionId);
+        log.info("🔓 로그아웃 요청: sessionId=***");
         
         try {
             User logoutUser = SessionUtils.getCurrentUser(session);
@@ -618,9 +618,9 @@ public class AuthController extends BaseApiController {
             // HTTP 세션 정리
             SessionUtils.clearSession(session);
             
-            log.info("✅ 로그아웃 완료: sessionId={}", sessionId);
+            log.info("✅ 로그아웃 완료: sessionId=***");
         } catch (Exception e) {
-            log.error("❌ 로그아웃 실패: sessionId={}, error={}", sessionId, e.getMessage(), e);
+            log.error("❌ 로그아웃 실패: sessionId=***, error={}", e.getMessage(), e);
             // 로그아웃은 실패해도 성공으로 처리
         }
         
@@ -983,7 +983,7 @@ public class AuthController extends BaseApiController {
         String sessionId = session.getId();
         
         // 중복로그인 방지 기능이 포함된 세션 기반 인증
-        log.info("🔐 authenticateWithSession 호출 시작: loginPrincipal={}, sessionId={}", loginPrincipal, sessionId);
+        log.info("🔐 authenticateWithSession 호출 시작: loginPrincipal={}, sessionId=***", loginPrincipal);
         
         AuthResponse authResponse = authService.authenticateWithSession(
             loginPrincipal, 
@@ -1712,7 +1712,7 @@ public class AuthController extends BaseApiController {
             
             // 4. 응답 처리
             // if (response.getStatusCode().is2xxSuccessful()) {
-            //     log.info("네이버 클라우드 SMS 발송 성공: {}", phoneNumber);
+            //     log.info("네이버 클라우드 SMS 발송 성공");
             //     return true;
             // } else {
             //     log.error("네이버 클라우드 SMS 발송 실패");
@@ -1780,7 +1780,7 @@ public class AuthController extends BaseApiController {
             
             // 5. 발송 결과 확인
             // if (alimtalkResponse.getStatusCode().is2xxSuccessful()) {
-            //     log.info("카카오 알림톡 발송 성공: {}", phoneNumber);
+            //     log.info("카카오 알림톡 발송 성공");
             //     return true;
             // } else {
             //     log.error("카카오 알림톡 발송 실패");
@@ -1837,10 +1837,10 @@ public class AuthController extends BaseApiController {
             
             // 4. 발송 결과 확인
             // if (publishResult.getMessageId() != null) {
-            //     log.info("AWS SNS 발송 성공: {} -> MessageId: {}", phoneNumber, publishResult.getMessageId());
+            //     log.info("AWS SNS 발송 성공 -> MessageId: {}", publishResult.getMessageId());
             //     return true;
             // } else {
-            //     log.error("AWS SNS 발송 실패: {}", phoneNumber);
+            //     log.error("AWS SNS 발송 실패");
             //     return false;
             // }
             

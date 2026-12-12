@@ -36,7 +36,7 @@ const debugSessionId = (label) => {
     return;
   }
   const currentSession = SessionManager.getState().sessionId;
-  console.log(`${label}:`, currentSession ? `${currentSession.substring(0, 10)}... (길이: ${currentSession.length})` : '없음');
+  console.log(`${label}:`, currentSession ? '존재' : '없음');
 };
 
 /**
@@ -103,11 +103,11 @@ export const kakaoLogin = async () => {
     
     // 카카오 SDK로 로그인
     const token = await kakaoSDKLogin();
-    console.log(`${platform} - ✅ 카카오 SDK 로그인 성공:`, token);
+    console.log(`${platform} - ✅ 카카오 SDK 로그인 성공:`, token ? '존재' : '없음');
     
     // 카카오 프로필 정보 가져오기
     const profile = await getKakaoProfile();
-    console.log(`${platform} - ✅ 카카오 프로필 정보:`, profile);
+    console.log(`${platform} - ✅ 카카오 프로필 정보:`, { hasProfile: !!profile });
     
     // 백엔드로 로그인 정보 전송
     const response = await apiPost(AUTH_API.SOCIAL_LOGIN, {
@@ -179,8 +179,7 @@ export const naverLogin = async () => {
     
     // 네이버 SDK로 로그인
     const loginResult = await NaverLogin.login();
-    console.log(`${platform} - ✅ 네이버 SDK 로그인 성공:`, loginResult);
-    console.log(`${platform} - 📊 네이버 SDK 응답 구조:`, JSON.stringify(loginResult, null, 2));
+    console.log(`${platform} - ✅ 네이버 SDK 로그인 성공:`, { hasResult: !!loginResult });
     
     // 네이버 SDK 응답 구조 확인 (iOS와 Android가 다를 수 있음)
     // iOS: { isSuccess: true, successResponse: { accessToken, refreshToken, ... } }
@@ -204,11 +203,11 @@ export const naverLogin = async () => {
     }
     
     if (!accessToken) {
-      console.error(`${platform} - ❌ 네이버 로그인 응답 구조:`, JSON.stringify(loginResult, null, 2));
+      console.error(`${platform} - ❌ 네이버 로그인 응답에 accessToken 없음`);
       throw new Error('네이버 로그인 응답에서 accessToken을 찾을 수 없습니다.');
     }
     
-    console.log(`${platform} - ✅ 네이버 accessToken 획득:`, accessToken.substring(0, 20) + '...');
+    console.log(`${platform} - ✅ 네이버 accessToken 획득:`, '존재');
     
     // 네이버 프로필 정보 가져오기 (accessToken 사용)
     let userId = null;
@@ -218,7 +217,7 @@ export const naverLogin = async () => {
     
     try {
       const profileResult = await NaverLogin.getProfile(accessToken);
-      console.log(`${platform} - ✅ 네이버 프로필 정보:`, profileResult);
+      console.log(`${platform} - ✅ 네이버 프로필 정보:`, { hasProfile: !!profileResult });
       
       if (profileResult?.response) {
         userId = profileResult.response.id || profileResult.response.userId;
@@ -356,7 +355,7 @@ export const handleOAuthCallback = async (url) => {
     const isIOS = Platform.OS === 'ios';
     const logPrefix = isIOS ? '🍎 iOS' : '🤖 Android';
     
-    console.log(`${logPrefix} - OAuth2 콜백 처리 시작:`, url);
+    console.log(`${logPrefix} - OAuth2 콜백 처리 시작`);
     
     // URL 파라미터 파싱 (Deep Link 및 일반 URL 모두 지원)
     let params;
@@ -367,8 +366,8 @@ export const handleOAuthCallback = async (url) => {
       const urlParts = url.split('?');
       const queryString = urlParts.length > 1 ? urlParts[1] : '';
       params = new URLSearchParams(queryString);
-      console.log(`${logPrefix} - Deep Link 형식 감지:`, url);
-      console.log(`${logPrefix} - Query String:`, queryString);
+      console.log(`${logPrefix} - Deep Link 형식 감지`);
+      console.log(`${logPrefix} - Query String:`, queryString ? '***' : '없음');
       
       // iOS 전용: URL 디코딩 확인
       if (isIOS) {
@@ -411,13 +410,12 @@ export const handleOAuthCallback = async (url) => {
         if (match && match[1]) {
           try {
             sessionId = decodeURIComponent(match[1]);
-            console.log(`${logPrefix} - 🔧 정규식으로 sessionId 추출 성공:`, sessionId);
-            console.log(`${logPrefix} - sessionId 길이:`, sessionId.length);
+            console.log(`${logPrefix} - 🔧 정규식으로 sessionId 추출 성공:`, '***');
             // params에 강제로 추가
             params.set('sessionId', sessionId);
             break;
           } catch (e) {
-            console.warn(`${logPrefix} - 🔧 URL 디코딩 실패, 원본 사용:`, match[1]);
+            console.warn(`${logPrefix} - 🔧 URL 디코딩 실패, 원본 사용`);
             sessionId = match[1];
             params.set('sessionId', sessionId);
             break;
@@ -426,7 +424,7 @@ export const handleOAuthCallback = async (url) => {
       }
       
       if (!sessionId) {
-        console.error(`${logPrefix} - ❌ sessionId를 찾을 수 없습니다! URL 전체:`, url);
+        console.error(`${logPrefix} - ❌ sessionId를 찾을 수 없습니다!`);
       }
     }
     
@@ -434,13 +432,13 @@ export const handleOAuthCallback = async (url) => {
       success, 
       provider, 
       userId, 
-      sessionId: sessionId ? `${sessionId.substring(0, 10)}... (길이: ${sessionId.length})` : '없음' 
+      sessionId: sessionId ? '존재' : '없음' 
     });
     
     // iOS 전용: sessionId 상세 확인
     if (isIOS && sessionId) {
-      console.log(`${logPrefix} - ✅ sessionId 파싱 성공:`, sessionId);
-      console.log(`${logPrefix} - sessionId 전체:`, sessionId);
+      console.log(`${logPrefix} - ✅ sessionId 파싱 성공:`, '***');
+      console.log(`${logPrefix} - sessionId: ***`);
     }
     
     if (error) {
@@ -451,7 +449,7 @@ export const handleOAuthCallback = async (url) => {
     // 저장된 state 확인
     const savedState = await AsyncStorage.getItem('oauth_state');
     if (state && state !== savedState) {
-      console.error('❌ State 검증 실패:', { received: state, saved: savedState });
+      console.error('❌ State 검증 실패:', { received: state ? '***' : null, saved: savedState ? '***' : null });
       return { success: false, message: 'OAuth2 state 검증 실패' };
     }
     
@@ -472,30 +470,28 @@ export const handleOAuthCallback = async (url) => {
         const sessionIdMatch = url.match(/[&?]sessionId=([^&]+)/);
         if (sessionIdMatch && sessionIdMatch[1]) {
           finalSessionId = decodeURIComponent(sessionIdMatch[1]);
-          console.log(`${logPrefix} - 🔧 URL에서 sessionId 재추출:`, finalSessionId);
+          console.log(`${logPrefix} - 🔧 URL에서 sessionId 재추출:`, '***');
         }
       }
       
       if (finalSessionId) {
         finalSessionId = finalSessionId.trim();
         await SessionManager.setSession({ sessionId: finalSessionId });
-        console.log(`${logPrefix} - ✅ Deep Link에서 받은 세션 ID 저장:`, finalSessionId);
-        console.log(`${logPrefix} - 세션 ID 길이:`, finalSessionId.length);
+        console.log(`${logPrefix} - ✅ Deep Link에서 받은 세션 ID 저장`);
 
         if (isIOS) {
           debugSessionId(`${logPrefix} - 📦 세션 ID 저장 확인`);
         }
       } else {
         console.error(`${logPrefix} - ❌ sessionId를 찾을 수 없습니다!`);
-        console.error(`${logPrefix} - URL 전체:`, url);
-        console.error(`${logPrefix} - params 객체:`, Object.fromEntries(params));
+        console.error(`${logPrefix} - params 키:`, Array.from(params.keys()));
       }
       
       // 백엔드로 세션 복원 요청 (Deep Link에서 받은 userId, sessionId 전달)
       const requestSessionId = params.get('sessionId') || sessionId;
       
       console.log(`${logPrefix} - 📤 /api/auth/oauth2/callback 호출 시작`);
-      console.log(`${logPrefix} - 📤 요청 데이터:`, { provider, userId, sessionId: requestSessionId ? `${requestSessionId.substring(0, 10)}...` : '없음' });
+      console.log(`${logPrefix} - 📤 요청 데이터:`, { provider, userId, sessionId: requestSessionId ? '존재' : '없음' });
       
       // iOS 전용: AsyncStorage에서 저장된 세션 ID 확인
       if (isIOS) {
@@ -511,15 +507,15 @@ export const handleOAuthCallback = async (url) => {
         state,
       });
       
-      console.log(`${logPrefix} - 📊 백엔드 OAuth2 콜백 응답:`, response);
-      console.log(`${logPrefix} - 📊 응답 세션 ID:`, response?.sessionId ? `${response.sessionId.substring(0, 10)}...` : '없음');
+      console.log(`${logPrefix} - 📊 백엔드 OAuth2 콜백 응답:`, { success: response?.success });
+      console.log(`${logPrefix} - 📊 응답 세션 ID:`, response?.sessionId ? '존재' : '없음');
       
       if (response && response.success) {
         // 세션 ID 저장 (API 응답에서 받은 것 우선, 없으면 Deep Link에서 받은 것 사용)
         const finalSessionId = response.sessionId || requestSessionId;
         if (finalSessionId) {
           await SessionManager.setSession({ sessionId: finalSessionId });
-          console.log(`${logPrefix} - ✅ 최종 세션 ID 저장:`, finalSessionId);
+          console.log(`${logPrefix} - ✅ 최종 세션 ID 저장`);
 
           if (isIOS) {
             debugSessionId(`${logPrefix} - ✅ 최종 세션 ID 저장 확인`);
@@ -533,7 +529,7 @@ export const handleOAuthCallback = async (url) => {
         
         if (finalUser) {
           await SessionManager.setSession({ user: finalUser });
-          console.log('✅ 소셜 로그인 사용자 정보 저장 완료:', finalUser);
+          console.log('✅ 소셜 로그인 사용자 정보 저장 완료');
         } else {
           // 백엔드에서 user 정보를 반환하지 않았지만 userId가 있으면
           // 현재 사용자 정보를 가져오기 위해 GET_CURRENT_USER 호출
@@ -545,7 +541,7 @@ export const handleOAuthCallback = async (url) => {
             if (userResponse && userResponse.user) {
               finalUser = userResponse.user;
               await SessionManager.setSession({ user: finalUser });
-              console.log('✅ 현재 사용자 정보 조회 및 저장 완료:', finalUser);
+              console.log('✅ 현재 사용자 정보 조회 및 저장 완료');
             } else {
               console.warn('⚠️ GET_CURRENT_USER 응답에 사용자 정보가 없습니다.');
             }
@@ -569,7 +565,7 @@ export const handleOAuthCallback = async (url) => {
                 profileImageUrl: profileImage || ''
               };
               await SessionManager.setSession({ user: finalUser });
-              console.log('✅ Deep Link 정보로 사용자 객체 생성 및 저장:', finalUser);
+              console.log('✅ Deep Link 정보로 사용자 객체 생성 및 저장');
             }
           }
         }

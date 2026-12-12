@@ -32,8 +32,7 @@ export async function clientApiFetch<T>(
   } else {
     console.log("[clientApiFetch] 토큰 있음:", {
       path,
-      tokenLength: apiToken.length,
-      tokenPreview: apiToken.substring(0, 30) + "...",
+      hasToken: true,
       actorId,
       actorRole
     });
@@ -129,8 +128,6 @@ function resolveClientRuntimeConfig(): ClientRuntimeConfig {
   if (typeof window !== "undefined") {
     console.log("[resolveClientRuntimeConfig] Ops 세션:", {
       hasOpsToken: !!session.token,
-      opsTokenLength: session.token.length,
-      opsTokenPreview: session.token.substring(0, 30) || "없음",
       actorId: session.actorId || "없음",
       actorRole: session.actorRole || "없음"
     });

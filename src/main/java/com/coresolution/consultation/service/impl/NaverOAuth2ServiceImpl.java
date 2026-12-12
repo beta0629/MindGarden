@@ -194,7 +194,7 @@ public class NaverOAuth2ServiceImpl extends AbstractOAuth2Service {
             Map<String, Object> tokenInfo = response.getBody();
             
             if (tokenInfo == null) {
-                log.error("네이버 토큰 응답이 null 입니다. status={}, headers={}", response.getStatusCode(), response.getHeaders());
+                log.error("네이버 토큰 응답이 null 입니다. status={}", response.getStatusCode());
                 throw new RuntimeException("네이버 액세스 토큰을 가져올 수 없습니다.");
             }
             

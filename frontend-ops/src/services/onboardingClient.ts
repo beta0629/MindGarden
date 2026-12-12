@@ -10,7 +10,7 @@ export async function decideOnboarding(
   id: string,
   payload: OnboardingDecisionPayload
 ): Promise<OnboardingDecisionResponse> {
-  console.log("[onboardingClient] decideOnboarding 호출:", { id, payload });
+  console.log("[onboardingClient] decideOnboarding 호출:", { id });
   const result = await clientApiFetch<OnboardingDecisionResponse>(OPS_API_PATHS.ONBOARDING.DECISION(id), {
     method: "POST",
     body: JSON.stringify(payload)

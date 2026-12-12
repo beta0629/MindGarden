@@ -169,8 +169,8 @@ public class BankTransferServiceImpl implements BankTransferService {
     @Override
     public boolean processDepositNotification(String virtualAccountNumber, Long amount, 
                                            String depositorName, LocalDateTime depositTime) {
-        log.info("가상계좌 입금 알림 처리: {}, 금액: {}", 
-                virtualAccountNumber, amount);
+        log.info("가상계좌 입금 알림 처리, 금액: {}", 
+                amount);
         
         try {
             Payment payment = findPaymentByVirtualAccount(virtualAccountNumber);

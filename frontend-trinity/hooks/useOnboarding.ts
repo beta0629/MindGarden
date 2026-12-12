@@ -754,7 +754,7 @@ export const useOnboarding = () => {
         }),
       };
 
-      const result = await createOnboardingRequest(request);
+      await createOnboardingRequest(request);
       if (typeof window !== "undefined") {
         sessionStorage.removeItem(SESSION_STORAGE_KEYS.ONBOARDING_CAPTCHA_TOKEN);
       }

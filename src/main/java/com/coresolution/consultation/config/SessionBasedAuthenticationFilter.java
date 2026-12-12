@@ -213,7 +213,7 @@ public class SessionBasedAuthenticationFilter extends OncePerRequestFilter {
                     attributeNames.nextElement();
                     attributeCount++;
                 }
-                log.info("🍎 iOS - 세션 속성 목록 (sessionId=***): {}", attributes.toString());
+                log.info("🍎 iOS - 세션 속성 목록 (sessionId=***): count={}", attributeCount);
                 
                 user = SessionUtils.getCurrentUser(session);
                 log.info("🔍 세션에서 사용자 조회: {}", user != null ? EmailLogMasking.maskForLog(user.getEmail()) : "null");

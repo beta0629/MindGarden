@@ -3061,7 +3061,6 @@ public class AdminController extends BaseApiController {
         }
 
         log.info("💰 매칭 ID {} 입금 확인 시작", mappingId);
-        log.info("💰 요청 전체 데이터: {}", request);
 
         String depositReference = (String) request.get("depositReference");
 

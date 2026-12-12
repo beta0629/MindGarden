@@ -473,7 +473,7 @@ export const useOnboarding = () => {
       const normalizedPhone = normalizeKoreanMobileDigits(phone);
 
       if (shouldSkipPhoneVerification()) {
-        console.log('[개발 모드] 휴대폰 인증 코드 발송 건너뛰기:', normalizedPhone);
+        console.log('[개발 모드] 휴대폰 인증 코드 발송 건너뛰기');
         setPhoneVerified(true);
         setPhoneVerificationTimeLeft(null);
         setCanResendCode(false);
@@ -516,7 +516,7 @@ export const useOnboarding = () => {
       const normalizedPhone = normalizeKoreanMobileDigits(phone);
 
       if (shouldSkipPhoneVerification()) {
-        console.log('[개발 모드] 휴대폰 인증 코드 검증 건너뛰기:', normalizedPhone);
+        console.log('[개발 모드] 휴대폰 인증 코드 검증 건너뛰기');
         setPhoneVerified(true);
         setPhoneVerificationCode('');
         setPhoneVerificationTimeLeft(null);
@@ -554,7 +554,7 @@ export const useOnboarding = () => {
       
       // 개발 환경에서 플래그로 인증 건너뛰기 제어
       if (shouldSkipEmailVerification()) {
-        console.log('[개발 모드] 이메일 인증 코드 발송 건너뛰기:', email);
+        console.log('[개발 모드] 이메일 인증 코드 발송 건너뛰기');
         setEmailVerified(true); // 자동으로 검증 완료 처리
         setEmailVerificationTimeLeft(null);
         setCanResendCode(false);
@@ -582,7 +582,7 @@ export const useOnboarding = () => {
       
       // 개발 환경에서 플래그로 인증 건너뛰기 제어
       if (shouldSkipEmailVerification()) {
-        console.log('[개발 모드] 이메일 인증 코드 검증 건너뛰기:', email);
+        console.log('[개발 모드] 이메일 인증 코드 검증 건너뛰기');
         setEmailVerified(true);
         setEmailVerificationCode("");
         setEmailVerificationTimeLeft(null);

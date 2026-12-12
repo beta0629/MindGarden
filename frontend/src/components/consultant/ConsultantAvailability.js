@@ -249,7 +249,7 @@ const ConsultantAvailability = () => {
   // 상담 가능 시간 추가
   const handleAddAvailability = async(formData) => {
     try {
-      console.log('➕ 상담 가능 시간 추가:', formData);
+      console.log('➕ 상담 가능 시간 추가');
 
       const response = await StandardizedApi.post(`/api/v1/consultants/${user.id}/availability`, formData);
       
@@ -270,7 +270,7 @@ const ConsultantAvailability = () => {
   // 상담 가능 시간 수정
   const handleEditAvailability = async(id, formData) => {
     try {
-      console.log('✏️ 상담 가능 시간 수정:', id, formData);
+      console.log('✏️ 상담 가능 시간 수정:', id);
 
       const response = await StandardizedApi.put(`/api/v1/consultants/availability/${id}`, formData);
       

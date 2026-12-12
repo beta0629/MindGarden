@@ -27,7 +27,7 @@ public class AccountServiceImpl implements AccountService {
     
     @Override
     public AccountResponse createAccount(AccountRequest request) {
-        log.info("계좌 등록 요청: {}", request);
+        log.info("계좌 등록 요청");
         String tenantId = TenantContextHolder.getRequiredTenantId();
         
         // 계좌번호 중복 확인
@@ -64,7 +64,7 @@ public class AccountServiceImpl implements AccountService {
                 .build();
         
         Account savedAccount = accountRepository.save(account);
-        log.info("계좌 등록 완료: ID={}, 계좌번호={}", savedAccount.getId(), savedAccount.getAccountNumber());
+        log.info("계좌 등록 완료: ID={}", savedAccount.getId());
         
         return AccountResponse.from(savedAccount);
     }
@@ -127,7 +127,7 @@ public class AccountServiceImpl implements AccountService {
         account.setDescription(request.getDescription());
         
         Account savedAccount = accountRepository.save(account);
-        log.info("계좌 수정 완료: ID={}, 계좌번호={}", savedAccount.getId(), savedAccount.getAccountNumber());
+        log.info("계좌 수정 완료: ID={}", savedAccount.getId());
         
         return AccountResponse.from(savedAccount);
     }
@@ -147,7 +147,7 @@ public class AccountServiceImpl implements AccountService {
         account.setIsPrimary(false);
         accountRepository.save(account);
         
-        log.info("계좌 삭제 완료: ID={}, 계좌번호={}", account.getId(), account.getAccountNumber());
+        log.info("계좌 삭제 완료: ID={}", account.getId());
     }
     
     @Override
@@ -198,7 +198,7 @@ public class AccountServiceImpl implements AccountService {
         
         account.setIsPrimary(true);
         Account savedAccount = accountRepository.save(account);
-        log.info("기본 계좌 설정 완료: ID={}, 계좌번호={}", savedAccount.getId(), savedAccount.getAccountNumber());
+        log.info("기본 계좌 설정 완료: ID={}", savedAccount.getId());
         
         return AccountResponse.from(savedAccount);
     }

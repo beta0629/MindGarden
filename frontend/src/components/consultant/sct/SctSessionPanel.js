@@ -26,6 +26,8 @@ import useCoverDrawerFocus from '../../common/coverChapter/useCoverDrawerFocus';
 import { useSession } from '../../../contexts/SessionContext';
 import notificationManager from '../../../utils/notification';
 import { toDisplayString } from '../../../utils/safeDisplay';
+import { clipboard } from '../../../utils/scripts';
+import { buildSctResultCopyText } from '../../../utils/sctResultCopyText';
 import { resolveUserFacingApiErrorMessage } from '../../../utils/userFacingApiErrorMessage';
 import {
   fetchSctClientInvitations,
@@ -73,6 +75,8 @@ const SHEET_TITLE_ID = 'sct-journal-sheet-title';
 /** 좁은 폰 시트 top — 스트립 하단(+갭)을 CSS 변수로 전달 */
 const SCT_SHEET_INSET_TOP_VAR = '--mg-v2-sct-sheet-inset-top';
 const SCT_SHEET_INSET_GAP_TOKEN = '--mg-v2-space-2';
+/** 복사 완료 표시 유지 시간 */
+const SCT_COPY_DONE_MS = 2000;
 
 /**
  * :root 의 space 토큰을 px 로 해석 (측정 inset 에 합산).
@@ -233,6 +237,8 @@ const SctSessionPanelBody = ({
   const [view, setView] = useState(VIEW.DOMAIN);
   const [openMemos, setOpenMemos] = useState({});
   const [memoDrafts, setMemoDrafts] = useState({});
+  const [copyDone, setCopyDone] = useState(false);
+  const copyDoneTimerRef = useRef(null);
   const [memoSaving, setMemoSaving] = useState({});
   const [memoDirty, setMemoDirty] = useState({});
   const [fontSize, setFontSize] = useState(SCT_SCREEN_FONT.MD);
@@ -535,6 +541,29 @@ const SctSessionPanelBody = ({
     }
   };
 
+  useEffect(() => () => {
+    if (copyDoneTimerRef.current) clearTimeout(copyDoneTimerRef.current);
+  }, []);
+
+  /** 화면에 불러온 제출 결과만으로 평문을 만들어 복사한다 (추가 조회 없음). */
+  const handleCopyResult = async() => {
+    const text = buildSctResultCopyText({
+      session,
+      titleText,
+      formLabel,
+      formType
+    });
+    if (!text) return;
+    const ok = await clipboard.copyText(text);
+    if (!ok) {
+      notificationManager.show(SCT_UI.COPY_LINK_FAIL, 'error');
+      return;
+    }
+    setCopyDone(true);
+    if (copyDoneTimerRef.current) clearTimeout(copyDoneTimerRef.current);
+    copyDoneTimerRef.current = setTimeout(() => setCopyDone(false), SCT_COPY_DONE_MS);
+  };
+
   const statusLabel = (() => {
     if (uiState === SCT_JOURNAL_UI_STATE.UNSENT) return SCT_UI.STATUS_UNSENT;
     if (uiState === SCT_JOURNAL_UI_STATE.PENDING) return SCT_UI.STATUS_PENDING;
@@ -652,6 +681,19 @@ const SctSessionPanelBody = ({
         >
           {SCT_UI.PRINT}
         </MGButton>
+        <MGButton
+          type="button"
+          variant="outline"
+          size="small"
+          preventDoubleClick={false}
+          data-testid="sct-result-copy"
+          onClick={handleCopyResult}
+        >
+          {copyDone ? SCT_UI.COPY_RESULT_DONE : SCT_UI.COPY_RESULT}
+        </MGButton>
+        <span className="sr-only" role="status" aria-live="polite">
+          {copyDone ? SCT_UI.COPY_RESULT_DONE : ''}
+        </span>
       </div>
 
       <div className="mg-v2-sct-session__tools mg-v2-sct-session__tools--secondary" role="toolbar" aria-label="가독성 도구">

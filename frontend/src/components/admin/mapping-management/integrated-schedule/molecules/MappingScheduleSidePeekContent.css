@@ -129,3 +129,14 @@
 }
 
 
+
+/* 패키지 회기 배분 현황 (PackageSessionAllocationFact) */
+.integrated-schedule-side-peek-stub__allocation-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mg-spacing-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--mg-font-size-sm);
+}

@@ -1,0 +1,116 @@
+/**
+ * 패키지 회기 배분 모달. HEX/px 리터럴 금지 — var(--mg-*) 토큰만.
+ */
+
+.session-allocation-modal__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mg-spacing-md);
+}
+
+.session-allocation-modal__facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--mg-spacing-sm);
+  margin: 0;
+  padding: var(--mg-spacing-md) var(--mg-spacing-lg);
+  background: var(--mg-color-surface-main);
+  border: var(--border-width-thin) solid var(--mg-color-border-main);
+  border-radius: var(--mg-radius-xl);
+}
+
+.session-allocation-modal__fact dt {
+  color: var(--mg-color-text-secondary);
+  font-size: var(--mg-font-size-xs);
+}
+
+.session-allocation-modal__fact dd {
+  margin: 0;
+  color: var(--mg-color-text-main);
+  font-size: var(--mg-font-size-sm);
+  font-weight: var(--mg-font-weight-semibold);
+}
+
+.session-allocation-modal__rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mg-spacing-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.session-allocation-modal__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mg-spacing-md);
+  padding: var(--mg-spacing-md) var(--mg-spacing-lg);
+  border: var(--border-width-thin) solid var(--mg-color-border-main);
+  border-radius: var(--mg-radius-lg);
+}
+
+.session-allocation-modal__who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mg-spacing-sm);
+  min-width: 0;
+}
+
+.session-allocation-modal__name {
+  color: var(--mg-color-text-main);
+  font-size: var(--mg-font-size-sm);
+  font-weight: var(--mg-font-weight-medium);
+}
+
+.session-allocation-modal__badge {
+  color: var(--mg-color-primary-main);
+  font-size: var(--mg-font-size-xs);
+}
+
+.session-allocation-modal__meta {
+  color: var(--mg-color-text-secondary);
+  font-size: var(--mg-font-size-xs);
+}
+
+.session-allocation-modal__controls {
+  display: flex;
+  align-items: center;
+  gap: var(--mg-spacing-sm);
+}
+
+.session-allocation-modal__add {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mg-spacing-xs);
+}
+
+.session-allocation-modal__label {
+  color: var(--mg-color-text-secondary);
+  font-size: var(--mg-font-size-xs);
+}
+
+.session-allocation-modal__sum {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mg-spacing-sm);
+  margin: 0;
+  color: var(--mg-color-text-main);
+  font-size: var(--mg-font-size-sm);
+  font-weight: var(--mg-font-weight-semibold);
+}
+
+.session-allocation-modal__sum--warn {
+  color: var(--mg-color-warning-700);
+}
+
+.session-allocation-modal__sum-hint {
+  font-weight: var(--mg-font-weight-normal);
+}
+
+@media (max-width: 768px) {
+  .session-allocation-modal__facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -82,7 +82,6 @@ const ClientSelector = ({
                     mappingsData = responseData;
                 }
                 
-                console.log('📊 추출된 매핑 데이터:', mappingsData);
                 
                 const mappingsByClientId = {};
                 mappingsData.forEach(mapping => {
@@ -104,7 +103,19 @@ const ClientSelector = ({
                 const allClientMappings = {};
                 clientsList.forEach(client => {
                     const clientId = client.originalId || client.id;
-                    allClientMappings[clientId] = mappingsByClientId[clientId] || {
+                    // 패키지 회기 배분 내담자: 본인 매핑은 없지만 배분 몫으로 예약 가능
+                    const allocatedInfo = !mappingsByClientId[clientId] && client.allocated
+                        ? {
+                            hasMapping: true,
+                            remainingSessions: client.remainingSessions || 0,
+                            packageName: client.packageName || '',
+                            mappingStatus: 'ACTIVE',
+                            lastSessionDate: null,
+                            totalSessions: client.totalSessions || 0,
+                            mappingId: client.mappingId
+                        }
+                        : null;
+                    allClientMappings[clientId] = mappingsByClientId[clientId] || allocatedInfo || {
                         hasMapping: false,
                         remainingSessions: 0,
                         packageName: '매핑 없음',

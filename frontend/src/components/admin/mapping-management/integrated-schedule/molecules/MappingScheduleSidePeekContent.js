@@ -55,6 +55,7 @@ import {
 import notificationManager from '../../../../../utils/notification';
 import { mapSessionSuccessionConsultantOptions } from '../../../../../utils/sessionSuccessionOptions';
 import VehiclePlateQuickRegisterModal from './VehiclePlateQuickRegisterModal';
+import PackageSessionAllocationFact from './PackageSessionAllocationFact';
 import MappingStatusCloseModal from './MappingStatusCloseModal';
 import SidePeekBillingScheduleAccordion from './SidePeekBillingScheduleAccordion';
 import SidePeekMonthlyBillingSummary from './SidePeekMonthlyBillingSummary';
@@ -446,6 +447,7 @@ const MappingScheduleSidePeekContent = ({
             </div>
           </dd>
         </div>
+        <PackageSessionAllocationFact mappingId={mapping.id} refreshKey={mapping.remainingSessions} />
         <div className="integrated-schedule-side-peek-stub__fact">
           <dt>{t('admin:integratedSchedule.sidePeek.statusLabel')}</dt>
           <dd data-testid="side-peek-status-fact">

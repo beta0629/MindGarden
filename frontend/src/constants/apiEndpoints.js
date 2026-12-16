@@ -90,6 +90,9 @@ export const API_ENDPOINTS = {
       /** 회기 승계 미리보기 (상담사 이전 transfer 와 별도) */
       SESSION_SUCCESSION_PREVIEW: (sourceMappingId) =>
         `/api/v1/admin/mappings/${sourceMappingId}/session-succession/preview`,
+      /** 패키지 회기 상담사 배분 GET/PUT/DELETE */
+      SESSION_ALLOCATIONS: (mappingId) =>
+        `/api/v1/admin/mappings/${mappingId}/session-allocations`,
       /** 회기 승계 실행 */
       SESSION_SUCCESSION: (sourceMappingId) =>
         `/api/v1/admin/mappings/${sourceMappingId}/session-succession`,
@@ -112,6 +115,12 @@ export const API_ENDPOINTS = {
      */
     USER_MANAGEMENT: {
       KPI_COUNTS: '/api/v1/admin/user-management/kpi-counts'
+    },
+
+    /** 상담사가 배분받은 패키지 (일정 등록 내담자 선택용) */
+    SESSION_ALLOCATIONS: {
+      CONSULTANT: (consultantId) =>
+        `/api/v1/admin/session-allocations/consultant/${consultantId}`
     },
 
     /**

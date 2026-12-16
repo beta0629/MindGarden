@@ -6,10 +6,16 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import PackageSessionAllocationModal from '../PackageSessionAllocationModal';
 import StandardizedApi from '../../../../utils/standardizedApi';
+import { adminConsultantsWithStatsGet } from '../../../../api/adminListFetch';
 
 jest.mock('../../../../utils/standardizedApi', () => ({
   __esModule: true,
   default: { get: jest.fn(), put: jest.fn() }
+}));
+
+jest.mock('../../../../api/adminListFetch', () => ({
+  __esModule: true,
+  adminConsultantsWithStatsGet: jest.fn()
 }));
 
 jest.mock('../../../../utils/notification', () => ({
@@ -41,8 +47,6 @@ const allocationResponse = {
   allocations: [{ consultantId: 7, consultantName: '김상담', originalConsultant: true, usedSessions: 0, remainingSessions: 30 }]
 };
 
-const consultants = { consultants: [{ id: 7, name: '김상담' }, { id: 8, name: '이상담' }, { id: 9, name: '박상담' }] };
-
 const renderModal = (props = {}) => render(
   <PackageSessionAllocationModal isOpen mapping={{ id: 100 }} onClose={jest.fn()} onSaved={jest.fn()} {...props} />
 );
@@ -52,9 +56,8 @@ const optionValues = (testId) => Array.from(screen.getByTestId(testId).querySele
 beforeEach(() => {
   StandardizedApi.get.mockReset();
   StandardizedApi.put.mockReset();
-  StandardizedApi.get.mockImplementation((url) => Promise.resolve(
-    String(url).includes('session-allocations') ? { data: allocationResponse } : consultants
-  ));
+  StandardizedApi.get.mockImplementation(() => Promise.resolve({ data: allocationResponse }));
+  adminConsultantsWithStatsGet.mockResolvedValue({ consultants: [{ id: 7, name: '김상담' }, { id: 8, name: '이상담' }, { id: 9, name: '박상담' }] });
 });
 
 describe('PackageSessionAllocationModal', () => {

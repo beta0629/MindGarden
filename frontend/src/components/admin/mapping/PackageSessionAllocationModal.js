@@ -13,6 +13,7 @@ import MGButton from '../../common/MGButton';
 import CustomSelect from '../../common/CustomSelect';
 import SafeErrorDisplay from '../../common/SafeErrorDisplay';
 import { API_ENDPOINTS } from '../../../constants/apiEndpoints';
+import { adminConsultantsWithStatsGet } from '../../../api/adminListFetch';
 import { PACKAGE_SESSION_ALLOCATION_UI as UI } from '../../../constants/packageSessionAllocation';
 import { buildErpMgButtonClassName, ERP_MG_BUTTON_LOADING_TEXT } from '../../erp/common/erpMgButtonProps';
 import notificationManager from '../../../utils/notification';
@@ -53,7 +54,7 @@ const PackageSessionAllocationModal = ({ isOpen, mapping, onClose, onSaved }) =>
     try {
       const [allocRaw, consultantsRaw] = await Promise.all([
         StandardizedApi.get(API_ENDPOINTS.ADMIN.MAPPINGS.SESSION_ALLOCATIONS(mappingId)),
-        StandardizedApi.get(API_ENDPOINTS.ADMIN.CONSULTANTS.WITH_STATS).catch(() => null)
+        adminConsultantsWithStatsGet().catch(() => null)
       ]);
       const body = allocRaw?.data ?? allocRaw;
       setInfo(body);

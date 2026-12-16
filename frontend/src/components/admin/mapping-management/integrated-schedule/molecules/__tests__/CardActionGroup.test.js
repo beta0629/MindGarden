@@ -539,3 +539,30 @@ describe('CardActionGroup — 옵션 B SAME_DAY_CARD 분기', () => {
     });
   });
 });
+
+describe('CardActionGroup — 회기 배분', () => {
+  const allocMapping = {
+    id: 501,
+    status: 'ACTIVE',
+    paymentStatus: 'APPROVED',
+    remainingSessions: 30,
+    totalSessions: 30,
+    usedSessions: 0
+  };
+
+  it('남은 회기가 있는 활성 매핑이면 회기 배분 버튼을 보이고 mapping 으로 콜백한다', () => {
+    const onSessionAllocation = jest.fn();
+    render(<CardActionGroup mapping={allocMapping} onScheduleFromCard={jest.fn()} onSessionAllocation={onSessionAllocation} />);
+    fireEvent.click(screen.getByTestId('mapping-session-allocation-501'));
+    expect(onSessionAllocation).toHaveBeenCalledWith(allocMapping);
+  });
+
+  it('남은 회기가 0이거나 콜백이 없으면 버튼이 없다', () => {
+    const { rerender } = render(
+      <CardActionGroup mapping={{ ...allocMapping, remainingSessions: 0 }} onScheduleFromCard={jest.fn()} onSessionAllocation={jest.fn()} />
+    );
+    expect(screen.queryByTestId('mapping-session-allocation-501')).toBeNull();
+    rerender(<CardActionGroup mapping={allocMapping} onScheduleFromCard={jest.fn()} />);
+    expect(screen.queryByTestId('mapping-session-allocation-501')).toBeNull();
+  });
+});

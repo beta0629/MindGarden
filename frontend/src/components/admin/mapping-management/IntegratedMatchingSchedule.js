@@ -20,6 +20,7 @@ import ScheduleModal from '../../schedule/ScheduleModal';
 import MappingCreationModal from '../MappingCreationModal';
 import SessionExtensionModal from '../mapping/SessionExtensionModal';
 import SessionSuccessionWizardModal from '../mapping/SessionSuccessionWizardModal';
+import PackageSessionAllocationModal from '../mapping/PackageSessionAllocationModal';
 import SessionExtensionPaymentConfirmModal from '../mapping/SessionExtensionPaymentConfirmModal';
 import PackagePaymentHistoryModal from '../package-payment-history/PackagePaymentHistoryModal';
 import { PACKAGE_PAYMENT_HISTORY_UI } from '../../../constants/packagePaymentHistory';
@@ -213,6 +214,7 @@ const IntegratedMatchingSchedule = () => {
   const [createMappingModalOpen, setCreateMappingModalOpen] = useState(false);
   const [sessionExtensionMapping, setSessionExtensionMapping] = useState(null);
   const [sessionSuccessionMapping, setSessionSuccessionMapping] = useState(null);
+  const [sessionAllocationMapping, setSessionAllocationMapping] = useState(null);
   const [highlightedMappingId, setHighlightedMappingId] = useState(null);
   const successionHighlightTimerRef = useRef(null);
   const [sessionExtensionPaymentRequest, setSessionExtensionPaymentRequest] = useState(null);
@@ -1360,6 +1362,17 @@ const IntegratedMatchingSchedule = () => {
     setSessionSuccessionMapping(mapping);
   }, []);
 
+  const handleSessionAllocationFromCard = useCallback((mapping) => {
+    if (!mapping?.id) {
+      return;
+    }
+    setSessionAllocationMapping(mapping);
+  }, []);
+
+  const handleSessionAllocationSaved = useCallback(async() => {
+    await softRefresh(loadMappings);
+  }, [loadMappings]);
+
   const handleSessionSuccessionSucceeded = useCallback(async(payload) => {
     const targetId = payload?.targetMapping?.id ?? payload?.targetMapping?.mappingId ?? null;
     await softRefresh(loadMappings);
@@ -1540,6 +1553,7 @@ const IntegratedMatchingSchedule = () => {
           onDesyncAction={handleRequestDesyncAction}
           onSessionExtension={handleSessionExtensionFromCard}
           onSessionSuccession={handleSessionSuccessionFromCard}
+          onSessionAllocation={handleSessionAllocationFromCard}
           onConfirmSessionExtensionPayment={handleConfirmSessionExtensionPayment}
           onCancelSessionExtension={handleCancelSessionExtensionFromCard}
           onPackagePaymentHistory={handlePackagePaymentHistoryFromCard}
@@ -1673,6 +1687,15 @@ const IntegratedMatchingSchedule = () => {
           onClose={() => setSessionSuccessionMapping(null)}
           mapping={sessionSuccessionMapping}
           onSucceeded={handleSessionSuccessionSucceeded}
+        />
+      )}
+
+      {sessionAllocationMapping && (
+        <PackageSessionAllocationModal
+          isOpen={!!sessionAllocationMapping}
+          onClose={() => setSessionAllocationMapping(null)}
+          mapping={sessionAllocationMapping}
+          onSaved={handleSessionAllocationSaved}
         />
       )}
 

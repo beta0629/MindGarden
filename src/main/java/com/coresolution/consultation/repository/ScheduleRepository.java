@@ -1614,6 +1614,24 @@ public interface ScheduleRepository extends BaseRepository<Schedule, Long> {
             @Param("statuses") Collection<ScheduleStatus> statuses);
 
     /**
+     * 패키지 회기 배분 — 원 매핑에 묶인 특정 상담사 일정 중 배분 저장 시각 이후 생성분 수.
+     * mapping_id 일치만 센다(legacy null mapping_id 미포함).
+     */
+    @Query("SELECT COUNT(s) FROM Schedule s WHERE s.tenantId = :tenantId "
+            + "AND s.isDeleted = false "
+            + "AND (s.scheduleType = 'CONSULTATION' OR s.scheduleType IS NULL) "
+            + "AND s.status IN :statuses "
+            + "AND s.mappingId = :mappingId "
+            + "AND s.consultantId = :consultantId "
+            + "AND s.createdAt >= :since")
+    long countAllocationUsedSchedules(
+            @Param("tenantId") String tenantId,
+            @Param("mappingId") Long mappingId,
+            @Param("consultantId") Long consultantId,
+            @Param("statuses") java.util.Collection<ScheduleStatus> statuses,
+            @Param("since") java.time.LocalDateTime since);
+
+    /**
      * leftover occupying 완료 rem 백필용: sessionSequence가 있는 상담 일정.
      *
      * @param tenantId 테넌트 ID

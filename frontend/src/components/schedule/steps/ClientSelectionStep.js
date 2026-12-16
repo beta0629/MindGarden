@@ -13,6 +13,9 @@ import UnifiedLoading from '../../../components/common/UnifiedLoading'; // 임�
 import SpecialtyDisplay from '../../ui/SpecialtyDisplay';
 import ClientSelector from '../ClientSelector';
 import { API_BASE_URL } from '../../../constants/api';
+import { API_ENDPOINTS } from '../../../constants/apiEndpoints';
+import StandardizedApi from '../../../utils/standardizedApi';
+import { toAllocatedClientEntries } from '../../../utils/packageSessionAllocation';
 import './ClientSelectionStep.css';
 
 /**
@@ -48,6 +51,20 @@ const ClientSelectionStep = ({
 /**
      * 내담자 목록 로드 (선택된 상담사와 매핑된 결제 승인된 내담자만)
      */
+    /**
+     * 패키지 회기 배분으로 이 상담사에게 몫이 있는 내담자를 목록 뒤에 붙인다.
+     * 실패해도 기존 목록은 그대로 둔다.
+     */
+    const withAllocatedClients = async(baseClients, consultantId) => {
+        try {
+            const res = await StandardizedApi.get(API_ENDPOINTS.ADMIN.SESSION_ALLOCATIONS.CONSULTANT(consultantId));
+            const existing = new Set(baseClients.map((c) => String(c.originalId)));
+            return [...baseClients, ...toAllocatedClientEntries(res?.data ?? res, existing)];
+        } catch (error) {
+            return baseClients;
+        }
+    };
+
     const loadClients = async() => {
         if (!selectedConsultant) {
             console.log('👤 상담사가 선택되지 않았습니다.');
@@ -84,12 +101,8 @@ const ClientSelectionStep = ({
                     mappingsData = responseData;
                 }
                 
-                console.log('👤 추출된 매핑 데이터:', mappingsData);
-                
-                if (!Array.isArray(mappingsData) || mappingsData.length === 0) {
-                    console.warn('⚠️ 매핑 데이터가 없거나 배열이 아닙니다:', mappingsData);
-                    setClients([]);
-                    return;
+                if (!Array.isArray(mappingsData)) {
+                    mappingsData = [];
                 }
                 
                 const clientMap = new Map();
@@ -124,10 +137,12 @@ const ClientSelectionStep = ({
                     }
                 });
                 
-                const availableClients = Array.from(clientMap.values());
+                const availableClients = await withAllocatedClients(
+                    Array.from(clientMap.values()),
+                    selectedConsultant.originalId || selectedConsultant.id
+                );
                 
                 setClients(availableClients);
-                console.log('👤 내담자 목록 로드 완료 - 상담사별 필터링:', availableClients.length, '명');
             } else {
                 console.error('내담자 목록 로드 실패:', response.status);
                 await loadClientsFromAllMappings();

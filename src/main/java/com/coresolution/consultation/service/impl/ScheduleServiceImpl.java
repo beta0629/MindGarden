@@ -207,6 +207,14 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
     private ClientEventWriteSupport clientEventWriteSupport;
 
     /**
+     * 패키지 회기 상담사 배분. 배분 행이 있는 상담사·내담자만 원 패키지 매핑으로 묶는다.
+     * 생성자 인자를 늘리면 기존 {@code @InjectMocks} 단위 테스트가 깨지므로 필드 주입한다.
+     * 빈이 없거나 배분이 없으면 기존 경로 그대로다.
+     */
+    @Autowired(required = false)
+    private com.coresolution.consultation.service.PackageSessionAllocationService packageSessionAllocationService;
+
+    /**
      * 옵션 B 결제 의도 코드 — 매핑 {@code payment_timing} 컬럼 값.
      * <ul>
      *   <li>{@code "ADVANCE"} — 선납 입금 (기본/현행 흐름)</li>
@@ -713,10 +721,14 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
                 hasTimeConflict(consultantId, date, startTime, endTime, null),
                 ScheduleServiceUserFacingMessages.MSG_TIME_SLOT_ALREADY_OCCUPIED);
 
+        Long allocatedMappingId = null;
         if (effectiveTentative) {
             assertTentativeMappingPresent(consultantId, clientId);
         } else {
-            assertBookableMappingWithRemainingSessions(consultantId, clientId);
+            allocatedMappingId = resolveAllocatedBookingMappingId(consultantId, clientId);
+            if (allocatedMappingId == null) {
+                assertBookableMappingWithRemainingSessions(consultantId, clientId);
+            }
         }
 
         Schedule schedule = new Schedule();
@@ -749,6 +761,9 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
             assertProvisionalMappingNotAlreadyOccupied(resolvedMapping);
         }
 
+        if (allocatedMappingId != null) {
+            schedule.setMappingId(allocatedMappingId);
+        }
         Schedule savedSchedule = scheduleRepository.save(schedule);
 
         if (!effectiveTentative) {
@@ -823,10 +838,14 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
                 hasTimeConflict(consultantId, date, startTime, endTime, null),
                 ScheduleServiceUserFacingMessages.MSG_TIME_SLOT_ALREADY_OCCUPIED);
 
+        Long allocatedMappingId = null;
         if (effectiveTentative) {
             assertTentativeMappingPresent(consultantId, clientId);
         } else {
-            assertBookableMappingWithRemainingSessions(consultantId, clientId);
+            allocatedMappingId = resolveAllocatedBookingMappingId(consultantId, clientId);
+            if (allocatedMappingId == null) {
+                assertBookableMappingWithRemainingSessions(consultantId, clientId);
+            }
         }
 
         Schedule schedule = new Schedule();
@@ -862,6 +881,9 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         log.info("📅 스케줄 엔티티 생성: tenantId={}, isDeleted={}, consultantId={}, clientId={}, date={}, mappingId={}",
                 tenantId, schedule.getIsDeleted(), consultantId, clientId, date, schedule.getMappingId());
 
+        if (allocatedMappingId != null) {
+            schedule.setMappingId(allocatedMappingId);
+        }
         Schedule savedSchedule = scheduleRepository.save(schedule);
 
         log.info("✅ 스케줄 저장 완료: id={}, tenantId={}, isDeleted={}, mappingId={}",
@@ -891,7 +913,10 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
                 consultantId, clientId, date, consultationType.getDisplayName());
         requireCreateStartNotInPast(date, startTime);
         
-        assertBookableMappingWithRemainingSessions(consultantId, clientId);
+        Long allocatedMappingId = resolveAllocatedBookingMappingId(consultantId, clientId);
+        if (allocatedMappingId == null) {
+            assertBookableMappingWithRemainingSessions(consultantId, clientId);
+        }
         
         rejectIfTimeSlotOccupied(
                 hasTimeConflictWithType(consultantId, date, startTime, consultationType, null),
@@ -912,6 +937,9 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         schedule.setStatus(ScheduleStatus.BOOKED);
         schedule.setNotes("상담 유형: " + consultationType.getDisplayName() + " (" + consultationType.getDefaultDurationMinutes() + "분)");
         
+        if (allocatedMappingId != null) {
+            schedule.setMappingId(allocatedMappingId);
+        }
         Schedule savedSchedule = scheduleRepository.save(schedule);
         
         useSessionForMapping(consultantId, clientId, savedSchedule);
@@ -2532,6 +2560,25 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
 
         log.warn("유효한 매칭을 찾을 수 없음: 상담사 {}, 내담자 {}", consultantId, clientId);
         return false;
+    }
+
+    /**
+     * 패키지 회기 배분이 있는 상담사·내담자면 묶을 원 패키지 매핑 ID.
+     *
+     * <p>배분이 없으면 null 을 돌려 기존 가드·차감 경로를 그대로 탄다. 배분은 있으나 이 상담사 몫이
+     * 0이면 {@link IllegalStateException}(4xx)으로 막는다.</p>
+     *
+     * @param consultantId 상담사 ID
+     * @param clientId 내담자 ID
+     * @return 원 패키지 매핑 ID 또는 null
+     */
+    private Long resolveAllocatedBookingMappingId(Long consultantId, Long clientId) {
+        if (packageSessionAllocationService == null || consultantId == null || clientId == null) {
+            return null;
+        }
+        String tenantId = TenantContextHolder.getRequiredTenantId();
+        return packageSessionAllocationService.resolveBookingMappingId(tenantId, consultantId, clientId)
+                .orElse(null);
     }
 
     /**

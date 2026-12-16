@@ -15,6 +15,7 @@ import ActionBarButton from '../../../../common/ActionBarButton';
 import MappingMatchActions from '../../molecules/MappingMatchActions';
 import { SESSION_EXTENSION_UI } from '../../../../../utils/sessionExtensionPending';
 import { SESSION_SUCCESSION_UI } from '../../../../../constants/sessionSuccession';
+import { PACKAGE_SESSION_ALLOCATION_UI } from '../../../../../constants/packageSessionAllocation';
 import { PACKAGE_PAYMENT_HISTORY_UI } from '../../../../../constants/packagePaymentHistory';
 import {
   MAPPING_DESYNC_CTA_TYPE,
@@ -37,6 +38,7 @@ const CardActionGroup = ({
   onDesyncAction,
   onSessionExtension,
   onSessionSuccession,
+  onSessionAllocation,
   onConfirmSessionExtensionPayment,
   onCancelSessionExtension,
   onPackagePaymentHistory,
@@ -64,6 +66,11 @@ const CardActionGroup = ({
     && !hasPendingExtension
     && onSessionSuccession
     && (Number.isFinite(remainingSessions) ? remainingSessions > 0 : true);
+  const canOfferAllocation =
+    assignable
+    && onSessionAllocation
+    && Number.isFinite(remainingSessions)
+    && remainingSessions > 0;
 
   return (
   <CommonCardActionGroup className="integrated-schedule__card-actions">
@@ -106,6 +113,22 @@ const CardActionGroup = ({
           data-testid={`mapping-session-succession-${mapping?.id ?? 'unknown'}`}
         >
           {SESSION_SUCCESSION_UI.ACTION_LABEL}
+        </ActionBarButton>
+      )}
+      {canOfferAllocation && (
+        <ActionBarButton
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="integrated-schedule__btn-session-allocation"
+          onClick={(event) => {
+            event.stopPropagation();
+            onSessionAllocation(mapping);
+          }}
+          aria-label={PACKAGE_SESSION_ALLOCATION_UI.ACTION_LABEL}
+          data-testid={`mapping-session-allocation-${mapping?.id ?? 'unknown'}`}
+        >
+          {PACKAGE_SESSION_ALLOCATION_UI.ACTION_LABEL}
         </ActionBarButton>
       )}
       {assignable && onPackagePaymentHistory && (
@@ -218,6 +241,7 @@ CardActionGroup.propTypes = {
   onDesyncAction: PropTypes.func,
   onSessionExtension: PropTypes.func,
   onSessionSuccession: PropTypes.func,
+  onSessionAllocation: PropTypes.func,
   onConfirmSessionExtensionPayment: PropTypes.func,
   onCancelSessionExtension: PropTypes.func,
   onPackagePaymentHistory: PropTypes.func,
@@ -239,6 +263,7 @@ CardActionGroup.defaultProps = {
   onDesyncAction: null,
   onSessionExtension: null,
   onSessionSuccession: null,
+  onSessionAllocation: null,
   onConfirmSessionExtensionPayment: null,
   onCancelSessionExtension: null,
   onPackagePaymentHistory: null,

@@ -5,6 +5,7 @@
 
 package com.coresolution.user.controller;
 
+import com.coresolution.consultation.util.EmailLogMasking;
 import java.util.Map;
 import com.coresolution.core.controller.BaseApiController;
 import com.coresolution.core.dto.ApiResponse;
@@ -45,7 +46,7 @@ public class ThemeController extends BaseApiController {
      */
     @GetMapping("/theme")
     public ResponseEntity<ApiResponse<ThemeResponse>> getUserTheme(Authentication authentication) {
-        log.debug("사용자 테마 설정 조회 요청: userId={}", authentication.getName());
+        log.debug("사용자 테마 설정 조회 요청: userId={}", logUser(authentication));
         
         String userId = authentication.getName();
         ThemeResponse theme = themeService.getUserTheme(userId);
@@ -61,7 +62,7 @@ public class ThemeController extends BaseApiController {
             @Valid @RequestBody ThemeUpdateRequest request,
             Authentication authentication) {
         log.debug("사용자 테마 설정 업데이트 요청: userId={}, theme={}", 
-            authentication.getName(), request.getThemePreference());
+            logUser(authentication), request.getThemePreference());
         
         String userId = authentication.getName();
         ThemeResponse updatedTheme = themeService.updateUserTheme(userId, request);
@@ -74,7 +75,7 @@ public class ThemeController extends BaseApiController {
      */
     @DeleteMapping("/theme")
     public ResponseEntity<ApiResponse<ThemeResponse>> resetUserTheme(Authentication authentication) {
-        log.debug("사용자 테마 설정 초기화 요청: userId={}", authentication.getName());
+        log.debug("사용자 테마 설정 초기화 요청: userId={}", logUser(authentication));
         
         String userId = authentication.getName();
         ThemeResponse resetTheme = themeService.resetUserTheme(userId);
@@ -87,7 +88,7 @@ public class ThemeController extends BaseApiController {
      */
     @GetMapping("/theme/default")
     public ResponseEntity<ApiResponse<ThemeResponse>> getDefaultThemeByRole(Authentication authentication) {
-        log.debug("사용자 역할별 기본 테마 조회 요청: userId={}", authentication.getName());
+        log.debug("사용자 역할별 기본 테마 조회 요청: userId={}", logUser(authentication));
         
         String userId = authentication.getName();
         ThemeResponse defaultTheme = themeService.getDefaultThemeByRole(userId);
@@ -115,7 +116,7 @@ public class ThemeController extends BaseApiController {
             @Valid @RequestBody ThemeUpdateRequest request,
             Authentication authentication) {
         log.debug("테마 미리보기 요청: userId={}, theme={}", 
-            authentication.getName(), request.getThemePreference());
+            logUser(authentication), request.getThemePreference());
         
         String userId = authentication.getName();
         ThemeResponse previewTheme = themeService.previewTheme(userId, request);
@@ -128,11 +129,25 @@ public class ThemeController extends BaseApiController {
      */
     @DeleteMapping("/theme/preview")
     public ResponseEntity<ApiResponse<ThemeResponse>> cancelThemePreview(Authentication authentication) {
-        log.debug("테마 미리보기 취소 요청: userId={}", authentication.getName());
+        log.debug("테마 미리보기 취소 요청: userId={}", logUser(authentication));
         
         String userId = authentication.getName();
         ThemeResponse originalTheme = themeService.cancelThemePreview(userId);
         
         return success("테마 미리보기가 취소되었습니다.", originalTheme);
+    }
+
+    /**
+     * 로그용 사용자 식별자. principal 이름(이메일)은 마스킹하고, details 가 User 면 숫자 id 를 쓴다.
+     */
+    private static Object logUser(Authentication authentication) {
+        if (authentication == null) {
+            return null;
+        }
+        Object details = authentication.getDetails();
+        if (details instanceof com.coresolution.consultation.entity.User u && u.getId() != null) {
+            return u.getId();
+        }
+        return EmailLogMasking.maskForLog(authentication.getName());
     }
 }

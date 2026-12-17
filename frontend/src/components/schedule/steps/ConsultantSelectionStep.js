@@ -9,6 +9,9 @@ import ConsultantFilter from '../components/ConsultantFilter';
 import UnifiedLoading from '../../../components/common/UnifiedLoading';
 import notificationManager from '../../../utils/notification';
 import { selectActiveConsultants } from '../../../utils/selectActiveConsultants';
+import StandardizedApi from '../../../utils/standardizedApi';
+import { API_ENDPOINTS } from '../../../constants/apiEndpoints';
+import { normalizeConsultantsPayload, hasApiGetPayload } from '../../../utils/apiResponseNormalize';
 import './ConsultantSelectionStep.css';
 import SafeText from '../../common/SafeText';
 
@@ -67,34 +70,19 @@ const ConsultantSelectionStepNew = ({
             console.log('🗓️ 선택된 날짜:', selectedDate);
             console.log('🗓️ API 호출 날짜:', dateStr);
             
-            // 휴무 정보를 포함한 상담사 목록 조회
-            const response = await fetch(`/api/v1/admin/consultants/with-vacation?date=${dateStr}`, {
-                method: 'GET',
-                headers: {
-                    'Content-Type': 'application/json'
-                },
-                credentials: 'include'
-            });
+            // 휴무 정보를 포함한 상담사 목록 조회.
+            // 다른 상담사 목록 호출부(통합스케줄·상담사 현황·이관 모달)와 같은 표준 API 클라이언트를 쓴다.
+            // Authorization·X-Tenant-Id 헤더, 401 토큰 갱신 재시도, 세션 만료 처리가 공통 경로로 적용된다.
+            const responseData = await StandardizedApi.get(
+                API_ENDPOINTS.ADMIN.CONSULTANTS.WITH_VACATION,
+                { date: dateStr }
+            );
 
-            if (response.ok) {
-                const responseData = await response.json();
+            if (hasApiGetPayload(responseData)) {
                 console.log('👨‍⚕️ API 응답 데이터');
-                console.log('👨‍⚕️ API URL:', `/api/v1/admin/consultants/with-vacation?date=${dateStr}`);
-                
-                // API 응답 구조에 따라 데이터 추출
-                // ApiResponse 래퍼: { success: true, data: { consultants: [...], count: N } }
-                let data = null;
-                if (responseData.data && responseData.data.consultants) {
-                    data = responseData.data.consultants;
-                } else if (responseData.consultants) {
-                    data = responseData.consultants;
-                } else if (Array.isArray(responseData.data)) {
-                    data = responseData.data;
-                } else if (Array.isArray(responseData)) {
-                    data = responseData;
-                } else {
-                    data = [];
-                }
+
+                // unwrap 된 { consultants } / 배열 / 레거시 { data } 모두 수용
+                const data = normalizeConsultantsPayload(responseData);
                 console.log('👨‍⚕️ 추출된 데이터');
                 console.log('👨‍⚕️ 상담사 데이터 건수:', data.length);
                 
@@ -168,7 +156,7 @@ const ConsultantSelectionStepNew = ({
                     console.log('✅ 김선희2가 올바르게 필터링되었습니다.');
                 }
             } else {
-                console.error('상담사 목록 로드 실패:', response.status);
+                console.error('상담사 목록 로드 실패: 응답 없음');
                 notificationManager.error('상담사 목록을 불러올 수 없습니다.');
                 setConsultants([]);
             }

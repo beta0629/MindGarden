@@ -979,6 +979,7 @@ const UnifiedScheduleComponent = ({
                     console.log('📅 변환된 이벤트:', scheduleEvents);
                     console.log('📅 이벤트 개수:', scheduleEvents.length);
                 } else {
+                    // 빈 배열: 일정 이벤트 없음 유지
                 }
             } else {
                 console.warn('📅 API 응답 실패 또는 빈 응답');

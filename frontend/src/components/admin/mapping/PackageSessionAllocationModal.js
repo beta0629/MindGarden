@@ -24,6 +24,8 @@ import {
   addConsultantRow,
   buildInitialRows,
   buildSavePayload,
+  filterAllocatableConsultants,
+  hasSavedSumMismatch,
   isSumValid,
   removeConsultantRow,
   sessionOptionsFor,
@@ -41,6 +43,7 @@ const PackageSessionAllocationModal = ({ isOpen, mapping, onClose, onSaved }) =>
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const savingRef = useRef(false);
+  const saveErrorRef = useRef(null);
 
   const mappingId = mapping?.id ?? null;
   const remaining = toSafeNumber(info?.remainingSessions, 0);
@@ -59,7 +62,9 @@ const PackageSessionAllocationModal = ({ isOpen, mapping, onClose, onSaved }) =>
       const body = allocRaw?.data ?? allocRaw;
       setInfo(body);
       setRows(buildInitialRows(body));
-      setConsultantOptions(consultantsRaw ? mapSessionSuccessionConsultantOptions(consultantsRaw) : []);
+      setConsultantOptions(consultantsRaw
+        ? mapSessionSuccessionConsultantOptions(filterAllocatableConsultants(consultantsRaw))
+        : []);
     } catch (error) {
       setLoadError(toErrorMessage(error, UI.LOAD_FAILED));
       setInfo(null);
@@ -99,6 +104,13 @@ const PackageSessionAllocationModal = ({ isOpen, mapping, onClose, onSaved }) =>
 
   const total = sumSessions(rows);
   const sumOk = rows.length > 0 && isSumValid(rows, remaining);
+  const savedSumMismatch = hasSavedSumMismatch(rows, remaining);
+
+  useEffect(() => {
+    if (saveError && saveErrorRef.current && typeof saveErrorRef.current.scrollIntoView === 'function') {
+      saveErrorRef.current.scrollIntoView({ block: 'nearest' });
+    }
+  }, [saveError]);
 
   const handleSave = useCallback(async() => {
     if (savingRef.current || !sumOk || mappingId == null) {
@@ -118,7 +130,9 @@ const PackageSessionAllocationModal = ({ isOpen, mapping, onClose, onSaved }) =>
       }
       onClose();
     } catch (error) {
-      setSaveError(toErrorMessage(error, UI.SAVE_FAILED));
+      const message = toErrorMessage(error, UI.SAVE_FAILED);
+      setSaveError(message);
+      notificationManager.error(message);
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -167,6 +181,16 @@ const PackageSessionAllocationModal = ({ isOpen, mapping, onClose, onSaved }) =>
       backdropClick={!saving}
     >
       <div className="session-allocation-modal__body">
+        {saveError ? (
+          <div
+            ref={saveErrorRef}
+            className="session-allocation-modal__alert"
+            role="alert"
+            data-testid="session-allocation-save-error"
+          >
+            <SafeErrorDisplay error={saveError} variant="inline" fallback={UI.SAVE_FAILED} />
+          </div>
+        ) : null}
         {loadError ? (
           <SafeErrorDisplay error={loadError} variant="inline" fallback={UI.LOAD_FAILED} />
         ) : (
@@ -288,7 +312,11 @@ const PackageSessionAllocationModal = ({ isOpen, mapping, onClose, onSaved }) =>
                 <span className="session-allocation-modal__sum-hint">{UI.SUM_MISMATCH}</span>
               ) : null}
             </p>
-            {saveError ? <SafeErrorDisplay error={saveError} variant="inline" fallback={UI.SAVE_FAILED} /> : null}
+            {savedSumMismatch ? (
+              <p className="session-allocation-modal__notice" role="status" data-testid="session-allocation-saved-sum-notice">
+                {UI.SAVED_SUM_NOTICE}
+              </p>
+            ) : null}
           </>
         )}
       </div>

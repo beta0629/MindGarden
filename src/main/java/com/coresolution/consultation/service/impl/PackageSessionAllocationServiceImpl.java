@@ -96,8 +96,8 @@ public class PackageSessionAllocationServiceImpl extends BaseTenantAwareService
             throw new IllegalArgumentException(String.format(
                     PackageSessionAllocationConstants.MSG_SUM_MISMATCH_FORMAT, sum, remaining));
         }
-        for (Long consultantId : ordered.keySet()) {
-            requireConsultant(tenantId, consultantId);
+        for (Map.Entry<Long, Integer> e : ordered.entrySet()) {
+            requireConsultant(tenantId, e.getKey(), e.getValue());
         }
         Long ownerId = mapping.getConsultant() != null ? mapping.getConsultant().getId() : null;
         if (ownerId != null && !ordered.containsKey(ownerId)) {
@@ -301,11 +301,25 @@ public class PackageSessionAllocationServiceImpl extends BaseTenantAwareService
                         PackageSessionAllocationConstants.MSG_MAPPING_NOT_FOUND));
     }
 
-    private User requireConsultant(String tenantId, Long consultantId) {
+    /**
+     * 배분 대상 상담사 검증.
+     *
+     * <p>같은 테넌트 사용자여야 한다. 회기를 1회 이상 받는 상담사는 상담 제공자
+     * ({@link User#resolvesAsProfessionalProvider()}: CONSULTANT 또는 상담 겸직 ADMIN)이면서
+     * 활성·미삭제여야 한다. 0회 행(퇴사·비활성 원 상담사를 0으로 비우는 경우)은 몫이 없으므로
+     * 테넌트 소속만 확인한다.</p>
+     */
+    private User requireConsultant(String tenantId, Long consultantId, int assignedSessions) {
         User user = userRepository.findByTenantIdAndId(tenantId, consultantId)
                 .orElseThrow(() -> new IllegalArgumentException(
                         PackageSessionAllocationConstants.MSG_CONSULTANT_NOT_FOUND));
-        if (user.getRole() == null || !user.getRole().isProfessionalProvider()) {
+        if (assignedSessions <= PackageSessionAllocationConstants.MIN_ASSIGNED_SESSIONS) {
+            return user;
+        }
+        if (Boolean.TRUE.equals(user.getIsDeleted()) || !Boolean.TRUE.equals(user.getIsActive())) {
+            throw new IllegalArgumentException(PackageSessionAllocationConstants.MSG_CONSULTANT_INACTIVE);
+        }
+        if (!user.resolvesAsProfessionalProvider()) {
             throw new IllegalArgumentException(PackageSessionAllocationConstants.MSG_NOT_CONSULTANT);
         }
         return user;

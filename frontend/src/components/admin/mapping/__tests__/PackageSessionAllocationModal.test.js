@@ -7,6 +7,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import PackageSessionAllocationModal from '../PackageSessionAllocationModal';
 import StandardizedApi from '../../../../utils/standardizedApi';
 import { adminConsultantsWithStatsGet } from '../../../../api/adminListFetch';
+import notificationManager from '../../../../utils/notification';
 
 jest.mock('../../../../utils/standardizedApi', () => ({
   __esModule: true,
@@ -118,5 +119,44 @@ describe('PackageSessionAllocationModal', () => {
       ]
     });
     expect(onSaved).toHaveBeenCalled();
+  });
+
+  it('저장 400이면 모달을 닫지 않고 role=alert 문구와 토스트로 알린다', async() => {
+    StandardizedApi.put.mockRejectedValue({ response: { status: 400, data: { message: '상담사 역할 사용자만 배분할 수 있습니다.' } }, message: '상담사 역할 사용자만 배분할 수 있습니다.' });
+    const onClose = jest.fn();
+    renderModal({ onClose });
+    await waitFor(() => expect(screen.getByTestId('session-allocation-count-7')).toHaveValue('30'));
+    fireEvent.click(screen.getByTestId('session-allocation-save'));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveAttribute('data-testid', 'session-allocation-save-error');
+    expect(alert.textContent).not.toBe('');
+    expect(notificationManager.error).toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('비활성 상담사는 추가 목록에 나오지 않는다', async() => {
+    adminConsultantsWithStatsGet.mockResolvedValue({ consultants: [
+      { id: 7, name: '김상담' }, { id: 8, name: '이상담', isActive: false }, { id: 9, name: '박상담' }
+    ] });
+    renderModal();
+    await waitFor(() => expect(screen.getByTestId('session-allocation-count-7')).toHaveValue('30'));
+    const values = Array.from(screen.getByTestId('add-consultant').querySelectorAll('option')).map((o) => o.value);
+    expect(values).toEqual(['', '9']);
+  });
+
+  it('저장된 배분 합계가 남은 회기와 다르면 저장값 그대로 두고 안내 문구를 보인다', async() => {
+    StandardizedApi.get.mockImplementation(() => Promise.resolve({ data: {
+      ...allocationResponse,
+      remainingSessions: 29,
+      allocated: true,
+      allocations: [
+        { consultantId: 7, consultantName: '김상담', originalConsultant: true, usedSessions: 0, remainingSessions: 0 },
+        { consultantId: 8, consultantName: '이상담', originalConsultant: false, usedSessions: 0, remainingSessions: 30 }
+      ]
+    } }));
+    renderModal();
+    await waitFor(() => expect(screen.getByTestId('session-allocation-count-8')).toHaveValue('30'));
+    expect(screen.getByTestId('session-allocation-count-7')).toHaveValue('0');
+    expect(screen.getByTestId('session-allocation-saved-sum-notice')).toBeInTheDocument();
   });
 });

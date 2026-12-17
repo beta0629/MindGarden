@@ -204,6 +204,60 @@ class PackageSessionAllocationServiceImplTest {
                 .hasMessage(PackageSessionAllocationConstants.MSG_CONSULTANT_NOT_FOUND);
     }
 
+    private void stubUser(Long id, UserRole role, Boolean counselingEnabled, Boolean active, Boolean deleted) {
+        User u = consultant(id);
+        u.setRole(role);
+        u.setCounselingEnabled(counselingEnabled);
+        u.setIsActive(active);
+        u.setIsDeleted(deleted);
+        when(userRepository.findByTenantIdAndId(TENANT, id)).thenReturn(Optional.of(u));
+    }
+
+    @Test
+    @DisplayName("상담 겸직 ADMIN(counselingEnabled=true)에게 배분 허용")
+    void save_adminCounseling_allowed() {
+        stubUser(901L, UserRole.ADMIN, Boolean.TRUE, Boolean.TRUE, Boolean.FALSE);
+        PackageSessionAllocationResponse res = service.saveAllocations(MAPPING_ID, request(OWNER, 0, 901L, 30));
+        assertThat(res.isAllocated()).isTrue();
+        assertThat(store).extracting("consultantId").containsExactly(OWNER, 901L);
+        assertThat(store).extracting("assignedSessions").containsExactly(0, 30);
+    }
+
+    @Test
+    @DisplayName("상담 겸직 아닌 ADMIN·CLIENT·STAFF에게 배분 거부, 저장 없음")
+    void save_nonProvider_rejected() {
+        stubUser(902L, UserRole.ADMIN, Boolean.FALSE, Boolean.TRUE, Boolean.FALSE);
+        stubUser(903L, UserRole.CLIENT, Boolean.FALSE, Boolean.TRUE, Boolean.FALSE);
+        stubUser(904L, UserRole.STAFF, Boolean.FALSE, Boolean.TRUE, Boolean.FALSE);
+        for (Long id : List.of(902L, 903L, 904L)) {
+            assertThatThrownBy(() -> service.saveAllocations(MAPPING_ID, request(OWNER, 20, id, 10)))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage(PackageSessionAllocationConstants.MSG_NOT_CONSULTANT);
+        }
+        verify(allocationRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("비활성·삭제 상담사에게 배분 거부, 저장 없음")
+    void save_inactiveOrDeleted_rejected() {
+        stubUser(905L, UserRole.CONSULTANT, Boolean.FALSE, Boolean.FALSE, Boolean.FALSE);
+        stubUser(906L, UserRole.CONSULTANT, Boolean.FALSE, Boolean.TRUE, Boolean.TRUE);
+        for (Long id : List.of(905L, 906L)) {
+            assertThatThrownBy(() -> service.saveAllocations(MAPPING_ID, request(OWNER, 20, id, 10)))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage(PackageSessionAllocationConstants.MSG_CONSULTANT_INACTIVE);
+        }
+        verify(allocationRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("비활성 원 상담사를 0회로 비우고 다른 상담사에게 전부 배분은 허용")
+    void save_inactiveOwnerZero_allowed() {
+        stubUser(OWNER, UserRole.CONSULTANT, Boolean.FALSE, Boolean.FALSE, Boolean.FALSE);
+        service.saveAllocations(MAPPING_ID, request(OWNER, 0, B, 30));
+        assertThat(store).extracting("assignedSessions").containsExactly(0, 30);
+    }
+
     @Test
     @DisplayName("예약 바인딩: 배분 없음 → empty (기존 경로)")
     void resolve_noAllocation_empty() {

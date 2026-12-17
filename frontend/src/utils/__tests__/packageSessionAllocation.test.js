@@ -11,7 +11,9 @@ import {
   addConsultantRow,
   removeConsultantRow,
   buildSavePayload,
-  toAllocatedClientEntries
+  toAllocatedClientEntries,
+  hasSavedSumMismatch,
+  filterAllocatableConsultants
 } from '../packageSessionAllocation';
 
 const row = (id, sessions, original = false) => ({ consultantId: String(id), consultantName: '', original, sessions, usedSessions: 0 });
@@ -67,6 +69,28 @@ describe('buildInitialRows', () => {
       { consultantId: 8, originalConsultant: false, remainingSessions: 10 }
     ] });
     expect(rows.map((r) => r.sessions)).toEqual([20, 10]);
+  });
+
+  it('저장된 배분 합계가 남은 회기와 달라도 균등 재분할하지 않고 저장값을 보여준다', () => {
+    const rows = buildInitialRows({ allocated: true, remainingSessions: 29, allocations: [
+      { consultantId: 7, originalConsultant: true, remainingSessions: 0 },
+      { consultantId: 8, originalConsultant: false, remainingSessions: 30 }
+    ] });
+    expect(rows.map((r) => r.sessions)).toEqual([0, 30]);
+    expect(hasSavedSumMismatch(rows, 29)).toBe(true);
+    expect(hasSavedSumMismatch(rows, 30)).toBe(false);
+  });
+});
+
+describe('filterAllocatableConsultants', () => {
+  it('비활성·삭제 상담사를 뺀다(with-stats 중첩/평면 모두)', () => {
+    const out = filterAllocatableConsultants({ consultants: [
+      { consultant: { id: 1, isActive: true, isDeleted: false } },
+      { consultant: { id: 2, isActive: false } },
+      { id: 3, isDeleted: true },
+      { id: 4 }
+    ] });
+    expect(out.consultants.map((c) => (c.consultant ? c.consultant.id : c.id))).toEqual([1, 4]);
   });
 });
 

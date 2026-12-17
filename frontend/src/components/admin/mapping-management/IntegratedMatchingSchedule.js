@@ -215,6 +215,7 @@ const IntegratedMatchingSchedule = () => {
   const [sessionExtensionMapping, setSessionExtensionMapping] = useState(null);
   const [sessionSuccessionMapping, setSessionSuccessionMapping] = useState(null);
   const [sessionAllocationMapping, setSessionAllocationMapping] = useState(null);
+  const [allocationRefreshKey, setAllocationRefreshKey] = useState(0);
   const [highlightedMappingId, setHighlightedMappingId] = useState(null);
   const successionHighlightTimerRef = useRef(null);
   const [sessionExtensionPaymentRequest, setSessionExtensionPaymentRequest] = useState(null);
@@ -1370,6 +1371,7 @@ const IntegratedMatchingSchedule = () => {
   }, []);
 
   const handleSessionAllocationSaved = useCallback(async() => {
+    setAllocationRefreshKey((prev) => prev + 1);
     await softRefresh(loadMappings);
   }, [loadMappings]);
 
@@ -1643,6 +1645,7 @@ const IntegratedMatchingSchedule = () => {
             onChangePendingPackage={handleRequestChangePendingPackage}
             onMappingStatusClosed={handleMappingStatusClosed}
             userRole={calendarUserRole}
+            allocationRefreshKey={allocationRefreshKey}
           />
         </SidePeekShell>
         </div>

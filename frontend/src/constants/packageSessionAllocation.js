@@ -26,5 +26,6 @@ export const PACKAGE_SESSION_ALLOCATION_UI = {
   LOAD_FAILED: '회기 배분 정보를 불러오지 못했습니다.',
   SAVE_FAILED: '회기 배분을 저장하지 못했습니다.',
   SAVED: '회기 배분을 저장했습니다.',
+  SAVED_SUM_NOTICE: '저장된 배분 합계가 지금 남은 회기와 다릅니다. 상담사별 회기를 다시 맞춘 뒤 저장해 주세요.',
   PEEK_LABEL: '회기 배분'
 };

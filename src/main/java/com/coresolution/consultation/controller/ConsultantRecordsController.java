@@ -20,6 +20,7 @@ import com.coresolution.consultation.service.DynamicPermissionService;
 import com.coresolution.consultation.service.ScheduleService;
 import com.coresolution.consultation.service.support.ClientPathAccessGuard;
 import com.coresolution.consultation.service.support.ConsultationRecordAccessGuard;
+import com.coresolution.consultation.util.ClientMessageSanitizer;
 import com.coresolution.consultation.util.ConsultationLogListFilters;
 import com.coresolution.consultation.util.PermissionCheckUtils;
 import com.coresolution.consultation.utils.SessionUtils;
@@ -196,7 +197,7 @@ public class ConsultantRecordsController {
                         
                         recordMap.put("startTime", startTimeStr);
                         recordMap.put("endTime", endTimeStr);
-                        recordMap.put("status", record.getIsSessionCompleted() ? "COMPLETED" : "PENDING");
+                        recordMap.put("status", Boolean.TRUE.equals(record.getIsSessionCompleted()) ? "COMPLETED" : "PENDING");
                         // 목록 요약은 주요 이슈 첫 줄만. 관찰·의료·위험 본문은 단건 조회에서만.
                         recordMap.put("summaryPreview",
                                 ConsultationLogListFilters.preview(record.getMainIssues()));
@@ -223,7 +224,7 @@ public class ConsultantRecordsController {
             
             Map<String, Object> response = new HashMap<>();
             response.put("success", false);
-            response.put("message", "상담 기록 조회에 실패했습니다: " + e.getMessage());
+            response.put("message", "상담 기록 조회에 실패했습니다.");
             
             return ResponseEntity.badRequest().body(response);
         }
@@ -274,7 +275,7 @@ public class ConsultantRecordsController {
             
             Map<String, Object> response = new HashMap<>();
             response.put("success", false);
-            response.put("message", "상담기록 삭제에 실패했습니다: " + e.getMessage());
+            response.put("message", "상담기록 삭제에 실패했습니다.");
             
             return ResponseEntity.badRequest().body(response);
         }
@@ -321,7 +322,8 @@ public class ConsultantRecordsController {
         } catch (AccessDeniedException e) {
             log.warn("내담자 with-stats 접근 거부: {}", e.getMessage());
             return ResponseEntity.status(403)
-                    .body(Map.of("success", false, "message", e.getMessage()));
+                    .body(Map.of("success", false, "message",
+                            ClientMessageSanitizer.toClientMessage(e.getMessage(), "접근 권한이 없습니다.")));
         } catch (EntityNotFoundException e) {
             log.warn("내담자 with-stats 조회 불가(리소스 없음·접근 불가)");
             return ResponseEntity.status(403)
@@ -330,7 +332,7 @@ public class ConsultantRecordsController {
             log.error("내담자 with-stats 조회 실패: clientId={}, error={}", clientId, e.getMessage(), e);
             return ResponseEntity.badRequest().body(Map.of(
                     "success", false,
-                    "message", "내담자 정보 조회에 실패했습니다: " + e.getMessage()));
+                    "message", "내담자 정보 조회에 실패했습니다."));
         }
     }
 
@@ -416,7 +418,7 @@ public class ConsultantRecordsController {
             
             recordMap.put("startTime", startTimeStr);
             recordMap.put("endTime", endTimeStr);
-            recordMap.put("status", record.getIsSessionCompleted() ? "COMPLETED" : "PENDING");
+            recordMap.put("status", Boolean.TRUE.equals(record.getIsSessionCompleted()) ? "COMPLETED" : "PENDING");
             recordMap.put("notes", record.getConsultantObservations());
             recordMap.put("consultationType", "INDIVIDUAL");
             recordMap.put("isSessionCompleted", record.getIsSessionCompleted());
@@ -466,7 +468,7 @@ public class ConsultantRecordsController {
             
             Map<String, Object> response = new HashMap<>();
             response.put("success", false);
-            response.put("message", "상담기록 조회에 실패했습니다: " + e.getMessage());
+            response.put("message", "상담기록 조회에 실패했습니다.");
             
             return ResponseEntity.badRequest().body(response);
         }
@@ -528,7 +530,7 @@ public class ConsultantRecordsController {
             
             Map<String, Object> response = new HashMap<>();
             response.put("success", false);
-            response.put("message", "데이터 일관성 검증에 실패했습니다: " + e.getMessage());
+            response.put("message", "데이터 일관성 검증에 실패했습니다.");
             
             return ResponseEntity.badRequest().body(response);
         }
@@ -599,7 +601,7 @@ public class ConsultantRecordsController {
             
             Map<String, Object> response = new HashMap<>();
             response.put("success", false);
-            response.put("message", "불일치 데이터 정리에 실패했습니다: " + e.getMessage());
+            response.put("message", "불일치 데이터 정리에 실패했습니다.");
             
             return ResponseEntity.badRequest().body(response);
         }

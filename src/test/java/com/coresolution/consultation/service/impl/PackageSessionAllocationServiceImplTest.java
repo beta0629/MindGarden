@@ -262,11 +262,23 @@ class PackageSessionAllocationServiceImplTest {
     @DisplayName("카드 요약: 배분 저장된 진행 중 패키지만 테넌트 범위로 반환")
     void summaries_onlyAllocatedMappings() {
         service.saveAllocations(MAPPING_ID, request(OWNER, 14, B, 16));
+        long id = 1L;
+        for (PackageSessionAllocation row : store) {
+            row.setId(id++);
+        }
         when(allocationRepository.findActiveForTenant(eq(TENANT), any())).thenReturn(new ArrayList<>(store));
+        when(mappingRepository.findByTenantIdAndIdInAndIsDeletedFalse(eq(TENANT), any())).thenReturn(List.of(mapping));
+        when(userRepository.findByTenantIdAndIdIn(eq(TENANT), any())).thenReturn(List.of(consultant(OWNER), consultant(B)));
+        List<Object[]> used = new ArrayList<>();
+        used.add(new Object[] {2L, 1L});
+        when(allocationRepository.countUsedPerActiveAllocation(eq(TENANT), any())).thenReturn(used);
         List<PackageSessionAllocationResponse> res = service.getActiveAllocationSummaries();
         assertThat(res).hasSize(1);
         assertThat(res.get(0).getMappingId()).isEqualTo(MAPPING_ID);
         assertThat(res.get(0).getAllocations()).extracting("assignedSessions").containsExactly(14, 16);
+        assertThat(res.get(0).getAllocations()).extracting("usedSessions").containsExactly(0, 1);
+        assertThat(res.get(0).getAllocations()).extracting("remainingSessions").containsExactly(14, 15);
+        assertThat(res.get(0).getAllocations()).extracting("consultantName").containsExactly("상담사" + OWNER, "상담사" + B);
     }
 
     @Test

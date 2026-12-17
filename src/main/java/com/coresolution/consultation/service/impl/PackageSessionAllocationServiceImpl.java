@@ -195,14 +195,38 @@ public class PackageSessionAllocationServiceImpl extends BaseTenantAwareService
     public List<PackageSessionAllocationResponse> getActiveAllocationSummaries() {
         String tenantId = getTenantId();
         List<PackageSessionAllocationResponse> result = new ArrayList<>();
-        Set<Long> mappingIds = new LinkedHashSet<>();
+        Map<Long, List<PackageSessionAllocation>> rowsByMapping = new LinkedHashMap<>();
+        Set<Long> userIds = new HashSet<>();
         for (PackageSessionAllocation row : allocationRepository.findActiveForTenant(
                 tenantId, PackageSessionAllocationConstants.EFFECTIVE_MAPPING_STATUSES)) {
-            mappingIds.add(row.getMappingId());
+            rowsByMapping.computeIfAbsent(row.getMappingId(), k -> new ArrayList<>()).add(row);
+            userIds.add(row.getConsultantId());
         }
-        for (Long mappingId : mappingIds) {
-            mappingRepository.findByTenantIdAndId(tenantId, mappingId)
-                    .ifPresent(mapping -> result.add(buildResponse(tenantId, mapping)));
+        if (rowsByMapping.isEmpty()) {
+            return result;
+        }
+        Map<Long, ConsultantClientMapping> mappings = new HashMap<>();
+        for (ConsultantClientMapping m : mappingRepository.findByTenantIdAndIdInAndIsDeletedFalse(
+                tenantId, rowsByMapping.keySet())) {
+            mappings.put(m.getId(), m);
+        }
+        Map<Long, String> names = new HashMap<>();
+        for (User u : userRepository.findByTenantIdAndIdIn(tenantId, userIds)) {
+            names.put(u.getId(), u.getName());
+        }
+        Map<Long, Integer> usedByAllocation = new HashMap<>();
+        for (Object[] r : allocationRepository.countUsedPerActiveAllocation(
+                tenantId, PackageSessionAllocationConstants.USED_SCHEDULE_STATUSES)) {
+            usedByAllocation.put(((Number) r[0]).longValue(), ((Number) r[1]).intValue());
+        }
+        for (Map.Entry<Long, List<PackageSessionAllocation>> e : rowsByMapping.entrySet()) {
+            ConsultantClientMapping mapping = mappings.get(e.getKey());
+            if (mapping == null) {
+                continue;
+            }
+            result.add(buildResponse(mapping, e.getValue(),
+                    row -> usedByAllocation.getOrDefault(row.getId(), 0),
+                    names::get));
         }
         return result;
     }
@@ -251,6 +275,14 @@ public class PackageSessionAllocationServiceImpl extends BaseTenantAwareService
     private PackageSessionAllocationResponse buildResponse(String tenantId, ConsultantClientMapping mapping) {
         List<PackageSessionAllocation> rows =
                 allocationRepository.findByTenantIdAndMappingIdAndIsDeletedFalseOrderByIdAsc(tenantId, mapping.getId());
+        return buildResponse(mapping, rows, row -> countUsed(tenantId, row),
+                userId -> resolveUserName(tenantId, userId));
+    }
+
+    private PackageSessionAllocationResponse buildResponse(ConsultantClientMapping mapping,
+            List<PackageSessionAllocation> rows,
+            java.util.function.ToIntFunction<PackageSessionAllocation> usedOf,
+            java.util.function.Function<Long, String> nameOf) {
         Long ownerId = mapping.getConsultant() != null ? mapping.getConsultant().getId() : null;
         List<PackageSessionAllocationItem> items = new ArrayList<>();
         boolean allocated = rows != null && !rows.isEmpty();
@@ -260,11 +292,11 @@ public class PackageSessionAllocationServiceImpl extends BaseTenantAwareService
             sorted.sort((a, b) -> Boolean.compare(!a.getConsultantId().equals(ownerId),
                     !b.getConsultantId().equals(ownerId)));
             for (PackageSessionAllocation row : sorted) {
-                int used = countUsed(tenantId, row);
+                int used = usedOf.applyAsInt(row);
                 int assigned = safe(row.getAssignedSessions());
                 items.add(PackageSessionAllocationItem.builder()
                         .consultantId(row.getConsultantId())
-                        .consultantName(resolveUserName(tenantId, row.getConsultantId()))
+                        .consultantName(nameOf.apply(row.getConsultantId()))
                         .originalConsultant(row.getConsultantId().equals(ownerId))
                         .assignedSessions(assigned)
                         .usedSessions(used)

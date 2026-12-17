@@ -15,7 +15,9 @@ import {
   hasSavedSumMismatch,
   filterAllocatableConsultants,
   formatAllocationSummary,
-  toAllocationSummaryMap
+  toAllocationSummaryMap,
+  toAllocationResponseMap,
+  expandAllocatedMappings
 } from '../packageSessionAllocation';
 
 const row = (id, sessions, original = false) => ({ consultantId: String(id), consultantName: '', original, sessions, usedSessions: 0 });
@@ -135,5 +137,35 @@ describe('배분 요약 문구', () => {
     expect(formatAllocationSummary({ allocated: false, allocations: [{ consultantName: 'x', assignedSessions: 1 }] }, '배분')).toBe('');
     expect(toAllocationSummaryMap([allocated, { mappingId: 451, allocated: false, allocations: [] }], '배분'))
       .toEqual({ 450: '배분 김선희 14 · 조재은 15' });
+  });
+});
+
+describe('expandAllocatedMappings', () => {
+  const m450 = { id: 450, consultantId: 3, consultantName: '김선희', clientName: '내담자', remainingSessions: 29 };
+  const m451 = { id: 451, consultantId: 22, consultantName: '박상담', clientName: '다른', remainingSessions: 5 };
+  const byId = toAllocationResponseMap([
+    { mappingId: 450, allocated: true, allocations: [
+      { consultantId: 3, consultantName: '김선희', originalConsultant: true, assignedSessions: 14, usedSessions: 0, remainingSessions: 14 },
+      { consultantId: 99, consultantName: '조재은', assignedSessions: 15, usedSessions: 1, remainingSessions: 14 },
+      { consultantId: 22, consultantName: '빠진상담', assignedSessions: 0, usedSessions: 0, remainingSessions: 0 }
+    ] },
+    { mappingId: 451, allocated: false, allocations: [] }
+  ]);
+
+  it('배분 매핑은 상담사별 카드(0·0 상담사 제외), 배분 없는 매핑은 1장', () => {
+    const out = expandAllocatedMappings([m450, m451], byId);
+    expect(out.map((m) => m.allocationCardKey || String(m.id))).toEqual(['450:3', '450:99', '451']);
+    const share = out[1];
+    expect(share.consultantId).toBe(99);
+    expect(share.consultantName).toBe('조재은');
+    expect(share.remainingSessions).toBe(14);
+    expect(share.allocationShare).toEqual(expect.objectContaining({ assignedSessions: 15, usedSessions: 1, remainingSessions: 14, peerCount: 2 }));
+    expect(share.allocationBaseMapping).toBe(m450);
+    expect(share.id).toBe(450);
+    expect(out[2]).toBe(m451);
+  });
+
+  it('배분 정보가 없으면 원 목록 그대로', () => {
+    expect(expandAllocatedMappings([m450], {})).toEqual([m450]);
   });
 });

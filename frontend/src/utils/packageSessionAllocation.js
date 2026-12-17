@@ -220,3 +220,57 @@ export const toAllocationSummaryMap = (list, prefix) => (Array.isArray(list) ? l
     }
     return acc;
   }, {});
+
+/**
+ * 배분 요약 목록 → { [mappingId]: 응답 }.
+ *
+ * @param {Array} list GET /admin/session-allocations/summary 응답 data
+ * @returns {Object<string, object>}
+ */
+export const toAllocationResponseMap = (list) => (Array.isArray(list) ? list : [])
+  .reduce((acc, item) => {
+    if (item?.mappingId != null && item?.allocated) {
+      acc[String(item.mappingId)] = item;
+    }
+    return acc;
+  }, {});
+
+/**
+ * 배분된 매핑을 상담사별 카드로 나눈다. 배분 없는 매핑은 그대로 1장.
+ * 나눈 카드는 표시·일정 등록용으로 상담사·잔여만 그 상담사 몫으로 바꾸고,
+ * 원 매핑은 allocationBaseMapping 으로 보존해 매핑 단위 기능(회기 추가·승계·배분·결제 등)에 쓴다.
+ * 배정 0·진행 0인 상담사(원 상담사를 0으로 비운 경우)는 카드를 만들지 않는다.
+ *
+ * @param {Array<object>} mappings 매핑 목록
+ * @param {Object<string, object>} allocationById toAllocationResponseMap 결과
+ * @returns {Array<object>}
+ */
+export const expandAllocatedMappings = (mappings, allocationById) => {
+  const list = Array.isArray(mappings) ? mappings : [];
+  const byId = allocationById && typeof allocationById === 'object' ? allocationById : {};
+  return list.flatMap((mapping) => {
+    const info = mapping?.id != null ? byId[String(mapping.id)] : null;
+    const items = Array.isArray(info?.allocations) ? info.allocations : [];
+    const shares = items.filter((item) => item?.consultantId != null
+      && (toInt(item.assignedSessions) > 0 || toInt(item.usedSessions) > 0));
+    if (!info?.allocated || shares.length === 0) {
+      return [mapping];
+    }
+    return shares.map((item) => ({
+      ...mapping,
+      consultantId: item.consultantId,
+      consultantName: item.consultantName || mapping.consultantName,
+      remainingSessions: toInt(item.remainingSessions),
+      allocationCardKey: `${mapping.id}:${item.consultantId}`,
+      allocationBaseMapping: mapping,
+      allocationShare: {
+        consultantId: item.consultantId,
+        assignedSessions: toInt(item.assignedSessions),
+        usedSessions: toInt(item.usedSessions),
+        remainingSessions: toInt(item.remainingSessions),
+        originalConsultant: Boolean(item.originalConsultant),
+        peerCount: shares.length
+      }
+    }));
+  });
+};

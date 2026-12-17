@@ -114,7 +114,6 @@ const MatchingScheduleSidebar = ({
   onSessionExtension,
   onSessionSuccession,
   onSessionAllocation,
-  allocationSummaries,
   onConfirmSessionExtensionPayment,
   onCancelSessionExtension,
   onPackagePaymentHistory,
@@ -345,7 +344,6 @@ const MatchingScheduleSidebar = ({
           onSessionExtension={onSessionExtension}
           onSessionSuccession={onSessionSuccession}
           onSessionAllocation={onSessionAllocation}
-          allocationSummaries={allocationSummaries}
           onConfirmSessionExtensionPayment={onConfirmSessionExtensionPayment}
           onCancelSessionExtension={onCancelSessionExtension}
           onPackagePaymentHistory={onPackagePaymentHistory}
@@ -395,7 +393,6 @@ MatchingScheduleSidebar.propTypes = {
   onSessionExtension: PropTypes.func,
   onSessionSuccession: PropTypes.func,
   onSessionAllocation: PropTypes.func,
-  allocationSummaries: PropTypes.objectOf(PropTypes.string),
   onConfirmSessionExtensionPayment: PropTypes.func,
   onCancelSessionExtension: PropTypes.func,
   onPackagePaymentHistory: PropTypes.func,
@@ -428,7 +425,6 @@ MatchingScheduleSidebar.defaultProps = {
   onSessionExtension: null,
   onSessionSuccession: null,
   onSessionAllocation: null,
-  allocationSummaries: {},
   onConfirmSessionExtensionPayment: null,
   onCancelSessionExtension: null,
   onPackagePaymentHistory: null,

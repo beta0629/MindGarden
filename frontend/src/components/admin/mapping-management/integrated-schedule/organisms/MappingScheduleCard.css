@@ -61,8 +61,18 @@
 }
 
 .integrated-schedule__card-allocation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mg-spacing-xs);
   margin: var(--mg-spacing-xs) 0 0;
   color: var(--mg-color-text-secondary);
   font-size: var(--mg-v2-font-size-caption, 0.75rem);
   line-height: 1.4;
+}
+
+.integrated-schedule__card-allocation-badge {
+  color: var(--mg-color-text-main, #0F172A);
+  background: transparent;
+  border: 1px solid var(--mg-color-border-main);
 }

@@ -186,7 +186,7 @@ public class PersonalDataDestructionService {
                         LifecycleDataCategory.USER_DATA, years);
 
                     destroyedCount++;
-                    log.info("사용자 데이터 파기 완료: ID={}, 이름={}", userId, userName);
+                    log.info("사용자 데이터 파기 완료: ID={}", userId);
 
                 } catch (Exception e) {
                     log.error("사용자 데이터 파기 실패: ID={}, 오류={}", userId, e.getMessage());
@@ -230,7 +230,7 @@ public class PersonalDataDestructionService {
                         LifecycleDataCategory.CONSULTATION_RECORDS, years);
 
                     destroyedCount++;
-                    log.info("상담 기록 파기 완료: ID={}, 상담사={}", recordId, consultantName);
+                    log.info("상담 기록 파기 완료: ID={}", recordId);
 
                 } catch (Exception e) {
                     log.error("상담 기록 파기 실패: ID={}, 오류={}", recordId, e.getMessage());
@@ -320,7 +320,7 @@ public class PersonalDataDestructionService {
                         LifecycleDataCategory.SALARY_DATA, years);
 
                     destroyedCount++;
-                    log.info("급여 데이터 파기 완료: ID={}, 상담사={}", salaryId, consultantName);
+                    log.info("급여 데이터 파기 완료: ID={}", salaryId);
 
                 } catch (Exception e) {
                     log.error("급여 데이터 파기 실패: ID={}, 오류={}", salaryId, e.getMessage());

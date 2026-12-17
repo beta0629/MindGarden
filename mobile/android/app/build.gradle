@@ -102,6 +102,8 @@ android {
         ]
         // 카카오 앱 키를 strings.xml에 동적으로 설정 (네이티브 앱 키 값만 필요)
         resValue "string", "kakao_app_key", "dc936dc99531bf6085bdfab781ad2096"
+        // 네이버 Client Secret — 빌드 env(NAVER_CLIENT_SECRET)에서만 주입, JS 번들에 넣지 않음 (patches/@react-native-seoul+naver-login 가 읽음)
+        resValue "string", "naver_client_secret", (System.getenv("NAVER_CLIENT_SECRET") ?: "")
     }
     signingConfigs {
         debug {

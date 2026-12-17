@@ -119,8 +119,7 @@ public class AppleOAuth2Client {
             return payload;
         } catch (RestClientResponseException e) {
             int status = e.getStatusCode().value();
-            log.error("Apple /auth/token 응답 실패: status={}, body={}",
-                status, e.getResponseBodyAsString());
+            log.error("Apple /auth/token 응답 실패: status={}", status);
             throw new AppleOAuth2ClientException(
                 "Apple /auth/token HTTP " + status, e);
         } catch (AppleOAuth2ClientException e) {

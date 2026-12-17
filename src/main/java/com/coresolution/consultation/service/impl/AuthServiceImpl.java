@@ -407,23 +407,19 @@ public class AuthServiceImpl implements AuthService {
     @Override
     public AuthResponse authenticateWithSession(String email, String password, String sessionId, String clientIp, String userAgent) {
         try {
-            log.info("🔐 세션 기반 로그인 시도: email={}, sessionId={}", EmailLogMasking.maskForLog(email), sessionId);
+            log.info("🔐 세션 기반 로그인 시도: email={}, sessionId=***", EmailLogMasking.maskForLog(email));
             
             // 먼저 중복 세션 정리 (같은 sessionId를 가진 중복 세션 삭제)
-            log.info("🧹 중복 세션 정리 시작: sessionId={}", sessionId);
-            System.out.println("🧹 중복 세션 정리 시작: sessionId=" + sessionId);
+            log.info("🧹 중복 세션 정리 시작: sessionId=***");
             try {
                 int cleanedCount = userSessionService.cleanupDuplicateSessions(sessionId);
                 if (cleanedCount > 0) {
-                    log.info("🧹 중복 세션 정리 완료: sessionId={}, cleanedCount={}", sessionId, cleanedCount);
-                    System.out.println("🧹 중복 세션 정리 완료: sessionId=" + sessionId + ", cleanedCount=" + cleanedCount);
+                    log.info("🧹 중복 세션 정리 완료: sessionId=***, cleanedCount={}", cleanedCount);
                 } else {
-                    log.info("✅ 중복 세션 없음: sessionId={}", sessionId);
-                    System.out.println("✅ 중복 세션 없음: sessionId=" + sessionId);
+                    log.info("✅ 중복 세션 없음: sessionId=***");
                 }
             } catch (Exception e) {
-                log.error("❌ 중복 세션 정리 실패: sessionId={}, error={}", sessionId, e.getMessage(), e);
-                System.out.println("❌ 중복 세션 정리 실패: sessionId=" + sessionId + ", error=" + e.getMessage());
+                log.error("❌ 중복 세션 정리 실패: sessionId=***, error={}", e.getMessage(), e);
             }
 
             // P1 silent first 차단 — 휴대폰 로그인 다중 매치 preflight.
@@ -494,19 +490,19 @@ public class AuthServiceImpl implements AuthService {
     @Override
     public void logoutSession(String sessionId) {
         try {
-            log.info("🔓 세션 로그아웃: sessionId={}", sessionId);
+            log.info("🔓 세션 로그아웃: sessionId=***");
             
             // 세션 비활성화
             boolean success = userSessionService.deactivateSession(sessionId, SessionManagementConstants.END_REASON_LOGOUT);
             
             if (success) {
-                log.info("✅ 세션 로그아웃 완료: sessionId={}", sessionId);
+                log.info("✅ 세션 로그아웃 완료: sessionId=***");
             } else {
-                log.warn("⚠️ 세션 로그아웃 실패: sessionId={}", sessionId);
+                log.warn("⚠️ 세션 로그아웃 실패: sessionId=***");
             }
             
         } catch (Exception e) {
-            log.error("❌ 세션 로그아웃 실패: sessionId={}, error={}", sessionId, e.getMessage(), e);
+            log.error("❌ 세션 로그아웃 실패: sessionId=***, error={}", e.getMessage(), e);
         }
     }
     
@@ -1239,7 +1235,7 @@ public class AuthServiceImpl implements AuthService {
             log.info("✅ 멀티 테넌트 사용자 로그인: userId={}, tenantCount={}",
                 user.getId(), accessibleTenants.size());
         } else {
-            log.info("✅ 세션 기반 로그인 성공: userId={}, sessionId={}", user.getId(), sessionId);
+            log.info("✅ 세션 기반 로그인 성공: userId={}, sessionId=***", user.getId());
         }
 
         return responseBuilder.build();

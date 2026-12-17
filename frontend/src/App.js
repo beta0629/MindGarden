@@ -1399,15 +1399,7 @@ if (process.env.NODE_ENV === 'development') {
   };
   
   window.getSessionInfo = () => {
-    console.log('현재 세션 정보:', {
-      user: sessionManager.getUser(),
-      sessionInfo: sessionManager.getSessionInfo(),
-      isLoggedIn: sessionManager.isLoggedIn(),
-      localStorage: {
-        user: localStorage.getItem('user'),
-        sessionInfo: localStorage.getItem('sessionInfo')
-      }
-    });
+    console.log('현재 세션 정보:', { isLoggedIn: sessionManager.isLoggedIn(), hasUser: !!sessionManager.getUser(), hasSessionInfo: !!sessionManager.getSessionInfo() });
   };
 }
 

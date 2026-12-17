@@ -170,7 +170,7 @@ export const kakaoLogin = async() => {
       
       window.location.href = authUrl;
     } else {
-      console.error('백엔드 응답 데이터 구조 오류:', data);
+      console.error('백엔드 응답 데이터 구조 오류');
       throw new Error(i18n.t('common:utils.socialLogin.t_25681767'));
     }
   } catch (error) {
@@ -257,7 +257,7 @@ export const naverLogin = async() => {
       
       window.location.href = authUrl;
     } else {
-      console.error('백엔드 응답 데이터 구조 오류:', data);
+      console.error('백엔드 응답 데이터 구조 오류');
       throw new Error(i18n.t('common:utils.socialLogin.t_25681767'));
     }
   } catch (error) {
@@ -351,7 +351,7 @@ export const googleLogin = async() => {
 
       window.location.href = authUrl;
     } else {
-      console.error('백엔드 응답 데이터 구조 오류:', data);
+      console.error('백엔드 응답 데이터 구조 오류');
       throw new Error(i18n.t('common:utils.socialLogin.t_25681767'));
     }
   } catch (error) {
@@ -446,7 +446,7 @@ export const appleLogin = async() => {
 
       window.location.href = authUrl;
     } else {
-      console.error('백엔드 응답 데이터 구조 오류:', data);
+      console.error('백엔드 응답 데이터 구조 오류');
       throw new Error(i18n.t('common:utils.socialLogin.t_25681767'));
     }
   } catch (error) {

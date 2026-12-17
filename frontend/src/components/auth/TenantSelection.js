@@ -66,7 +66,7 @@ const TenantSelection = ({ tenants, onSelect, onCancel }) => {
       if (response.ok) {
         const data = await response.json();
         if (data.success) {
-          console.log('✅ 테넌트 전환 성공:', data);
+          console.log('✅ 테넌트 전환 성공');
           
           // BE에서 USER_OBJECT 갱신 — 세션 재조회로 id·tenantId 동기화
           await checkSession(true);

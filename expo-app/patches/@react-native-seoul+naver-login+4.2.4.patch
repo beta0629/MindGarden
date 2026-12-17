@@ -1,0 +1,45 @@
+diff --git a/node_modules/@react-native-seoul/naver-login/android/src/main/java/com/dooboolab/naverlogin/RNNaverLoginModule.kt b/node_modules/@react-native-seoul/naver-login/android/src/main/java/com/dooboolab/naverlogin/RNNaverLoginModule.kt
+index dda39af..53be8d1 100644
+--- a/node_modules/@react-native-seoul/naver-login/android/src/main/java/com/dooboolab/naverlogin/RNNaverLoginModule.kt
++++ b/node_modules/@react-native-seoul/naver-login/android/src/main/java/com/dooboolab/naverlogin/RNNaverLoginModule.kt
+@@ -42,12 +42,23 @@ class RNNaverLoginModule(reactContext: ReactApplicationContext) : ReactContextBa
+             NaverIdLoginSDK.initialize(
+                 reactApplicationContext,
+                 clientId = consumerKey,
+-                clientSecret = consumerSecret,
++                clientSecret = consumerSecret.ifBlank { readNativeClientSecret() },
+                 clientName = appName,
+             )
+         }
+     }
+ 
++    // MindGarden patch: JS 가 빈 secret 을 넘기면 빌드 시 주입된 문자열 리소스(naver_client_secret)를 사용한다.
++    private fun readNativeClientSecret(): String {
++        val context = reactApplicationContext
++        val resId = context.resources.getIdentifier("naver_client_secret", "string", context.packageName)
++        if (resId == 0) {
++            Log.w(name, "naver_client_secret string resource missing")
++            return ""
++        }
++        return context.getString(resId)
++    }
++
+     @ReactMethod
+     fun login(promise: Promise) {
+         UiThreadUtil.runOnUiThread {
+diff --git a/node_modules/@react-native-seoul/naver-login/ios/RNNaverLogin.swift b/node_modules/@react-native-seoul/naver-login/ios/RNNaverLogin.swift
+index 08662a6..46c06e7 100644
+--- a/node_modules/@react-native-seoul/naver-login/ios/RNNaverLogin.swift
++++ b/node_modules/@react-native-seoul/naver-login/ios/RNNaverLogin.swift
+@@ -24,7 +24,10 @@ class RNNaverLogin: NSObject {
+     DispatchQueue.main.async { [unowned self] in
+       connection.serviceUrlScheme = serviceUrlScheme
+       connection.consumerKey = consumerKey
+-      connection.consumerSecret = consumerSecret
++      // MindGarden patch: JS 가 빈 secret 을 넘기면 빌드 시 주입된 Info.plist NAVER_CLIENT_SECRET 를 사용한다.
++      connection.consumerSecret = consumerSecret.isEmpty
++        ? ((Bundle.main.object(forInfoDictionaryKey: "NAVER_CLIENT_SECRET") as? String) ?? "")
++        : consumerSecret
+       connection.appName = appName
+       connection.isNaverAppOauthEnable = disableNaverAppAuth ? false : true
+       connection.isInAppOauthEnable = true

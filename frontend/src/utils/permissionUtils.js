@@ -28,7 +28,7 @@ export const fetchUserPermissions = async(setUserPermissions = null) => {
             }
             return permissions;
         } else {
-            console.warn('⚠️ 권한 조회 실패: 응답 형식이 올바르지 않음', response);
+            console.warn('⚠️ 권한 조회 실패: 응답 형식이 올바르지 않음');
             if (setUserPermissions) {
                 setUserPermissions([]);
             }

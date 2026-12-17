@@ -46,7 +46,7 @@ public class AccountController {
     @PostMapping
     public ResponseEntity<?> createAccount(
             @Valid @RequestBody AccountRequest request, HttpSession session) {
-        log.info("계좌 등록 요청: {}", request);
+        log.info("계좌 등록 요청");
         AccountResponse response = accountService.createAccount(request);
         return ResponseEntity.ok(response);
     }

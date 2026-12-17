@@ -84,7 +84,7 @@ public class BranchAccountCreator {
         
         // 기존 계정 확인 — tenant-scoped (findAllByEmail 금지)
         if (emailExistsInCurrentTenant(email)) {
-            System.out.println("  - 지점 관리자 계정 이미 존재: " + email);
+            System.out.println("  - 지점 관리자 계정 이미 존재");
             return;
         }
         
@@ -104,7 +104,7 @@ public class BranchAccountCreator {
         admin.setVersion(0L);
         
         userRepository.save(admin);
-        System.out.println("  ✓ 지점 관리자 계정 생성: " + email);
+        System.out.println("  ✓ 지점 관리자 계정 생성");
     }
 
     /**
@@ -118,7 +118,7 @@ public class BranchAccountCreator {
         
         // 기존 계정 확인 — tenant-scoped (findAllByEmail 금지)
         if (emailExistsInCurrentTenant(email)) {
-            System.out.println("  - 테스트 상담사 계정 이미 존재: " + email);
+            System.out.println("  - 테스트 상담사 계정 이미 존재");
             return;
         }
         
@@ -168,7 +168,7 @@ public class BranchAccountCreator {
         consultant.setConsultationHours("09:00-21:00");
         
         consultantRepository.save(consultant);
-        System.out.println("  ✓ 테스트 상담사 계정 생성: " + email);
+        System.out.println("  ✓ 테스트 상담사 계정 생성");
     }
 
     /**
@@ -182,7 +182,7 @@ public class BranchAccountCreator {
         
         // 기존 계정 확인 — tenant-scoped (findAllByEmail 금지)
         if (emailExistsInCurrentTenant(email)) {
-            System.out.println("  - 테스트 내담자 계정 이미 존재: " + email);
+            System.out.println("  - 테스트 내담자 계정 이미 존재");
             return;
         }
         
@@ -212,7 +212,7 @@ public class BranchAccountCreator {
         client.setPhone("010-3456-7890");
         
         clientRepository.save(client);
-        System.out.println("  ✓ 테스트 내담자 계정 생성: " + email);
+        System.out.println("  ✓ 테스트 내담자 계정 생성");
     }
 
     /**
@@ -240,7 +240,7 @@ public class BranchAccountCreator {
     private boolean emailExistsInCurrentTenant(String email) {
         String tenantId = TenantContextHolder.getTenantId();
         if (tenantId == null || tenantId.isEmpty()) {
-            System.out.println("  - tenant 컨텍스트 없음 — BranchAccountCreator 계정 생성 스킵: " + email);
+            System.out.println("  - tenant 컨텍스트 없음 — BranchAccountCreator 계정 생성 스킵");
             return true;
         }
         return userRepository.existsByTenantIdAndEmail(tenantId, email);

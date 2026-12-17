@@ -291,8 +291,6 @@ public class PasswordManagementController {
     @PostMapping("/reset/confirm")
     public ResponseEntity<Map<String, Object>> confirmPasswordReset(@RequestBody PasswordResetRequest request) {
         try {
-            log.info("🔑 비밀번호 재설정 확인 요청: token={}", request.getToken());
-
             String newPassword = trimPassword(request.getNewPassword());
             String confirmPassword = trimPassword(request.getConfirmPassword());
             
@@ -321,13 +319,11 @@ public class PasswordManagementController {
             boolean resetSuccess = passwordResetService.resetPassword(request.getToken(), newPassword);
             
             if (resetSuccess) {
-                log.info("✅ 비밀번호 재설정 성공: token={}", request.getToken());
                 return ResponseEntity.ok(Map.of(
                     "success", true,
                     "message", "비밀번호가 성공적으로 재설정되었습니다."
                 ));
             } else {
-                log.warn("⚠️ 비밀번호 재설정 실패: token={}", request.getToken());
                 return ResponseEntity.badRequest().body(Map.of(
                     "success", false,
                     "message", "비밀번호 재설정에 실패했습니다. 토큰이 유효하지 않거나 만료되었습니다."

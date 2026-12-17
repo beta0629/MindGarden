@@ -36,7 +36,7 @@ export function LoginForm({ redirectTo }: LoginFormProps) {
           password: trimmedPassword
         };
         
-        console.log("[LoginForm] 로그인 요청 시작:", { username: loginRequest.username });
+        console.log("[LoginForm] 로그인 요청 시작:", { hasUsername: !!loginRequest.username });
         
         const responseData = await login(loginRequest);
         

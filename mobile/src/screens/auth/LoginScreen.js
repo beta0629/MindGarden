@@ -67,8 +67,8 @@ const LoginScreen = () => {
   // 로그인 성공 후 처리 로직
   const handleLoginSuccess = async (user, accessToken, refreshToken, sessionId = null) => {
     console.log('🔑 토큰 확인:', {
-      accessToken: accessToken ? `존재 (길이: ${accessToken.length})` : '없음',
-      refreshToken: refreshToken ? `존재 (길이: ${refreshToken.length})` : '없음',
+      accessToken: accessToken ? '존재' : '없음',
+      refreshToken: refreshToken ? '존재' : '없음',
       user: user ? `존재 (ID: ${user.id})` : '없음'
     });
 
@@ -94,7 +94,7 @@ const LoginScreen = () => {
     }
 
     if (sessionId) {
-      console.log('🔐 세션 ID 저장 완료:', sessionId);
+      console.log('🔐 세션 ID 저장 완료');
     }
     
     const loginResult = await login();
@@ -139,12 +139,12 @@ const LoginScreen = () => {
       };
 
       console.log('🔔 기존 세션 종료 후 로그인 시도:', {
-        email: payload.email,
+        hasEmail: !!payload.email,
         confirmTerminate: payload.confirmTerminate,
       });
 
       const response = await apiPost(AUTH_API.CONFIRM_DUPLICATE_LOGIN, payload);
-      console.log('📥 중복 로그인 확인 응답:', response);
+      console.log('📥 중복 로그인 확인 응답:', { success: response?.success });
 
       if (response?.success && response?.user) {
         if (response.sessionId) {
@@ -212,21 +212,21 @@ const LoginScreen = () => {
         // loginType: loginType, // 이 부분 제거 (백엔드에서 역할 기반으로 처리)
       };
 
-      console.log('🏢 로그인 요청:', { ...loginData, password: '***' }); // 비밀번호는 로그에 표시하지 않음
+      console.log('🏢 로그인 요청:', { hasEmail: !!loginData.email, hasPassword: !!loginData.password });
 
       const response = await apiPost(AUTH_API.LOGIN, loginData); // AUTH_API.BRANCH_LOGIN 대신 AUTH_API.LOGIN 사용
 
-      console.log('📥 로그인 응답:', response);
+      console.log('📥 로그인 응답:', { success: response?.success });
       console.log('📥 로그인 응답 상세:', {
         success: response?.success,
-        user: response?.user,
+        hasUser: !!response?.user,
         accessToken: response?.accessToken ? '존재' : '없음',
         refreshToken: response?.refreshToken ? '존재' : '없음',
         allKeys: Object.keys(response || {})
       });
 
       if (response && response.success) {
-        console.log('✅ 로그인 성공:', { user: response.user?.email, role: response.user?.role });
+        console.log('✅ 로그인 성공:', { hasUser: !!response.user, role: response.user?.role });
         await handleLoginSuccess(
           response.user,
           response.accessToken,
@@ -265,7 +265,6 @@ const LoginScreen = () => {
 
   const handleInputChange = (name, value) => {
     // 이메일과 비밀번호는 모든 문자 입력 허용 (숫자 필터링 제거)
-    console.log(`📝 Input change for ${name}:`, value);
     setFormData((prev) => ({
       ...prev,
       [name]: value,
@@ -287,7 +286,7 @@ const LoginScreen = () => {
     try {
       console.log('🟡 LoginScreen: Calling kakaoLogin()...');
       const result = await kakaoLogin();
-      console.log('🟡 LoginScreen: kakaoLogin() result:', result);
+      console.log('🟡 LoginScreen: kakaoLogin() result:', { success: result?.success });
       
       if (result.redirecting) {
         // OAuth2 인증 페이지로 리다이렉트됨 (콜백에서 처리)
@@ -384,7 +383,7 @@ const LoginScreen = () => {
       const response = await apiPost(AUTH_API.SMS_SEND, { phoneNumber });
 
       if (response.success) {
-        console.log('SMS 인증 코드 전송 성공:', response);
+        console.log('SMS 인증 코드 전송 성공');
         setIsCodeSent(true);
         setCountdown(SMS_CONFIG.COUNTDOWN_DURATION);
         NotificationService.success(STRINGS.AUTH.SMS_SENT_SUCCESS, { title: STRINGS.COMMON.SUCCESS });
@@ -414,7 +413,7 @@ const LoginScreen = () => {
       });
 
       if (response.success) {
-        console.log('SMS 인증 성공:', response);
+        console.log('SMS 인증 성공');
         NotificationService.success(STRINGS.AUTH.SMS_VERIFY_SUCCESS, { title: STRINGS.COMMON.SUCCESS });
         await handleSmsAuthSuccess();
       } else {
@@ -439,7 +438,7 @@ const LoginScreen = () => {
       const response = await apiPost(AUTH_API.SMS_LOGIN, loginData);
 
       if (response.success) {
-        console.log('✅ SMS 인증 로그인 성공:', response);
+        console.log('✅ SMS 인증 로그인 성공');
         await handleLoginSuccess(
           response.user,
           response.accessToken,
@@ -501,7 +500,6 @@ const LoginScreen = () => {
                 value={formData.email}
                 onChangeText={(value) => {
                   // 모든 문자 허용 (숫자만 입력되는 문제 방지)
-                  console.log('📧 Email input:', value);
                   handleInputChange('email', value);
                 }}
                 autoCapitalize="none"
@@ -528,7 +526,6 @@ const LoginScreen = () => {
                   value={formData.password}
                   onChangeText={(value) => {
                     // 모든 문자 허용 (숫자만 입력되는 문제 방지)
-                    console.log('🔒 Password input:', value);
                     handleInputChange('password', value);
                   }}
                   secureTextEntry={!showPassword}

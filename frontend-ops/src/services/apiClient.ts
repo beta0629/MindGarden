@@ -131,8 +131,7 @@ function shouldUseMock(config: ServerRuntimeConfig): boolean {
   if (useMock) {
     console.log("[shouldUseMock] Mock 사용 결정:", {
       NEXT_PUBLIC_OPS_API_USE_MOCK: process.env.NEXT_PUBLIC_OPS_API_USE_MOCK,
-      apiTokenLength: config.apiToken.length,
-      apiTokenPreview: config.apiToken.substring(0, 20) + "...",
+      hasApiToken: config.apiToken.trim() !== "",
       apiBaseUrl: config.apiBaseUrl
     });
   }

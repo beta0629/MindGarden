@@ -67,7 +67,7 @@ cd /var/www/mindgarden-dev
 MAIL_HOST=smtp.gmail.com
 MAIL_PORT=587
 MAIL_USERNAME=mindgarden1013@gmail.com
-MAIL_PASSWORD="pvvlfwygmbrsfqcb"
+MAIL_PASSWORD="[REDACTED] (GitHub Secret 참조)"
 ```
 
 ### `start.sh` 설정
@@ -81,7 +81,7 @@ ps aux | grep app.jar
 # -Dspring.mail.host=smtp.gmail.com
 # -Dspring.mail.port=587
 # -Dspring.mail.userId=mindgarden1013@gmail.com
-# -Dspring.mail.password=pvvlfwygmbrsfqcb
+# -Dspring.mail.password=[REDACTED] (GitHub Secret 참조)
 ```
 
 ---

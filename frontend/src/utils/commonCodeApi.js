@@ -146,7 +146,6 @@ export const getCommonCodes = async(codeGroup = null, forceTenant = null, option
         console.log('📋 getCommonCodes 응답 구조:', { 
             codeGroup,
             useTenantApi,
-            response, 
             isArray: Array.isArray(response),
             hasCodes: response?.codes,
             codesLength: response?.codes?.length
@@ -170,7 +169,7 @@ export const getCommonCodes = async(codeGroup = null, forceTenant = null, option
             return response.data.codes || [];
         }
         
-        console.warn('⚠️ getCommonCodes: 예상치 못한 응답 구조:', response);
+        console.warn('⚠️ getCommonCodes: 예상치 못한 응답 구조');
         return [];
     } catch (error) {
         console.error('공통코드 목록 조회 실패:', error);
@@ -215,7 +214,7 @@ export const getTenantCodes = async(codeGroup = null) => {
             return response.data.codes || [];
         }
         
-        console.warn('⚠️ getTenantCodes: 예상치 못한 응답 구조:', response);
+        console.warn('⚠️ getTenantCodes: 예상치 못한 응답 구조');
         return [];
     } catch (error) {
         console.error('❌ 테넌트 코드 조회 실패:', error);

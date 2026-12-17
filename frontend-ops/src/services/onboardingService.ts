@@ -50,8 +50,7 @@ export async function fetchAllOnboarding(status?: string): Promise<OnboardingReq
       type: typeof response,
       isArray: Array.isArray(response),
       hasContent: response && typeof response === 'object' && 'content' in response,
-      contentLength: response?.content?.length || 0,
-      responsePreview: JSON.stringify(response).substring(0, 200)
+      contentLength: response?.content?.length || 0
     });
     
     // 응답이 배열인 경우 (레거시 형식)
@@ -67,7 +66,7 @@ export async function fetchAllOnboarding(status?: string): Promise<OnboardingReq
     }
     
     // 배열이 아니면 빈 배열 반환
-    console.warn("[fetchAllOnboarding] 응답이 배열이 아니고 content 속성도 없음:", response);
+    console.warn("[fetchAllOnboarding] 응답이 배열이 아니고 content 속성도 없음");
     return [];
   } catch (error) {
     console.error("[fetchAllOnboarding] 온보딩 요청 조회 실패:", {
@@ -107,8 +106,7 @@ export async function fetchOnboardingDetail(
       hasSuccess: response && typeof response === 'object' && 'success' in response,
       hasId: response && typeof response === 'object' && 'id' in response,
       type: typeof response,
-      responseKeys: response && typeof response === 'object' ? Object.keys(response) : [],
-      responsePreview: JSON.stringify(response).substring(0, 300)
+      responseKeys: response && typeof response === 'object' ? Object.keys(response) : []
     });
     
     // ApiResponse 래퍼가 있는 경우 (Ops 백엔드 - 8081)

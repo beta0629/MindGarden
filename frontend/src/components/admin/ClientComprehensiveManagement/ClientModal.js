@@ -435,7 +435,7 @@ const ClientModal = ({
         
         try {
             const response = await StandardizedApi.get(API_ENDPOINTS.ADMIN.DUPLICATE_CHECK.EMAIL, { email });
-            console.log('📧 이메일 중복 확인 응답:', response);
+            console.log('📧 이메일 중복 확인 응답');
             
             if (response && typeof response.isDuplicate === 'boolean') {
                 if (response.isDuplicate) {

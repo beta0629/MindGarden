@@ -122,7 +122,6 @@ const Chart = ({
 
   // 차트 데이터 처리
   const processedData = React.useMemo(() => {
-    console.log('🔍 Chart 컴포넌트 - 원본 데이터:', data);
     if (!data) {
       console.log('❌ Chart 컴포넌트 - 데이터가 없음');
       return null;

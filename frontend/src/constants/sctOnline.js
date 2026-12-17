@@ -373,6 +373,9 @@ export const SCT_UI = Object.freeze({
   COPY_LINK: '링크 복사',
   COPY_LINK_SUCCESS: '링크를 복사했습니다',
   COPY_LINK_FAIL: '복사하지 못했습니다',
+  /** 자체 SCT 결과 복사 (상담일지 SCT 패널) */
+  COPY_RESULT: '복사',
+  COPY_RESULT_DONE: '복사됨',
   REISSUE_LINK: '링크 재발급',
   REISSUE_SUCCESS: '새 공개 링크가 발급되었습니다',
   /**

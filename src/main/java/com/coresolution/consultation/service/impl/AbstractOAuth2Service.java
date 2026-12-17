@@ -96,9 +96,8 @@ public abstract class AbstractOAuth2Service implements OAuth2Service {
             socialUserInfo.normalizeData();
             
             // 4. 기존 사용자 확인 (매칭 우선순위는 클래스 JavaDoc 참고)
-            log.info("기존 사용자 확인 시작: provider={}, providerUserId={}, email={}, phone={}",
-                    getProviderName(), socialUserInfo.getProviderUserId(), socialUserInfo.getEmail(),
-                    socialUserInfo.getPhone() != null ? "(있음)" : "(없음)");
+            log.info("기존 사용자 확인 시작: provider={}, providerUserId={}, phone={}",
+                    getProviderName(), socialUserInfo.getProviderUserId(), socialUserInfo.getPhone() != null ? "(있음)" : "(없음)");
 
             OAuthExistingUserResolution resolution =
                 resolveExistingUserForSocialLinkOrLogin(socialUserInfo);

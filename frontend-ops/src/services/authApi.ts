@@ -51,7 +51,7 @@ export async function login(request: LoginRequest): Promise<LoginResponse> {
     password: request.password
   };
   
-  console.log("[authApi.login] 로그인 API 호출:", { apiPath, apiBaseUrl, requestBody: { userId: requestBody.userId, password: "***" } });
+  console.log("[authApi.login] 로그인 API 호출:", { apiPath, apiBaseUrl });
   
   const response = await fetch(apiPath, {
     method: "POST",

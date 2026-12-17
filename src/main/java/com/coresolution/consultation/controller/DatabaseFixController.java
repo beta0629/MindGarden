@@ -50,7 +50,7 @@ public class DatabaseFixController extends BaseApiController {
             throw new org.springframework.security.access.AccessDeniedException("데이터베이스 관리 권한이 필요합니다.");
         }
         
-        log.info("🔧 OpenAI 사용 로그 비용 수정 시작 - 사용자: {}", currentUser.getName());
+        log.info("🔧 OpenAI 사용 로그 비용 수정 시작");
         
         // estimatedCost가 null인 모든 로그 조회
         var nullCostLogs = usageLogRepository.findAll().stream()

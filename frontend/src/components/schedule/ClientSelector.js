@@ -68,7 +68,7 @@ const ClientSelector = ({
 
             if (response.ok) {
                 const responseData = await response.json();
-                console.log('📊 API 응답 데이터:', responseData);
+                console.log('📊 API 응답 데이터');
                 
                 // ApiResponse 래퍼 처리: { success: true, data: { mappings: [...], count: N } }
                 let mappingsData = [];
@@ -82,7 +82,6 @@ const ClientSelector = ({
                     mappingsData = responseData;
                 }
                 
-                console.log('📊 추출된 매핑 데이터:', mappingsData);
                 
                 const mappingsByClientId = {};
                 mappingsData.forEach(mapping => {
@@ -104,7 +103,19 @@ const ClientSelector = ({
                 const allClientMappings = {};
                 clientsList.forEach(client => {
                     const clientId = client.originalId || client.id;
-                    allClientMappings[clientId] = mappingsByClientId[clientId] || {
+                    // 패키지 회기 배분 내담자: 본인 매핑은 없지만 배분 몫으로 예약 가능
+                    const allocatedInfo = !mappingsByClientId[clientId] && client.allocated
+                        ? {
+                            hasMapping: true,
+                            remainingSessions: client.remainingSessions || 0,
+                            packageName: client.packageName || '',
+                            mappingStatus: 'ACTIVE',
+                            lastSessionDate: null,
+                            totalSessions: client.totalSessions || 0,
+                            mappingId: client.mappingId
+                        }
+                        : null;
+                    allClientMappings[clientId] = mappingsByClientId[clientId] || allocatedInfo || {
                         hasMapping: false,
                         remainingSessions: 0,
                         packageName: '매핑 없음',
@@ -116,7 +127,7 @@ const ClientSelector = ({
                 });
                 
                 setClientMappings(allClientMappings);
-                console.log('📊 모든 내담자 매핑 정보 일괄 로드 완료:', allClientMappings);
+                console.log('📊 모든 내담자 매핑 정보 일괄 로드 완료');
             } else {
                 console.error('❌ 매핑 정보 일괄 조회 실패:', response.status);
                 const defaultMappings = {};
@@ -169,7 +180,7 @@ const ClientSelector = ({
             
             const mappingInfo = await getClientMappingInfo(client);
             
-            console.log('📊 내담자 매핑 정보 로드 완료:', mappingInfo);
+            console.log('📊 내담자 매핑 정보 로드 완료');
             setClientMappings(prev => ({ ...prev, [clientId]: mappingInfo }));
         } catch (error) {
             console.error('❌ 내담자 매핑 정보 로드 오류:', error);
@@ -209,7 +220,7 @@ const ClientSelector = ({
             // apiGet unwrap → 히스토리 페이로드를 직접 사용 (response.success 게이트 금지)
             if (response != null && response.success !== false) {
                 const historyPayload = response.data !== undefined ? response.data : response;
-                console.log('📋 내담자 히스토리 조회 완료:', historyPayload);
+                console.log('📋 내담자 히스토리 조회 완료');
                 setClientHistory(prev => ({ ...prev, [displayId]: historyPayload }));
             } else {
                 console.warn('📋 내담자 히스토리 조회 실패:', response?.message);
@@ -251,7 +262,6 @@ const ClientSelector = ({
                 consultantId: selectedConsultant?.originalId || selectedConsultant?.id
             };
             
-            console.log('📤 요청 데이터:', requestBody);
             
             const response = await csrfTokenManager.post(API_ENDPOINTS.CHECK_MAPPING, requestBody);
 
@@ -262,10 +272,10 @@ const ClientSelector = ({
             }
 
             const data = await response.json();
-            console.log('📊 응답 데이터:', data);
+            console.log('📊 응답 데이터');
 
             if (data.success) {
-                console.log('매핑 정보 확인 성공:', data.data);
+                console.log('매핑 정보 확인 성공');
                 return {
                     hasMapping: data.data.hasMapping,
                     remainingSessions: data.data.remainingSessions || 0,
@@ -386,11 +396,7 @@ const ClientSelector = ({
                         totalSessions: 0
                     };
                     
-                    console.log(`🔍 내담자 ${client.name} (ID: ${clientId}) 매핑 정보:`, {
-                        mappingInfo,
-                        clientMappings: clientMappings[clientId],
-                        loadingMappings: loadingMappings[clientId]
-                    });
+                    console.log(`🔍 내담자 (ID: ${clientId}) 매핑 정보:`, { mappingInfo, clientMappings: clientMappings[clientId], loadingMappings: loadingMappings[clientId] });
                     
                     const isSelected = selectedClient?.id === client.id;
                     const isAvailable = mappingInfo.hasMapping && mappingInfo.remainingSessions > 0;

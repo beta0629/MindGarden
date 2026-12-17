@@ -932,8 +932,8 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
                 .orElse(null);
         final boolean isAdditionalPackageAgainstActive = activeExisting != null;
         if (isAdditionalPackageAgainstActive) {
-            log.info("📦 ACTIVE 매핑 존재 — 추가 패키지 PENDING 생성: activeMappingId={}, 상담사={}, 내담자={}",
-                    activeExisting.getId(), consultant.getName(), clientUser.getName());
+            log.info("📦 ACTIVE 매핑 존재 — 추가 패키지 PENDING 생성: activeMappingId={}",
+                    activeExisting.getId());
         }
 
         // ACTIVE remaining≥1 이면 SAME_DAY_CARD 신규 생성 차단 (박혜선 케이스 재발 방지).
@@ -949,8 +949,8 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         }
 
         if (!existingMappings.isEmpty()) {
-            log.info("🔍 기존 매칭 발견, 자동 종료 처리: 상담사={}, 내담자={}, 기존 매칭 수={}", 
-                consultant.getName(), clientUser.getName(), existingMappings.size());
+            log.info("🔍 기존 매칭 발견, 자동 종료 처리: 기존 매칭 수={}", 
+                existingMappings.size());
             
             String terminatedStatus = getMappingStatusCode("TERMINATED");
             
@@ -985,8 +985,7 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
             }
         }
         
-        log.info("🆕 새로운 매칭 생성: 상담사={}, 내담자={}", 
-            consultant.getName(), clientUser.getName());
+        log.info("🆕 새로운 매칭 생성");
             
         ConsultantClientMapping mapping = new ConsultantClientMapping();
         mapping.setConsultant(consultant);
@@ -5891,8 +5890,8 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         log.info("🔍 내담자 조회 - 총 {}명", clientUsers.size());
         
         for (User user : clientUsers) {
-            log.debug("👤 내담자 원본 데이터 - ID: {}, 이름: '{}', 이메일: '{}', 전화번호: '{}', 활성상태: {}, 삭제상태: {}, 역할: {}",
-                user.getId(), user.getName(), EmailLogMasking.maskForLog(user.getEmail()), user.getPhone(), user.getIsActive(), user.getIsDeleted(), user.getRole());
+            log.debug("👤 내담자 원본 데이터 - ID: {}, 이메일: '{}', 활성상태: {}, 삭제상태: {}, 역할: {}",
+                user.getId(), EmailLogMasking.maskForLog(user.getEmail()), user.getIsActive(), user.getIsDeleted(), user.getRole());
         }
         
         clientUsers = clientUsers.stream()
@@ -5906,8 +5905,8 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         
         log.info("🔍 전체 사용자 중 CLIENT 역할 - 총 {}명 (삭제 포함)", allClientUsers.size());
         for (User user : allClientUsers) {
-            log.debug("👤 전체 내담자 - ID: {}, 이름: '{}', 이메일: '{}', 전화번호: '{}', 활성상태: {}, 삭제상태: {}",
-                user.getId(), user.getName(), EmailLogMasking.maskForLog(user.getEmail()), user.getPhone(), user.getIsActive(), user.getIsDeleted());
+            log.debug("👤 전체 내담자 - ID: {}, 이메일: '{}', 활성상태: {}, 삭제상태: {}",
+                user.getId(), EmailLogMasking.maskForLog(user.getEmail()), user.getIsActive(), user.getIsDeleted());
         }
         
         return clientUsers.stream()
@@ -5932,8 +5931,8 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
                 client.setCreatedAt(user.getCreatedAt());
                 client.setUpdatedAt(user.getUpdatedAt());
                 
-                log.debug("👤 내담자 최종 데이터 - ID: {}, 이름: '{}', 이메일: '{}', 전화번호: '{}', 삭제상태: {}",
-                    user.getId(), user.getName(), EmailLogMasking.maskForLog(user.getEmail()), phone, user.getIsDeleted());
+                log.debug("👤 내담자 최종 데이터 - ID: {}, 이메일: '{}', 삭제상태: {}",
+                    user.getId(), EmailLogMasking.maskForLog(user.getEmail()), user.getIsDeleted());
 
                 return client;
             })
@@ -7582,8 +7581,8 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         String resolvedReason = resolveAdminReason(reason, "ADMIN_FORCED_DELETE_CONSULTANT");
         userLifecycleService.transitionTo(id, LifecycleState.DELETED_BY_ADMIN, actor, resolvedReason);
 
-        log.info("✅ 상담사 강제 종료 완료 (DELETED_BY_ADMIN, 7일 윈도우 진입): ID={}, 이름={}",
-                id, consultant.getName());
+        log.info("✅ 상담사 강제 종료 완료 (DELETED_BY_ADMIN, 7일 윈도우 진입): ID={}",
+                id);
     }
 
     @Override
@@ -7644,8 +7643,7 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
             
             if (existingActiveMapping.isPresent()) {
                 ConsultantClientMapping existing = existingActiveMapping.get();
-                log.info("🔍 이전 대상 상담사와 내담자 간 기존 활성 매칭 발견, 회기수 합산: 내담자={}, 상담사={}", 
-                    mapping.getClient().getName(), transferToConsultant.getName());
+                log.info("🔍 이전 대상 상담사와 내담자 간 기존 활성 매칭 발견, 회기수 합산");
                 
                 int totalSessions = existing.getTotalSessions() + mapping.getTotalSessions();
                 int remainingSessions = existing.getRemainingSessions() + mapping.getRemainingSessions();
@@ -7683,8 +7681,7 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
                 
                 log.info("✅ 기존 매칭에 회기수 합산 완료: 총 회기수={}, 남은 회기수={}", totalSessions, remainingSessions);
             } else {
-                log.info("🆕 새로운 매칭 생성: 내담자={}, 상담사={}", 
-                    mapping.getClient().getName(), transferToConsultant.getName());
+                log.info("🆕 새로운 매칭 생성");
                 
                 ConsultantClientMapping newMapping = new ConsultantClientMapping();
                 newMapping.setConsultant(transferToConsultant);
@@ -7714,8 +7711,8 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
             mapping.transferToNewConsultant(transferReason, "SYSTEM_AUTO_TRANSFER");
             mappingRepository.save(mapping);
             
-            log.info("📋 매칭 이전 완료: 내담자 {} -> 새 상담사 {}", 
-                    mapping.getClient().getName(), transferToConsultant.getName());
+            log.info("📋 매칭 이전 완료: 내담자 ID {} -> 새 상담사 ID {}", 
+                    mapping.getClient().getId(), transferToConsultant.getId());
         }
         
         List<Schedule> futureSchedules = scheduleRepository.findByTenantIdAndConsultantIdAndDateGreaterThanEqual(tenantId, consultantId, LocalDate.now());
@@ -7726,15 +7723,14 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
                     "[상담사 이전] " + consultantToDelete.getName() + " -> " + transferToConsultant.getName());
             scheduleRepository.save(schedule);
             
-            log.info("📅 스케줄 이전 완료: 스케줄 ID {} -> 새 상담사 {}", 
-                    schedule.getId(), transferToConsultant.getName());
+            log.info("📅 스케줄 이전 완료: 스케줄 ID {} -> 새 상담사 ID {}", 
+                    schedule.getId(), transferToConsultant.getId());
         }
         
         consultantToDelete.setIsActive(false);
         userRepository.save(consultantToDelete);
         
-        log.info("✅ 상담사 삭제 및 이전 완료: 삭제된 상담사={}, 이전 대상 상담사={}, 이전된 매칭 수={}, 이전된 스케줄 수={}", 
-                consultantToDelete.getName(), transferToConsultant.getName(), 
+        log.info("✅ 상담사 삭제 및 이전 완료: 이전된 매칭 수={}, 이전된 스케줄 수={}", 
                 activeMappings.size(), futureSchedules.size());
     }
 
@@ -7915,9 +7911,8 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
                 User consultant = schedule.getConsultantId() != null
                     ? userRepository.findByTenantIdAndId(tenantId, schedule.getConsultantId()).orElse(null)
                     : null;
-                log.warn("📅 예정 스케줄: ID={}, 날짜={}, 시간={}-{}, 상담사={} (활성:{})",
+                log.warn("📅 예정 스케줄: ID={}, 날짜={}, 시간={}-{} (활성:{})",
                     schedule.getId(), schedule.getDate(), schedule.getStartTime(), schedule.getEndTime(),
-                    consultant != null ? consultant.getName() : "알 수 없음",
                     consultant != null ? consultant.getIsActive() : "알 수 없음");
             }
 
@@ -7940,9 +7935,8 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
                     ? userRepository.findByTenantIdAndId(tenantId, schedule.getConsultantId()).orElse(null)
                     : null;
                 
-                log.info("📅 내담자 삭제로 인한 스케줄 취소: ID={}, 날짜={}, 상담사={} (활성:{})", 
+                log.info("📅 내담자 삭제로 인한 스케줄 취소: ID={}, 날짜={} (활성:{})", 
                     schedule.getId(), schedule.getDate(), 
-                    consultant != null ? consultant.getName() : "알 수 없음",
                     consultant != null ? consultant.getIsActive() : "알 수 없음");
                 
                 // ⚠️ 표준화 2025-12-05: 하드코딩된 상태값을 공통코드에서 동적 조회하세요. CommonCodeService 사용
@@ -7963,8 +7957,8 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         clientStatsService.evictTenantClientsWithStatsListCache(tenantId);
         clientStatsService.evictClientStatsCache(tenantId, id);
 
-        log.info("✅ 내담자 강제 종료 완료 (DELETED_BY_ADMIN, 7일 윈도우 진입): ID={}, 이름={}, 취소된 스케줄={}개",
-                id, client.getName(), cancelledScheduleCount);
+        log.info("✅ 내담자 강제 종료 완료 (DELETED_BY_ADMIN, 7일 윈도우 진입): ID={}, 취소된 스케줄={}개",
+                id, cancelledScheduleCount);
     }
 
     @Override
@@ -8027,8 +8021,8 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         String resolvedReason = resolveAdminReason(reason, "ADMIN_FORCED_DELETE_STAFF");
         userLifecycleService.transitionTo(id, LifecycleState.DELETED_BY_ADMIN, actor, resolvedReason);
 
-        log.info("✅ 스태프 강제 종료 완료 (DELETED_BY_ADMIN, 7일 윈도우 진입): ID={}, role={}, name={}",
-                id, targetRole, staff.getName());
+        log.info("✅ 스태프 강제 종료 완료 (DELETED_BY_ADMIN, 7일 윈도우 진입): ID={}, role={}",
+                id, targetRole);
     }
 
     /**
@@ -8367,9 +8361,8 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
             refundCompletedNotice.run();
         }
         
-        log.info("✅ 매칭 강제 종료(취소) 완료: ID={}, status={}, paymentStatus={}, 환불 회기={}, 환불 금액={}, 상담사={}, 내담자={}", 
-                id, mapping.getStatus(), mapping.getPaymentStatus(), refundedSessions, refundAmount,
-                mapping.getConsultant().getName(), mapping.getClient().getName());
+        log.info("✅ 매칭 강제 종료(취소) 완료: ID={}, status={}, paymentStatus={}, 환불 회기={}, 환불 금액={}", 
+                id, mapping.getStatus(), mapping.getPaymentStatus(), refundedSessions, refundAmount);
     }
 
     /**
@@ -8571,12 +8564,10 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
 
         mappingRepository.save(mapping);
 
-        log.info("✅ R4 결제 대기 매칭 취소 완료: MappingID={}, status={}, 취소 일정={}건, 상담사={}, 내담자={}",
+        log.info("✅ R4 결제 대기 매칭 취소 완료: MappingID={}, status={}, 취소 일정={}건",
                 mappingId,
                 mapping.getStatus(),
-                cancelledScheduleCount,
-                mapping.getConsultant() != null ? mapping.getConsultant().getName() : null,
-                mapping.getClient() != null ? mapping.getClient().getName() : null);
+                cancelledScheduleCount);
     }
 
     /**
@@ -9043,9 +9034,8 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
             partialRefundNotice.run();
         }
         
-        log.info("✅ 부분 환불 완료: ID={}, 환불회기={}, 환불금액={}, 남은회기={}, 총회기={}, 상담사={}, 내담자={}", 
-                id, refundSessions, refundAmount, mapping.getRemainingSessions(), mapping.getTotalSessions(),
-                mapping.getConsultant().getName(), mapping.getClient().getName());
+        log.info("✅ 부분 환불 완료: ID={}, 환불회기={}, 환불금액={}, 남은회기={}, 총회기={}", 
+                id, refundSessions, refundAmount, mapping.getRemainingSessions(), mapping.getTotalSessions());
     }
 
     @Override
@@ -10354,13 +10344,13 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
                 for (ConsultantClientMapping mapping : mappings) {
                     if (mapping.getConsultant() != null) {
                         decryptUserPersonalData(mapping.getConsultant());
-                        log.info("🔐 상담사 정보 복호화 완료: ID={}, 이름={}", 
-                            mapping.getConsultant().getId(), mapping.getConsultant().getName());
+                        log.info("🔐 상담사 정보 복호화 완료: ID={}", 
+                            mapping.getConsultant().getId());
                     }
                     if (mapping.getClient() != null) {
                         decryptUserPersonalData(mapping.getClient());
-                        log.info("🔐 내담자 정보 복호화 완료: ID={}, 이름={}", 
-                            mapping.getClient().getId(), mapping.getClient().getName());
+                        log.info("🔐 내담자 정보 복호화 완료: ID={}", 
+                            mapping.getClient().getId());
                     }
                 }
                 
@@ -10491,10 +10481,8 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         
         ConsultantClientMapping savedMapping = mappingRepository.save(newMapping);
         
-        log.info("상담사 변경 완료: 새 매칭 ID={}, 내담자={}, 새 상담사={}", 
-                savedMapping.getId(), 
-                currentMapping.getClient().getName(), 
-                newConsultant.getName());
+        log.info("상담사 변경 완료: 새 매칭 ID={}", 
+                savedMapping.getId());
         
         Hibernate.initialize(savedMapping.getConsultant());
         Hibernate.initialize(savedMapping.getClient());
@@ -11982,9 +11970,7 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
                 List<ConsultantClientMapping> mappings = entry.getValue();
                 
                 if (mappings.size() > 1) {
-                    log.info("🔍 중복 매칭 발견: 상담사={}, 내담자={}, 개수={}", 
-                        mappings.get(0).getConsultant().getName(),
-                        mappings.get(0).getClient().getName(),
+                    log.info("🔍 중복 매칭 발견: 개수={}", 
                         mappings.size());
                     
                     ConsultantClientMapping primaryMapping = mappings.stream()
@@ -12018,9 +12004,7 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
                         deletedCount++;
                     }
                     
-                    log.info("✅ 중복 매칭 통합 완료: 상담사={}, 내담자={}, 통합된 회기수={}", 
-                        primaryMapping.getConsultant().getName(),
-                        primaryMapping.getClient().getName(),
+                    log.info("✅ 중복 매칭 통합 완료: 통합된 회기수={}", 
                         totalSessions);
                 }
             }
@@ -12135,8 +12119,8 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
                 Map<String, Double> vacationDaysByType = getVacationDaysByType(consultant.getId(), startDate, endDate);
                 consultantData.put("vacationDaysByType", vacationDaysByType);
                 
-                log.info("🏖️ 상담사 {} 휴가 통계: 총 {}일, 유형별 개수={}, 유형별 일수={}", 
-                    consultant.getName(), vacationCount, vacationByType, vacationDaysByType);
+                log.info("🏖️ 상담사 ID {} 휴가 통계: 총 {}일, 유형별 개수={}, 유형별 일수={}", 
+                    consultant.getId(), vacationCount, vacationByType, vacationDaysByType);
                 
                 LocalDate lastVacationDate = getLastVacationDate(consultant.getId());
                 consultantData.put("lastVacationDate", lastVacationDate != null ? lastVacationDate.toString() : null);
@@ -12722,8 +12706,8 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         }
         
         User consultant = consultantOpt.get();
-        log.info("🔍 찾은 상담사 정보 - ID: {}, 이름: {}, 역할: {}, 브랜치코드: {}", 
-                consultant.getId(), consultant.getName(), consultant.getRole(), consultant.getBranchCode());
+        log.info("🔍 찾은 상담사 정보 - ID: {}, 역할: {}, 브랜치코드: {}", 
+                consultant.getId(), consultant.getRole(), consultant.getBranchCode());
         
         List<ConsultantClientMapping> allMappings = mappingRepository.findByConsultantId(tenantId, consultant.getId());
         List<ConsultantClientMapping> mappings = allMappings.stream()

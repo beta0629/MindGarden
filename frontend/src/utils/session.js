@@ -384,7 +384,7 @@ export const logSessionInfo = () => {
     const expiryTime = storage.get(SESSION_KEYS.SESSION_EXPIRY);
     
     console.log('=== 세션 정보 ===');
-    console.log('사용자:', user);
+    console.log('사용자 ID:', user?.id);
     console.log('토큰 존재:', !!token);
     console.log('로그인 시간:', loginTime ? new Date(loginTime).toLocaleString() : '없음');
     console.log('만료 시간:', expiryTime ? new Date(expiryTime).toLocaleString() : '없음');

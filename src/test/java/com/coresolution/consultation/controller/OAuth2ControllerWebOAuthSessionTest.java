@@ -50,6 +50,8 @@ import org.springframework.core.env.Environment;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpSession;
+import com.coresolution.core.security.OAuthStateSigner;
+import org.mockito.Spy;
 
 /**
  * 웹 OAuth 성공 경로에서 {@code user_sessions}({@link UserSessionService#createSession}) 생성을 검증한다.
@@ -100,6 +102,10 @@ class OAuth2ControllerWebOAuthSessionTest {
     private OAuthWebSessionExchangeCodeService oauthWebSessionExchangeCodeService;
 
     private final MeterRegistry meterRegistry = new SimpleMeterRegistry();
+
+    @Spy
+    private OAuthStateSigner oauthStateSigner =
+            new OAuthStateSigner("unit-test-jwt-secret-for-oauth-state-minimum-32-chars");
 
     @InjectMocks
     private OAuth2Controller controller;

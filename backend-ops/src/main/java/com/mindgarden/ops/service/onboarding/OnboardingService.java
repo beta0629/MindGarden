@@ -445,8 +445,8 @@ public class OnboardingService {
                 if (adminEmail != null && !adminEmail.isBlank()) {
                     try {
                         adminPasswordHash = resolveAdminPasswordHash(request.getChecklistJson());
-                        log.info("✅ 관리자 계정 정보 준비 완료 - email={}, hasPasswordHash={}",
-                                adminEmail, adminPasswordHash != null);
+                        log.info("✅ 관리자 계정 정보 준비 완료 - hasPasswordHash={}",
+                                adminPasswordHash != null);
                     } catch (Exception e) {
                         log.error("❌ 관리자 비밀번호 추출/해시 생성 중 예외 발생: {}", e.getMessage(), e);
                         adminPasswordHash = null;
@@ -483,8 +483,8 @@ public class OnboardingService {
                         throw new IllegalArgumentException("actorId가 null이거나 비어있습니다");
                     }
                     
-                    log.info("[OnboardingService] 프로시저 호출 준비 - tenantId={}, tenantName={}, businessType={}, actorId={}, adminEmail={}, hasPasswordHash={}", 
-                        tenantIdValue, request.getTenantName(), businessType, actorId, adminEmail, adminPasswordHash != null);
+                    log.info("[OnboardingService] 프로시저 호출 준비 - tenantId={}, tenantName={}, businessType={}, actorId={}, hasPasswordHash={}", 
+                        tenantIdValue, request.getTenantName(), businessType, actorId, adminPasswordHash != null);
                     
                     // 4. 프로시저 호출 준비
                     cs = connection.prepareCall(
@@ -758,10 +758,10 @@ public class OnboardingService {
                 if (extractedPassword != null && !extractedPassword.isEmpty()) {
                     if (extractedPassword.length() < OnboardingTemporaryPasswordGenerator.MIN_LENGTH
                             || extractedPassword.length() > OnboardingTemporaryPasswordGenerator.MAX_LENGTH) {
-                        log.warn("추출된 관리자 비밀번호 길이가 정책 밖입니다. length={}", extractedPassword.length());
+                        log.warn("추출된 관리자 비밀번호 길이가 정책 밖입니다.");
                         return null;
                     }
-                    log.info("체크리스트에서 adminPassword 추출 성공. length={}", extractedPassword.length());
+                    log.info("체크리스트에서 adminPassword 추출 성공.");
                     return extractedPassword;
                 }
                 log.warn("체크리스트 JSON의 adminPassword 값이 비어 있습니다.");

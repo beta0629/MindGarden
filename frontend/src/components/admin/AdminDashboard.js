@@ -266,7 +266,7 @@ const AdminDashboard = ({ user: propUser }) => {
                 provider: urlParams.get('provider') || 'UNKNOWN'
             };
             
-            console.log('✅ URL 파라미터에서 사용자 정보:', userInfo);
+            console.log('✅ URL 파라미터에서 사용자 정보 복원', { hasUserInfo: !!userInfo });
             
             sessionManager.setUser(userInfo, null);
             

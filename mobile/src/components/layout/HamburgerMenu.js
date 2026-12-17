@@ -23,7 +23,7 @@ const HamburgerMenu = ({ isOpen, onClose }) => {
   const getMenuItems = () => {
     if (!user?.role) {
       if (__DEV__) {
-        console.warn('🍔 햄버거 메뉴: user 또는 role이 없습니다', { user });
+        console.warn('🍔 햄버거 메뉴: user 또는 role이 없습니다', { hasUser: !!user });
       }
       return [];
     }

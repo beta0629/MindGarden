@@ -58,7 +58,7 @@ class NotificationService {
       if (fcmToken) {
         this.fcmToken = fcmToken;
         await AsyncStorage.setItem('fcm_token', fcmToken);
-        console.log('FCM 토큰 생성됨:', fcmToken);
+        console.log('FCM 토큰 생성됨');
         return fcmToken;
       }
 
@@ -363,7 +363,7 @@ class NotificationService {
    */
   setupTokenRefreshListener(userId) {
     const unsubscribe = messaging().onTokenRefresh(async (fcmToken) => {
-      console.log('FCM 토큰 갱신됨:', fcmToken);
+      console.log('FCM 토큰 갱신됨');
 
       this.fcmToken = fcmToken;
       await AsyncStorage.setItem('fcm_token', fcmToken);

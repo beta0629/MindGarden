@@ -20,7 +20,6 @@ import org.springframework.util.AntPathMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import com.coresolution.consultation.constant.SessionConstants;
-import com.coresolution.consultation.util.TokenLogMasking;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -177,8 +176,8 @@ public class SessionCookieRenewalFilter extends OncePerRequestFilter {
 
         session.setAttribute(SessionConstants.SESSION_COOKIE_LAST_RENEWED, Instant.now().getEpochSecond());
 
-        log.info("JSESSIONID 쿠키 Max-Age 슬라이딩 갱신: maxAge={}s, sessionId={}",
-                ttlSeconds, TokenLogMasking.maskForLog(session.getId()));
+        log.info("JSESSIONID 쿠키 Max-Age 슬라이딩 갱신: maxAge={}s, sessionId=***",
+                ttlSeconds);
         return true;
     }
 

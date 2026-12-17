@@ -35,6 +35,8 @@ import org.springframework.core.env.Environment;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpSession;
+import com.coresolution.core.security.OAuthStateSigner;
+import org.mockito.Spy;
 
 /**
  * OAuth2 세션 생성 경로가 {@link SessionTimeoutProperties} SSOT를 쓰는지 검증.
@@ -83,6 +85,10 @@ class OAuth2ControllerSessionTimeoutTest {
             oauthWebSessionExchangeCodeService;
 
     private final MeterRegistry meterRegistry = new SimpleMeterRegistry();
+
+    @Spy
+    private OAuthStateSigner oauthStateSigner =
+            new OAuthStateSigner("unit-test-jwt-secret-for-oauth-state-minimum-32-chars");
 
     @InjectMocks
     private OAuth2Controller controller;

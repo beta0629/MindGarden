@@ -230,7 +230,7 @@ class SessionManager {
       const storedUser = localStorage.getItem('userInfo');
       if (storedUser) {
         this.user = JSON.parse(storedUser);
-        console.log('✅ sessionManager 사용자 정보 복원:', this.user);
+        console.log('✅ sessionManager 사용자 정보 복원:', { userId: this.user?.id });
       }
     } catch (error) {
       console.error('❌ 사용자 정보 복원 실패:', error);
@@ -592,7 +592,7 @@ class SessionManager {
         if (!this._readPersistedLogoutServerOk()) {
           this._resetServerLogoutCycle({ clearPersisted: false });
         }
-        console.log('✅ 사용자 정보 로드 완료:', this.user);
+        console.log('✅ 사용자 정보 로드 완료:', { userId: this.user?.id });
 
         // 세션 정보(비활성 타임아웃·마지막 접근 시각 등) — idle 경고용으로 항상 동기화
         try {
@@ -613,7 +613,7 @@ class SessionManager {
             this.sessionInfo = normalizeSessionInfoForClient(sessionData);
             // storage 폴백 만료 시각도 함께 슬라이딩 (로그인 시각 기준 절대 4h 두 번째 시계 방지)
             syncStoredSessionExpiry(this.sessionInfo);
-            console.log('✅ 세션 정보도 로드 완료:', this.sessionInfo);
+            console.log('✅ 세션 정보도 로드 완료, 존재:', !!this.sessionInfo);
           }
         } catch (sessionError) {
           console.warn('⚠️ 세션 정보 로드 실패 (무시):', sessionError);
@@ -1118,7 +1118,7 @@ class SessionManager {
     }
 
     this.notifyListeners();
-    console.log('✅ sessionManager에 사용자 정보 설정:', user);
+    console.log('✅ sessionManager에 사용자 정보 설정:', { userId: user?.id });
     console.log('🔍 tenantId 확인:', user?.tenantId || '없음');
   }
 

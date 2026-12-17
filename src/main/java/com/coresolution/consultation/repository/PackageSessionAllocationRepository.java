@@ -1,0 +1,64 @@
+package com.coresolution.consultation.repository;
+
+import java.util.List;
+import java.util.Optional;
+
+import com.coresolution.consultation.entity.ConsultantClientMapping;
+import com.coresolution.consultation.entity.PackageSessionAllocation;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
+
+/**
+ * 패키지 회기 배분 저장소. 모든 조회는 tenant_id 로 거른다.
+ *
+ * @author CoreSolution
+ * @since 2026-12-16
+ */
+@Repository
+public interface PackageSessionAllocationRepository extends JpaRepository<PackageSessionAllocation, Long> {
+
+    List<PackageSessionAllocation> findByTenantIdAndMappingIdAndIsDeletedFalseOrderByIdAsc(
+            String tenantId, Long mappingId);
+
+    /** soft delete 행 포함 — UNIQUE 재사용용. */
+    List<PackageSessionAllocation> findByTenantIdAndMappingIdOrderByIdAsc(String tenantId, Long mappingId);
+
+    boolean existsByTenantIdAndMappingIdAndIsDeletedFalse(String tenantId, Long mappingId);
+
+    Optional<PackageSessionAllocation> findByTenantIdAndMappingIdAndConsultantIdAndIsDeletedFalse(
+            String tenantId, Long mappingId, Long consultantId);
+
+    /**
+     * 상담사·내담자 기준 유효 배분 (원 매핑이 같은 테넌트·지정 상태일 때만).
+     */
+    @Query("SELECT a FROM PackageSessionAllocation a, ConsultantClientMapping m "
+            + "WHERE a.mappingId = m.id "
+            + "AND a.tenantId = :tenantId AND m.tenantId = :tenantId "
+            + "AND a.isDeleted = false "
+            + "AND a.consultantId = :consultantId "
+            + "AND m.client.id = :clientId "
+            + "AND m.status IN :statuses "
+            + "ORDER BY a.mappingId ASC, a.id ASC")
+    List<PackageSessionAllocation> findActiveForConsultantAndClient(
+            @Param("tenantId") String tenantId,
+            @Param("consultantId") Long consultantId,
+            @Param("clientId") Long clientId,
+            @Param("statuses") List<ConsultantClientMapping.MappingStatus> statuses);
+
+    /**
+     * 상담사 기준 유효 배분 (일정 등록 내담자 선택용).
+     */
+    @Query("SELECT a FROM PackageSessionAllocation a, ConsultantClientMapping m "
+            + "WHERE a.mappingId = m.id "
+            + "AND a.tenantId = :tenantId AND m.tenantId = :tenantId "
+            + "AND a.isDeleted = false "
+            + "AND a.consultantId = :consultantId "
+            + "AND m.status IN :statuses "
+            + "ORDER BY a.mappingId ASC, a.id ASC")
+    List<PackageSessionAllocation> findActiveForConsultant(
+            @Param("tenantId") String tenantId,
+            @Param("consultantId") Long consultantId,
+            @Param("statuses") List<ConsultantClientMapping.MappingStatus> statuses);
+}

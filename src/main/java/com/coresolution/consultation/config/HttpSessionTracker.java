@@ -33,7 +33,7 @@ public class HttpSessionTracker implements HttpSessionListener {
         HttpSession session = event.getSession();
         if (session != null && session.getId() != null) {
             sessionsById.put(session.getId(), session);
-            log.debug("HttpSessionTracker: sessionCreated id={}", session.getId());
+            log.debug("HttpSessionTracker: sessionCreated id=***");
         }
     }
 
@@ -42,7 +42,7 @@ public class HttpSessionTracker implements HttpSessionListener {
         HttpSession session = event.getSession();
         if (session != null && session.getId() != null) {
             sessionsById.remove(session.getId());
-            log.debug("HttpSessionTracker: sessionDestroyed id={}", session.getId());
+            log.debug("HttpSessionTracker: sessionDestroyed id=***");
         }
     }
 
@@ -73,14 +73,14 @@ public class HttpSessionTracker implements HttpSessionListener {
         }
         try {
             session.invalidate();
-            log.info("🔓 HttpSessionTracker: invalidate 완료 sessionId={}", sessionId);
+            log.info("🔓 HttpSessionTracker: invalidate 완료 sessionId=***");
             return true;
         } catch (IllegalStateException e) {
-            log.debug("HttpSessionTracker: 이미 무효화된 세션 sessionId={}", sessionId);
+            log.debug("HttpSessionTracker: 이미 무효화된 세션 sessionId=***");
             return true;
         } catch (Exception e) {
-            log.warn("HttpSessionTracker: invalidate 실패 sessionId={}, error={}",
-                sessionId, e.getMessage());
+            log.warn("HttpSessionTracker: invalidate 실패 sessionId=***, error={}",
+                e.getMessage());
             return false;
         }
     }

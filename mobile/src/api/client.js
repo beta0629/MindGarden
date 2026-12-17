@@ -100,8 +100,6 @@ apiClient.interceptors.response.use(
         errorCode: error.code,
         hasResponse: !!error.response,
         hasRequest: !!error.request,
-        responseData: error.response?.data,
-        requestHeaders: error.config?.headers,
       });
 
       if (error.code === 'ECONNREFUSED' || error.code === 'ENOTFOUND') {

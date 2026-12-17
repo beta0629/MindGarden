@@ -69,7 +69,7 @@ const QuickActionsWidget = ({ widget, user }) => {
 
   // 상담사 신청 성공 핸들러
   const handleConsultantApplicationSuccess = async(result) => {
-    console.log('상담사 신청 성공:', result);
+    console.log('상담사 신청 성공');
     setShowConsultantApplicationModal(false);
     try {
       await checkSession(true);

@@ -701,7 +701,7 @@ public class ConsultantServiceImpl extends BaseTenantEntityServiceImpl<Consultan
         
         Consultant consultant = requireConsultantInCurrentTenant(consultantId);
         
-        log.debug("상담사 정보 확인: consultantId={}, name={}", consultant.getId(), consultant.getName());
+        log.debug("상담사 정보 확인: consultantId={}", consultant.getId());
         
         return updateData;
     }
@@ -730,7 +730,7 @@ public class ConsultantServiceImpl extends BaseTenantEntityServiceImpl<Consultan
         
         Consultant consultant = requireConsultantInCurrentTenant(consultantId);
         
-        log.debug("상담사 정보 확인: consultantId={}, name={}", consultant.getId(), consultant.getName());
+        log.debug("상담사 정보 확인: consultantId={}", consultant.getId());
         
         if (startDate.isAfter(endDate)) {
             throw new IllegalArgumentException("시작일은 종료일보다 빨라야 합니다.");
@@ -759,7 +759,7 @@ public class ConsultantServiceImpl extends BaseTenantEntityServiceImpl<Consultan
         
         Consultant consultant = requireConsultantInCurrentTenant(consultantId);
         
-        log.debug("상담사 정보 확인: consultantId={}, name={}", consultant.getId(), consultant.getName());
+        log.debug("상담사 정보 확인: consultantId={}", consultant.getId());
         
         if (startDate.isAfter(endDate)) {
             throw new IllegalArgumentException("시작일은 종료일보다 빨라야 합니다.");
@@ -786,7 +786,7 @@ public class ConsultantServiceImpl extends BaseTenantEntityServiceImpl<Consultan
         
         Consultant consultant = requireConsultantInCurrentTenant(consultantId);
         
-        log.debug("상담사 정보 확인: consultantId={}, name={}", consultant.getId(), consultant.getName());
+        log.debug("상담사 정보 확인: consultantId={}", consultant.getId());
         
         Map<String, Object> analysis = new HashMap<>();
         analysis.put("averageRating", consultant.getAverageRating());
@@ -830,7 +830,7 @@ public class ConsultantServiceImpl extends BaseTenantEntityServiceImpl<Consultan
         
         Consultant consultant = requireConsultantInCurrentTenant(consultantId);
         
-        log.debug("상담사 정보 확인: consultantId={}, name={}", consultant.getId(), consultant.getName());
+        log.debug("상담사 정보 확인: consultantId={}", consultant.getId());
         
         log.info("자격증이 업데이트되었습니다: {}건", certifications != null ? certifications.size() : 0);
     }
@@ -867,7 +867,7 @@ public class ConsultantServiceImpl extends BaseTenantEntityServiceImpl<Consultan
         
         Consultant consultant = requireConsultantInCurrentTenant(consultantId);
         
-        log.debug("상담사 정보 확인: consultantId={}, name={}", consultant.getId(), consultant.getName());
+        log.debug("상담사 정보 확인: consultantId={}", consultant.getId());
         
         if (startDate.isAfter(endDate)) {
             throw new IllegalArgumentException("휴가 시작일은 종료일보다 빨라야 합니다.");
@@ -882,7 +882,7 @@ public class ConsultantServiceImpl extends BaseTenantEntityServiceImpl<Consultan
         
         Consultant consultant = requireConsultantInCurrentTenant(consultantId);
         
-        log.debug("상담사 정보 확인: consultantId={}, name={}", consultant.getId(), consultant.getName());
+        log.debug("상담사 정보 확인: consultantId={}", consultant.getId());
         
         log.info("휴가가 취소되었습니다: vacationId={}", vacationId);
     }

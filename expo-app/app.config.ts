@@ -10,6 +10,8 @@ const appCfgColors = require('./src/theme/tokensAppConfig.cjs') as {
 const withAndroidKakaoMaven = require('./plugins/withAndroidKakaoMaven');
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const withDisableBootCompletedForRestrictedFgs = require('./plugins/withDisableBootCompletedForRestrictedFgs');
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const withNaverNativeClientSecret = require('./plugins/withNaverNativeClientSecret');
 
 const pkg = require('./package.json') as { version: string };
 
@@ -18,50 +20,52 @@ const releaseManifest = require('./releases/manifest.json') as {
 };
 
 /**
- * 카카오 네이티브 앱 키 — `mobile/ios/MindGardenMobile/Info.plist` 의 KAKAO_APP_KEY 와 동일 폴백.
- * 릴리스 APK에서 env 미주입 시 Android 플러그인이 `KAKAO_APP_KEY_HERE` 로 들어가 로그인 실패하는 것을 막는다.
+ * 카카오 네이티브 앱 키 — 빌드 env `KAKAO_APP_KEY` 에서만 읽는다(코드 폴백 없음).
+ * 비었거나 플레이스홀더면 '' 를 돌려주고 `warnIfSocialLoginEnvMissing` 가 누락을 알린다
+ * (카카오 로그인은 키가 주입된 빌드에서만 동작).
  */
-const KAKAO_DEV_NATIVE_APP_KEY = 'dc936dc99531bf6085bdfab781ad2096';
-
 function resolveKakaoAppKeyForNative(): string {
   const k = process.env.KAKAO_APP_KEY?.trim();
   if (k && k !== 'KAKAO_APP_KEY_HERE') {
     return k;
   }
-  return KAKAO_DEV_NATIVE_APP_KEY;
+  return '';
 }
 
 /**
- * 네이버 네이티브 플러그인·iOS Plist·`extra`·JS 초기화가 동일 값을 쓰도록 단일 해석.
- * EXPO_PUBLIC_* → NAVER_* 순. Client Secret 은 저장소에 폴백을 두지 않는다(EAS 시크릿·로컬 .env 로만 주입).
+ * 네이버 Client ID 단일 해석(공개 값) — 네이티브 플러그인·iOS Plist·`extra`·JS 초기화 공용.
+ * 빌드 env `EXPO_PUBLIC_NAVER_CLIENT_ID` → `NAVER_CLIENT_ID` 순으로만 읽고 코드 폴백은 없다.
+ * 비면 '' — `AuthService.initializeNaverSDK` 가 consumerKey 없음으로 초기화를 건너뛴다.
+ * Client Secret 은 여기서 해석하지 않는다: `plugins/withNaverNativeClientSecret` 가 prebuild 시
+ * 빌드 env `NAVER_CLIENT_SECRET` 를 네이티브 리소스(Android strings / iOS Info.plist)에만 쓴다.
+ * (public config·`extra`·JS 번들에 secret 이 들어가지 않도록)
  */
-const NAVER_DEV_CLIENT_ID = 'vTKNlxYKIfo1uCCXaDfk';
-
 function resolveNaverClientIdForNative(): string {
-  return (
-    process.env.EXPO_PUBLIC_NAVER_CLIENT_ID?.trim() ||
-    process.env.NAVER_CLIENT_ID?.trim() ||
-    NAVER_DEV_CLIENT_ID
-  );
+  const id =
+    process.env.EXPO_PUBLIC_NAVER_CLIENT_ID?.trim() || process.env.NAVER_CLIENT_ID?.trim() || '';
+  return id === 'NAVER_CLIENT_ID_HERE' ? '' : id;
 }
 
-function resolveNaverClientSecretForNative(): string {
-  return (
-    process.env.EXPO_PUBLIC_NAVER_CLIENT_SECRET?.trim() ||
-    process.env.NAVER_CLIENT_SECRET?.trim() ||
-    ''
-  );
-}
-
-/** EAS 빌드 로그에서 카카오·네이버 키 누락을 한 번에 알림 (빌드는 계속 진행) */
-function warnIfSocialLoginEnvMissingForEasBuild(): void {
-  if (process.env.EAS_BUILD !== 'true') {
-    return;
-  }
+/**
+ * 카카오·네이버 소셜 로그인 키 누락 알림 (빌드는 계속 진행 — 해당 소셜 로그인만 비활성).
+ * 코드 폴백이 없으므로 로컬·EAS 모두에서 앱 키 누락을 경고한다. 네이버 secret 등 빌드 전용 항목은 EAS 빌드에서만 본다.
+ */
+function warnIfSocialLoginEnvMissing(): void {
+  const isEasBuild = process.env.EAS_BUILD === 'true';
   const issues: string[] = [];
-  const kakaoEnv = process.env.KAKAO_APP_KEY?.trim();
-  if (kakaoEnv === 'KAKAO_APP_KEY_HERE') {
+  if (!resolveKakaoAppKeyForNative()) {
     issues.push('KAKAO_APP_KEY');
+  }
+  if (!isEasBuild) {
+    if (!resolveNaverClientIdForNative()) {
+      issues.push('EXPO_PUBLIC_NAVER_CLIENT_ID 또는 NAVER_CLIENT_ID');
+    }
+    if (issues.length > 0) {
+      console.warn(
+        `[app.config] 소셜 로그인 키 env 누락 → ${issues.join(', ')}. 코드 폴백이 없어 해당 소셜 로그인은 비활성입니다. expo-app/.env 를 채우세요(README "소셜 로그인·네이티브 키").`,
+      );
+    }
+    return;
   }
   const naverId = process.env.NAVER_CLIENT_ID?.trim();
   const naverSecret = process.env.NAVER_CLIENT_SECRET?.trim();
@@ -72,12 +76,13 @@ function warnIfSocialLoginEnvMissingForEasBuild(): void {
     issues.push('NAVER_CLIENT_SECRET');
   }
   const pubId = process.env.EXPO_PUBLIC_NAVER_CLIENT_ID?.trim();
-  const pubSecret = process.env.EXPO_PUBLIC_NAVER_CLIENT_SECRET?.trim();
   if (!pubId) {
     issues.push('EXPO_PUBLIC_NAVER_CLIENT_ID');
   }
-  if (!pubSecret) {
-    issues.push('EXPO_PUBLIC_NAVER_CLIENT_SECRET');
+  if (process.env.EXPO_PUBLIC_NAVER_CLIENT_SECRET?.trim()) {
+    console.warn(
+      '[app.config] EXPO_PUBLIC_NAVER_CLIENT_SECRET 는 더 이상 사용하지 않습니다(JS 번들 노출 방지). EAS env 에서 삭제하고 NAVER_CLIENT_SECRET(빌드 전용)만 두세요.',
+    );
   }
   if (issues.length > 0) {
     console.warn(
@@ -275,7 +280,7 @@ function resolveGoogleSignInPluginEntries(googleIosReversedClientId?: string) {
 const ANDROID_PACKAGE_ID = 'com.mindgardenmobile';
 
 export default ({ config }: ConfigContext): ExpoConfig => {
-  warnIfSocialLoginEnvMissingForEasBuild();
+  warnIfSocialLoginEnvMissing();
   warnIfGoogleClientIdMissingForEasContext();
   const apiBaseUrl = resolveApiBaseUrlExtra();
   const easProjectId = resolveEasProjectId();
@@ -374,7 +379,6 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       {
         urlScheme: 'naverMindGardenMobileApp',
         consumerKey: resolveNaverClientIdForNative(),
-        consumerSecret: resolveNaverClientSecretForNative(),
         appName: 'MindGardenMobileApp',
       },
     ],
@@ -402,6 +406,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
      */
     ...googleSignInPluginEntries,
     withAndroidKakaoMaven,
+    /** 네이버 Client Secret — 빌드 env → 네이티브 리소스에만 주입(JS·public config 미포함) */
+    withNaverNativeClientSecret,
     /**
      * Play Console Android 15+ FGS + BOOT_COMPLETED 공존 경고 완화.
      * expo-notifications / expo-task-manager 플러그인 이후·배열 끝에서 매니페스트 수정.
@@ -472,7 +478,6 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         NSCalendarsUsageDescription: '상담 일정을 기기 캘린더에 추가하기 위해 접근이 필요합니다.',
         KAKAO_APP_KEY: resolveKakaoAppKeyForNative(),
         NAVER_CLIENT_ID: resolveNaverClientIdForNative(),
-        NAVER_CLIENT_SECRET: resolveNaverClientSecretForNative(),
         NAVER_APP_NAME: 'MindGardenMobileApp',
         /**
          * Google OAuth iOS URL scheme 은 `@react-native-google-signin/google-signin` Expo plugin
@@ -547,7 +552,6 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       sessionExtensionCatalog: process.env.EXPO_PUBLIC_SESSION_EXTENSION_CATALOG_JSON ?? '',
       /** 릴리스 번들에서 `process.env.EXPO_PUBLIC_*` 가 비어도 네이버 SDK JS 초기화가 되도록 */
       naverClientId: resolveNaverClientIdForNative(),
-      naverClientSecret: resolveNaverClientSecretForNative(),
       /** 카카오 네이티브 키(디버깅·원격 설정용) — SDK는 플러그인 주입 값 사용 */
       kakaoNativeAppKey: resolveKakaoAppKeyForNative(),
       /** EXPO_PUBLIC_SOCIAL_LOGIN_DEBUG=1 이면 릴리스·프리뷰에서도 AuthService 소셜 로그인 구조화 진단 로그가 켜집니다(adb logcat / Metro에서 `[AuthService][social-login]` 필터). */
@@ -555,7 +559,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       /**
        * Google OAuth 2.0 Client IDs — `@react-native-google-signin/google-signin` Native SDK
        * (Build #16, 2026-06-10) 가 다음을 사용:
-       *  - `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`     : OAuth 2.0 Web Client (idToken `aud` 검증 + BE allowedAudiences)
+       *  - `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`     : OAuth 2.0 Web Client (idToken `aud` — BE 는 이 값이 서버 `GOOGLE_CLIENT_ID` 와 같다고 가정하고 대조)
        *  - `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`     : OAuth 2.0 iOS Client (Bundle ID `com.mindgarden.MindGardenMobile`)
        *  - `EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID` : OAuth 2.0 Android Client (Package `com.mindgardenmobile` + SHA-1)
        *

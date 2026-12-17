@@ -36,7 +36,7 @@ const SessionUserProfile = ({ onProfileClick, showRole = true }) => {
   }, [sessionUser?.role]);
   
   // 디버깅: 세션 데이터 확인
-  console.log('🔍 SessionUserProfile - 세션 데이터:', sessionUser);
+  console.log('🔍 SessionUserProfile - 세션 데이터 존재:', { hasSessionUser: !!sessionUser, userId: sessionUser?.id });
   
   // 프로필 이미지 우선순위: 사용자 업로드 > 소셜 > 기본 아이콘
   const getProfileImageUrl = () => {

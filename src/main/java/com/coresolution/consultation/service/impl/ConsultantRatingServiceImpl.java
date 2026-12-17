@@ -120,8 +120,8 @@ public class ConsultantRatingServiceImpl implements ConsultantRatingService {
                 log.error("❌ 평점 등록시 실시간 통계 업데이트 실패: {}", e.getMessage(), e);
             }
 
-            log.info("✅ 상담사 평가 등록 완료: ID={}, 상담사={}, 하트점수={}", 
-                savedRating.getId(), consultant.getName(), heartScore);
+            log.info("✅ 상담사 평가 등록 완료: ID={}, 하트점수={}", 
+                savedRating.getId(), heartScore);
 
             return savedRating;
 

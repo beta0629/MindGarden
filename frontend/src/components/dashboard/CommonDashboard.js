@@ -83,7 +83,6 @@ const CommonDashboard = ({ user: propUser }) => {
         userRole: USER_ROLES.CLIENT
       });
       
-      console.log('📅 스케줄 응답:', scheduleResponse);
       
       let schedules = [];
       // apiGet unwrap → schedules 배열/래핑 객체 직접 수용
@@ -114,7 +113,7 @@ const CommonDashboard = ({ user: propUser }) => {
           return isToday;
         });
         
-        console.log('📅 오늘의 상담 결과 (내담자):', todaySchedules);
+        console.log('📅 오늘의 상담 결과 (내담자) 건수:', Array.isArray(todaySchedules) ? todaySchedules.length : 0);
         
         const weeklySchedules = schedules.filter(schedule => {
           const scheduleDate = new Date(schedule.date);
@@ -235,7 +234,7 @@ const CommonDashboard = ({ user: propUser }) => {
         userRole: USER_ROLES.CONSULTANT
       });
       
-      console.log('📅 상담사 스케줄 응답:', scheduleResponse);
+      console.log('📅 상담사 스케줄 응답 수신');
       
       // apiGet unwrap → schedules 배열/래핑 객체 직접 수용
       if (hasApiGetPayload(scheduleResponse)) {
@@ -266,7 +265,7 @@ const CommonDashboard = ({ user: propUser }) => {
           return isToday;
         });
         
-        console.log('📅 오늘의 상담 결과 (상담사):', todaySchedules);
+        console.log('📅 오늘의 상담 결과 (상담사) 건수:', Array.isArray(todaySchedules) ? todaySchedules.length : 0);
         
         const weeklySchedules = schedules.filter(schedule => {
           const scheduleDate = new Date(schedule.date);
@@ -312,7 +311,6 @@ const CommonDashboard = ({ user: propUser }) => {
         
         recentSchedules.forEach(schedule => {
           if (!schedule.date || !schedule.startTime || !schedule.endTime) {
-            console.warn('⚠️ 유효하지 않은 스케줄 데이터:', schedule);
             return;
           }
           
@@ -388,7 +386,7 @@ const CommonDashboard = ({ user: propUser }) => {
           userRole: USER_ROLES.CONSULTANT
         });
         
-        console.log('📊 상담사 통계 응답:', statsResponse);
+        console.log('📊 상담사 통계 응답 수신');
         
         const statsPayload = resolveApiObjectData(statsResponse)
           || (hasApiGetPayload(statsResponse) ? statsResponse : null);
@@ -398,7 +396,7 @@ const CommonDashboard = ({ user: propUser }) => {
             rating: statsPayload.averageRating || 0
           }));
           
-          console.log('✅ 상담사 통계 로드 완료:', statsPayload);
+          console.log('✅ 상담사 통계 로드 완료');
         }
       } catch (statsError) {
         console.warn('⚠️ 상담사 통계 로드 실패, 기본값 사용:', statsError);
@@ -543,8 +541,8 @@ const CommonDashboard = ({ user: propUser }) => {
           if (!currentUser || !currentUser.role) {
             console.log('⏳ 사용자 정보 없음, 1초 대기 후 재확인...');
             console.log('👤 propUser:', propUser);
-            console.log('👤 sessionUser:', sessionUser);
-            console.log('👤 sessionManager 사용자:', currentUser);
+            console.log('👤 sessionUser 존재:', !!sessionUser);
+            console.log('👤 sessionManager 사용자 존재:', !!currentUser);
             
             if (window.delayedSessionCheckExecuted) {
               console.log('🔄 지연된 세션 확인 이미 실행됨, 스킵');
@@ -569,11 +567,11 @@ const CommonDashboard = ({ user: propUser }) => {
                
                if (response.ok) {
                  const result = await response.json();
-                 console.log('📋 지연된 세션 확인 응답 데이터:', result);
+                 console.log('📋 지연된 세션 확인 응답 데이터');
                  
                  if ((result.success && result.user) || (result.role && result.name)) {
                    const userData = result.success ? result.user : result;
-                   console.log('✅ 지연된 세션 확인 성공, 사용자 정보 로드:', userData);
+                   console.log('✅ 지연된 세션 확인 성공, 사용자 정보 로드:', { userId: userData?.id, role: userData?.role });
                    
                    setUser(userData);
                    console.log('✅ 사용자 정보 설정 완료, 페이지 리로드 없이 계속 진행');
@@ -607,8 +605,8 @@ const CommonDashboard = ({ user: propUser }) => {
         const dashboardUser = currentUser;
         
         console.log('👤 propUser:', propUser);
-        console.log('👤 dashboardUser:', dashboardUser);
-        console.log('👤 sessionUser:', sessionUser);
+        console.log('👤 dashboardUser 존재:', !!dashboardUser);
+        console.log('👤 sessionUser 존재:', !!sessionUser);
         console.log('🔐 로그인 상태:', isLoggedIn);
         console.log('⏳ 세션 로딩 상태:', sessionLoading);
         
@@ -618,11 +616,11 @@ const CommonDashboard = ({ user: propUser }) => {
         }
         
         if (dashboardUser && dashboardUser.role) {
-          console.log('👤 현재 사용자 role:', dashboardUser.role, '이름:', dashboardUser.name || dashboardUser.nickname || dashboardUser.userId);
+          console.log('👤 현재 사용자 role:', dashboardUser.role, 'userId:', dashboardUser.id);
         }
         
         if (isMounted) {
-          console.log('✅ 사용자 정보 설정:', dashboardUser);
+          console.log('✅ 사용자 정보 설정:', { userId: dashboardUser.id, role: dashboardUser.role });
           setUser(dashboardUser);
         }
         

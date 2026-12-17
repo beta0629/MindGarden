@@ -367,6 +367,8 @@ export type DuplicateLoginRetryOutcome =
   | { kind: 'error'; message: string };
 
 let naverInitialized = false;
+/** 빈 값 = 네이티브(빌드 주입) Client Secret 사용. patches/@react-native-seoul+naver-login 와 계약. */
+const NAVER_NATIVE_HELD_CONSUMER_SECRET = '';
 
 const AUTH_SERVICE_SOCIAL_LOGIN_LOG_PREFIX = '[AuthService][social-login]';
 
@@ -832,26 +834,32 @@ function readSignupErrorMessage(err: unknown): string {
   return '회원가입 요청에 실패했습니다.';
 }
 
+/**
+ * 네이버 SDK 초기화 — JS 는 Client ID(공개 값)만 전달한다.
+ *
+ * <p>Client Secret 은 JS·`extra`·번들에 두지 않는다. 빈 문자열을 넘기면 패치된
+ * `@react-native-seoul/naver-login` 네이티브 모듈이 빌드 시 주입된 네이티브 값
+ * (Android `naver_client_secret` 문자열 리소스 / iOS Info.plist `NAVER_CLIENT_SECRET`)을 사용한다.
+ * 주입은 `plugins/withNaverNativeClientSecret` 가 담당한다.</p>
+ */
 const initializeNaverSDK = () => {
   if (naverInitialized) return;
   if (NativeModules.RNNaverLogin == null) {
     return;
   }
 
-  const extra = Constants.expoConfig?.extra as
-    | { naverClientId?: string; naverClientSecret?: string }
-    | undefined;
+  const extra = Constants.expoConfig?.extra as { naverClientId?: string } | undefined;
   const consumerKey = (
     extra?.naverClientId ??
     process.env.EXPO_PUBLIC_NAVER_CLIENT_ID ??
     ''
   ).trim();
-  const consumerSecret = (
-    extra?.naverClientSecret ??
-    process.env.EXPO_PUBLIC_NAVER_CLIENT_SECRET ??
-    ''
-  ).trim();
   const appName = 'MindGardenMobileApp';
+
+  if (!consumerKey) {
+    console.warn('[AuthService] 네이버 SDK: consumerKey 비어 있음 — app.config extra 확인');
+    return;
+  }
 
   const initConfig: {
     appName: string;
@@ -861,16 +869,12 @@ const initializeNaverSDK = () => {
   } = {
     appName,
     consumerKey,
-    consumerSecret,
+    /** 네이티브 보관 값 사용 신호 — JS 에서는 secret 을 읽지 않는다 */
+    consumerSecret: NAVER_NATIVE_HELD_CONSUMER_SECRET,
   };
 
   if (Platform.OS === 'ios') {
     initConfig.serviceUrlSchemeIOS = 'naverMindGardenMobileApp';
-  }
-
-  if (!consumerKey || !consumerSecret) {
-    console.warn('[AuthService] 네이버 SDK: consumerKey/Secret 비어 있음 — app.config extra 확인');
-    return;
   }
 
   NaverLogin.initialize(initConfig);
@@ -1459,9 +1463,10 @@ export const AuthService = {
    *  3. BE `/api/v1/auth/social-login` 호출 (idToken 우선, accessToken 동봉)
    *  4. 응답을 `mapNativeSocialResponse` 로 분기 (인증 / 가입 / OAuth 휴대폰 매칭 등)</p>
    *
-   * <p>BE `GoogleOAuth2ServiceImpl` 은 idToken `aud` 를 `allowedAudiences` (`webClientId` /
-   * `iosClientId` / `androidClientId`) 로 검증하고, accessToken 이 함께 오면 `userinfo` API 로
-   * 추가 보강한다 (#197 fix).</p>
+   * <p>BE `NativeSocialTokenVerifier` 는 idToken `aud` 를 서버 설정 `GOOGLE_CLIENT_ID`
+   * (+ 선택 `GOOGLE_NATIVE_ADDITIONAL_AUDIENCES`) 와 대조한다. 앱 `webClientId` 가 서버
+   * `GOOGLE_CLIENT_ID` 와 같다고 가정하며, `iosClientId` / `androidClientId` 는 BE 허용 목록에
+   * 자동 포함되지 않는다. accessToken 이 함께 오면 `userinfo` API 로 추가 보강한다 (#197 fix).</p>
    *
    * @param overrideOutcome 테스트·재시도 분기에서 외부 outcome 을 직접 주입할 때 사용 (옵션).
    */
@@ -1601,7 +1606,8 @@ export const AuthService = {
   },
 
   /**
-   * 소셜 간편 가입 — `POST /api/v1/auth/social/signup?tenantId=`
+   * 소셜 간편 가입 — `POST /api/v1/auth/social/signup`
+   * 테넌트는 서버가 접속 Host(서브도메인)로만 정한다. query tenantId·X-Tenant-Id 는 서버에서 무시된다.
    * 응답은 `SocialSignupResponse`(래퍼 없음). 실패 시 400 등으로 axios reject.
    */
   async socialSignup(body: SocialSignupRequestBody): Promise<SocialSignupResponseDto> {
@@ -1613,11 +1619,8 @@ export const AuthService = {
       };
     }
 
-    const q = new URLSearchParams({ tenantId });
-    const url = `${AUTH_API.SOCIAL_SIGNUP}?${q.toString()}`;
-
     try {
-      const raw = await apiPost<SocialSignupResponseDto>(url, body);
+      const raw = await apiPost<SocialSignupResponseDto>(AUTH_API.SOCIAL_SIGNUP, body);
       return raw ?? { success: false, message: '응답 본문이 없습니다.' };
     } catch (err: unknown) {
       return { success: false, message: readSignupErrorMessage(err) };

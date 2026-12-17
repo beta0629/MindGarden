@@ -1,0 +1,261 @@
+package com.coresolution.consultation.service.impl;
+
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+
+import com.coresolution.consultation.constant.PackageSessionAllocationConstants;
+import com.coresolution.consultation.constant.UserRole;
+import com.coresolution.consultation.dto.PackageSessionAllocationResponse;
+import com.coresolution.consultation.dto.PackageSessionAllocationSaveRequest;
+import com.coresolution.consultation.entity.ConsultantClientMapping;
+import com.coresolution.consultation.entity.ConsultantClientMapping.MappingStatus;
+import com.coresolution.consultation.entity.PackageSessionAllocation;
+import com.coresolution.consultation.entity.User;
+import com.coresolution.consultation.exception.EntityNotFoundException;
+import com.coresolution.consultation.repository.ConsultantClientMappingRepository;
+import com.coresolution.consultation.repository.PackageSessionAllocationRepository;
+import com.coresolution.consultation.repository.ScheduleRepository;
+import com.coresolution.consultation.repository.UserRepository;
+import com.coresolution.core.context.TenantContextHolder;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.junit.jupiter.MockitoSettings;
+import org.mockito.quality.Strictness;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+@MockitoSettings(strictness = Strictness.LENIENT)
+@DisplayName("PackageSessionAllocationServiceImpl — 저장 검증·테넌트·예약 바인딩")
+class PackageSessionAllocationServiceImplTest {
+
+    private static final String TENANT = "tenant-alloc-a";
+    private static final Long MAPPING_ID = 900L;
+    private static final Long OWNER = 11L;
+    private static final Long B = 12L;
+    private static final Long C = 13L;
+    private static final Long CLIENT = 50L;
+
+    @Mock
+    private PackageSessionAllocationRepository allocationRepository;
+    @Mock
+    private ConsultantClientMappingRepository mappingRepository;
+    @Mock
+    private ScheduleRepository scheduleRepository;
+    @Mock
+    private UserRepository userRepository;
+    @InjectMocks
+    private PackageSessionAllocationServiceImpl service;
+
+    private ConsultantClientMapping mapping;
+    private final List<PackageSessionAllocation> store = new ArrayList<>();
+
+    @BeforeEach
+    void setUp() {
+        TenantContextHolder.setTenantId(TENANT);
+        mapping = mapping(MAPPING_ID, OWNER, 30);
+        when(mappingRepository.findByTenantIdAndId(TENANT, MAPPING_ID)).thenReturn(Optional.of(mapping));
+        for (Long id : List.of(OWNER, B, C)) {
+            when(userRepository.findByTenantIdAndId(TENANT, id)).thenReturn(Optional.of(consultant(id)));
+        }
+        when(allocationRepository.findByTenantIdAndMappingIdOrderByIdAsc(TENANT, MAPPING_ID)).thenReturn(store);
+        when(allocationRepository.findByTenantIdAndMappingIdAndIsDeletedFalseOrderByIdAsc(TENANT, MAPPING_ID))
+                .thenAnswer(inv -> store.stream().filter(r -> !Boolean.TRUE.equals(r.getIsDeleted())).toList());
+        when(allocationRepository.save(any(PackageSessionAllocation.class))).thenAnswer(inv -> {
+            PackageSessionAllocation row = inv.getArgument(0);
+            if (!store.contains(row)) {
+                store.add(row);
+            }
+            return row;
+        });
+        when(scheduleRepository.countAllocationUsedSchedules(anyString(), anyLong(), anyLong(), any(), any()))
+                .thenReturn(0L);
+    }
+
+    @AfterEach
+    void tearDown() {
+        TenantContextHolder.clear();
+    }
+
+    private static User consultant(Long id) {
+        User u = new User();
+        u.setId(id);
+        u.setRole(UserRole.CONSULTANT);
+        u.setName("상담사" + id);
+        return u;
+    }
+
+    private static ConsultantClientMapping mapping(Long id, Long ownerId, int remaining) {
+        User owner = consultant(ownerId);
+        User client = new User();
+        client.setId(CLIENT);
+        ConsultantClientMapping m = new ConsultantClientMapping();
+        m.setId(id);
+        m.setConsultant(owner);
+        m.setClient(client);
+        m.setStatus(MappingStatus.ACTIVE);
+        m.setTotalSessions(remaining);
+        m.setUsedSessions(0);
+        m.setRemainingSessions(remaining);
+        m.setPackageName("사회적의사소통 30회기");
+        return m;
+    }
+
+    private static PackageSessionAllocationSaveRequest request(Object... pairs) {
+        List<PackageSessionAllocationSaveRequest.Entry> entries = new ArrayList<>();
+        for (int i = 0; i < pairs.length; i += 2) {
+            entries.add(new PackageSessionAllocationSaveRequest.Entry((Long) pairs[i], (Integer) pairs[i + 1]));
+        }
+        return new PackageSessionAllocationSaveRequest(entries);
+    }
+
+    @Test
+    @DisplayName("배분 전 조회: 원 상담사 1명에 남은 회기 전부 미리 채움")
+    void get_unallocated_prefillsOwner() {
+        PackageSessionAllocationResponse res = service.getAllocations(MAPPING_ID);
+        assertThat(res.isAllocated()).isFalse();
+        assertThat(res.getAllocations()).hasSize(1);
+        assertThat(res.getAllocations().get(0).getConsultantId()).isEqualTo(OWNER);
+        assertThat(res.getAllocations().get(0).getAssignedSessions()).isEqualTo(30);
+    }
+
+    @Test
+    @DisplayName("불균등 20/10 저장")
+    void save_uneven_20_10() {
+        PackageSessionAllocationResponse res = service.saveAllocations(MAPPING_ID, request(OWNER, 20, B, 10));
+        assertThat(res.isAllocated()).isTrue();
+        assertThat(res.getAllocations()).extracting("consultantId").containsExactly(OWNER, B);
+        assertThat(res.getAllocations()).extracting("assignedSessions").containsExactly(20, 10);
+        assertThat(store).allSatisfy(r -> assertThat(r.getTenantId()).isEqualTo(TENANT));
+    }
+
+    @Test
+    @DisplayName("불균등 15/10/5 저장 + 원 매핑 행 미변경")
+    void save_uneven_15_10_5() {
+        service.saveAllocations(MAPPING_ID, request(OWNER, 15, B, 10, C, 5));
+        assertThat(store).extracting("assignedSessions").containsExactly(15, 10, 5);
+        assertThat(mapping.getRemainingSessions()).isEqualTo(30);
+        verify(mappingRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("합계 != 남은 회기 → 400(IllegalArgument) 명확한 메시지, 저장 없음")
+    void save_sumMismatch_rejected() {
+        assertThatThrownBy(() -> service.saveAllocations(MAPPING_ID, request(OWNER, 20, B, 9)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(String.format(PackageSessionAllocationConstants.MSG_SUM_MISMATCH_FORMAT, 29, 30));
+        verify(allocationRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("음수·중복 상담사 거부")
+    void save_invalidEntries_rejected() {
+        assertThatThrownBy(() -> service.saveAllocations(MAPPING_ID, request(OWNER, 31, B, -1)))
+                .hasMessage(PackageSessionAllocationConstants.MSG_INVALID_COUNT);
+        assertThatThrownBy(() -> service.saveAllocations(MAPPING_ID, request(B, 15, B, 15)))
+                .hasMessage(PackageSessionAllocationConstants.MSG_DUPLICATE_CONSULTANT);
+    }
+
+    @Test
+    @DisplayName("원 상담사를 빼고 저장하면 원 상담사 0회 행을 자동 추가")
+    void save_ownerOmitted_addsZeroRow() {
+        service.saveAllocations(MAPPING_ID, request(B, 30));
+        assertThat(store).extracting("consultantId").containsExactly(B, OWNER);
+        assertThat(store).extracting("assignedSessions").containsExactly(30, 0);
+    }
+
+    @Test
+    @DisplayName("다른 테넌트 매핑 → 찾을 수 없음, 저장 없음")
+    void otherTenant_blocked() {
+        TenantContextHolder.setTenantId("tenant-other");
+        when(mappingRepository.findByTenantIdAndId("tenant-other", MAPPING_ID)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.saveAllocations(MAPPING_ID, request(OWNER, 30)))
+                .isInstanceOf(EntityNotFoundException.class)
+                .hasMessage(PackageSessionAllocationConstants.MSG_MAPPING_NOT_FOUND);
+        assertThatThrownBy(() -> service.getAllocations(MAPPING_ID))
+                .isInstanceOf(EntityNotFoundException.class)
+                .hasMessage(PackageSessionAllocationConstants.MSG_MAPPING_NOT_FOUND);
+        verify(allocationRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("다른 테넌트 상담사 → 찾을 수 없음")
+    void otherTenantConsultant_blocked() {
+        when(userRepository.findByTenantIdAndId(TENANT, 777L)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.saveAllocations(MAPPING_ID, request(OWNER, 20, 777L, 10)))
+                .hasMessage(PackageSessionAllocationConstants.MSG_CONSULTANT_NOT_FOUND);
+    }
+
+    @Test
+    @DisplayName("예약 바인딩: 배분 없음 → empty (기존 경로)")
+    void resolve_noAllocation_empty() {
+        when(allocationRepository.findActiveForConsultantAndClient(eq(TENANT), eq(B), eq(CLIENT), any()))
+                .thenReturn(List.of());
+        assertThat(service.resolveBookingMappingId(TENANT, B, CLIENT)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("예약 바인딩: 상담사 몫 남음 → 원 패키지 매핑 ID, 사용 회기는 그 상담사 일정만")
+    void resolve_shareRemaining_bindsOriginal() {
+        PackageSessionAllocation row = PackageSessionAllocation.builder().tenantId(TENANT).mappingId(MAPPING_ID)
+                .consultantId(B).assignedSessions(10).updatedAt(LocalDateTime.now()).isDeleted(false).build();
+        when(allocationRepository.findActiveForConsultantAndClient(eq(TENANT), eq(B), eq(CLIENT), any()))
+                .thenReturn(List.of(row));
+        when(scheduleRepository.countAllocationUsedSchedules(eq(TENANT), eq(MAPPING_ID), eq(B), any(), any()))
+                .thenReturn(9L);
+        assertThat(service.resolveBookingMappingId(TENANT, B, CLIENT)).contains(MAPPING_ID);
+        ArgumentCaptor<Long> consultantCaptor = ArgumentCaptor.forClass(Long.class);
+        verify(scheduleRepository, atLeastOnce()).countAllocationUsedSchedules(
+                eq(TENANT), eq(MAPPING_ID), consultantCaptor.capture(), any(), any());
+        assertThat(consultantCaptor.getAllValues()).containsOnly(B);
+    }
+
+    @Test
+    @DisplayName("예약 바인딩: 상담사 몫 소진 → 4xx(IllegalState)")
+    void resolve_shareExhausted_blocked() {
+        PackageSessionAllocation row = PackageSessionAllocation.builder().tenantId(TENANT).mappingId(MAPPING_ID)
+                .consultantId(B).assignedSessions(10).updatedAt(LocalDateTime.now()).isDeleted(false).build();
+        when(allocationRepository.findActiveForConsultantAndClient(eq(TENANT), eq(B), eq(CLIENT), any()))
+                .thenReturn(List.of(row));
+        when(scheduleRepository.countAllocationUsedSchedules(eq(TENANT), eq(MAPPING_ID), eq(B), any(), any()))
+                .thenReturn(10L);
+        when(mappingRepository.findActiveOrExhaustedListByTenantIdAndConsultantIdAndClientId(TENANT, B, CLIENT))
+                .thenReturn(List.of());
+        assertThatThrownBy(() -> service.resolveBookingMappingId(TENANT, B, CLIENT))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage(PackageSessionAllocationConstants.MSG_ALLOCATION_EXHAUSTED);
+    }
+
+    @Test
+    @DisplayName("예약 바인딩: 원 상담사 몫 0이어도 배분 안 된 본인 다른 패키지는 그 매핑으로 명시 바인딩")
+    void resolve_ownerShareZero_fallsBackToOwnUnallocatedPackage() {
+        PackageSessionAllocation row = PackageSessionAllocation.builder().tenantId(TENANT).mappingId(MAPPING_ID)
+                .consultantId(OWNER).assignedSessions(0).updatedAt(LocalDateTime.now()).isDeleted(false).build();
+        ConsultantClientMapping other = mapping(901L, OWNER, 5);
+        when(allocationRepository.findActiveForConsultantAndClient(eq(TENANT), eq(OWNER), eq(CLIENT), any()))
+                .thenReturn(List.of(row));
+        when(mappingRepository.findActiveOrExhaustedListByTenantIdAndConsultantIdAndClientId(TENANT, OWNER, CLIENT))
+                .thenReturn(List.of(mapping, other));
+        when(allocationRepository.existsByTenantIdAndMappingIdAndIsDeletedFalse(TENANT, MAPPING_ID)).thenReturn(true);
+        when(allocationRepository.existsByTenantIdAndMappingIdAndIsDeletedFalse(TENANT, 901L)).thenReturn(false);
+        assertThat(service.resolveBookingMappingId(TENANT, OWNER, CLIENT)).contains(901L);
+    }
+}

@@ -163,8 +163,8 @@ public class WidgetController {
             tenantId = TenantContextHolder.getTenantId();
         }
 
-        log.info("위젯 추가 API: dashboardId={}, tenantId={}, widgetType={}, user={}", dashboardId,
-                tenantId, request.getWidgetType(), userDetails.getUsername());
+        log.info("위젯 추가 API: dashboardId={}, tenantId={}, widgetType={}", dashboardId,
+                tenantId, request.getWidgetType());
 
         try {
             // ✅ 권한 검증
@@ -210,8 +210,8 @@ public class WidgetController {
             tenantId = TenantContextHolder.getTenantId();
         }
 
-        log.info("위젯 삭제 API: dashboardId={}, widgetId={}, tenantId={}, user={}", dashboardId,
-                widgetId, tenantId, userDetails.getUsername());
+        log.info("위젯 삭제 API: dashboardId={}, widgetId={}, tenantId={}", dashboardId,
+                widgetId, tenantId);
 
         try {
             // ✅ 권한 검증

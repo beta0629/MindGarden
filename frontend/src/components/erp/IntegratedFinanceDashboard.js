@@ -277,8 +277,8 @@ const IntegratedFinanceDashboard = ({
           if (!currentUser || !currentUser.role) {
             console.log('❌ 사용자 정보 없음, 로그인 페이지로 이동');
             console.log('👤 propUser:', propUser);
-            console.log('👤 sessionUser:', sessionUser);
-            console.log('👤 sessionManager 사용자:', currentUser);
+            console.log('👤 sessionUser 존재:', !!sessionUser);
+            console.log('👤 sessionManager 사용자 존재:', !!currentUser);
             navigate('/login', { replace: true });
             return;
           }
@@ -399,7 +399,7 @@ const IntegratedFinanceDashboard = ({
       }
 
       setDashboardData(result);
-      console.log('✅ ERP 대시보드 데이터 로드 완료:', result);
+      console.log('✅ ERP 대시보드 데이터 로드 완료');
 
       try {
         const envelope = await StandardizedApi.get(ERP_API.COMMON_CODES_FINANCIAL);

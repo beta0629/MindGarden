@@ -44,7 +44,7 @@ const ConsultantStatus = () => {
       }
 
       const consultantData = selectActiveConsultants(normalizeConsultantsPayload(response));
-      console.log('👥 상담사 현황 데이터 (휴가 정보 포함):', consultantData);
+      console.log('👥 상담사 현황 데이터 (휴가 정보 포함) 건수:', Array.isArray(consultantData) ? consultantData.length : 0);
 
       const consultantsWithStatus = await Promise.all(
         consultantData.map(async(consultant) => ({
@@ -54,7 +54,7 @@ const ConsultantStatus = () => {
       );
 
       setConsultants(consultantsWithStatus);
-      console.log('👥 상담사 현황 로드 완료:', consultantsWithStatus);
+      console.log('👥 상담사 현황 로드 완료 건수:', consultantsWithStatus.length);
     } catch (err) {
       console.error('❌ 상담사 현황 로드 실패:', err);
       setError(err.message);
@@ -69,10 +69,10 @@ const ConsultantStatus = () => {
   const calculateConsultantStatus = async(consultant) => {
     try {
       const today = formatDateKeyInZone();
-      console.log(`🔍 상담사 ${consultant.name} (ID: ${consultant.id}) 상태 계산 시작`);
+      console.log(`🔍 상담사 ID ${consultant.id} 상태 계산 시작`);
 
       const response = await apiGet(`/api/v1/schedules?userId=${consultant.id}&userRole=CONSULTANT`);
-      console.log(`📅 상담사 ${consultant.name} 스케줄 데이터:`, response);
+      console.log(`📅 상담사 ID ${consultant.id} 스케줄 데이터 수신`);
 
       if (response && Array.isArray(response)) {
         const todaySchedules = response.filter((schedule) =>
@@ -80,7 +80,7 @@ const ConsultantStatus = () => {
           && schedule.status === '예약됨'
         );
 
-        console.log(`📅 상담사 ${consultant.name} 오늘 스케줄:`, todaySchedules);
+        console.log(`📅 상담사 ID ${consultant.id} 오늘 스케줄 건수: ${todaySchedules.length}`);
 
         const now = new Date();
         const currentTime = now.getHours() * 60 + now.getMinutes();
@@ -100,21 +100,21 @@ const ConsultantStatus = () => {
         });
 
         if (hasCurrentSchedule) {
-          console.log(`✅ 상담사 ${consultant.name}: 상담중`);
+          console.log(`✅ 상담사 ID ${consultant.id}: 상담중`);
           return { type: 'busy', text: '상담중', color: 'busy' };
         }
         if (todaySchedules.length > 0) {
-          console.log(`✅ 상담사 ${consultant.name}: 바쁨 (${todaySchedules.length}개 예약)`);
+          console.log(`✅ 상담사 ID ${consultant.id}: 바쁨 (${todaySchedules.length}개 예약)`);
           return { type: 'busy', text: '바쁨', color: 'busy' };
         }
-        console.log(`✅ 상담사 ${consultant.name}: 여유`);
+        console.log(`✅ 상담사 ID ${consultant.id}: 여유`);
         return { type: 'available', text: '여유', color: 'available' };
       }
     } catch (err) {
-      console.warn(`❌ 상담사 ${consultant.name} 상태 계산 실패:`, err);
+      console.warn(`❌ 상담사 ID ${consultant.id} 상태 계산 실패:`, err);
     }
 
-    console.log(`⚠️ 상담사 ${consultant.name}: 기본값 사용`);
+    console.log(`⚠️ 상담사 ID ${consultant.id}: 기본값 사용`);
     const consultantId = consultant.id;
     if (consultantId % 3 === 0) {
       return { type: 'available', text: '여유', color: 'available' };

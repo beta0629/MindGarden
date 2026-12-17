@@ -13,6 +13,7 @@ import com.coresolution.consultation.service.EmailService;
 import com.coresolution.consultation.service.PasswordResetService;
 import com.coresolution.consultation.service.UserService;
 import com.coresolution.consultation.util.EmailLogMasking;
+import com.coresolution.consultation.util.TokenLogMasking;
 import com.coresolution.core.context.TenantContextHolder;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -138,7 +139,7 @@ public class PasswordResetServiceImpl implements PasswordResetService {
     @Transactional(readOnly = true)
     public boolean validateResetToken(String token) {
         try {
-            log.info("🔑 비밀번호 재설정 토큰 검증: {}", token.substring(0, 8) + "...");
+            log.info("🔑 비밀번호 재설정 토큰 검증: {}", TokenLogMasking.maskForLog(token));
             
             String tenantId = TenantContextHolder.getTenantId();
             if (tenantId == null || tenantId.isEmpty()) {
@@ -148,7 +149,7 @@ public class PasswordResetServiceImpl implements PasswordResetService {
             
             Optional<PasswordResetToken> tokenOpt = tokenRepository.findByTenantIdAndToken(tenantId, token);
             if (tokenOpt.isEmpty()) {
-                log.warn("❌ 존재하지 않는 토큰: {}", token.substring(0, 8) + "...");
+                log.warn("❌ 존재하지 않는 토큰: {}", TokenLogMasking.maskForLog(token));
                 return false;
             }
             
@@ -157,15 +158,15 @@ public class PasswordResetServiceImpl implements PasswordResetService {
             
             if (!isValid) {
                 log.warn("❌ 유효하지 않은 토큰: {} (used: {}, expired: {})", 
-                    token.substring(0, 8) + "...", resetToken.getUsed(), resetToken.isExpired());
+                    TokenLogMasking.maskForLog(token), resetToken.getUsed(), resetToken.isExpired());
             } else {
-                log.info("✅ 유효한 토큰: {}", token.substring(0, 8) + "...");
+                log.info("✅ 유효한 토큰: {}", TokenLogMasking.maskForLog(token));
             }
             
             return isValid;
             
         } catch (Exception e) {
-            log.error("❌ 토큰 검증 중 오류: {}", token.substring(0, 8) + "...", e);
+            log.error("❌ 토큰 검증 중 오류: {}", TokenLogMasking.maskForLog(token), e);
             return false;
         }
     }
@@ -173,7 +174,7 @@ public class PasswordResetServiceImpl implements PasswordResetService {
     @Override
     public boolean resetPassword(String token, String newPassword) {
         try {
-            log.info("🔑 비밀번호 재설정 실행: {}", token.substring(0, 8) + "...");
+            log.info("🔑 비밀번호 재설정 실행: {}", TokenLogMasking.maskForLog(token));
             
             String tenantId = TenantContextHolder.getTenantId();
             if (tenantId == null || tenantId.isEmpty()) {
@@ -235,7 +236,7 @@ public class PasswordResetServiceImpl implements PasswordResetService {
             return true;
             
         } catch (Exception e) {
-            log.error("❌ 비밀번호 재설정 중 오류: {}", token.substring(0, 8) + "...", e);
+            log.error("❌ 비밀번호 재설정 중 오류: {}", TokenLogMasking.maskForLog(token), e);
             return false;
         }
     }

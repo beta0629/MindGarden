@@ -81,8 +81,11 @@ export interface GoogleNativeAuthResult {
 /**
  * `@react-native-google-signin/google-signin` Native SDK 가 사용 가능한 환경인지 확인.
  *
- * <p>Native SDK 는 Web Client ID(`webClientId`) 가 있어야 idToken audience 를 알 수 있고
- * BE 검증 흐름이 성립한다 (`GoogleOAuth2ServiceImpl#allowedAudiences`). iOS 는 추가로
+ * <p>Native SDK 는 Web Client ID(`webClientId`) 가 있어야 idToken audience 를 알 수 있다.
+ * BE(`NativeSocialTokenVerifier`) 는 idToken `aud` 를 서버 설정 `GOOGLE_CLIENT_ID`(+ 선택 설정
+ * `GOOGLE_NATIVE_ADDITIONAL_AUDIENCES`) 와만 대조한다. 앱의 `webClientId` 가 서버
+ * `GOOGLE_CLIENT_ID` 와 같다고 가정하며, 앱이 어떤 값을 쓰는지 BE 가 직접 확인하지는 않는다.
+ * iOS 는 추가로
  * `iosClientId` 가 필요하지만 Expo plugin 의 `iosUrlScheme` 자동 등록으로도 동작한다 —
  * 본 함수는 가장 강한 게이트인 Web Client ID 만 검사한다.</p>
  *

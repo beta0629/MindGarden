@@ -22,6 +22,7 @@ import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestTemplate;
+import org.springframework.util.StringUtils;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -67,10 +68,10 @@ public class KakaoOAuth2ServiceImpl extends AbstractOAuth2Service {
     @jakarta.annotation.PostConstruct
     public void init() {
         // 의존성 주입 완료 후 로깅으로 값 확인
-        log.info("카카오 OAuth2 설정 로드: clientId={}, clientSecret={} (길이: {}), redirectUri={}", 
-                clientId != null ? clientId.substring(0, Math.min(10, clientId.length())) + "..." : "null",
-                clientSecret != null ? (clientSecret.length() > 5 ? clientSecret.substring(0, 5) + "..." : "***") : "null",
-                clientSecret != null ? clientSecret.length() : 0,
+        // 비밀값은 일부·길이도 로그에 남기지 않는다(설정 여부만).
+        log.info("카카오 OAuth2 설정 로드: clientIdConfigured={}, clientSecretConfigured={}, redirectUri={}",
+                StringUtils.hasText(clientId),
+                StringUtils.hasText(clientSecret),
                 redirectUri);
     }
 
@@ -153,7 +154,6 @@ public class KakaoOAuth2ServiceImpl extends AbstractOAuth2Service {
     public String getAccessToken(String code, String redirectUri) {
         String redirectUriToUse = (redirectUri != null && !redirectUri.isEmpty()) ? redirectUri : this.redirectUri;
         boolean codePresent = code != null && !code.isBlank();
-        int codeLength = code != null ? code.length() : 0;
 
         int maxRetries = 2;
         int retryCount = 0;
@@ -161,9 +161,8 @@ public class KakaoOAuth2ServiceImpl extends AbstractOAuth2Service {
         while (retryCount <= maxRetries) {
             try {
                 log.info(
-                        "카카오 액세스 토큰 획득 시도 {}: codePresent={}, codeLength={}, redirectUri={}",
-                        retryCount + 1, Boolean.valueOf(codePresent), Integer.valueOf(codeLength),
-                        redirectUriToUse);
+                        "카카오 액세스 토큰 획득 시도 {}: codePresent={}, redirectUri={}",
+                        retryCount + 1, Boolean.valueOf(codePresent), redirectUriToUse);
 
                 HttpHeaders headers = new HttpHeaders();
                 headers.set("Content-Type", "application/x-www-form-urlencoded");
@@ -176,9 +175,8 @@ public class KakaoOAuth2ServiceImpl extends AbstractOAuth2Service {
                 params.add("redirect_uri", redirectUriToUse);
 
                 log.info(
-                        "카카오 토큰 요청 파라미터: grant_type={}, client_id={}, redirect_uri={}, codePresent={}, codeLength={}",
-                        "authorization_code", clientId, redirectUriToUse,
-                        Boolean.valueOf(codePresent), Integer.valueOf(codeLength));
+                        "카카오 토큰 요청 파라미터: grant_type={}, client_id={}, redirect_uri={}, codePresent={}",
+                        "authorization_code", clientId, redirectUriToUse, Boolean.valueOf(codePresent));
 
                 HttpEntity<MultiValueMap<String, String>> entity = new HttpEntity<>(params, headers);
 
@@ -214,8 +212,8 @@ public class KakaoOAuth2ServiceImpl extends AbstractOAuth2Service {
                 }
 
                 String accessToken = (String) tokenInfo.get("access_token");
-                log.info("카카오 액세스 토큰 획득 성공: tokenLength={}",
-                        Integer.valueOf(accessToken != null ? accessToken.length() : 0));
+                log.info("카카오 액세스 토큰 획득 성공: tokenPresent={}",
+                        Boolean.valueOf(StringUtils.hasText(accessToken)));
 
                 return accessToken;
 

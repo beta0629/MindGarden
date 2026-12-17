@@ -267,11 +267,7 @@ export const logPermissionCheck = (action, resource, allowed) => {
     const user = sessionManager.getUser();
     const status = allowed ? '허용' : '거부';
     
-    console.log(`🔒 권한 검증 [${status}]: ${action} - ${resource}`, {
-        user: user?.email,
-        role: user?.role,
-        allowed
-    });
+    console.log(`🔒 권한 검증 [${status}]: ${action} - ${resource}`, { role: user?.role, allowed });
     
     if (!allowed) {
         console.warn(`🚫 접근 거부: 사용자(${user?.role})가 ${action} - ${resource}에 접근할 권한이 없습니다.`);

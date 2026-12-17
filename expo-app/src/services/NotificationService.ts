@@ -100,16 +100,15 @@ function shouldDropForRecipientMismatch(data: Record<string, unknown> | null | u
   return true;
 }
 
-/** logcat·adb 추적용 — 토큰 원문·길이 노출 금지 */
-function maskPushTokenForLog(token: string): string {
+/** logcat·adb 추적용 — 토큰 원문·접두·길이 노출 금지(고정 마스크) */
+export const PUSH_TOKEN_LOG_MASK = '***';
+
+export function maskPushTokenForLog(token: string): string {
   const t = token.trim();
   if (!t) {
     return '(empty)';
   }
-  if (t.length <= 12) {
-    return '***';
-  }
-  return `${t.slice(0, 8)}…`;
+  return PUSH_TOKEN_LOG_MASK;
 }
 
 /** 릴리스 포함 — ReactNativeJS logcat 1줄 (토큰 마스킹, reason만) */

@@ -1217,7 +1217,7 @@ public class ConsultationServiceImpl extends BaseTenantEntityServiceImpl<Consult
                     .orElseThrow(() -> new RuntimeException(String.format(
                             ConsultationServiceUserFacingMessages.MSG_CLIENT_NOT_FOUND_FMT, clientId)));
                 consultation.setClientId(clientId);
-                log.info("긴급 상담 요청 - 클라이언트 정보 확인: clientId={}, name={}", clientId, client.getName());
+                log.info("긴급 상담 요청 - 클라이언트 정보 확인: clientId={}", clientId);
             } catch (Exception e) {
                 log.warn("클라이언트 정보 조회 실패, 기본값 사용: clientId={}, error={}", clientId, e.getMessage());
                 consultation.setClientId(clientId);
@@ -1286,7 +1286,7 @@ public class ConsultationServiceImpl extends BaseTenantEntityServiceImpl<Consult
                     .orElseThrow(() -> new RuntimeException(String.format(
                             ConsultationServiceUserFacingMessages.MSG_CONSULTANT_NOT_FOUND_FMT, consultantId)));
                 consultation.setConsultantId(consultantId);
-                log.info("긴급 상담 할당 - 상담사 정보 확인: consultantId={}, name={}", consultantId, consultant.getName());
+                log.info("긴급 상담 할당 - 상담사 정보 확인: consultantId={}", consultantId);
             } catch (Exception e) {
                 log.warn("상담사 정보 조회 실패, 기본값 사용: consultantId={}, error={}", consultantId, e.getMessage());
                 consultation.setConsultantId(consultantId);

@@ -23,25 +23,28 @@ npm run start:clean
 2. `.env`에 **아래를 모두** 채움 (레거시와 맞출 때: `mobile/ios/MindGardenMobile/Info.plist`의 `KAKAO_APP_KEY`, `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET` 참고).
    - **카카오(네이티브):** `KAKAO_APP_KEY`
    - **네이버(네이티브 플러그인):** `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET`
-   - **네이버(JS — `AuthService`):** `EXPO_PUBLIC_NAVER_CLIENT_ID`, `EXPO_PUBLIC_NAVER_CLIENT_SECRET` (보통 위 네이버 클라이언트 ID/Secret과 동일 값)
+   - **네이버(JS — `AuthService`):** `EXPO_PUBLIC_NAVER_CLIENT_ID` 만 (Client ID 는 공개 값)
+   - **`NAVER_CLIENT_SECRET` 은 빌드·네이티브 전용**입니다. `plugins/withNaverNativeClientSecret.js` 가 prebuild 시 Android `strings.xml`(`naver_client_secret`)·iOS `Info.plist`(`NAVER_CLIENT_SECRET`)에만 쓰고, 패치된 `@react-native-seoul/naver-login`(`patches/`) 네이티브 모듈이 그 값을 읽습니다. JS 번들·`extra`·public config 에는 들어가지 않습니다. **`EXPO_PUBLIC_NAVER_CLIENT_SECRET` 은 쓰지 않습니다**(`EXPO_PUBLIC_*` 는 JS 번들에 인라인됨 — 정의돼 있으면 삭제).
 3. 네이티브를 다시 만들 때: `npx expo prebuild --clean` 후 `npx expo run:ios` (또는 Android).
 
 Expo CLI는 프로젝트 루트의 `.env`를 읽어 `app.config` 평가에 반영합니다.
 
 ### EAS Build (클라우드)
 
-저장소에 키를 커밋하지 말고, **EAS 프로젝트 시크릿**(또는 Expo 대시보드 **Environment variables**)으로 **카카오·네이버 항목을 모두** 넣습니다. 이름이 `process.env`와 같아야 빌드에 주입됩니다.
+저장소에 키를 커밋하지 말고, **EAS 환경 변수**(`eas env:create` 또는 Expo 대시보드 **Environment variables**)로 **카카오·네이버 항목을 모두** 넣습니다. 이름이 `process.env`와 같아야 빌드에 주입됩니다. (`eas secret:create` 는 폐기된 명령입니다.)
 
 ```bash
 cd expo-app
 eas login
-# 카카오 + 네이버 — 값은 본인 키로 교체 (아래 5개 모두 권장)
-eas secret:create --scope project --name KAKAO_APP_KEY --type string --value "<카카오_네이티브_앱_키>"
-eas secret:create --scope project --name NAVER_CLIENT_ID --type string --value "<네이버_client_id>"
-eas secret:create --scope project --name NAVER_CLIENT_SECRET --type string --value "<네이버_client_secret>"
-eas secret:create --scope project --name EXPO_PUBLIC_NAVER_CLIENT_ID --type string --value "<네이버_client_id_동일_권장>"
-eas secret:create --scope project --name EXPO_PUBLIC_NAVER_CLIENT_SECRET --type string --value "<네이버_client_secret_동일_권장>"
+# 카카오 + 네이버 — 값은 본인 키로 교체. 환경(development/preview/production)마다 지정
+eas env:create --scope project --environment production --name KAKAO_APP_KEY --value "<카카오_네이티브_앱_키>" --visibility sensitive
+eas env:create --scope project --environment production --name NAVER_CLIENT_ID --value "<네이버_client_id>" --visibility plaintext
+eas env:create --scope project --environment production --name EXPO_PUBLIC_NAVER_CLIENT_ID --value "<네이버_client_id_동일>" --visibility plaintext
+# 빌드·네이티브 전용 — EXPO_PUBLIC_ 접두사 금지, secret 가시성
+eas env:create --scope project --environment production --name NAVER_CLIENT_SECRET --value "<네이버_client_secret>" --visibility secret
 ```
+
+기존에 `EXPO_PUBLIC_NAVER_CLIENT_SECRET` 이 등록돼 있다면 더 이상 쓰지 않으므로 삭제합니다(`eas env:delete`). 빌드 로그에 남아 있으면 `app.config.ts` 가 경고를 출력합니다.
 
 또는 [Expo 대시보드](https://expo.dev) → 해당 프로젝트 → **Environment variables**에서 **위와 동일한 변수 이름**으로 추가합니다.
 
@@ -62,7 +65,7 @@ bash ./scripts/build-ios-eas-internal-dev.sh   # iOS: Expo 대시보드 APNs Pus
 
 ### GitHub Actions에서 빌드할 때만
 
-Repository **Secrets**에 `KAKAO_APP_KEY`, `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET`, `EXPO_PUBLIC_NAVER_CLIENT_ID`, `EXPO_PUBLIC_NAVER_CLIENT_SECRET`을 저장하고, 워크플로 `env`로 넘깁니다. (EAS만 쓰면 GitHub 시크릿은 필수 아님.)
+Repository **Secrets**에 `KAKAO_APP_KEY`, `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET`(빌드·네이티브 전용), `EXPO_PUBLIC_NAVER_CLIENT_ID`을 저장하고, 워크플로 `env`로 넘깁니다. (EAS만 쓰면 GitHub 시크릿은 필수 아님.)
 
 ## Metro·`@/`·MMKV — 다음 작업·에이전트 필독
 

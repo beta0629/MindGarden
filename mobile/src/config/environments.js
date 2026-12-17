@@ -35,7 +35,6 @@ const environments = {
     },
     NAVER_LOGIN_CONFIG: { // 네이버 로그인 설정 추가
       CLIENT_ID: 'vTKNlxYKIfo1uCCXaDfk',
-      CLIENT_SECRET: process.env.NAVER_CLIENT_SECRET, // 빌드 시 env 주입 (babel.config.js 인라인) — 소스에 기재 금지
       APP_NAME: 'MindGardenMobileApp',
     },
     ENABLE_ANALYTICS: false,
@@ -56,7 +55,6 @@ const environments = {
     },
     NAVER_LOGIN_CONFIG: { // 네이버 로그인 설정 추가
       CLIENT_ID: 'vTKNlxYKIfo1uCCXaDfk',
-      CLIENT_SECRET: process.env.NAVER_CLIENT_SECRET, // 빌드 시 env 주입 (babel.config.js 인라인) — 소스에 기재 금지
       APP_NAME: 'MindGardenMobileApp',
     },
     ENABLE_ANALYTICS: true,
@@ -77,7 +75,6 @@ const environments = {
     },
     NAVER_LOGIN_CONFIG: { // 네이버 로그인 설정 추가
       CLIENT_ID: 'vTKNlxYKIfo1uCCXaDfk',
-      CLIENT_SECRET: process.env.NAVER_CLIENT_SECRET, // 빌드 시 env 주입 (babel.config.js 인라인) — 소스에 기재 금지
       APP_NAME: 'MindGardenMobileApp',
     },
     ENABLE_ANALYTICS: true,

@@ -33,14 +33,7 @@ const SpecialtyDisplay = ({
      */
     const getSpecialties = () => {
         if (debug) {
-            console.log('🔍 SpecialtyDisplay 전문분야 디버깅:', {
-                name: consultant?.name,
-                specialties: consultant?.specialties,
-                specialty: consultant?.specialty,
-                specialization: consultant?.specialization,
-                specializationDetails: consultant?.specializationDetails,
-                allProps: consultant
-            });
+            console.log('🔍 SpecialtyDisplay 전문분야 디버깅:', { consultantId: consultant?.id, specialties: consultant?.specialties, specialty: consultant?.specialty, specialization: consultant?.specialization, specializationDetails: consultant?.specializationDetails });
             
             // 실제 데이터베이스 값 확인
             if (consultant?.specialization) {
@@ -103,7 +96,7 @@ const SpecialtyDisplay = ({
             console.log('📊 원본 specialties 배열:', rawSpecialties);
             console.log('📊 한글 변환된 specialties 배열:', koreanSpecialties);
             console.log('📊 중복 제거된 specialties 배열:', uniqueSpecialties);
-            console.log('📊 최종 specialties 배열 (maxItems 적용):', result);
+            console.log('📊 최종 specialties 배열 (maxItems 적용)');
             console.log('📊 최종 specialties 길이:', result.length);
         }
         

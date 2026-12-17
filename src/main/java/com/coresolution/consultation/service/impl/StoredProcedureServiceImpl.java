@@ -224,7 +224,7 @@ public class StoredProcedureServiceImpl implements StoredProcedureService {
     @Override
     @Transactional(readOnly = true)
     public List<Map<String, Object>> executeProcedure(String procedureName, Map<String, Object> parameters) {
-        log.info("🕐 일반 프로시저 호출: {} with parameters: {}", procedureName, parameters);
+        log.info("🕐 일반 프로시저 호출: {} with parameters count: {}", procedureName, parameters != null ? parameters.size() : 0);
         
         try {
             StringBuilder sql = new StringBuilder("{CALL ").append(procedureName).append("(");

@@ -164,7 +164,7 @@ public class PaymentServiceImpl extends BaseTenantEntityServiceImpl<Payment, Lon
     
     @Override
     public PaymentResponse createPayment(PaymentRequest request) {
-        log.info("결제 생성 요청: {}", request);
+        log.info("결제 생성 요청");
         
         validatePaymentAmount(request.getAmount());
         

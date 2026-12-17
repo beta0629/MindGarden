@@ -81,7 +81,11 @@ import * as Notifications from 'expo-notifications';
 import { apiPost } from '@/api/client';
 import { PUSH_API } from '@/api/endpoints';
 import { PUSH_REGISTER_FAILURE_NOT_A_DEVICE } from '@/constants/pushPermissionNotify';
-import { NotificationService } from '@/services/NotificationService';
+import {
+  maskPushTokenForLog,
+  NotificationService,
+  PUSH_TOKEN_LOG_MASK,
+} from '@/services/NotificationService';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useTenantStore } from '@/stores/useTenantStore';
 import { requestOsNotificationPermission } from '@/utils/notificationPermissionFlow';
@@ -163,7 +167,7 @@ describe('NotificationService.registerToken tenant resolution', () => {
     });
     expect(console.warn).toHaveBeenCalledWith(
       '[NotificationService] registerToken',
-      expect.objectContaining({ outcome: 'ok', token: 'Exponent…' }),
+      expect.objectContaining({ outcome: 'ok', token: PUSH_TOKEN_LOG_MASK }),
     );
   });
 
@@ -257,5 +261,20 @@ describe('NotificationService.registerToken tenant resolution', () => {
     expect(ok).toBe(false);
     expect(apiPostMock).toHaveBeenCalledTimes(2);
     expect(showInAppToast).not.toHaveBeenCalled();
+  });
+});
+
+describe('maskPushTokenForLog', () => {
+  it('길이와 무관하게 고정 마스크만 반환하고 접두·원문을 노출하지 않는다', () => {
+    const short = 'ExponentPushToken[abc]';
+    const long = 'ExponentPushToken[abcdefghijklmnopqrstuvwxyz0123456789]';
+    expect(maskPushTokenForLog(short)).toBe(PUSH_TOKEN_LOG_MASK);
+    expect(maskPushTokenForLog(long)).toBe(PUSH_TOKEN_LOG_MASK);
+    expect(maskPushTokenForLog(long)).not.toContain('Expo');
+    expect(maskPushTokenForLog(long)).not.toContain(long);
+  });
+
+  it('빈 토큰은 (empty)', () => {
+    expect(maskPushTokenForLog('   ')).toBe('(empty)');
   });
 });

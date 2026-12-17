@@ -1,0 +1,100 @@
+/**
+ * 패키지 회기 배분 — 순수 규칙(균등·나머지·드롭다운 범위·불균등·재분배·내담자 병합).
+ */
+
+import {
+  evenSplit,
+  sessionOptionsFor,
+  isSumValid,
+  setRowSessions,
+  buildInitialRows,
+  addConsultantRow,
+  removeConsultantRow,
+  buildSavePayload,
+  toAllocatedClientEntries
+} from '../packageSessionAllocation';
+
+const row = (id, sessions, original = false) => ({ consultantId: String(id), consultantName: '', original, sessions, usedSessions: 0 });
+
+describe('evenSplit', () => {
+  it('나머지는 먼저 고른 순서로 1회씩 더한다', () => {
+    expect(evenSplit(30, 2)).toEqual([15, 15]);
+    expect(evenSplit(10, 3)).toEqual([4, 3, 3]);
+    expect(evenSplit(11, 3)).toEqual([4, 4, 3]);
+    expect(evenSplit(5, 0)).toEqual([]);
+  });
+});
+
+describe('sessionOptionsFor', () => {
+  it('0..(남은 회기 - 다른 상담사 합)만 고를 수 있다', () => {
+    const rows = [row(1, 20, true), row(2, 5)];
+    expect(sessionOptionsFor(rows, 1, 30)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(sessionOptionsFor(rows, 0, 30)).toHaveLength(26);
+    expect(sessionOptionsFor([row(1, 30, true), row(2, 0)], 1, 30)).toEqual([0]);
+  });
+
+  it('불균등 20/10, 15/10/5 를 고를 수 있고 합계가 맞는다', () => {
+    let rows = [row(1, 30, true), row(2, 0)];
+    rows = setRowSessions(rows, 0, 20);
+    expect(sessionOptionsFor(rows, 1, 30)).toContain(10);
+    rows = setRowSessions(rows, 1, 10);
+    expect(isSumValid(rows, 30)).toBe(true);
+    expect(buildSavePayload(rows)).toEqual({ allocations: [
+      { consultantId: 1, assignedSessions: 20 },
+      { consultantId: 2, assignedSessions: 10 }
+    ] });
+
+    let three = [row(1, 10, true), row(2, 10), row(3, 10)];
+    three = setRowSessions(three, 0, 15);
+    expect(isSumValid(three, 30)).toBe(false);
+    three = setRowSessions(three, 2, 5);
+    expect(three.map((r) => r.sessions)).toEqual([15, 10, 5]);
+    expect(isSumValid(three, 30)).toBe(true);
+  });
+});
+
+describe('buildInitialRows', () => {
+  it('배분 전이면 현재 상담사에게 남은 회기 전부를 채운다', () => {
+    const rows = buildInitialRows({ allocated: false, remainingSessions: 30, allocations: [
+      { consultantId: 7, consultantName: '김상담', originalConsultant: true, usedSessions: 0, remainingSessions: 30 }
+    ] });
+    expect(rows).toEqual([expect.objectContaining({ consultantId: '7', original: true, sessions: 30 })]);
+  });
+
+  it('저장된 배분이 있으면 그 몫을 그대로 보여준다', () => {
+    const rows = buildInitialRows({ allocated: true, remainingSessions: 30, allocations: [
+      { consultantId: 7, originalConsultant: true, remainingSessions: 20 },
+      { consultantId: 8, originalConsultant: false, remainingSessions: 10 }
+    ] });
+    expect(rows.map((r) => r.sessions)).toEqual([20, 10]);
+  });
+});
+
+describe('add/remove 자동 재분배', () => {
+  it('추가하면 균등 재분배(나머지는 현재 상담사부터), 빼면 다시 재분배한다', () => {
+    let rows = [row(7, 30, true)];
+    rows = addConsultantRow(rows, { value: 8, label: '이상담' }, 30);
+    expect(rows.map((r) => r.sessions)).toEqual([15, 15]);
+    rows = addConsultantRow(rows, { value: 9, label: '박상담' }, 31);
+    expect(rows.map((r) => r.sessions)).toEqual([11, 10, 10]);
+    rows = removeConsultantRow(rows, '9', 30);
+    expect(rows.map((r) => r.sessions)).toEqual([15, 15]);
+  });
+
+  it('현재 상담사 행은 뺄 수 없고 중복 추가는 무시한다', () => {
+    const rows = [row(7, 30, true)];
+    expect(removeConsultantRow(rows, '7', 30)).toBe(rows);
+    expect(addConsultantRow(rows, { value: 7, label: 'x' }, 30)).toBe(rows);
+  });
+});
+
+describe('toAllocatedClientEntries', () => {
+  it('남은 몫이 있고 목록에 없는 내담자만 원 패키지 mappingId 로 붙인다', () => {
+    const out = toAllocatedClientEntries([
+      { clientId: 1, clientName: 'A', mappingId: 11, remainingSessions: 3, assignedSessions: 5, usedSessions: 2 },
+      { clientId: 2, clientName: 'B', mappingId: 12, remainingSessions: 0 },
+      { clientId: 3, clientName: 'C', mappingId: 13, remainingSessions: 4 }
+    ], new Set(['3']));
+    expect(out).toEqual([expect.objectContaining({ originalId: 1, mappingId: 11, remainingSessions: 3, allocated: true })]);
+  });
+});

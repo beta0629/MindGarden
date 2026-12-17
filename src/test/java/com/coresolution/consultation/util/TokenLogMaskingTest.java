@@ -32,35 +32,28 @@ class TokenLogMaskingTest {
     }
 
     @Test
-    @DisplayName("짧은 토큰(MIN 미만): *** 만 반환하고 원문 미포함")
+    @DisplayName("짧은 토큰: 고정 마스크만 반환하고 원문 미포함")
     void mask_short_token_does_not_contain_original() {
-        String shortToken = "abcdefghijk"; // length 11 < 12
+        String shortToken = "abcdefghijk";
         String masked = TokenLogMasking.maskForLog(shortToken);
-        assertThat(masked).isEqualTo("***");
+        assertThat(masked).isEqualTo(TokenLogMasking.MASK_FIXED);
         assertThat(masked).doesNotContain(shortToken);
     }
 
     @Test
-    @DisplayName("경계 길이(MIN): 앞4+...+뒤4, 원문 전체 미포함")
-    void mask_min_length_boundary() {
-        String token = "abcdefghijkl"; // length 12
-        String masked = TokenLogMasking.maskForLog(token);
-        assertThat(masked).isEqualTo("abcd...ijkl");
-        assertThat(masked).isNotEqualTo(token);
-        assertThat(masked).doesNotContain(token);
+    @DisplayName("길이와 무관하게 동일한 고정 마스크(길이 비노출)")
+    void mask_is_fixed_regardless_of_length() {
+        assertThat(TokenLogMasking.maskForLog("a")).isEqualTo(TokenLogMasking.MASK_FIXED);
+        assertThat(TokenLogMasking.maskForLog("abcdefghijkl")).isEqualTo(TokenLogMasking.MASK_FIXED);
+        assertThat(TokenLogMasking.maskForLog(SAMPLE_JWT)).isEqualTo(TokenLogMasking.MASK_FIXED);
     }
 
     @Test
-    @DisplayName("긴 JWT 형태: 앞뒤 일부만 남기고 원문 전체 미포함")
-    void mask_long_jwt_does_not_contain_original() {
+    @DisplayName("긴 JWT 형태: 접두·접미 비노출")
+    void mask_long_jwt_does_not_expose_prefix_or_suffix() {
         String masked = TokenLogMasking.maskForLog(SAMPLE_JWT);
-        assertThat(masked)
-                .startsWith(SAMPLE_JWT.substring(0, TokenLogMasking.PREFIX_LENGTH))
-                .endsWith(SAMPLE_JWT.substring(SAMPLE_JWT.length() - TokenLogMasking.SUFFIX_LENGTH))
-                .contains("...");
-        assertThat(masked).isNotEqualTo(SAMPLE_JWT);
-        assertThat(masked).doesNotContain(SAMPLE_JWT);
-        // 중간 payload 일부가 그대로 남지 않도록 길이도 원문보다 짧아야 함
+        assertThat(masked).doesNotContain(SAMPLE_JWT.substring(0, 4));
+        assertThat(masked).doesNotContain(SAMPLE_JWT.substring(SAMPLE_JWT.length() - 4));
         assertThat(masked.length()).isLessThan(SAMPLE_JWT.length());
     }
 

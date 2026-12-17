@@ -99,7 +99,7 @@ public class PermissionCheckUtils {
         // 1. 인증 체크
         ResponseEntity<?> authResponse = checkAuthenticationWithResponse(session);
         if (authResponse != null) {
-            log.warn("❌ 인증 실패: {}", authResponse.getBody());
+            log.warn("❌ 인증 실패: status={}", authResponse.getStatusCode());
             return authResponse;
         }
         

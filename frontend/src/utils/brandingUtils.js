@@ -311,7 +311,7 @@ export const getLogoAlt = (brandingInfo) => {
  */
 export const updateBrandingInfo = async(updateData) => {
   try {
-    console.debug('브랜딩 정보 업데이트 요청:', updateData);
+    console.debug('브랜딩 정보 업데이트 요청');
 
     const response = await csrfTokenManager.put('/api/admin/branding', updateData);
 

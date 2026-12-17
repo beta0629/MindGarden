@@ -1,5 +1,6 @@
 package com.coresolution.consultation.controller;
 
+import com.coresolution.consultation.constant.oauth.OAuth2UserFacingMessages;
 import com.coresolution.consultation.dto.SocialSignupRequest;
 import com.coresolution.consultation.dto.SocialSignupResponse;
 import com.coresolution.consultation.entity.User;
@@ -8,15 +9,18 @@ import com.coresolution.consultation.repository.UserSocialAccountRepository;
 import com.coresolution.consultation.service.SocialAuthService;
 import com.coresolution.consultation.util.EmailLogMasking;
 import com.coresolution.consultation.util.SessionManager;
+import com.coresolution.consultation.util.SocialSignupVerifiedIdentity;
 import com.coresolution.consultation.utils.SessionUtils;
+import com.coresolution.core.context.TenantContextHolder;
 import com.coresolution.core.security.PasswordService;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import jakarta.servlet.http.HttpSession;
 import lombok.RequiredArgsConstructor;
@@ -49,17 +53,30 @@ public class SocialAuthController {
     @PostMapping("/signup")
     public ResponseEntity<SocialSignupResponse> socialSignup(
             @RequestBody SocialSignupRequest request,
-            @RequestParam(required = false) String tenantId,
             HttpSession session) {
+        // 테넌트는 TenantContextFilter 가 서버 측 근거(세션·Host 서브도메인)로만 정한다.
+        // 클라이언트가 보낸 query tenantId·X-Tenant-Id 는 신뢰하지 않는다(PublicApiPathPolicy STRICT 경로).
+        String tenantId = TenantContextHolder.getTenantId();
         log.info("소셜 회원가입 요청: email={}, tenantId={}", EmailLogMasking.maskForLog(request.getEmail()), tenantId);
-        
+        if (!StringUtils.hasText(tenantId)) {
+            log.warn("소셜 회원가입 거부: 서버 측에서 테넌트를 확인할 수 없음");
+            return ResponseEntity.badRequest().body(SocialSignupResponse.builder()
+                    .success(false)
+                    .message(OAuth2UserFacingMessages.MSG_TENANT_INFO_MISSING_SUBDOMAIN)
+                    .build());
+        }
+
+        // 본문 providerUserId 는 클라이언트가 조작할 수 있다 — OAuth 콜백/네이티브 토큰 검증에서 서버가 얻어
+        // 세션에 묶어 둔 신원과 provider·providerUserId 가 모두 같을 때만 가입을 진행한다.
+        if (!SocialSignupVerifiedIdentity.matches(session, request.getProvider(), request.getProviderUserId())) {
+            log.warn("소셜 회원가입 거부: 서버 검증 신원 없음 또는 불일치 (tenantId={})", tenantId);
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(SocialSignupResponse.builder()
+                    .success(false)
+                    .message(OAuth2UserFacingMessages.MSG_SOCIAL_SIGNUP_IDENTITY_NOT_VERIFIED)
+                    .build());
+        }
+
         try {
-            // 서브도메인에서 추출한 tenantId가 있으면 TenantContext에 설정
-            if (tenantId != null && !tenantId.isEmpty()) {
-                com.coresolution.core.context.TenantContextHolder.setTenantId(tenantId);
-                log.info("✅ 서브도메인에서 추출한 tenantId 사용: tenantId={}", tenantId);
-            }
-            
             // 세션에서 현재 사용자의 지점 정보 가져오기 (관리자가 등록하는 경우)
             // 2026-06-13: User.branch ManyToOne 매핑 제거 — User.branchCode 컬럼 직접 사용 (PR-7 회귀 차단).
             User currentUser = SessionUtils.getCurrentUser(session);
@@ -74,6 +91,7 @@ public class SocialAuthController {
             
             if (response.isSuccess()) {
                 log.info("소셜 회원가입 성공: {}", response.getMessage());
+                SocialSignupVerifiedIdentity.clear(session);
                 // 성공 시 리다이렉트 URL을 포함한 응답
                 return ResponseEntity.ok(response);
             } else {

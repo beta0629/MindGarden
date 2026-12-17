@@ -50,7 +50,7 @@ const ClientSettings = () => {
       if (Platform.OS === 'ios') {
         const AsyncStorage = require('@react-native-async-storage/async-storage').default;
         const sessionId = await AsyncStorage.getItem('sessionId');
-        console.log('🍎 iOS - 프로필 로드 시도: userId=', user.id, ', sessionId=', sessionId);
+        console.log('🍎 iOS - 프로필 로드 시도: hasUserId=', !!user.id, ', hasSessionId=', !!sessionId);
       }
       
       // 웹과 동일: /api/client/profile (MyPageService 사용)
@@ -58,7 +58,7 @@ const ClientSettings = () => {
 
       // iOS 디버깅: 응답 확인
       if (Platform.OS === 'ios') {
-        console.log('🍎 iOS - 프로필 응답:', response ? '성공' : '실패', response);
+        console.log('🍎 iOS - 프로필 응답:', response ? '성공' : '실패');
       }
 
       // 웹의 MyPage.js와 동일한 응답 구조 처리
@@ -77,15 +77,15 @@ const ClientSettings = () => {
         // iOS 디버깅: 데이터 로드 성공
         if (Platform.OS === 'ios') {
           console.log('🍎 iOS - 프로필 데이터 로드 성공:', {
-            name: profileData.username || profileData.name,
-            email: profileData.email,
-            phone: profileData.phone || profileData.phoneNumber,
+            hasName: !!(profileData.username || profileData.name),
+            hasEmail: !!profileData.email,
+            hasPhone: !!(profileData.phone || profileData.phoneNumber),
           });
         }
       } else {
         // iOS 디버깅: 데이터 없음
         if (Platform.OS === 'ios') {
-          console.warn('⚠️ iOS - 프로필 데이터가 없습니다. response:', response);
+          console.warn('⚠️ iOS - 프로필 데이터가 없습니다.');
         }
       }
     } catch (error) {

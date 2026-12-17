@@ -112,7 +112,7 @@ const ConsultationCompletionStats = () => {
                 : API_ADMIN_STATISTICS_CONSULTATION_COMPLETION;
             
             const response = await apiGet(url);
-            console.log('📊 상담 완료 통계 API 응답:', response);
+            console.log('📊 상담 완료 통계 API 응답');
             // apiGet unwrap → { statistics: [...] } 또는 배열
             if (response != null && response.success !== false) {
                 const list = Array.isArray(response)
@@ -123,7 +123,7 @@ const ConsultationCompletionStats = () => {
                 console.log('📊 통계 데이터:', list);
                 setStatistics(list);
             } else {
-                console.error('❌ API 응답 실패:', response);
+                console.error('❌ API 응답 실패');
                 setError(t('admin:ConsultationCompletionStats.t_fce1bb26'));
             }
         } catch (err) {

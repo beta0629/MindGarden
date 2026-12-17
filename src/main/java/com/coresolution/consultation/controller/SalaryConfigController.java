@@ -146,8 +146,8 @@ public class SalaryConfigController {
                 String.format("{\"default_day\": \"%s\", \"description\": \"급여 마감일\"}", cutoffDayType)
             );
             
-            log.info("급여 기산일 설정 변경: 사용자={}, 기산일={}, 지급일={}, 마감일={}", 
-                    currentUser.getName(), baseDayType, paymentDay, cutoffDayType);
+            log.info("급여 기산일 설정 변경: 기산일={}, 지급일={}, 마감일={}", 
+                    baseDayType, paymentDay, cutoffDayType);
             
             return ResponseEntity.ok(Map.of(
                 "success", true,
@@ -186,7 +186,7 @@ public class SalaryConfigController {
                 String.format("{\"default_hourly_rate\": %s}", defaultHourlyRate)
             );
             
-            log.info("급여 계산 방식 설정 변경: 사용자={}, 방식={}", currentUser.getName(), methodCode);
+            log.info("급여 계산 방식 설정 변경: 방식={}", methodCode);
             
             return ResponseEntity.ok(Map.of(
                 "success", true,
@@ -242,8 +242,8 @@ public class SalaryConfigController {
             SalaryBatchService.BatchResult result = salaryBatchService.executeMonthlySalaryBatch(
                 targetYear, targetMonthInt, branchCode);
             
-            log.info("급여 배치 실행: 사용자={}, 대상월={}, 지점={}, 결과={}", 
-                    currentUser.getName(), targetMonth, branchCode, result.isSuccess());
+            log.info("급여 배치 실행: 대상월={}, 지점={}, 결과={}", 
+                    targetMonth, branchCode, result.isSuccess());
             
             if (result.isSuccess()) {
                 return ResponseEntity.ok(Map.of(

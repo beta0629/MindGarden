@@ -626,8 +626,8 @@ public class OnboardingApprovalServiceImpl implements OnboardingApprovalService 
             String domainSuffix, String emailCipher, String procedureUserIdBase) {
 
         log.info(
-                "온보딩 승인 프로세스 시작 (레거시): requestId={}, tenantId={}, tenantName={}, contactEmail={}, subdomain={}",
-                requestId, tenantId, tenantName, contactEmail, subdomain);
+                "온보딩 승인 프로세스 시작 (레거시): requestId={}, tenantId={}, tenantName={}, subdomain={}",
+                requestId, tenantId, tenantName, subdomain);
 
         Map<String, Object> result = new HashMap<>();
 

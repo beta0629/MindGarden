@@ -28,6 +28,8 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import com.coresolution.core.security.OAuthStateSigner;
+import org.mockito.Spy;
 
 /**
  * {@link OAuth2Controller} 의 provider-agnostic OAuth 휴대폰 OTP 분기 hook 단위 검증.
@@ -68,6 +70,10 @@ class OAuth2ControllerOAuthPhoneOtpFlowTest {
     private org.springframework.core.env.Environment environment;
     @Mock
     private com.coresolution.consultation.service.AppleSignInService appleSignInService;
+
+    @Spy
+    private OAuthStateSigner oauthStateSigner =
+            new OAuthStateSigner("unit-test-jwt-secret-for-oauth-state-minimum-32-chars");
 
     @InjectMocks
     private OAuth2Controller controller;

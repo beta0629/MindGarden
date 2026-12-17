@@ -72,7 +72,7 @@ public class BillingTestController extends BaseApiController {
             return forbidden;
         }
 
-        log.info("결제 승인 테스트 요청: {}", request);
+        log.info("결제 승인 테스트 요청");
 
         String paymentMethodId = (String) request.get("paymentMethodId");
         java.math.BigDecimal amount = new java.math.BigDecimal(request.get("amount").toString());
@@ -106,7 +106,7 @@ public class BillingTestController extends BaseApiController {
             return forbidden;
         }
 
-        log.info("결제 취소 테스트 요청: {}", request);
+        log.info("결제 취소 테스트 요청");
 
         String paymentKey = (String) request.get("paymentKey");
         String cancelReason = request.get("cancelReason") != null
@@ -134,7 +134,7 @@ public class BillingTestController extends BaseApiController {
             return forbidden;
         }
 
-        log.info("결제 환불 테스트 요청: {}", request);
+        log.info("결제 환불 테스트 요청");
 
         String paymentKey = (String) request.get("paymentKey");
         java.math.BigDecimal cancelAmount =
@@ -165,7 +165,7 @@ public class BillingTestController extends BaseApiController {
             return forbidden;
         }
 
-        log.info("결제 전체 플로우 테스트 요청: {}", request);
+        log.info("결제 전체 플로우 테스트 요청");
 
         String paymentMethodId = (String) request.get("paymentMethodId");
         java.math.BigDecimal amount = new java.math.BigDecimal(request.get("amount").toString());
@@ -224,7 +224,7 @@ public class BillingTestController extends BaseApiController {
             return forbidden;
         }
 
-        log.info("일회용 결제 승인 테스트 요청: {}", request);
+        log.info("일회용 결제 승인 테스트 요청");
 
         String paymentKey = (String) request.get("paymentKey");
         java.math.BigDecimal amount = new java.math.BigDecimal(request.get("amount").toString());
@@ -259,7 +259,7 @@ public class BillingTestController extends BaseApiController {
             return forbidden;
         }
 
-        log.info("일회용 결제 전체 플로우 테스트 요청: {}", request);
+        log.info("일회용 결제 전체 플로우 테스트 요청");
 
         String paymentKey = (String) request.get("paymentKey");
         java.math.BigDecimal amount = new java.math.BigDecimal(request.get("amount").toString());

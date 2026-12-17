@@ -66,7 +66,7 @@ React 앱 → 백엔드 API (/api/auth/oauth2/callback)로 인증 코드 전달
 ### **Kakao OAuth2**
 ```yaml
 client-id: cbb457cfb5f9351fd495be4af2b11a34
-client-secret: LH53SXuqZk7iEVeDkKfQuKxW0sdxYmEG
+client-secret: [REDACTED] (GitHub Secret 참조)
 redirect-uri: http://localhost:3000/oauth2/callback
 scope: profile_nickname,profile_image,account_email
 ```

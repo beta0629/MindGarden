@@ -123,7 +123,7 @@ public class WellnessAdminController extends BaseApiController {
     public ResponseEntity<ApiResponse<Void>> testSendWellness(HttpSession session) {
         User currentUser = requireAdmin(session);
         
-        log.info("💚 웰니스 알림 테스트 발송 시작 - 요청자: {}", currentUser.getName());
+        log.info("💚 웰니스 알림 테스트 발송 시작");
         
         // 스케줄러가 비활성화된 경우 (로컬 개발 환경)
         if (wellnessNotificationScheduler == null) {
@@ -271,8 +271,8 @@ public class WellnessAdminController extends BaseApiController {
 
         systemConfigService.setUsdToKrwRate(newRate);
 
-        log.info("환율 설정 변경: {} -> {} (사용자: {})",
-            systemConfigService.getUsdToKrwRate(), newRate, currentUser.getName());
+        log.info("환율 설정 변경: {} -> {}",
+            systemConfigService.getUsdToKrwRate(), newRate);
         
         Map<String, Object> data = new HashMap<>();
         data.put("exchangeRate", newRate);
@@ -291,7 +291,7 @@ public class WellnessAdminController extends BaseApiController {
         Double newRate = exchangeRateService.refreshExchangeRate();
         String lastUpdateTime = exchangeRateService.getLastUpdateTime();
 
-        log.info("환율 새로고침 완료: {} (사용자: {})", newRate, currentUser.getName());
+        log.info("환율 새로고침 완료: {}", newRate);
         
         Map<String, Object> data = new HashMap<>();
         data.put("exchangeRate", newRate);

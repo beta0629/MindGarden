@@ -68,8 +68,12 @@ public final class PublicApiPathPolicy {
             "/actuator/health",
             "/actuator/info");
 
-    /** 비로그인일 때 Host 로만 테넌트를 해석하는 공개 데이터 경로. */
+    /**
+     * 비로그인일 때 Host 로만 테넌트를 해석하는 공개 경로.
+     * <p>소셜 회원가입은 클라이언트가 정한 X-Tenant-Id·X-Tenant-Subdomain 으로 타 테넌트 계정을 만들 수 있어 포함한다.</p>
+     */
     private static final List<String> STRICT_HOST_PATHS = List.of(
+            "/api/v1/auth/social/signup",
             "/api/v1/shop/catalog",
             "/api/v1/files",
             "/api/v1/common-codes",

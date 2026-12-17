@@ -87,12 +87,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             if (authHeader != null && authHeader.startsWith("Bearer ")) {
                 token = authHeader.substring(7);
                 if (isOpsApi) {
-                    log.debug("JWT 토큰 발견: path={}, tokenLength={}", logPath, token.length());
+                    log.debug("JWT 토큰 발견: path={}", logPath);
                 }
             } else {
                 if (isOpsApi) {
-                    log.debug("JWT 토큰 없음: path={}, Authorization header={}", logPath,
-                            authHeader);
+                    log.debug("JWT 토큰 없음: path={}, authorizationHeaderPresent={}", logPath,
+                            authHeader != null);
                 }
             }
 
@@ -240,8 +240,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 // Ops Portal API 또는 온보딩 API인 경우 상세 로깅
                 if (isOpsApi && !requestPath.startsWith("/api/v1/ops/auth/login")
                         && !requestPath.startsWith("/api/v1/ops/plans/")) {
-                    log.warn("JWT 토큰 없음 (인증 필요 경로): path={}, Authorization header={}", logPath,
-                            authHeader);
+                    log.warn("JWT 토큰 없음 (인증 필요 경로): path={}, authorizationHeaderPresent={}", logPath,
+                            authHeader != null);
                     // 현재 SecurityContext 상태 확인
                     org.springframework.security.core.Authentication currentAuth =
                             SecurityContextHolder.getContext().getAuthentication();

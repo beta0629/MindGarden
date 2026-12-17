@@ -299,7 +299,6 @@ const VacationManagementModal = ({
         // 디버깅: 전송할 데이터 확인
         console.log('🏖️ 휴가 등록 데이터:', {
             selectedConsultantId,
-            submitData,
             selectedDate,
             formattedDate
         });

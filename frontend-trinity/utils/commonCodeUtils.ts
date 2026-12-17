@@ -42,7 +42,7 @@ export async function getCommonCodesByGroup(codeGroup: string): Promise<CommonCo
     // 하위 호환성: response가 이미 배열인 경우
     if (Array.isArray(response)) {
       if (process.env.NODE_ENV === 'development' && codeGroup === 'REGION') {
-        console.log('[DEBUG] Region codes (array format):', response.length, response);
+        console.log('[DEBUG] Region codes (array format):', response.length);
       }
       return response;
     }
@@ -58,7 +58,7 @@ export async function getCommonCodesByGroup(codeGroup: string): Promise<CommonCo
     }
     
     if (process.env.NODE_ENV === 'development' && codeGroup === 'REGION') {
-      console.warn('[DEBUG] Unexpected response format for REGION codes:', response);
+      console.warn('[DEBUG] Unexpected response format for REGION codes');
     }
     return [];
   } catch (error) {

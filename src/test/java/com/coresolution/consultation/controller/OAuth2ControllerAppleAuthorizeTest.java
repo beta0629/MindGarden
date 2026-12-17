@@ -24,6 +24,8 @@ import org.springframework.mock.web.MockHttpSession;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
+import com.coresolution.core.security.OAuthStateSigner;
+import org.mockito.Spy;
 
 /**
  * {@link OAuth2Controller#appleAuthorize} 단위 테스트 — Apple SIWA server-side auth-code
@@ -65,6 +67,10 @@ class OAuth2ControllerAppleAuthorizeTest {
     @Mock private com.coresolution.core.repository.TenantRepository tenantRepository;
     @Mock private org.springframework.core.env.Environment environment;
     @Mock private com.coresolution.consultation.service.AppleSignInService appleSignInService;
+
+    @Spy
+    private OAuthStateSigner oauthStateSigner =
+            new OAuthStateSigner("unit-test-jwt-secret-for-oauth-state-minimum-32-chars");
 
     @InjectMocks
     private OAuth2Controller controller;

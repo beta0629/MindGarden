@@ -296,7 +296,14 @@ const ScheduleModalNew = ({
         }
     };
 
+    // 배분 상담사 카드에서 연 경우 상담사·내담자 고정(되돌아가 바꿀 수 없음)
+    const consultantLocked = preFilledMapping?.consultantLocked === true
+        && Boolean(preFilledMapping?.consultantId && preFilledMapping?.clientId);
+
     const handlePrevStep = () => {
+        if (consultantLocked && step <= 3) {
+            return;
+        }
         if (step > 1) {
             setStep(step - 1);
             if (step === 2) setSelectedConsultant(null);
@@ -333,7 +340,7 @@ const ScheduleModalNew = ({
 
     const renderActions = () => (
       <ActionBar align="end" gap="md">
-        {step > 1 && (
+        {step > (consultantLocked ? 3 : 1) && (
           <ActionBarButton
             variant="outline"
             onClick={handlePrevStep}

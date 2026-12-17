@@ -121,7 +121,8 @@ const MappingScheduleSidePeekContent = ({
   onConsultantUpdated,
   onChangePendingPackage,
   onMappingStatusClosed,
-  userRole
+  userRole,
+  allocationRefreshKey
 }) => {
   const { t } = useTranslation(['admin']);
   const [registerOpen, setRegisterOpen] = useState(false);
@@ -447,7 +448,10 @@ const MappingScheduleSidePeekContent = ({
             </div>
           </dd>
         </div>
-        <PackageSessionAllocationFact mappingId={mapping.id} refreshKey={mapping.remainingSessions} />
+        <PackageSessionAllocationFact
+          mappingId={mapping.id}
+          refreshKey={`${mapping.remainingSessions ?? ''}:${allocationRefreshKey}`}
+        />
         <div className="integrated-schedule-side-peek-stub__fact">
           <dt>{t('admin:integratedSchedule.sidePeek.statusLabel')}</dt>
           <dd data-testid="side-peek-status-fact">
@@ -637,7 +641,8 @@ MappingScheduleSidePeekContent.propTypes = {
   onConsultantUpdated: PropTypes.func,
   onChangePendingPackage: PropTypes.func,
   onMappingStatusClosed: PropTypes.func,
-  userRole: PropTypes.string
+  userRole: PropTypes.string,
+  allocationRefreshKey: PropTypes.number
 };
 
 MappingScheduleSidePeekContent.defaultProps = {
@@ -647,7 +652,8 @@ MappingScheduleSidePeekContent.defaultProps = {
   onConsultantUpdated: undefined,
   onChangePendingPackage: undefined,
   onMappingStatusClosed: undefined,
-  userRole: USER_ROLES.ADMIN
+  userRole: USER_ROLES.ADMIN,
+  allocationRefreshKey: 0
 };
 
 export default MappingScheduleSidePeekContent;

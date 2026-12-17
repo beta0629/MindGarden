@@ -144,3 +144,16 @@
     inline-size: 100%;
   }
 }
+
+.session-allocation-modal__alert {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0 0 var(--mg-spacing-sm);
+}
+
+.session-allocation-modal__notice {
+  margin: 0;
+  color: var(--mg-color-warning-700);
+  font-size: var(--mg-font-size-sm);
+}

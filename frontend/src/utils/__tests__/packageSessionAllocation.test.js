@@ -11,7 +11,13 @@ import {
   addConsultantRow,
   removeConsultantRow,
   buildSavePayload,
-  toAllocatedClientEntries
+  toAllocatedClientEntries,
+  hasSavedSumMismatch,
+  filterAllocatableConsultants,
+  formatAllocationSummary,
+  toAllocationSummaryMap,
+  toAllocationResponseMap,
+  expandAllocatedMappings
 } from '../packageSessionAllocation';
 
 const row = (id, sessions, original = false) => ({ consultantId: String(id), consultantName: '', original, sessions, usedSessions: 0 });
@@ -68,6 +74,28 @@ describe('buildInitialRows', () => {
     ] });
     expect(rows.map((r) => r.sessions)).toEqual([20, 10]);
   });
+
+  it('저장된 배분 합계가 남은 회기와 달라도 균등 재분할하지 않고 저장값을 보여준다', () => {
+    const rows = buildInitialRows({ allocated: true, remainingSessions: 29, allocations: [
+      { consultantId: 7, originalConsultant: true, remainingSessions: 0 },
+      { consultantId: 8, originalConsultant: false, remainingSessions: 30 }
+    ] });
+    expect(rows.map((r) => r.sessions)).toEqual([0, 30]);
+    expect(hasSavedSumMismatch(rows, 29)).toBe(true);
+    expect(hasSavedSumMismatch(rows, 30)).toBe(false);
+  });
+});
+
+describe('filterAllocatableConsultants', () => {
+  it('비활성·삭제 상담사를 뺀다(with-stats 중첩/평면 모두)', () => {
+    const out = filterAllocatableConsultants({ consultants: [
+      { consultant: { id: 1, isActive: true, isDeleted: false } },
+      { consultant: { id: 2, isActive: false } },
+      { id: 3, isDeleted: true },
+      { id: 4 }
+    ] });
+    expect(out.consultants.map((c) => (c.consultant ? c.consultant.id : c.id))).toEqual([1, 4]);
+  });
 });
 
 describe('add/remove 자동 재분배', () => {
@@ -96,5 +124,48 @@ describe('toAllocatedClientEntries', () => {
       { clientId: 3, clientName: 'C', mappingId: 13, remainingSessions: 4 }
     ], new Set(['3']));
     expect(out).toEqual([expect.objectContaining({ originalId: 1, mappingId: 11, remainingSessions: 3, allocated: true })]);
+  });
+});
+
+describe('배분 요약 문구', () => {
+  it('배분된 패키지만 「배분 이름 회기 · 이름 회기」로 만든다', () => {
+    const allocated = { mappingId: 450, allocated: true, allocations: [
+      { consultantName: '김선희', assignedSessions: 14 },
+      { consultantName: '조재은', assignedSessions: 15 }
+    ] };
+    expect(formatAllocationSummary(allocated, '배분')).toBe('배분 김선희 14 · 조재은 15');
+    expect(formatAllocationSummary({ allocated: false, allocations: [{ consultantName: 'x', assignedSessions: 1 }] }, '배분')).toBe('');
+    expect(toAllocationSummaryMap([allocated, { mappingId: 451, allocated: false, allocations: [] }], '배분'))
+      .toEqual({ 450: '배분 김선희 14 · 조재은 15' });
+  });
+});
+
+describe('expandAllocatedMappings', () => {
+  const m450 = { id: 450, consultantId: 3, consultantName: '김선희', clientName: '내담자', remainingSessions: 29 };
+  const m451 = { id: 451, consultantId: 22, consultantName: '박상담', clientName: '다른', remainingSessions: 5 };
+  const byId = toAllocationResponseMap([
+    { mappingId: 450, allocated: true, allocations: [
+      { consultantId: 3, consultantName: '김선희', originalConsultant: true, assignedSessions: 14, usedSessions: 0, remainingSessions: 14 },
+      { consultantId: 99, consultantName: '조재은', assignedSessions: 15, usedSessions: 1, remainingSessions: 14 },
+      { consultantId: 22, consultantName: '빠진상담', assignedSessions: 0, usedSessions: 0, remainingSessions: 0 }
+    ] },
+    { mappingId: 451, allocated: false, allocations: [] }
+  ]);
+
+  it('배분 매핑은 상담사별 카드(0·0 상담사 제외), 배분 없는 매핑은 1장', () => {
+    const out = expandAllocatedMappings([m450, m451], byId);
+    expect(out.map((m) => m.allocationCardKey || String(m.id))).toEqual(['450:3', '450:99', '451']);
+    const share = out[1];
+    expect(share.consultantId).toBe(99);
+    expect(share.consultantName).toBe('조재은');
+    expect(share.remainingSessions).toBe(14);
+    expect(share.allocationShare).toEqual(expect.objectContaining({ assignedSessions: 15, usedSessions: 1, remainingSessions: 14, peerCount: 2 }));
+    expect(share.allocationBaseMapping).toBe(m450);
+    expect(share.id).toBe(450);
+    expect(out[2]).toBe(m451);
+  });
+
+  it('배분 정보가 없으면 원 목록 그대로', () => {
+    expect(expandAllocatedMappings([m450], {})).toEqual([m450]);
   });
 });

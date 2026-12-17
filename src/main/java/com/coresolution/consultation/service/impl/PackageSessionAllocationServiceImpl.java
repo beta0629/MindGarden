@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -96,8 +97,8 @@ public class PackageSessionAllocationServiceImpl extends BaseTenantAwareService
             throw new IllegalArgumentException(String.format(
                     PackageSessionAllocationConstants.MSG_SUM_MISMATCH_FORMAT, sum, remaining));
         }
-        for (Long consultantId : ordered.keySet()) {
-            requireConsultant(tenantId, consultantId);
+        for (Map.Entry<Long, Integer> e : ordered.entrySet()) {
+            requireConsultant(tenantId, e.getKey(), e.getValue());
         }
         Long ownerId = mapping.getConsultant() != null ? mapping.getConsultant().getId() : null;
         if (ownerId != null && !ordered.containsKey(ownerId)) {
@@ -191,6 +192,47 @@ public class PackageSessionAllocationServiceImpl extends BaseTenantAwareService
 
     @Override
     @Transactional(readOnly = true)
+    public List<PackageSessionAllocationResponse> getActiveAllocationSummaries() {
+        String tenantId = getTenantId();
+        List<PackageSessionAllocationResponse> result = new ArrayList<>();
+        Map<Long, List<PackageSessionAllocation>> rowsByMapping = new LinkedHashMap<>();
+        Set<Long> userIds = new HashSet<>();
+        for (PackageSessionAllocation row : allocationRepository.findActiveForTenant(
+                tenantId, PackageSessionAllocationConstants.EFFECTIVE_MAPPING_STATUSES)) {
+            rowsByMapping.computeIfAbsent(row.getMappingId(), k -> new ArrayList<>()).add(row);
+            userIds.add(row.getConsultantId());
+        }
+        if (rowsByMapping.isEmpty()) {
+            return result;
+        }
+        Map<Long, ConsultantClientMapping> mappings = new HashMap<>();
+        for (ConsultantClientMapping m : mappingRepository.findByTenantIdAndIdInAndIsDeletedFalse(
+                tenantId, rowsByMapping.keySet())) {
+            mappings.put(m.getId(), m);
+        }
+        Map<Long, String> names = new HashMap<>();
+        for (User u : userRepository.findByTenantIdAndIdIn(tenantId, userIds)) {
+            names.put(u.getId(), u.getName());
+        }
+        Map<Long, Integer> usedByAllocation = new HashMap<>();
+        for (Object[] r : allocationRepository.countUsedPerActiveAllocation(
+                tenantId, PackageSessionAllocationConstants.USED_SCHEDULE_STATUSES)) {
+            usedByAllocation.put(((Number) r[0]).longValue(), ((Number) r[1]).intValue());
+        }
+        for (Map.Entry<Long, List<PackageSessionAllocation>> e : rowsByMapping.entrySet()) {
+            ConsultantClientMapping mapping = mappings.get(e.getKey());
+            if (mapping == null) {
+                continue;
+            }
+            result.add(buildResponse(mapping, e.getValue(),
+                    row -> usedByAllocation.getOrDefault(row.getId(), 0),
+                    names::get));
+        }
+        return result;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Optional<Long> resolveBookingMappingId(String tenantId, Long consultantId, Long clientId) {
         if (tenantId == null || tenantId.isBlank() || consultantId == null || clientId == null) {
             return Optional.empty();
@@ -233,6 +275,14 @@ public class PackageSessionAllocationServiceImpl extends BaseTenantAwareService
     private PackageSessionAllocationResponse buildResponse(String tenantId, ConsultantClientMapping mapping) {
         List<PackageSessionAllocation> rows =
                 allocationRepository.findByTenantIdAndMappingIdAndIsDeletedFalseOrderByIdAsc(tenantId, mapping.getId());
+        return buildResponse(mapping, rows, row -> countUsed(tenantId, row),
+                userId -> resolveUserName(tenantId, userId));
+    }
+
+    private PackageSessionAllocationResponse buildResponse(ConsultantClientMapping mapping,
+            List<PackageSessionAllocation> rows,
+            java.util.function.ToIntFunction<PackageSessionAllocation> usedOf,
+            java.util.function.Function<Long, String> nameOf) {
         Long ownerId = mapping.getConsultant() != null ? mapping.getConsultant().getId() : null;
         List<PackageSessionAllocationItem> items = new ArrayList<>();
         boolean allocated = rows != null && !rows.isEmpty();
@@ -242,11 +292,11 @@ public class PackageSessionAllocationServiceImpl extends BaseTenantAwareService
             sorted.sort((a, b) -> Boolean.compare(!a.getConsultantId().equals(ownerId),
                     !b.getConsultantId().equals(ownerId)));
             for (PackageSessionAllocation row : sorted) {
-                int used = countUsed(tenantId, row);
+                int used = usedOf.applyAsInt(row);
                 int assigned = safe(row.getAssignedSessions());
                 items.add(PackageSessionAllocationItem.builder()
                         .consultantId(row.getConsultantId())
-                        .consultantName(resolveUserName(tenantId, row.getConsultantId()))
+                        .consultantName(nameOf.apply(row.getConsultantId()))
                         .originalConsultant(row.getConsultantId().equals(ownerId))
                         .assignedSessions(assigned)
                         .usedSessions(used)
@@ -301,11 +351,25 @@ public class PackageSessionAllocationServiceImpl extends BaseTenantAwareService
                         PackageSessionAllocationConstants.MSG_MAPPING_NOT_FOUND));
     }
 
-    private User requireConsultant(String tenantId, Long consultantId) {
+    /**
+     * 배분 대상 상담사 검증.
+     *
+     * <p>같은 테넌트 사용자여야 한다. 회기를 1회 이상 받는 상담사는 상담 제공자
+     * ({@link User#resolvesAsProfessionalProvider()}: CONSULTANT 또는 상담 겸직 ADMIN)이면서
+     * 활성·미삭제여야 한다. 0회 행(퇴사·비활성 원 상담사를 0으로 비우는 경우)은 몫이 없으므로
+     * 테넌트 소속만 확인한다.</p>
+     */
+    private User requireConsultant(String tenantId, Long consultantId, int assignedSessions) {
         User user = userRepository.findByTenantIdAndId(tenantId, consultantId)
                 .orElseThrow(() -> new IllegalArgumentException(
                         PackageSessionAllocationConstants.MSG_CONSULTANT_NOT_FOUND));
-        if (user.getRole() == null || !user.getRole().isProfessionalProvider()) {
+        if (assignedSessions <= PackageSessionAllocationConstants.MIN_ASSIGNED_SESSIONS) {
+            return user;
+        }
+        if (Boolean.TRUE.equals(user.getIsDeleted()) || !Boolean.TRUE.equals(user.getIsActive())) {
+            throw new IllegalArgumentException(PackageSessionAllocationConstants.MSG_CONSULTANT_INACTIVE);
+        }
+        if (!user.resolvesAsProfessionalProvider()) {
             throw new IllegalArgumentException(PackageSessionAllocationConstants.MSG_NOT_CONSULTANT);
         }
         return user;

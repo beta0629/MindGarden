@@ -49,10 +49,11 @@ const buildEventData = (mapping) => {
     packagePrice: mapping.packagePrice ?? null,
     totalSessions: mapping.totalSessions ?? null,
     hasConsultationSchedule: mapping.hasConsultationSchedule === true,
-    hasOpenOccupyingConsultationSchedule: mapping.hasOpenOccupyingConsultationSchedule === true
+    hasOpenOccupyingConsultationSchedule: mapping.hasOpenOccupyingConsultationSchedule === true,
+    consultantLocked: Boolean(mapping.allocationShare)
   };
   return {
-    id: `mapping-${mapping.id}`,
+    id: `mapping-${mapping.allocationCardKey || mapping.id}`,
     title: mapping.clientName || '내담자',
     create: true,
     // top-level leftover — FC EventImpl / eventAllow 가 extendedProps 누락 시에도 판별
@@ -162,7 +163,7 @@ const MatchingScheduleList = ({
             if (isCompact) {
               return (
                 <li
-                  key={mapping.id}
+                  key={mapping.allocationCardKey || mapping.id}
                   className={`integrated-schedule__card integrated-schedule__card--compact${
                     draggableClass
                   }${isHighlighted ? ' integrated-schedule__card--highlighted' : ''}`}
@@ -171,7 +172,9 @@ const MatchingScheduleList = ({
                 >
                   <MatchingScheduleCompactRow
                     mapping={mapping}
-                    onOpenPeek={onOpenPeek}
+                    onOpenPeek={onOpenPeek
+                      ? (m) => onOpenPeek(m?.allocationBaseMapping || m)
+                      : undefined}
                     isActive={isPeekActive}
                     isHighlighted={isHighlighted}
                   />
@@ -181,7 +184,7 @@ const MatchingScheduleList = ({
 
             return (
               <li
-                key={mapping.id}
+                key={mapping.allocationCardKey || mapping.id}
                 className={`integrated-schedule__card${draggableClass}${
                   isPeekActive ? ' integrated-schedule__card--selected' : ''
                 }${isHighlighted ? ' integrated-schedule__card--highlighted' : ''}`}

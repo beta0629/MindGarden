@@ -38,6 +38,7 @@ public final class PackageSessionAllocationConstants {
     public static final String MSG_INVALID_COUNT = "상담사별 회기 수는 0 이상의 정수여야 합니다.";
     public static final String MSG_CONSULTANT_NOT_FOUND = "상담사를 찾을 수 없습니다.";
     public static final String MSG_NOT_CONSULTANT = "상담사 역할 사용자만 배분할 수 있습니다.";
+    public static final String MSG_CONSULTANT_INACTIVE = "비활성 또는 삭제된 상담사에게는 회기를 배분할 수 없습니다.";
     /** %1$d 합계, %2$d 남은 회기 */
     public static final String MSG_SUM_MISMATCH_FORMAT = "배분 합계(%1$d회)가 남은 회기(%2$d회)와 같아야 합니다.";
     public static final String MSG_ALLOCATION_EXHAUSTED = "이 상담사에게 배분된 회기가 남아 있지 않습니다.";

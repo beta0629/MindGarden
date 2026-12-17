@@ -450,4 +450,28 @@ describe('MappingScheduleCard Clinic-OS v2.1', () => {
       expect(screen.queryByTestId('mapping-card-registration-date')).not.toBeInTheDocument();
     });
   });
+
+  it('배분 상담사 카드는 그 상담사 이름과 진행/배분/잔여·공동 배분 배지를 보이고, 상세는 원 매핑으로 연다', () => {
+    const onOpenPeek = jest.fn();
+    const base = { ...MOCK_MAPPING };
+    const shareCard = {
+      ...base,
+      consultantId: 9001,
+      consultantName: '조재은',
+      remainingSessions: 14,
+      allocationCardKey: `${base.id}:9001`,
+      allocationBaseMapping: base,
+      allocationShare: { consultantId: 9001, assignedSessions: 15, usedSessions: 1, remainingSessions: 14, peerCount: 2 }
+    };
+    render(<MappingScheduleCard mapping={shareCard} onOpenPeek={onOpenPeek} />);
+    expect(screen.getByTestId('mapping-card-session-allocation')).toHaveTextContent('공동 배분');
+    expect(screen.getByTestId('mapping-card-session-allocation')).toHaveTextContent('진행 1 / 배분 15 / 남음 14');
+    expect(screen.getAllByText('조재은').length).toBeGreaterThan(0);
+  });
+
+  it('배분 없는 카드에는 배분 줄이 없다', () => {
+    render(<MappingScheduleCard mapping={MOCK_MAPPING} />);
+    expect(screen.queryByTestId('mapping-card-session-allocation')).not.toBeInTheDocument();
+  });
+
 });

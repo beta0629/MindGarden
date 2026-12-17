@@ -450,4 +450,13 @@ describe('MappingScheduleCard Clinic-OS v2.1', () => {
       expect(screen.queryByTestId('mapping-card-registration-date')).not.toBeInTheDocument();
     });
   });
+
+  it('배분 요약이 있으면 카드에 한 줄로 보이고, 기존 상담사명은 그대로 둔다', () => {
+    const { rerender } = render(
+      <MappingScheduleCard mapping={MOCK_MAPPING} allocationSummary="배분 김선희 14 · 조재은 15" />
+    );
+    expect(screen.getByTestId('mapping-card-session-allocation')).toHaveTextContent('배분 김선희 14 · 조재은 15');
+    rerender(<MappingScheduleCard mapping={MOCK_MAPPING} />);
+    expect(screen.queryByTestId('mapping-card-session-allocation')).not.toBeInTheDocument();
+  });
 });

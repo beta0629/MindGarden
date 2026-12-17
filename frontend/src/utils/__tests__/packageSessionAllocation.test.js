@@ -13,7 +13,9 @@ import {
   buildSavePayload,
   toAllocatedClientEntries,
   hasSavedSumMismatch,
-  filterAllocatableConsultants
+  filterAllocatableConsultants,
+  formatAllocationSummary,
+  toAllocationSummaryMap
 } from '../packageSessionAllocation';
 
 const row = (id, sessions, original = false) => ({ consultantId: String(id), consultantName: '', original, sessions, usedSessions: 0 });
@@ -120,5 +122,18 @@ describe('toAllocatedClientEntries', () => {
       { clientId: 3, clientName: 'C', mappingId: 13, remainingSessions: 4 }
     ], new Set(['3']));
     expect(out).toEqual([expect.objectContaining({ originalId: 1, mappingId: 11, remainingSessions: 3, allocated: true })]);
+  });
+});
+
+describe('배분 요약 문구', () => {
+  it('배분된 패키지만 「배분 이름 회기 · 이름 회기」로 만든다', () => {
+    const allocated = { mappingId: 450, allocated: true, allocations: [
+      { consultantName: '김선희', assignedSessions: 14 },
+      { consultantName: '조재은', assignedSessions: 15 }
+    ] };
+    expect(formatAllocationSummary(allocated, '배분')).toBe('배분 김선희 14 · 조재은 15');
+    expect(formatAllocationSummary({ allocated: false, allocations: [{ consultantName: 'x', assignedSessions: 1 }] }, '배분')).toBe('');
+    expect(toAllocationSummaryMap([allocated, { mappingId: 451, allocated: false, allocations: [] }], '배분'))
+      .toEqual({ 450: '배분 김선희 14 · 조재은 15' });
   });
 });

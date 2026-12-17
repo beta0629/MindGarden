@@ -83,6 +83,7 @@ const MatchingScheduleList = ({
   onSessionExtension,
   onSessionSuccession,
   onSessionAllocation,
+  allocationSummaries,
   onConfirmSessionExtensionPayment,
   onCancelSessionExtension,
   onPackagePaymentHistory,
@@ -208,6 +209,7 @@ const MatchingScheduleList = ({
                   onSessionExtension={onSessionExtension}
                   onSessionSuccession={onSessionSuccession}
                   onSessionAllocation={onSessionAllocation}
+                  allocationSummary={allocationSummaries?.[String(mapping.id)] || ''}
                   onConfirmSessionExtensionPayment={onConfirmSessionExtensionPayment}
                   onCancelSessionExtension={onCancelSessionExtension}
                   onPackagePaymentHistory={onPackagePaymentHistory}
@@ -250,6 +252,7 @@ MatchingScheduleList.propTypes = {
   onSessionExtension: PropTypes.func,
   onSessionSuccession: PropTypes.func,
   onSessionAllocation: PropTypes.func,
+  allocationSummaries: PropTypes.objectOf(PropTypes.string),
   onConfirmSessionExtensionPayment: PropTypes.func,
   onCancelSessionExtension: PropTypes.func,
   onPackagePaymentHistory: PropTypes.func,
@@ -278,6 +281,7 @@ MatchingScheduleList.defaultProps = {
   onSessionExtension: null,
   onSessionSuccession: null,
   onSessionAllocation: null,
+  allocationSummaries: {},
   onConfirmSessionExtensionPayment: null,
   onCancelSessionExtension: null,
   onPackagePaymentHistory: null,

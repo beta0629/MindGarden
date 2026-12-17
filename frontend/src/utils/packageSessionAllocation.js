@@ -188,3 +188,35 @@ export const toAllocatedClientEntries = (allocations, existingClientIds) => {
       allocated: true
     }));
 };
+
+/**
+ * 배분 응답 → 카드 한 줄 요약(예: 「배분 김선희 14 · 조재은 15」). 배분이 없으면 빈 문자열.
+ *
+ * @param {*} response GET 배분 응답(allocated, allocations[])
+ * @param {string} prefix 앞말
+ * @returns {string}
+ */
+export const formatAllocationSummary = (response, prefix) => {
+  const items = Array.isArray(response?.allocations) ? response.allocations : [];
+  if (!response?.allocated || items.length === 0) {
+    return '';
+  }
+  const parts = items.map((item) => `${item?.consultantName || '상담사'} ${toInt(item?.assignedSessions)}`);
+  return `${prefix} ${parts.join(' · ')}`;
+};
+
+/**
+ * 배분 요약 목록 → { [mappingId]: 요약 문자열 }.
+ *
+ * @param {Array} list GET /admin/session-allocations/summary 응답 data
+ * @param {string} prefix 앞말
+ * @returns {Object<string, string>}
+ */
+export const toAllocationSummaryMap = (list, prefix) => (Array.isArray(list) ? list : [])
+  .reduce((acc, item) => {
+    const text = formatAllocationSummary(item, prefix);
+    if (item?.mappingId != null && text) {
+      acc[String(item.mappingId)] = text;
+    }
+    return acc;
+  }, {});

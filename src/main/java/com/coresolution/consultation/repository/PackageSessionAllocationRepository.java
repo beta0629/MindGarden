@@ -61,4 +61,17 @@ public interface PackageSessionAllocationRepository extends JpaRepository<Packag
             @Param("tenantId") String tenantId,
             @Param("consultantId") Long consultantId,
             @Param("statuses") List<ConsultantClientMapping.MappingStatus> statuses);
+
+    /**
+     * 테넌트의 진행 중 패키지에 걸린 활성 배분 행(카드 요약용).
+     */
+    @Query("SELECT a FROM PackageSessionAllocation a, ConsultantClientMapping m "
+            + "WHERE a.mappingId = m.id "
+            + "AND a.tenantId = :tenantId AND m.tenantId = :tenantId "
+            + "AND a.isDeleted = false "
+            + "AND m.status IN :statuses "
+            + "ORDER BY a.mappingId ASC, a.id ASC")
+    List<PackageSessionAllocation> findActiveForTenant(
+            @Param("tenantId") String tenantId,
+            @Param("statuses") List<ConsultantClientMapping.MappingStatus> statuses);
 }

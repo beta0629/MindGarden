@@ -259,6 +259,24 @@ class PackageSessionAllocationServiceImplTest {
     }
 
     @Test
+    @DisplayName("카드 요약: 배분 저장된 진행 중 패키지만 테넌트 범위로 반환")
+    void summaries_onlyAllocatedMappings() {
+        service.saveAllocations(MAPPING_ID, request(OWNER, 14, B, 16));
+        when(allocationRepository.findActiveForTenant(eq(TENANT), any())).thenReturn(new ArrayList<>(store));
+        List<PackageSessionAllocationResponse> res = service.getActiveAllocationSummaries();
+        assertThat(res).hasSize(1);
+        assertThat(res.get(0).getMappingId()).isEqualTo(MAPPING_ID);
+        assertThat(res.get(0).getAllocations()).extracting("assignedSessions").containsExactly(14, 16);
+    }
+
+    @Test
+    @DisplayName("카드 요약: 배분 없으면 빈 목록")
+    void summaries_empty() {
+        when(allocationRepository.findActiveForTenant(eq(TENANT), any())).thenReturn(List.of());
+        assertThat(service.getActiveAllocationSummaries()).isEmpty();
+    }
+
+    @Test
     @DisplayName("예약 바인딩: 배분 없음 → empty (기존 경로)")
     void resolve_noAllocation_empty() {
         when(allocationRepository.findActiveForConsultantAndClient(eq(TENANT), eq(B), eq(CLIENT), any()))

@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -185,6 +186,23 @@ public class PackageSessionAllocationServiceImpl extends BaseTenantAwareService
                     .usedSessions(used)
                     .remainingSessions(Math.max(0, assigned - used))
                     .build());
+        }
+        return result;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<PackageSessionAllocationResponse> getActiveAllocationSummaries() {
+        String tenantId = getTenantId();
+        List<PackageSessionAllocationResponse> result = new ArrayList<>();
+        Set<Long> mappingIds = new LinkedHashSet<>();
+        for (PackageSessionAllocation row : allocationRepository.findActiveForTenant(
+                tenantId, PackageSessionAllocationConstants.EFFECTIVE_MAPPING_STATUSES)) {
+            mappingIds.add(row.getMappingId());
+        }
+        for (Long mappingId : mappingIds) {
+            mappingRepository.findByTenantIdAndId(tenantId, mappingId)
+                    .ifPresent(mapping -> result.add(buildResponse(tenantId, mapping)));
         }
         return result;
     }

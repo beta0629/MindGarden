@@ -75,6 +75,7 @@ const MappingScheduleCard = ({
   onSessionExtension,
   onSessionSuccession,
   onSessionAllocation,
+  allocationSummary,
   onConfirmSessionExtensionPayment,
   onCancelSessionExtension,
   onPackagePaymentHistory,
@@ -156,6 +157,11 @@ const MappingScheduleCard = ({
         isInstitutionLink={institutionLink}
         clientCompletedConsultationCount={mappingCompletedCount}
       />
+      {allocationSummary ? (
+        <p className="integrated-schedule__card-allocation" data-testid="mapping-card-session-allocation">
+          {allocationSummary}
+        </p>
+      ) : null}
     </div>
     <CardActionGroup
       mapping={mapping}
@@ -230,6 +236,7 @@ MappingScheduleCard.propTypes = {
   onSessionExtension: PropTypes.func,
   onSessionSuccession: PropTypes.func,
   onSessionAllocation: PropTypes.func,
+  allocationSummary: PropTypes.string,
   onConfirmSessionExtensionPayment: PropTypes.func,
   onCancelSessionExtension: PropTypes.func,
   onPackagePaymentHistory: PropTypes.func,
@@ -254,6 +261,7 @@ MappingScheduleCard.defaultProps = {
   onSessionExtension: null,
   onSessionSuccession: null,
   onSessionAllocation: null,
+  allocationSummary: '',
   onConfirmSessionExtensionPayment: null,
   onCancelSessionExtension: null,
   onPackagePaymentHistory: null,

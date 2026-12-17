@@ -59,3 +59,10 @@
   color: var(--color-text-primary);
   line-height: 1.5;
 }
+
+.integrated-schedule__card-allocation {
+  margin: var(--mg-spacing-xs) 0 0;
+  color: var(--mg-color-text-secondary);
+  font-size: var(--mg-v2-font-size-caption, 0.75rem);
+  line-height: 1.4;
+}

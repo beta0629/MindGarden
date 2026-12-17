@@ -27,6 +27,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import com.coresolution.core.util.OpsPermissionUtils;
+import com.coresolution.consultation.util.EmailLogMasking;
 import jakarta.validation.Valid;
 
 import java.io.File;
@@ -159,7 +160,7 @@ public class ErdOpsController extends BaseApiController {
             Authentication authentication) {
         OpsPermissionUtils.requireOps();
         log.info("HQ 운영 포털 전체 시스템 ERD 수동 생성 요청: schemaName={}, user={}",
-                schemaName, authentication != null ? authentication.getName() : "unknown");
+                schemaName, authentication != null ? EmailLogMasking.maskForLog(authentication.getName()) : "unknown");
 
         String createdBy = authentication != null ? authentication.getName() : "ops-user";
         ErdDiagramResponse erd = erdGenerationService.generateFullSystemErd(schemaName, createdBy);
@@ -185,7 +186,7 @@ public class ErdOpsController extends BaseApiController {
             Authentication authentication) {
         OpsPermissionUtils.requireOps();
         log.info("HQ 운영 포털 테넌트 ERD 수동 생성 요청: tenantId={}, schemaName={}, user={}",
-                tenantId, schemaName, authentication != null ? authentication.getName() : "unknown");
+                tenantId, schemaName, authentication != null ? EmailLogMasking.maskForLog(authentication.getName()) : "unknown");
 
         String createdBy = authentication != null ? authentication.getName() : "ops-user";
         ErdDiagramResponse erd = erdGenerationService.generateTenantErd(tenantId, schemaName, createdBy);
@@ -211,7 +212,7 @@ public class ErdOpsController extends BaseApiController {
             Authentication authentication) {
         OpsPermissionUtils.requireOps();
         log.info("HQ 운영 포털 모듈 ERD 수동 생성 요청: moduleType={}, schemaName={}, user={}",
-                moduleType, schemaName, authentication != null ? authentication.getName() : "unknown");
+                moduleType, schemaName, authentication != null ? EmailLogMasking.maskForLog(authentication.getName()) : "unknown");
 
         String createdBy = authentication != null ? authentication.getName() : "ops-user";
         ErdDiagramResponse erd = erdGenerationService.generateModuleErd(moduleType, schemaName, createdBy);
@@ -236,7 +237,7 @@ public class ErdOpsController extends BaseApiController {
             Authentication authentication) {
         OpsPermissionUtils.requireOps();
         log.info("HQ 운영 포털 커스텀 ERD 수동 생성 요청: tableNames={}, name={}, user={}",
-                request.getTableNames(), request.getName(), authentication != null ? authentication.getName() : "unknown");
+                request.getTableNames(), request.getName(), authentication != null ? EmailLogMasking.maskForLog(authentication.getName()) : "unknown");
 
         String createdBy = authentication != null ? authentication.getName() : "ops-user";
         ErdDiagramResponse erd = erdGenerationService.generateCustomErd(

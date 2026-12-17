@@ -22,6 +22,7 @@ import com.coresolution.consultation.entity.Alert;
 import com.coresolution.consultation.entity.User;
 import com.coresolution.consultation.repository.AlertRepository;
 import com.coresolution.consultation.repository.UserRepository;
+import com.coresolution.consultation.util.EmailLogMasking;
 import com.coresolution.core.controller.BaseApiController;
 import com.coresolution.core.context.TenantContextHolder;
 import org.springframework.http.HttpStatus;
@@ -86,7 +87,7 @@ public class AlertController extends BaseApiController {
         } catch (Exception e) {
             log.error("알림 목록 조회 실패 - tenantId: {}, userId: {}", 
                 TenantContextHolder.getTenantId(), 
-                authentication != null ? authentication.getName() : "null", 
+                authentication != null ? EmailLogMasking.maskForLog(authentication.getName()) : "null", 
                 e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(ApiResponse.error("알림 목록을 조회하는 중 오류가 발생했습니다."));

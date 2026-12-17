@@ -41,5 +41,13 @@ public interface PackageSessionAllocationService {
      * @return 배분이 없으면 empty (기존 경로 그대로)
      * @throws IllegalStateException 배분은 있으나 이 상담사 몫이 0일 때
      */
+    /**
+     * 테넌트의 진행 중(ACTIVE·SESSIONS_EXHAUSTED) 패키지 중 배분이 저장된 패키지들의 배분 요약.
+     * 통합스케줄 카드에 배분 상태를 한 번의 호출로 보여 주기 위한 읽기 전용 조회.
+     *
+     * @return 배분된 패키지별 응답 목록(배분 없는 패키지는 포함하지 않음)
+     */
+    List<PackageSessionAllocationResponse> getActiveAllocationSummaries();
+
     Optional<Long> resolveBookingMappingId(String tenantId, Long consultantId, Long clientId);
 }

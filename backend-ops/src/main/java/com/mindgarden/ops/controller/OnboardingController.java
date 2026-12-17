@@ -6,6 +6,7 @@ import com.mindgarden.ops.controller.dto.OnboardingDecisionResponse;
 import com.mindgarden.ops.domain.onboarding.OnboardingRequest;
 import com.mindgarden.ops.domain.onboarding.OnboardingStatus;
 import com.mindgarden.ops.service.onboarding.OnboardingService;
+import com.mindgarden.ops.util.EmailLogMasking;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
@@ -95,7 +96,7 @@ public class OnboardingController {
                 id, payload.status(), payload.actorId(), payload.note(), tenantId);
             log.info("[OnboardingController] 결정 저장 완료 - requestId={}, 최종 상태={}, adminAccount={}", 
                 id, response.request().getStatus(), 
-                response.adminAccount() != null ? response.adminAccount().email() : "없음");
+                response.adminAccount() != null ? EmailLogMasking.maskForLog(response.adminAccount().email()) : "없음");
             return ResponseEntity.ok(response);
         } catch (Exception e) {
             log.error("[OnboardingController] 결정 저장 실패 - requestId={}, 오류={}", id, e.getMessage(), e);

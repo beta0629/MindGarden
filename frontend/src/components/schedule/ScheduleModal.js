@@ -75,7 +75,10 @@ const ScheduleModalNew = ({
     const [title, setTitle] = useState('');
     const [description, setDescription] = useState('');
     const [loading, setLoading] = useState(false);
-    const [step, setStep] = useState(1); // 1: 상담사 선택, 2: 내담자 선택, 3: 시간 선택, 4: 세부사항
+    // 매칭 통합 화면 prefill(상담사·내담자 확정)로 열리면 첫 렌더부터 3단계.
+    // 초기값 1이면 첫 렌더에 상담사 선택 단계가 잠깐 마운트되어 불필요한 상담사 목록 조회가 나간다.
+    const openedFromPreFilledMapping = Boolean(preFilledMapping?.consultantId && preFilledMapping?.clientId);
+    const [step, setStep] = useState(() => (openedFromPreFilledMapping ? 3 : 1)); // 1: 상담사 선택, 2: 내담자 선택, 3: 시간 선택, 4: 세부사항
     const [consultationTypeOptions, setConsultationTypeOptions] = useState([]);
     const [durationOptions, setDurationOptions] = useState([]);
     const [tentativeBeforeDeposit, setTentativeBeforeDeposit] = useState(false);
@@ -296,7 +299,14 @@ const ScheduleModalNew = ({
         }
     };
 
+    // 배분 상담사 카드에서 연 경우 상담사·내담자 고정(되돌아가 바꿀 수 없음)
+    const consultantLocked = preFilledMapping?.consultantLocked === true
+        && Boolean(preFilledMapping?.consultantId && preFilledMapping?.clientId);
+
     const handlePrevStep = () => {
+        if (consultantLocked && step <= 3) {
+            return;
+        }
         if (step > 1) {
             setStep(step - 1);
             if (step === 2) setSelectedConsultant(null);
@@ -306,7 +316,7 @@ const ScheduleModalNew = ({
     };
 
     const resetModal = () => {
-        setStep(1);
+        setStep(openedFromPreFilledMapping ? 3 : 1);
         setSelectedConsultant(null);
         setSelectedClient(null);
         setSelectedTimeSlot(null);
@@ -333,7 +343,7 @@ const ScheduleModalNew = ({
 
     const renderActions = () => (
       <ActionBar align="end" gap="md">
-        {step > 1 && (
+        {step > (consultantLocked ? 3 : 1) && (
           <ActionBarButton
             variant="outline"
             onClick={handlePrevStep}

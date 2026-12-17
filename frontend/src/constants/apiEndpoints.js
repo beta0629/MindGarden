@@ -120,7 +120,9 @@ export const API_ENDPOINTS = {
     /** 상담사가 배분받은 패키지 (일정 등록 내담자 선택용) */
     SESSION_ALLOCATIONS: {
       CONSULTANT: (consultantId) =>
-        `/api/v1/admin/session-allocations/consultant/${consultantId}`
+        `/api/v1/admin/session-allocations/consultant/${consultantId}`,
+      /** 진행 중 패키지 배분 요약(통합스케줄 카드용) */
+      SUMMARY: '/api/v1/admin/session-allocations/summary'
     },
 
     /**

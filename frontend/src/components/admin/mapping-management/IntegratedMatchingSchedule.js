@@ -21,6 +21,7 @@ import MappingCreationModal from '../MappingCreationModal';
 import SessionExtensionModal from '../mapping/SessionExtensionModal';
 import SessionSuccessionWizardModal from '../mapping/SessionSuccessionWizardModal';
 import PackageSessionAllocationModal from '../mapping/PackageSessionAllocationModal';
+import { expandAllocatedMappings, toAllocationResponseMap } from '../../../utils/packageSessionAllocation';
 import SessionExtensionPaymentConfirmModal from '../mapping/SessionExtensionPaymentConfirmModal';
 import PackagePaymentHistoryModal from '../package-payment-history/PackagePaymentHistoryModal';
 import { PACKAGE_PAYMENT_HISTORY_UI } from '../../../constants/packagePaymentHistory';
@@ -215,6 +216,8 @@ const IntegratedMatchingSchedule = () => {
   const [sessionExtensionMapping, setSessionExtensionMapping] = useState(null);
   const [sessionSuccessionMapping, setSessionSuccessionMapping] = useState(null);
   const [sessionAllocationMapping, setSessionAllocationMapping] = useState(null);
+  const [allocationRefreshKey, setAllocationRefreshKey] = useState(0);
+  const [allocationById, setAllocationById] = useState({});
   const [highlightedMappingId, setHighlightedMappingId] = useState(null);
   const successionHighlightTimerRef = useRef(null);
   const [sessionExtensionPaymentRequest, setSessionExtensionPaymentRequest] = useState(null);
@@ -906,6 +909,9 @@ const IntegratedMatchingSchedule = () => {
     ));
   }
 
+  // 배분된 매핑은 상담사별 카드로 나눈 뒤 검색한다(내담자 검색=각 상담사 카드 모두, 상담사 검색=그 상담사 카드만).
+  filteredMappings = expandAllocatedMappings(filteredMappings, allocationById);
+
   filteredMappings = filterMappingsByClientSearch(
     filteredMappings,
     sidebarClientSearchQuery,
@@ -1001,7 +1007,8 @@ const IntegratedMatchingSchedule = () => {
       hasConsultationSchedule: mappingPayload.hasConsultationSchedule === true,
       hasOpenOccupyingConsultationSchedule:
         mappingPayload.hasOpenOccupyingConsultationSchedule === true,
-      existingCalendarHasOccupyingSchedule: calendarOccupying
+      existingCalendarHasOccupyingSchedule: calendarOccupying,
+      consultantLocked: mappingPayload.consultantLocked === true
     });
     setSelectedDateForModal(date instanceof Date ? date : new Date(date));
     // 리더 SSOT — 위 assertExternalMappingDropAllowed / assertDropDateNotPast 통과 후에만 도달.
@@ -1026,7 +1033,8 @@ const IntegratedMatchingSchedule = () => {
       packagePrice: mapping.packagePrice ?? null,
       totalSessions: mapping.totalSessions ?? null,
       hasConsultationSchedule: mapping.hasConsultationSchedule === true,
-      hasOpenOccupyingConsultationSchedule: mapping.hasOpenOccupyingConsultationSchedule === true
+      hasOpenOccupyingConsultationSchedule: mapping.hasOpenOccupyingConsultationSchedule === true,
+      consultantLocked: Boolean(mapping.allocationShare)
     };
     handleDropFromExternal(startOfLocalCalendarDay(), mappingPayload);
   };
@@ -1369,7 +1377,24 @@ const IntegratedMatchingSchedule = () => {
     setSessionAllocationMapping(mapping);
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+    Promise.resolve()
+      .then(() => StandardizedApi.get(API_ENDPOINTS.ADMIN.SESSION_ALLOCATIONS.SUMMARY))
+      .then((res) => {
+        if (!cancelled) {
+          const list = Array.isArray(res) ? res : res?.data;
+          setAllocationById(toAllocationResponseMap(list));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [allocationRefreshKey, mappings]);
+
   const handleSessionAllocationSaved = useCallback(async() => {
+    setAllocationRefreshKey((prev) => prev + 1);
     await softRefresh(loadMappings);
   }, [loadMappings]);
 
@@ -1643,6 +1668,7 @@ const IntegratedMatchingSchedule = () => {
             onChangePendingPackage={handleRequestChangePendingPackage}
             onMappingStatusClosed={handleMappingStatusClosed}
             userRole={calendarUserRole}
+            allocationRefreshKey={allocationRefreshKey}
           />
         </SidePeekShell>
         </div>

@@ -27,6 +27,7 @@ import {
   resolveConsultationSchedulesForCard
 } from '../utils/cardBillingProgressDisplay';
 import { resolveMappingPackageDisplayName } from '../utils/mappingPackageDisplay';
+import { PACKAGE_SESSION_ALLOCATION_UI as ALLOC_UI } from '../../../../../constants/packageSessionAllocation';
 import './MappingScheduleCard.css';
 
 /**
@@ -82,9 +83,13 @@ const MappingScheduleCard = ({
   cancelPendingProcessing,
   desyncProcessing
 }) => {
+  // 배분 상담사별 카드: 표시는 그 상담사 몫, 매핑 단위 기능·상세는 원 매핑으로.
+  const baseMapping = mapping?.allocationBaseMapping || mapping;
+  const share = mapping?.allocationShare || null;
+
   const handleCardBodyClick = () => {
     if (onOpenPeek) {
-      onOpenPeek(mapping);
+      onOpenPeek(baseMapping);
     }
   };
 
@@ -94,17 +99,17 @@ const MappingScheduleCard = ({
     }
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
-      onOpenPeek(mapping);
+      onOpenPeek(baseMapping);
     }
   };
 
-  const institutionLink = resolveIsInstitutionLinkMapping(mapping);
-  const ticketFillPercent = resolveTicketFillPercent(mapping, institutionLink);
+  const institutionLink = resolveIsInstitutionLinkMapping(baseMapping);
+  const ticketFillPercent = resolveTicketFillPercent(baseMapping, institutionLink);
   const ticketStyle = {
     ['--integrated-schedule-ticket-fill']: `${ticketFillPercent}%`
   };
-  const billingSchedules = resolveConsultationSchedulesForCard(mapping, institutionLink);
-  const mappingCompletedCount = resolveClientCompletedConsultationCount(mapping);
+  const billingSchedules = resolveConsultationSchedulesForCard(baseMapping, institutionLink);
+  const mappingCompletedCount = resolveClientCompletedConsultationCount(baseMapping);
 
   return (
   <CardContainer>
@@ -149,17 +154,25 @@ const MappingScheduleCard = ({
         startDate={mapping?.startDate}
       />
       <CardBillingProgress
-        usedSessions={mapping?.usedSessions}
-        totalSessions={mapping?.totalSessions}
-        remainingSessions={mapping?.remainingSessions}
+        usedSessions={baseMapping?.usedSessions}
+        totalSessions={baseMapping?.totalSessions}
+        remainingSessions={baseMapping?.remainingSessions}
         consultationSchedules={billingSchedules}
         isInstitutionLink={institutionLink}
         clientCompletedConsultationCount={mappingCompletedCount}
       />
+      {share ? (
+        <p className="integrated-schedule__card-allocation" data-testid="mapping-card-session-allocation">
+          <span className="mg-v2-chip integrated-schedule__card-allocation-badge">{ALLOC_UI.SHARED_BADGE}</span>
+          <span>
+            {`${ALLOC_UI.USED_PREFIX} ${share.usedSessions} / ${ALLOC_UI.SHARE_ASSIGNED_PREFIX} ${share.assignedSessions} / ${ALLOC_UI.LEFT_PREFIX} ${share.remainingSessions}`}
+          </span>
+        </p>
+      ) : null}
     </div>
     <CardActionGroup
-      mapping={mapping}
-      onOpenPeek={onOpenPeek ? () => onOpenPeek(mapping) : undefined}
+      mapping={baseMapping}
+      onOpenPeek={onOpenPeek ? () => onOpenPeek(baseMapping) : undefined}
       onScheduleFromCard={onScheduleFromCard}
       onPayment={onPayment}
       onDeposit={onDeposit}

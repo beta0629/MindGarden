@@ -55,6 +55,15 @@ public class AdminPackageSessionAllocationController extends BaseApiController {
                 packageSessionAllocationService.clearAllocations(mappingId));
     }
 
+    /**
+     * 진행 중 패키지의 배분 요약 목록(통합스케줄 카드용, 읽기 전용).
+     */
+    @GetMapping("/session-allocations/summary")
+    @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
+    public ResponseEntity<ApiResponse<List<PackageSessionAllocationResponse>>> summaries() {
+        return success(packageSessionAllocationService.getActiveAllocationSummaries());
+    }
+
     @GetMapping("/session-allocations/consultant/{consultantId}")
     @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
     public ResponseEntity<ApiResponse<List<ConsultantPackageAllocationResponse>>> forConsultant(

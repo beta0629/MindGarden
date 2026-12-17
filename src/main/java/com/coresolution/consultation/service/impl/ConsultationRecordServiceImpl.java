@@ -846,9 +846,11 @@ public class ConsultationRecordServiceImpl implements ConsultationRecordService 
         assertRecordMatchesIntendedTarget(record, consultationId, sessionNumber);
 
         Optional<Schedule> linkedOpt = scheduleRepository.findByTenantIdAndId(tenantId, consultationId);
-        if (linkedOpt.isPresent()) {
+        if (linkedOpt.isPresent() && !isCancelledScheduleWithoutSequence(linkedOpt.get())) {
             assertSessionNumberMatchesSchedule(sessionNumber, linkedOpt.get());
         }
+        // 취소 일정(sessionSequence 해제됨): 위 assertRecordMatchesIntendedTarget 로
+        // record.consultationId == schedule.id, record.sessionNumber == 요청 sessionNumber 를 이미 검증했다.
 
         record.setIsDeleted(true);
         consultationRecordRepository.save(record);
@@ -1009,6 +1011,17 @@ public class ConsultationRecordServiceImpl implements ConsultationRecordService 
                     intendedSessionNumber,
                     "대상 상담일지의 sessionNumber가 요청과 일치하지 않습니다.");
         }
+    }
+
+    /**
+     * 일정 취소 시 회차(sessionSequence)는 해제(null)된다. 그 일정의 기존 일지 삭제는
+     * 일지 행의 consultationId·sessionNumber 일치로만 검증한다(삭제 전용).
+     *
+     * @param schedule 연계 일정
+     * @return CANCELLED 이고 sessionSequence 가 null 이면 true
+     */
+    private static boolean isCancelledScheduleWithoutSequence(Schedule schedule) {
+        return schedule.getStatus() == ScheduleStatus.CANCELLED && schedule.getSessionSequence() == null;
     }
 
     /**

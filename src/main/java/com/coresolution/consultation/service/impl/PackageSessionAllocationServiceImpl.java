@@ -18,6 +18,7 @@ import com.coresolution.consultation.dto.PackageSessionAllocationSaveRequest;
 import com.coresolution.consultation.entity.ConsultantClientMapping;
 import com.coresolution.consultation.entity.PackageSessionAllocation;
 import com.coresolution.consultation.entity.User;
+import com.coresolution.consultation.exception.EntityNotFoundException;
 import com.coresolution.consultation.repository.ConsultantClientMappingRepository;
 import com.coresolution.consultation.repository.PackageSessionAllocationRepository;
 import com.coresolution.consultation.repository.ScheduleRepository;
@@ -296,7 +297,7 @@ public class PackageSessionAllocationServiceImpl extends BaseTenantAwareService
             throw new IllegalArgumentException(PackageSessionAllocationConstants.MSG_MAPPING_NOT_FOUND);
         }
         return mappingRepository.findByTenantIdAndId(tenantId, mappingId)
-                .orElseThrow(() -> new IllegalArgumentException(
+                .orElseThrow(() -> new EntityNotFoundException(
                         PackageSessionAllocationConstants.MSG_MAPPING_NOT_FOUND));
     }
 

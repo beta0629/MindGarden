@@ -85,6 +85,18 @@ describe('PackageSessionAllocationModal', () => {
     expect(screen.getByTestId('session-allocation-save')).not.toBeDisabled();
   });
 
+  it('모든 행 드롭다운·빼기 버튼이 행 그리드 클래스(같은 폭)를 쓰고 MGButton 을 유지한다', async() => {
+    renderModal();
+    await waitFor(() => expect(screen.getByTestId('session-allocation-count-7')).toHaveValue('30'));
+    fireEvent.change(screen.getByTestId('add-consultant'), { target: { value: '8' } });
+    ['7', '8'].forEach((id) => {
+      expect(screen.getByTestId('session-allocation-count-' + id)).toHaveClass('session-allocation-modal__select');
+    });
+    const remove = screen.getByTestId('session-allocation-remove-8');
+    expect(remove).toHaveClass('mg-button');
+    expect(remove).toHaveClass('session-allocation-modal__remove');
+  });
+
   it('15/10/5 불균등 배분을 저장 1번으로 PUT 한다', async() => {
     StandardizedApi.put.mockResolvedValue({ data: {} });
     const onSaved = jest.fn();

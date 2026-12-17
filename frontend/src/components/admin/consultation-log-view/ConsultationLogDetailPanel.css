@@ -10,10 +10,12 @@
   box-shadow: var(--mg-v2-shadow-lg);
 }
 
+/* 페이지 상세 시트는 오버레이 레벨 — 「수정」으로 여는 UnifiedModal(일지 수정·SCT 시트)보다 아래여야 한다.
+   모달 레벨(--mg-v2-z-modal)이면 수정 모달이 시트 뒤에 열려 탭이 시트로 간다(키보드 Enter 만 동작). */
 .mg-v2-consultation-log-detail--sheet {
   position: fixed;
   inset: 0;
-  z-index: var(--mg-v2-z-modal);
+  z-index: var(--mg-v2-z-overlay);
   border-radius: var(--mg-v2-radius-xl);
   overflow: auto;
 }

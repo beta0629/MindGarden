@@ -13,6 +13,7 @@ import com.coresolution.consultation.entity.ConsultantClientMapping;
 import com.coresolution.consultation.entity.ConsultantClientMapping.MappingStatus;
 import com.coresolution.consultation.entity.PackageSessionAllocation;
 import com.coresolution.consultation.entity.User;
+import com.coresolution.consultation.exception.EntityNotFoundException;
 import com.coresolution.consultation.repository.ConsultantClientMappingRepository;
 import com.coresolution.consultation.repository.PackageSessionAllocationRepository;
 import com.coresolution.consultation.repository.ScheduleRepository;
@@ -187,8 +188,10 @@ class PackageSessionAllocationServiceImplTest {
         TenantContextHolder.setTenantId("tenant-other");
         when(mappingRepository.findByTenantIdAndId("tenant-other", MAPPING_ID)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service.saveAllocations(MAPPING_ID, request(OWNER, 30)))
+                .isInstanceOf(EntityNotFoundException.class)
                 .hasMessage(PackageSessionAllocationConstants.MSG_MAPPING_NOT_FOUND);
         assertThatThrownBy(() -> service.getAllocations(MAPPING_ID))
+                .isInstanceOf(EntityNotFoundException.class)
                 .hasMessage(PackageSessionAllocationConstants.MSG_MAPPING_NOT_FOUND);
         verify(allocationRepository, never()).save(any());
     }

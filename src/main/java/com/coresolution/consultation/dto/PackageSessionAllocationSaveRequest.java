@@ -2,6 +2,7 @@ package com.coresolution.consultation.dto;
 
 import java.util.List;
 
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -30,6 +31,8 @@ public class PackageSessionAllocationSaveRequest {
     @AllArgsConstructor
     public static class Entry {
         private Long consultantId;
+        /** JSON 정수만 허용. 소수는 400(자르지 않음). */
+        @JsonDeserialize(using = StrictIntegerDeserializer.class)
         private Integer assignedSessions;
     }
 }

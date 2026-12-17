@@ -41,16 +41,19 @@
 }
 
 .session-allocation-modal__row {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-areas: "who select remove";
   align-items: center;
-  justify-content: space-between;
-  gap: var(--mg-spacing-md);
+  column-gap: var(--mg-spacing-md);
+  row-gap: var(--mg-spacing-sm);
   padding: var(--mg-spacing-md) var(--mg-spacing-lg);
   border: var(--border-width-thin) solid var(--mg-color-border-main);
   border-radius: var(--mg-radius-lg);
 }
 
 .session-allocation-modal__who {
+  grid-area: who;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -59,25 +62,40 @@
 }
 
 .session-allocation-modal__name {
+  min-width: 0;
+  word-break: keep-all;
+  overflow-wrap: break-word;
   color: var(--mg-color-text-main);
   font-size: var(--mg-font-size-sm);
   font-weight: var(--mg-font-weight-medium);
 }
 
 .session-allocation-modal__badge {
+  white-space: nowrap;
   color: var(--mg-color-primary-main);
   font-size: var(--mg-font-size-xs);
 }
 
 .session-allocation-modal__meta {
+  white-space: nowrap;
   color: var(--mg-color-text-secondary);
   font-size: var(--mg-font-size-xs);
 }
 
+/* 드롭다운·빼기 버튼을 행 그리드에 직접 배치 — 행마다 드롭다운 폭이 같도록 */
 .session-allocation-modal__controls {
-  display: flex;
-  align-items: center;
-  gap: var(--mg-spacing-sm);
+  display: contents;
+}
+
+.session-allocation-modal__select {
+  grid-area: select;
+  inline-size: calc(var(--mg-spacing-xl) * 4);
+  max-inline-size: 100%;
+}
+
+.session-allocation-modal__remove {
+  grid-area: remove;
+  white-space: nowrap;
 }
 
 .session-allocation-modal__add {
@@ -112,5 +130,17 @@
 @media (max-width: 768px) {
   .session-allocation-modal__facts {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* 좁은 폭: 이름은 한 줄 전체, 드롭다운은 아래 줄 전체 폭(모든 행 동일) */
+  .session-allocation-modal__row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "who remove"
+      "select select";
+  }
+
+  .session-allocation-modal__select {
+    inline-size: 100%;
   }
 }

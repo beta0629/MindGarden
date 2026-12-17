@@ -269,7 +269,6 @@ export const getPackageOptions = async() => {
                 price: price
             };
             
-            console.log(`패키지 옵션 생성:`, result);
             return result;
         });
     } catch (error) {

@@ -262,7 +262,7 @@ public class SessionBasedAuthenticationFilter extends OncePerRequestFilter {
                     }
                     // 기존 인증 정보 확인
                     Authentication existingAuth = SecurityContextHolder.getContext().getAuthentication();
-                    log.info("🔍 기존 인증 정보: {}", existingAuth != null ? existingAuth.getName() : "null");
+                    log.info("🔍 기존 인증 정보: {}", existingAuth != null ? EmailLogMasking.maskForLog(existingAuth.getName()) : "null");
                     
                     // Spring Security 컨텍스트에 인증 정보 설정
                     Authentication authentication = createAuthentication(user);
@@ -315,7 +315,7 @@ public class SessionBasedAuthenticationFilter extends OncePerRequestFilter {
             
             // 세션이 없지만 SecurityContext에 사용자 정보가 있는 경우 (데이터베이스에서 조회한 경우)
             if (session == null && currentAuth != null && currentAuth.isAuthenticated()) {
-                log.info("🍎 iOS - 세션은 null이지만 SecurityContext에 사용자 정보가 있음: {}", currentAuth.getName());
+                log.info("🍎 iOS - 세션은 null이지만 SecurityContext에 사용자 정보가 있음: {}", EmailLogMasking.maskForLog(currentAuth.getName()));
                 // 이미 SecurityContext에 사용자 정보가 설정되어 있으므로 추가 작업 불필요
             } else if (session == null && (currentAuth == null || !currentAuth.isAuthenticated())) {
                 log.warn("⚠️ 세션이 없고 SecurityContext에도 사용자 정보가 없음 - SecurityContext 초기화");

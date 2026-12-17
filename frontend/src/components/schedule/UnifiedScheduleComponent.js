@@ -727,7 +727,6 @@ const UnifiedScheduleComponent = ({
             if (Array.isArray(response)) {
                 console.log('📅 배열 형태 응답 받음');
                 scheduleEvents = response.map(schedule => {
-                    console.log('📅 스케줄 데이터 처리:', schedule);
                     
                     // 날짜/시간 형식 검증 및 변환
                     let startDateStr = '';
@@ -830,7 +829,6 @@ const UnifiedScheduleComponent = ({
                     };
                 }).filter(event => event !== null); // null 제거
                 
-                console.log('📅 변환된 이벤트:', scheduleEvents);
                 console.log('📅 이벤트 개수:', scheduleEvents.length);
             }
             // 응답이 객체인 경우 (apiGet이 이미 data를 추출했으므로, response는 data 부분)
@@ -863,12 +861,10 @@ const UnifiedScheduleComponent = ({
                     console.warn('⚠️ 응답 형식을 파악할 수 없습니다');
                 }
                 
-                console.log('📅 최종 추출된 스케줄 데이터:', schedules);
                 console.log('📅 스케줄 개수:', schedules.length);
                 
                 if (Array.isArray(schedules) && schedules.length > 0) {
                     scheduleEvents = schedules.map(schedule => {
-                        console.log('📅 스케줄 데이터 처리:', schedule);
                         
                         // 날짜/시간 형식 검증 및 변환
                         let startDateStr = '';
@@ -983,7 +979,7 @@ const UnifiedScheduleComponent = ({
                     console.log('📅 변환된 이벤트:', scheduleEvents);
                     console.log('📅 이벤트 개수:', scheduleEvents.length);
                 } else {
-                    console.warn('📅 스케줄 데이터가 배열이 아니거나 비어있습니다:', schedules);
+                    // 빈 배열: 일정 이벤트 없음 유지
                 }
             } else {
                 console.warn('📅 API 응답 실패 또는 빈 응답');
@@ -1009,7 +1005,6 @@ const UnifiedScheduleComponent = ({
             ];
             loadedEventsRangeRef.current = requestedRange;
             setEvents(allEvents);
-            console.log('📅 모든 이벤트 데이터 로드 완료:', allEvents);
         } catch (error) {
             console.error('스케줄 로드 실패:', error);
         } finally {

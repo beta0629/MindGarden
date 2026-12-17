@@ -241,7 +241,7 @@ const PackageSessionAllocationModal = ({ isOpen, mapping, onClose, onSaved }) =>
                         type="button"
                         variant="outline"
                         size="small"
-                        className={buildErpMgButtonClassName({ variant: 'outline', size: 'sm', loading: false })}
+                        className={buildErpMgButtonClassName({ variant: 'outline', size: 'sm', loading: false }) + ' session-allocation-modal__remove'}
                         loading={false}
                         loadingText={ERP_MG_BUTTON_LOADING_TEXT}
                         onClick={() => handleRemove(row.consultantId)}

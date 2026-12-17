@@ -83,7 +83,6 @@ const CommonDashboard = ({ user: propUser }) => {
         userRole: USER_ROLES.CLIENT
       });
       
-      console.log('📅 스케줄 응답:', scheduleResponse);
       
       let schedules = [];
       // apiGet unwrap → schedules 배열/래핑 객체 직접 수용
@@ -312,7 +311,6 @@ const CommonDashboard = ({ user: propUser }) => {
         
         recentSchedules.forEach(schedule => {
           if (!schedule.date || !schedule.startTime || !schedule.endTime) {
-            console.warn('⚠️ 유효하지 않은 스케줄 데이터:', schedule);
             return;
           }
           

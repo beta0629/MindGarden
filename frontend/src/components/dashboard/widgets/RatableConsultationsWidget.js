@@ -59,7 +59,6 @@ const RatableConsultationsWidget = ({ widget, user }) => {
 
   // 평가하기 버튼 핸들러
   const handleRateConsultant = (schedule) => {
-    console.log('평가하기 버튼 클릭:', schedule);
     setSelectedSchedule(schedule);
     setShowRatingModal(true);
   };

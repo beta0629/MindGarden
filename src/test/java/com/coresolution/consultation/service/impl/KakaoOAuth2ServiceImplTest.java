@@ -56,6 +56,7 @@ class KakaoOAuth2ServiceImplTest {
     @Mock private PersonalDataEncryptionUtil encryptionUtil;
     @Mock private PasswordService passwordService;
     @Mock private UserService userService;
+    @Mock private com.coresolution.core.service.social.SocialOAuthCredentialResolver credentialResolver;
 
     @InjectMocks
     private KakaoOAuth2ServiceImpl kakaoOAuth2Service;
@@ -64,6 +65,12 @@ class KakaoOAuth2ServiceImplTest {
         ReflectionTestUtils.setField(kakaoOAuth2Service, "clientId", "test-kakao-client");
         ReflectionTestUtils.setField(kakaoOAuth2Service, "clientSecret", "test-kakao-secret");
         ReflectionTestUtils.setField(kakaoOAuth2Service, "redirectUri", REDIRECT);
+        org.mockito.Mockito.lenient().when(credentialResolver.resolveWeb(
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
+                .thenReturn(java.util.Optional.of(new com.coresolution.core.service.social.SocialOAuthClientCredential(
+                        "test-kakao-client", "test-kakao-secret",
+                        com.coresolution.core.service.social.SocialOAuthClientCredential.Source.TENANT)));
     }
 
     @Test

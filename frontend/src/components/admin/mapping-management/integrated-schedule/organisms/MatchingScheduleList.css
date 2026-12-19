@@ -146,6 +146,8 @@
 .integrated-schedule__sidebar
   .integrated-schedule__btn-session-succession.mg-action-btn--ghost,
 .integrated-schedule__sidebar
+  .integrated-schedule__btn-session-allocation.mg-action-btn--ghost,
+.integrated-schedule__sidebar
   .integrated-schedule__btn-package-payment-history.mg-action-btn--ghost {
   color: #0F172A;
   background: transparent;
@@ -161,6 +163,8 @@
   .integrated-schedule__btn-add-sessions-from-card.mg-action-btn--ghost:hover:not(:disabled):not([aria-disabled='true']),
 .integrated-schedule__sidebar
   .integrated-schedule__btn-session-succession.mg-action-btn--ghost:hover:not(:disabled):not([aria-disabled='true']),
+.integrated-schedule__sidebar
+  .integrated-schedule__btn-session-allocation.mg-action-btn--ghost:hover:not(:disabled):not([aria-disabled='true']),
 .integrated-schedule__sidebar
   .integrated-schedule__btn-package-payment-history.mg-action-btn--ghost:hover:not(:disabled):not([aria-disabled='true']) {
   background: #F8FAFC;

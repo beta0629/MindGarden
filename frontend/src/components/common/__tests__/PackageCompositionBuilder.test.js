@@ -14,6 +14,7 @@ const setup = (props = {}) => {
     onRemove: jest.fn(),
     onQuantityChange: jest.fn(),
     onDiscountChange: jest.fn(),
+    onItemDiscountChange: jest.fn(),
     onQueryChange: jest.fn(),
     onRecalc: jest.fn(),
     onRetry: jest.fn()
@@ -88,6 +89,7 @@ describe('PackageCompositionBuilder (몰 SKU 구성)', () => {
       onRemove: jest.fn(),
       onQuantityChange: jest.fn(),
       onDiscountChange: jest.fn(),
+      onItemDiscountChange: jest.fn(),
       onQueryChange: jest.fn(),
       onRecalc: jest.fn(),
       onRetry: jest.fn()
@@ -238,6 +240,27 @@ describe('PackageCompositionBuilder (몰 SKU 구성)', () => {
     expect(screen.getByText('최종 판매가')).toBeTruthy();
     expect(screen.getByText('309,600원')).toBeTruthy();
     expect(screen.getByText('24,000원')).toBeTruthy();
+    expect(screen.getByLabelText(/패키지 전체 할인율/)).toBeTruthy();
+  });
+
+  test('항목별 할인율 입력 → onItemDiscountChange, 99 초과는 99로 보정', () => {
+    const h = setup({ items: [ITEM1] });
+    fireEvent.change(screen.getByLabelText('개인상담 4회 패키지 할인율'), { target: { value: '15' } });
+    expect(h.onItemDiscountChange).toHaveBeenCalledWith(1, '15');
+    fireEvent.change(screen.getByLabelText('개인상담 4회 패키지 할인율'), { target: { value: '150' } });
+    expect(h.onItemDiscountChange).toHaveBeenLastCalledWith(1, '99');
+  });
+
+  test('항목 할인 사용 중이면 패키지 전체 할인율은 읽기 전용(유효 총 할인율)', () => {
+    setup({
+      items: [{ ...ITEM1, discountRate: 10 }],
+      discountRate: 10
+    });
+    expect(screen.getByLabelText(/유효 총 할인율/)).toBeDisabled();
+    expect(screen.getByText('정가 320,000원')).toBeTruthy();
+    expect(screen.getByText('−32,000원')).toBeTruthy();
+    expect(screen.getByText('최종 판매가').closest('.mg-package-composition__row')
+      .textContent).toContain('288,000원');
   });
 
   test('목록이 열린 채 삭제 ✕ 를 mousedown 한 뒤 클릭하면 항목을 뺀다', () => {
@@ -266,7 +289,7 @@ describe('PackageCompositionBuilder (몰 SKU 구성)', () => {
     expect(h.onQuantityChange).toHaveBeenCalledTimes(1);
     expect(h.onQuantityChange).toHaveBeenCalledWith(ITEM2.skuId, ITEM2.quantity + 1);
 
-    const discount = screen.getByLabelText(/할인율/);
+    const discount = screen.getByLabelText(/패키지 전체 할인율/);
     const discountDown = createEvent.mouseDown(discount);
     fireEvent(discount, discountDown);
     expect(discountDown.defaultPrevented).toBe(false);
@@ -290,11 +313,11 @@ describe('PackageCompositionBuilder (몰 SKU 구성)', () => {
     expect(h.onRecalc).toHaveBeenCalled();
   });
 
-  test('할인율 입력 → onDiscountChange, 99 초과는 99로 보정', () => {
+  test('패키지 전체 할인율 입력 → onDiscountChange, 99 초과는 99로 보정', () => {
     const h = setup({ items: [ITEM1] });
-    fireEvent.change(screen.getByLabelText(/할인율/), { target: { value: '25' } });
+    fireEvent.change(screen.getByLabelText(/패키지 전체 할인율/), { target: { value: '25' } });
     expect(h.onDiscountChange).toHaveBeenCalledWith('25');
-    fireEvent.change(screen.getByLabelText(/할인율/), { target: { value: '150' } });
+    fireEvent.change(screen.getByLabelText(/패키지 전체 할인율/), { target: { value: '150' } });
     expect(h.onDiscountChange).toHaveBeenLastCalledWith('99');
   });
 

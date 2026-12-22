@@ -18,7 +18,8 @@ public record ShopPackageCompositionSaveRequest(@Valid List<Item> items) {
      *
      * @param skuId shop_catalog_skus.id
      * @param quantity 수량 (1 이상)
+     * @param discountRate 항목별 할인율(0~99, null → 0)
      */
-    public record Item(@NotNull Long skuId, Integer quantity) {
+    public record Item(@NotNull Long skuId, Integer quantity, Integer discountRate) {
     }
 }

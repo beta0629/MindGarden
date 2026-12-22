@@ -2,9 +2,11 @@ import {
   addMallCompositionItem,
   buildCompositionSaveBody,
   computeMallComposition,
+  computeMallCompositionItemLine,
   isMallCompositionChanged,
   mapSavedCompositionItem,
   recalcMallCompositionPrices,
+  setMallCompositionItemDiscountRate,
   setMallCompositionQuantity
 } from '../packageComposition';
 import { applyAdminShopProductComposition } from '../adminShopSuite';
@@ -12,16 +14,65 @@ import compositionKo from '../../locales/ko/adminShopComposition.json';
 import editorKo from '../../locales/ko/adminShopProductEditor.json';
 import { ADMIN_SHOP_PRODUCT_EDITOR_COPY } from '../../constants/adminShopSuite';
 
-const A = { skuId: 1, label: 'A', unitPrice: 320000, sessions: 4, quantity: 1 };
-const B = { skuId: 2, label: 'B', unitPrice: 12000, sessions: 0, quantity: 2 };
+const A = { skuId: 1, label: 'A', unitPrice: 320000, sessions: 4, quantity: 1, discountRate: 0 };
+const B = { skuId: 2, label: 'B', unitPrice: 12000, sessions: 0, quantity: 2, discountRate: 0 };
 
 describe('몰 SKU 구성 계산', () => {
-  test('합계 = Σ 몰 판매가 × 수량, 회기 = Σ 회기 × 수량, 할인은 원 단위 버림', () => {
+  test('합계 = Σ 몰 판매가 × 수량, 회기 = Σ 회기 × 수량, 레거시 전체 할인은 원 단위 버림', () => {
     expect(computeMallComposition([A, B], 10)).toEqual({
-      subtotal: 344000, sessions: 4, discountAmount: 34400, finalPrice: 309600
+      subtotal: 344000,
+      sessions: 4,
+      discountAmount: 34400,
+      finalPrice: 309600,
+      derivedDiscountRate: 10,
+      effectiveDiscountRate: 10,
+      usesItemDiscount: false
     });
     expect(computeMallComposition([{ ...A, quantity: 3 }], 0)).toMatchObject({ subtotal: 960000, sessions: 12 });
     expect(computeMallComposition([{ skuId: 3, unitPrice: 999, sessions: 0, quantity: 1 }], 33).finalPrice).toBe(669);
+  });
+
+  test('시나리오1: 상담 90_000×10 @10% → list 900_000, final 810_000, sessions 10', () => {
+    const totals = computeMallComposition(
+      [{ skuId: 1, unitPrice: 90000, sessions: 1, quantity: 10, discountRate: 10 }],
+      0
+    );
+    expect(totals).toMatchObject({
+      subtotal: 900000,
+      finalPrice: 810000,
+      sessions: 10,
+      usesItemDiscount: true,
+      derivedDiscountRate: 10
+    });
+  });
+
+  test('시나리오2: 혼합 항목 할인 → list 190_000, final 175_000', () => {
+    const totals = computeMallComposition([
+      { skuId: 1, unitPrice: 50000, sessions: 0, quantity: 1, discountRate: 10 },
+      { skuId: 2, unitPrice: 50000, sessions: 0, quantity: 1, discountRate: 20 },
+      { skuId: 3, unitPrice: 90000, sessions: 1, quantity: 1, discountRate: 0 }
+    ], 0);
+    expect(totals).toMatchObject({
+      subtotal: 190000,
+      finalPrice: 175000,
+      sessions: 1,
+      usesItemDiscount: true,
+      derivedDiscountRate: 8
+    });
+  });
+
+  test('항목 할인 전부 0이면 패키지 전체 할인(레거시) 유지', () => {
+    expect(computeMallComposition(
+      [{ skuId: 1, unitPrice: 100000, sessions: 1, quantity: 1, discountRate: 0 }],
+      20
+    )).toMatchObject({ subtotal: 100000, finalPrice: 80000, derivedDiscountRate: 20, usesItemDiscount: false });
+  });
+
+  test('항목 소계 헬퍼·경계 0·99', () => {
+    expect(computeMallCompositionItemLine({ unitPrice: 50000, quantity: 2, discountRate: 0 }))
+      .toEqual({ listSubtotal: 100000, discountedSubtotal: 100000, discountRate: 0 });
+    expect(computeMallCompositionItemLine({ unitPrice: 50000, quantity: 2, discountRate: 99 }))
+      .toEqual({ listSubtotal: 100000, discountedSubtotal: 1000, discountRate: 99 });
   });
 
   test('extraData.price 단순 합산이 아니다(수량 반영)', () => {
@@ -31,28 +82,44 @@ describe('몰 SKU 구성 계산', () => {
     expect(form.sessions).toBe('4');
   });
 
-  test('담기는 같은 SKU 를 두 번 넣지 않고, 수량은 1 이상', () => {
+  test('항목 할인 사용 시 form.discountRate 는 파생값', () => {
+    const items = setMallCompositionItemDiscountRate(
+      [{ skuId: 1, unitPrice: 90000, sessions: 1, quantity: 10, discountRate: 0 }],
+      1,
+      10
+    );
+    const form = applyAdminShopProductComposition({ discountRate: 0 }, items);
+    expect(form).toMatchObject({ price: '810000', originalPrice: 900000, discountRate: 10, sessions: '10' });
+  });
+
+  test('담기는 같은 SKU 를 두 번 넣지 않고, 수량은 1 이상, 할인율 기본 0', () => {
     const once = addMallCompositionItem([], { skuId: 1, label: 'A', unitPrice: 10, sessions: 1 });
     expect(addMallCompositionItem(once, { skuId: 1 })).toHaveLength(1);
-    expect(once[0].quantity).toBe(1);
+    expect(once[0]).toMatchObject({ quantity: 1, discountRate: 0 });
     expect(setMallCompositionQuantity(once, 1, 0)[0].quantity).toBe(1);
     expect(setMallCompositionQuantity(once, 1, 5)[0].quantity).toBe(5);
   });
 
-  test('저장 응답 → 스냅샷 단가, 다시 계산 → 현재 몰 판매가', () => {
+  test('저장 응답 → 스냅샷 단가·할인율, 다시 계산 → 현재 몰 판매가', () => {
     const item = mapSavedCompositionItem({
       skuId: 1, title: 'A', quantity: 2, unitPriceSnapshot: 100, sessionCountSnapshot: 1,
-      currentUnitPrice: 120, priceChanged: true, available: true
+      discountRate: 15, currentUnitPrice: 120, priceChanged: true, available: true
     });
-    expect(item).toMatchObject({ unitPrice: 100, quantity: 2, priceChanged: true });
+    expect(item).toMatchObject({ unitPrice: 100, quantity: 2, discountRate: 15, priceChanged: true });
     const [re] = recalcMallCompositionPrices([item]);
-    expect(re).toMatchObject({ unitPrice: 120, priceChanged: false });
+    expect(re).toMatchObject({ unitPrice: 120, priceChanged: false, discountRate: 15 });
   });
 
-  test('PUT 본문과 변경 감지', () => {
-    expect(buildCompositionSaveBody([A, B])).toEqual({ items: [{ skuId: 1, quantity: 1 }, { skuId: 2, quantity: 2 }] });
+  test('PUT 본문과 변경 감지(할인율 포함)', () => {
+    expect(buildCompositionSaveBody([A, B])).toEqual({
+      items: [
+        { skuId: 1, quantity: 1, discountRate: 0 },
+        { skuId: 2, quantity: 2, discountRate: 0 }
+      ]
+    });
     expect(isMallCompositionChanged([A], [A])).toBe(false);
     expect(isMallCompositionChanged([{ ...A, quantity: 2 }], [A])).toBe(true);
+    expect(isMallCompositionChanged([{ ...A, discountRate: 5 }], [A])).toBe(true);
   });
 });
 

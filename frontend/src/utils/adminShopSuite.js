@@ -28,7 +28,7 @@ import {
   SHOP_CATALOG_CATEGORY
 } from '../constants/clientShopConstants';
 import { isPublicVisible, parseExtraData } from './packagePricing';
-import { computeMallComposition } from './packageComposition';
+import { clampDiscountRate, computeMallComposition } from './packageComposition';
 import { isShopCatalogPlaceholderUrl } from './shopCatalogThumbnail';
 import { toDisplayString } from './safeDisplay';
 
@@ -945,23 +945,32 @@ export function mapAdminShopProductToForm(product) {
 }
 
 /**
- * 구성(몰 SKU) → 회기·가격 자동 계산. 몰 판매가 × 수량 합계에 할인율(%) 적용.
+ * 구성(몰 SKU) → 회기·가격 자동 계산.
+ * 항목별 할인이 있으면 파생 총 할인율로 form.discountRate 를 맞추고,
+ * 전부 0 이면 기존 패키지 전체 할인율(form.discountRate)을 유지한다.
  *
  * @param {object} form
- * @param {Array<{ unitPrice: number, sessions: number, quantity: number }>} items
+ * @param {Array<{ unitPrice: number, sessions: number, quantity: number, discountRate?: number }>} items
  * @returns {object}
  */
 export function applyAdminShopProductComposition(form, items) {
   if (!items || items.length === 0) {
     return { ...form, items: [], originalPrice: null };
   }
-  const { subtotal, sessions, finalPrice } = computeMallComposition(items, form.discountRate);
+  const {
+    subtotal,
+    sessions,
+    finalPrice,
+    derivedDiscountRate,
+    usesItemDiscount
+  } = computeMallComposition(items, form.discountRate);
   return {
     ...form,
     items,
     sessions: String(sessions),
     originalPrice: subtotal,
-    price: String(finalPrice)
+    price: String(finalPrice),
+    discountRate: usesItemDiscount ? derivedDiscountRate : clampDiscountRate(form.discountRate)
   };
 }
 

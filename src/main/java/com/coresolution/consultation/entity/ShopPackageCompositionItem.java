@@ -43,6 +43,10 @@ public class ShopPackageCompositionItem {
     @Column(name = "quantity", nullable = false)
     private Integer quantity;
 
+    /** 항목별 할인율(0~99). 미설정·레거시 행은 0 */
+    @Column(name = "discount_rate", nullable = false)
+    private Integer discountRate = 0;
+
     @Column(name = "sort_order", nullable = false)
     private Integer sortOrder;
 
@@ -59,6 +63,9 @@ public class ShopPackageCompositionItem {
     void onCreate() {
         if (createdAt == null) {
             createdAt = LocalDateTime.now();
+        }
+        if (discountRate == null) {
+            discountRate = 0;
         }
     }
 }

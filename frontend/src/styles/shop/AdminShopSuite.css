@@ -1262,4 +1262,6 @@
   color: var(--cs-slate-700);
   font-size: var(--mg-v2-font-size-caption);
   font-weight: var(--mg-v2-font-weight-semibold);
+  white-space: nowrap;
+  flex-shrink: 0;
 }

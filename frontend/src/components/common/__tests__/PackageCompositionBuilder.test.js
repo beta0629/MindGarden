@@ -5,8 +5,10 @@ import { COMPOSITION_FETCH_STATUS } from '../../../hooks/useCompositionCandidate
 
 const C1 = { skuId: 1, label: '개인상담 4회 패키지', catalogCategory: 'CONSULTATION', unitPrice: 320000, sessions: 4, composed: false };
 const C2 = { skuId: 2, label: '마음일기 노트', catalogCategory: 'GOODS', unitPrice: 12000, sessions: 0, composed: false };
+const C3 = { skuId: 3, label: 'MMPI-2 검사', catalogCategory: 'ASSESSMENT', unitPrice: 80000, sessions: 0, composed: false };
 const ITEM1 = { ...C1, quantity: 1, priceChanged: false, currentUnitPrice: 320000, available: true };
 const ITEM2 = { ...C2, quantity: 2, priceChanged: false, currentUnitPrice: 12000, available: true };
+const ITEM3 = { ...C3, quantity: 1, priceChanged: false, currentUnitPrice: 80000, available: true };
 
 const setup = (props = {}) => {
   const handlers = {
@@ -40,6 +42,21 @@ describe('PackageCompositionBuilder (몰 SKU 구성)', () => {
     expect(screen.getByText('판매가 12,000원 · 회기 없음(실물 상품)')).toBeTruthy();
     fireEvent.click(screen.getByLabelText('개인상담 4회 패키지 담기'));
     expect(h.onAdd).toHaveBeenCalledWith(C1);
+  });
+
+  test('ASSESSMENT 후보는 검색 메타·행 태그가 「심리 검사」(실물 상품 아님)', () => {
+    setup({
+      candidates: [C1, C2, C3],
+      totalActive: 3,
+      items: [ITEM1, ITEM2, ITEM3]
+    });
+    fireEvent.focus(screen.getByLabelText('몰 상품 검색'));
+    expect(screen.getByText('판매가 320,000원 · 4회기')).toBeTruthy();
+    expect(screen.getByText('판매가 12,000원 · 회기 없음(실물 상품)')).toBeTruthy();
+    expect(screen.getByText('판매가 80,000원 · 회기 없음(심리 검사)')).toBeTruthy();
+    expect(screen.getByText('회기 상품 · 4회')).toBeTruthy();
+    expect(screen.getByText('실물 상품')).toBeTruthy();
+    expect(screen.getByText('심리 검사')).toBeTruthy();
   });
 
   test('담기 mousedown 은 기본 동작을 막고, relatedTarget 이 null 인 blur 뒤에도 클릭은 onAdd 를 한 번 호출한다', () => {

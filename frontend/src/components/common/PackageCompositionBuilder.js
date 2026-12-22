@@ -14,6 +14,7 @@ import SafeText from './SafeText';
 import { AlertCircle, Check, Lock, PackageOpen, RefreshCw, Search, SearchX, X } from 'lucide-react';
 import {
   COMPOSITION_CANDIDATE_STATE,
+  COMPOSITION_ASSESSMENT_CATEGORY,
   COMPOSITION_DISCOUNT_MAX,
   COMPOSITION_MIN_QUANTITY,
   COMPOSITION_SESSION_CATEGORY,
@@ -111,13 +112,17 @@ function PackageCompositionBuilder({
     onItemDiscountChange(item.skuId, over ? String(COMPOSITION_DISCOUNT_MAX) : digits);
   };
 
+  const kindLabelOf = (category) => {
+    if (category === COMPOSITION_SESSION_CATEGORY) return t('kindSession');
+    if (category === COMPOSITION_ASSESSMENT_CATEGORY) return t('kindAssessment');
+    return t('kindGoods');
+  };
   const metaOf = (c) => (c.catalogCategory === COMPOSITION_SESSION_CATEGORY
     ? t('resultMetaSession', { price: money(c.unitPrice), n: c.sessions })
-    : t('resultMeta', { price: money(c.unitPrice), kind: t('kindGoods') }));
-
+    : t('resultMeta', { price: money(c.unitPrice), kind: kindLabelOf(c.catalogCategory) }));
   const tagOf = (item) => (item.catalogCategory === COMPOSITION_SESSION_CATEGORY
     ? t('tagSession', { kind: t('kindSession'), n: item.sessions })
-    : t('kindGoods'));
+    : kindLabelOf(item.catalogCategory));
 
   // 포커스가 구성 빌더 밖 요소로 옮겨질 때만 닫는다.
   // 삭제·수량처럼 빌더 안의 컨트롤, relatedTarget 이 null 인 blur 는 목록을 닫지 않는다.

@@ -163,7 +163,8 @@ export async function listAdminShopCatalogSkuEventPrices(skuId) {
  * SKU 이벤트 가격 기간 생성.
  *
  * @param {string|number} skuId
- * @param {{ eventPriceMinor: number, startDate: string, endDate: string }} body
+ * @param {{ discountType: 'FIXED'|'RATE'|'AMOUNT', eventPriceMinor: number|null, discountValue: number|null, startDate: string, endDate: string }} body
+ *   FIXED 는 eventPriceMinor 필수, RATE(1~99%)·AMOUNT(원)는 discountValue — 적용가는 서버가 정상가 기준으로 계산
  * @returns {Promise<object|null>}
  */
 export async function createAdminShopCatalogSkuEventPrice(skuId, body) {
@@ -176,7 +177,8 @@ export async function createAdminShopCatalogSkuEventPrice(skuId, body) {
  *
  * @param {string|number} skuId
  * @param {string|number} eventPriceId
- * @param {{ eventPriceMinor: number, startDate: string, endDate: string }} body
+ * @param {{ discountType: 'FIXED'|'RATE'|'AMOUNT', eventPriceMinor: number|null, discountValue: number|null, startDate: string, endDate: string }} body
+ *   FIXED 는 eventPriceMinor 필수, RATE(1~99%)·AMOUNT(원)는 discountValue — 적용가는 서버가 정상가 기준으로 계산
  * @returns {Promise<object|null>}
  */
 export async function updateAdminShopCatalogSkuEventPrice(skuId, eventPriceId, body) {

@@ -1,6 +1,8 @@
 package com.coresolution.consultation.service.impl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -11,6 +13,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.coresolution.consultation.constant.ShopCatalogSkuConstants;
+import com.coresolution.consultation.constant.ShopCatalogSkuEventPriceConstants;
+import com.coresolution.consultation.dto.shop.ShopCatalogOffer;
 import com.coresolution.consultation.dto.shop.admin.ShopCatalogSkuEventPriceItem;
 import com.coresolution.consultation.dto.shop.admin.ShopCatalogSkuEventPriceUpsertRequest;
 import com.coresolution.consultation.entity.ShopCatalogSku;
@@ -18,6 +22,7 @@ import com.coresolution.consultation.entity.ShopCatalogSkuEventPrice;
 import com.coresolution.consultation.exception.ShopCatalogSkuEventPriceConflictException;
 import com.coresolution.consultation.repository.ShopCatalogSkuEventPriceRepository;
 import com.coresolution.consultation.repository.ShopCatalogSkuRepository;
+import com.coresolution.consultation.service.ShopCatalogPackageOfferResolver;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -48,6 +53,9 @@ class AdminShopCatalogSkuEventPriceServiceImplTest {
     @Mock
     private ShopCatalogSkuEventPriceRepository shopCatalogSkuEventPriceRepository;
 
+    @Mock
+    private ShopCatalogPackageOfferResolver shopCatalogPackageOfferResolver;
+
     @InjectMocks
     private AdminShopCatalogSkuEventPriceServiceImpl service;
 
@@ -65,7 +73,7 @@ class AdminShopCatalogSkuEventPriceServiceImplTest {
         ShopCatalogSkuEventPriceConflictException ex = assertThrows(
                 ShopCatalogSkuEventPriceConflictException.class,
                 () -> service.create(TENANT, SKU_ID, new ShopCatalogSkuEventPriceUpsertRequest(
-                        45000L, LocalDate.of(2026, 11, 15), LocalDate.of(2026, 12, 10))));
+                        45000L, LocalDate.of(2026, 11, 15), LocalDate.of(2026, 12, 10), null, null)));
         assertEquals(ShopCatalogSkuConstants.EVENT_PRICE_PERIOD_OVERLAP_MESSAGE, ex.getMessage());
         assertEquals(ShopCatalogSkuEventPriceConflictException.ERROR_CODE,
                 ShopCatalogSkuEventPriceConflictException.ERROR_CODE);
@@ -93,7 +101,7 @@ class AdminShopCatalogSkuEventPriceServiceImplTest {
                 TENANT,
                 SKU_ID,
                 new ShopCatalogSkuEventPriceUpsertRequest(
-                        40000L, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31)));
+                        40000L, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31), null, null));
 
         assertEquals(3L, item.id());
         assertEquals(40000L, item.eventPriceMinor());
@@ -116,7 +124,7 @@ class AdminShopCatalogSkuEventPriceServiceImplTest {
 
         assertThrows(ShopCatalogSkuEventPriceConflictException.class,
                 () -> service.create(TENANT, SKU_ID, new ShopCatalogSkuEventPriceUpsertRequest(
-                        45000L, LocalDate.of(2026, 11, 30), LocalDate.of(2026, 12, 31))));
+                        45000L, LocalDate.of(2026, 11, 30), LocalDate.of(2026, 12, 31), null, null)));
     }
 
     @Test
@@ -127,7 +135,7 @@ class AdminShopCatalogSkuEventPriceServiceImplTest {
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> service.create(TENANT, SKU_ID, new ShopCatalogSkuEventPriceUpsertRequest(
-                        60000L, LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30))));
+                        60000L, LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30), null, null)));
         assertEquals(ShopCatalogSkuConstants.EVENT_PRICE_MUST_BE_LESS_THAN_PRICE_MESSAGE, ex.getMessage());
         verify(shopCatalogSkuEventPriceRepository, never()).findOverlappingPeriods(
                 any(), any(), any(), any(), any());
@@ -141,8 +149,126 @@ class AdminShopCatalogSkuEventPriceServiceImplTest {
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> service.create(TENANT, SKU_ID, new ShopCatalogSkuEventPriceUpsertRequest(
-                        45000L, LocalDate.of(2026, 12, 31), LocalDate.of(2026, 11, 1))));
+                        45000L, LocalDate.of(2026, 12, 31), LocalDate.of(2026, 11, 1), null, null)));
         assertEquals(ShopCatalogSkuConstants.EVENT_DATE_RANGE_INVALID_MESSAGE, ex.getMessage());
+    }
+
+    @Test
+    @DisplayName("create — RATE 25% 는 유형·율 저장 + 저장 시점 계산 이벤트가(floor)")
+    void create_rate_storesTypeValueAndComputedPrice() {
+        when(shopCatalogSkuRepository.findByIdAndTenantIdAndIsDeletedFalse(SKU_ID, TENANT))
+                .thenReturn(Optional.of(sku(59999L)));
+        when(shopCatalogSkuEventPriceRepository.findOverlappingPeriods(
+                eq(TENANT), eq(SKU_ID), any(), any(), isNull()))
+                .thenReturn(List.of());
+        when(shopCatalogSkuEventPriceRepository.save(any(ShopCatalogSkuEventPrice.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        ShopCatalogSkuEventPriceItem item = service.create(TENANT, SKU_ID, new ShopCatalogSkuEventPriceUpsertRequest(
+                null, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31), "rate", 25L));
+
+        ArgumentCaptor<ShopCatalogSkuEventPrice> captor = ArgumentCaptor.forClass(ShopCatalogSkuEventPrice.class);
+        verify(shopCatalogSkuEventPriceRepository).save(captor.capture());
+        assertEquals(ShopCatalogSkuEventPriceConstants.DISCOUNT_TYPE_RATE, captor.getValue().getDiscountType());
+        assertEquals(25L, captor.getValue().getDiscountValue());
+        assertEquals(44999L, captor.getValue().getEventPriceMinor());
+        assertEquals(44999L, item.eventPriceMinor());
+        assertEquals(ShopCatalogSkuEventPriceConstants.DISCOUNT_TYPE_RATE, item.discountType());
+        assertEquals(25L, item.discountValue());
+        assertTrue(item.applicable());
+    }
+
+    @Test
+    @DisplayName("create — AMOUNT 가 정상가 이상이면 400 (0원 이하 결과 거절)")
+    void create_amountNotLessThanRegular_throws() {
+        when(shopCatalogSkuRepository.findByIdAndTenantIdAndIsDeletedFalse(SKU_ID, TENANT))
+                .thenReturn(Optional.of(sku(60000L)));
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> service.create(TENANT, SKU_ID, new ShopCatalogSkuEventPriceUpsertRequest(
+                        null, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31), "AMOUNT", 60000L)));
+        assertEquals(ShopCatalogSkuEventPriceConstants.FINAL_PRICE_INVALID_MESSAGE, ex.getMessage());
+        verify(shopCatalogSkuEventPriceRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("create — RATE 100% 또는 미지원 유형이면 400")
+    void create_rateOutOfRangeOrUnknownType_throws() {
+        when(shopCatalogSkuRepository.findByIdAndTenantIdAndIsDeletedFalse(SKU_ID, TENANT))
+                .thenReturn(Optional.of(sku(60000L)));
+
+        IllegalArgumentException rate = assertThrows(IllegalArgumentException.class,
+                () -> service.create(TENANT, SKU_ID, new ShopCatalogSkuEventPriceUpsertRequest(
+                        null, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31), "RATE", 100L)));
+        assertEquals(ShopCatalogSkuEventPriceConstants.RATE_INVALID_MESSAGE, rate.getMessage());
+        IllegalArgumentException type = assertThrows(IllegalArgumentException.class,
+                () -> service.create(TENANT, SKU_ID, new ShopCatalogSkuEventPriceUpsertRequest(
+                        45000L, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31), "PERCENT", 10L)));
+        assertEquals(ShopCatalogSkuEventPriceConstants.DISCOUNT_TYPE_INVALID_MESSAGE, type.getMessage());
+        verify(shopCatalogSkuEventPriceRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("create — 요금 연결 SKU 는 패키지 최종 판매가(오퍼)를 정상가로 검증")
+    void create_linkedSku_validatesAgainstOfferPrice() {
+        ShopCatalogSku linked = sku(60000L);
+        linked.setSourcePackageCode("PKG_A");
+        when(shopCatalogSkuRepository.findByIdAndTenantIdAndIsDeletedFalse(SKU_ID, TENANT))
+                .thenReturn(Optional.of(linked));
+        when(shopCatalogPackageOfferResolver.resolveLinked(TENANT, linked))
+                .thenReturn(new ShopCatalogOffer(true, true, "패키지", 40000L, 4));
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> service.create(TENANT, SKU_ID, new ShopCatalogSkuEventPriceUpsertRequest(
+                        45000L, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31), "FIXED", null)));
+        assertEquals(ShopCatalogSkuConstants.EVENT_PRICE_MUST_BE_LESS_THAN_PRICE_MESSAGE, ex.getMessage());
+    }
+
+    @Test
+    @DisplayName("update — RATE → FIXED 전환 시 discountValue 를 비운다")
+    void update_switchToFixed_clearsDiscountValue() {
+        when(shopCatalogSkuRepository.findByIdAndTenantIdAndIsDeletedFalse(SKU_ID, TENANT))
+                .thenReturn(Optional.of(sku(60000L)));
+        ShopCatalogSkuEventPrice row = existing(5L, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31));
+        row.setDiscountType(ShopCatalogSkuEventPriceConstants.DISCOUNT_TYPE_RATE);
+        row.setDiscountValue(20L);
+        when(shopCatalogSkuEventPriceRepository.findByIdAndTenantIdAndSkuIdAndIsDeletedFalse(5L, TENANT, SKU_ID))
+                .thenReturn(Optional.of(row));
+        when(shopCatalogSkuEventPriceRepository.findOverlappingPeriods(
+                eq(TENANT), eq(SKU_ID), any(), any(), eq(5L)))
+                .thenReturn(List.of());
+        when(shopCatalogSkuEventPriceRepository.save(any(ShopCatalogSkuEventPrice.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        ShopCatalogSkuEventPriceItem item = service.update(TENANT, SKU_ID, 5L, new ShopCatalogSkuEventPriceUpsertRequest(
+                50000L, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31), "FIXED", 20L));
+
+        assertEquals(ShopCatalogSkuEventPriceConstants.DISCOUNT_TYPE_FIXED, row.getDiscountType());
+        assertNull(row.getDiscountValue());
+        assertEquals(50000L, row.getEventPriceMinor());
+        assertEquals(50000L, item.eventPriceMinor());
+    }
+
+    @Test
+    @DisplayName("list — 기존 FIXED 행(discountType null) 하위 호환, 정상가 인하로 무효면 applicable=false")
+    void list_legacyFixedRow_reportsApplicability() {
+        when(shopCatalogSkuRepository.findByIdAndTenantIdAndIsDeletedFalse(SKU_ID, TENANT))
+                .thenReturn(Optional.of(sku(40000L)));
+        ShopCatalogSkuEventPrice legacy = existing(1L, LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30));
+        legacy.setDiscountType(null);
+        ShopCatalogSkuEventPrice rate = existing(2L, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31));
+        rate.setDiscountType(ShopCatalogSkuEventPriceConstants.DISCOUNT_TYPE_RATE);
+        rate.setDiscountValue(10L);
+        when(shopCatalogSkuEventPriceRepository.findByTenantIdAndSkuIdAndIsDeletedFalseOrderByStartDateAsc(TENANT, SKU_ID))
+                .thenReturn(List.of(legacy, rate));
+
+        List<ShopCatalogSkuEventPriceItem> items = service.list(TENANT, SKU_ID);
+
+        assertEquals(ShopCatalogSkuEventPriceConstants.DISCOUNT_TYPE_FIXED, items.get(0).discountType());
+        assertEquals(45000L, items.get(0).eventPriceMinor());
+        assertFalse(items.get(0).applicable());
+        assertEquals(36000L, items.get(1).eventPriceMinor());
+        assertTrue(items.get(1).applicable());
     }
 
     @Test

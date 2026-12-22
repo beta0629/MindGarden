@@ -16,6 +16,7 @@ import {
 } from '../services/clientShopService';
 import { buildCartFromGuestLines, indexCatalogBySku, summarizeMallCart } from '../utils/clientMall';
 import { getGuestShopCartLines, setGuestShopCartLines } from '../utils/guestShopCart';
+import { pickShopEventFields } from '../utils/shopCatalogEventPricing';
 
 const EMPTY_CART = Object.freeze({ lines: [], subtotalMinor: 0 });
 
@@ -58,7 +59,8 @@ const applyDelta = (lines, skuCode, delta, bySku) => {
       title: row.title,
       quantity: clampQty(delta),
       unitPriceMinor: Number(row.unitPriceMinor) || 0,
-      sessionCount: row.sessionCount
+      sessionCount: row.sessionCount,
+      ...pickShopEventFields(row)
     }
   ];
 };

@@ -278,6 +278,45 @@
   font-size: var(--mg-v2-font-size-caption, 0.75rem);
 }
 
+.client-mall-price__event {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mg-v2-space-2, 0.5rem);
+}
+
+.client-mall-price__list {
+  color: var(--client-mall-mute);
+  font-size: var(--mg-v2-font-size-body-sm, 0.875rem);
+  font-variant-numeric: tabular-nums;
+}
+
+.client-mall-event-tag {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mg-v2-space-1, 0.25rem);
+  margin-inline-end: var(--mg-v2-space-1, 0.25rem);
+}
+
+.client-mall-event-tag__list {
+  color: var(--client-mall-mute);
+  font-variant-numeric: tabular-nums;
+}
+
+.client-mall-price__badge {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--mg-v2-space-0-5, 0.125rem) var(--mg-v2-space-2, 0.5rem);
+  border-radius: var(--client-mall-radius-btn);
+  background: var(--client-mall-chip-bg);
+  color: var(--client-mall-ink);
+  font-size: var(--mg-v2-font-size-caption, 0.75rem);
+  font-weight: var(--mg-v2-font-weight-semibold, 600);
+  line-height: 1.4;
+}
+
 /* ---------- rows ---------- */
 .client-mall-rows {
   margin: 0;

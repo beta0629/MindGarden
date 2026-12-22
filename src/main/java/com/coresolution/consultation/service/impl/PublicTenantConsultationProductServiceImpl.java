@@ -9,12 +9,12 @@ import com.coresolution.consultation.repository.ShopCatalogSkuEventPriceReposito
 import com.coresolution.consultation.repository.ShopCatalogSkuRepository;
 import com.coresolution.consultation.service.PublicTenantConsultationProductService;
 import com.coresolution.consultation.util.PublicTestProductFilter;
+import com.coresolution.consultation.util.ShopCatalogSkuEventPricing;
 import com.coresolution.core.domain.Tenant;
 import com.coresolution.core.repository.TenantRepository;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -96,46 +96,41 @@ public class PublicTenantConsultationProductServiceImpl implements PublicTenantC
             String tenantId,
             List<Long> skuIds,
             LocalDate today) {
-        Map<Long, ShopCatalogSkuEventPrice> map = new HashMap<>();
         if (skuIds == null || skuIds.isEmpty()) {
-            return map;
+            return Map.of();
         }
-        List<ShopCatalogSkuEventPrice> activeRows = shopCatalogSkuEventPriceRepository
-                .findActiveOnDateForSkuIds(tenantId, skuIds, today);
-        for (ShopCatalogSkuEventPrice row : activeRows) {
-            if (row.getSkuId() == null) {
-                continue;
-            }
-            map.putIfAbsent(row.getSkuId(), row);
-        }
-        return map;
+        return ShopCatalogSkuEventPricing.indexBySkuId(
+                shopCatalogSkuEventPriceRepository.findActiveOnDateForSkuIds(tenantId, skuIds, today));
     }
 
     /**
      * 이벤트 기간 규칙에 따라 공개 항목을 만들거나 제외한다.
+     * <p>이벤트가는 {@link ShopCatalogSkuEventPricing#resolveApplied} 로 계산하고,
+     * 결과가 정상가 범위를 벗어나면 이벤트 미적용(정상가)으로 본다.</p>
      *
      * @param row SKU
      * @param activeToday 오늘 활성 이벤트 가격(없으면 null)
-     * @return 공개 항목. event-only 이고 활성 이벤트가 없으면 null
+     * @return 공개 항목. event-only 이고 적용 가능한 이벤트가 없으면 null
      */
     static PublicConsultationProductResponse toPublicItem(
             ShopCatalogSku row,
             ShopCatalogSkuEventPrice activeToday) {
-        boolean eventOnly = Boolean.TRUE.equals(row.getEventOnly());
-        if (eventOnly && activeToday == null) {
+        long price = row.getUnitPriceMinor() != null ? row.getUnitPriceMinor() : 0L;
+        ShopCatalogSkuEventPricing.AppliedEventPrice applied =
+                ShopCatalogSkuEventPricing.resolveApplied(activeToday, price);
+        if (!ShopCatalogSkuEventPricing.isPurchasable(row, applied)) {
             return null;
         }
         Long eventPrice = null;
         LocalDate eventStart = null;
         LocalDate eventEnd = null;
-        if (activeToday != null) {
-            eventPrice = activeToday.getEventPriceMinor();
-            eventStart = activeToday.getStartDate();
-            eventEnd = activeToday.getEndDate();
+        if (applied != null) {
+            eventPrice = applied.eventPriceMinor();
+            eventStart = applied.startDate();
+            eventEnd = applied.endDate();
         }
         int sessionCount = ShopSessionCountConstants.resolveStoredSessionCount(
                 row.getCatalogCategory(), row.getSessionCount());
-        long price = row.getUnitPriceMinor() != null ? row.getUnitPriceMinor() : 0L;
         int displayOrder = row.getSortOrder() != null ? row.getSortOrder() : 0;
         return new PublicConsultationProductResponse(
                 row.getSkuCode(),

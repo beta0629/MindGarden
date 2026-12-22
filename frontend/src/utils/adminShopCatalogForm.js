@@ -15,7 +15,9 @@ import {
   ADMIN_SHOP_SKU_SESSION_COUNT_REQUIRED_MESSAGE
 } from '../constants/adminShopCatalog';
 import { SHOP_CATALOG_CATEGORY } from '../constants/clientShopConstants';
+import { SHOP_EVENT_DISCOUNT_TYPE } from '../constants/shopCatalogEventPricingConstants';
 import { toDisplayString } from './safeDisplay';
+import { normalizeShopEventDiscountType, validateShopEventPrice } from './shopCatalogEventPricing';
 import {
   isValidShopSessionCount,
   minShopSessionCountForCategory,
@@ -376,61 +378,77 @@ export function parseAdminShopSkuEventFlags(form) {
 }
 
 /**
- * 이벤트 가격 기간 폼 검증(시작≤종료, 단가 &lt; 정상가).
+ * 금액·율 입력 문자열 → 정수. 쉼표·공백은 무시, 빈 값은 null, 숫자 외 문자가 있으면 NaN.
  *
- * @param {object|null|undefined} form
- * @param {number|null|undefined} unitPriceMinor 정상 가격
- * @returns {{ valid: boolean, message?: string, eventPriceMinor: number|null, startDate: string|null, endDate: string|null }}
+ * @param {unknown} raw
+ * @returns {number|null}
+ */
+export function parseAdminShopIntegerInput(raw) {
+  const text = toDisplayString(raw, '').replace(/[,\s]/g, '');
+  if (text === '') {
+    return null;
+  }
+  return /^\d+$/.test(text) ? Number.parseInt(text, 10) : Number.NaN;
+}
+
+/**
+ * 이벤트 가격 기간 폼 검증(시작≤종료 + 유형별 할인 규칙, 적용가 0 &lt; 결과 &lt; 정상가).
+ *
+ * @param {object|null|undefined} form discountType·eventPriceMinor·discountValue·startDate·endDate
+ * @param {number|null|undefined} unitPriceMinor 정상 가격(패키지 최종 판매가)
+ * @returns {{ valid: boolean, message?: string, discountType: string, eventPriceMinor: number|null, discountValue: number|null, startDate: string|null, endDate: string|null }}
  */
 export function parseAdminShopEventPricePeriod(form, unitPriceMinor) {
   const startDate = toDisplayString(form?.startDate, '').trim() || null;
   const endDate = toDisplayString(form?.endDate, '').trim() || null;
-  const eventPriceRaw = toDisplayString(form?.eventPriceMinor, '').replace(/\D/g, '');
-  const eventPriceMinor = eventPriceRaw === '' ? null : Number.parseInt(eventPriceRaw, 10);
+  const discountType = normalizeShopEventDiscountType(form?.discountType);
+  const invalid = (message) => ({
+    valid: false,
+    message,
+    discountType,
+    eventPriceMinor: null,
+    discountValue: null,
+    startDate: null,
+    endDate: null
+  });
   if (!startDate || !endDate) {
-    return {
-      valid: false,
-      message: '이벤트 시작일과 종료일이 모두 필요합니다.',
-      eventPriceMinor: null,
-      startDate: null,
-      endDate: null
-    };
+    return invalid('이벤트 시작일과 종료일이 모두 필요합니다.');
   }
   if (startDate > endDate) {
-    return {
-      valid: false,
-      message: '이벤트 시작일은 종료일보다 늦을 수 없습니다.',
-      eventPriceMinor: null,
-      startDate: null,
-      endDate: null
-    };
+    return invalid('이벤트 시작일은 종료일보다 늦을 수 없습니다.');
   }
-  if (eventPriceMinor == null || !Number.isFinite(eventPriceMinor)) {
-    return {
-      valid: false,
-      message: '이벤트 가격을 입력해 주세요.',
-      eventPriceMinor: null,
-      startDate: null,
-      endDate: null
-    };
-  }
-  const price = unitPriceMinor != null && Number.isFinite(Number(unitPriceMinor))
-    ? Number(unitPriceMinor)
-    : null;
-  if (price == null || eventPriceMinor >= price) {
-    return {
-      valid: false,
-      message: '이벤트 가격은 정상 가격보다 낮아야 합니다.',
-      eventPriceMinor: null,
-      startDate: null,
-      endDate: null
-    };
+  const priced = validateShopEventPrice({
+    discountType,
+    eventPriceMinor: parseAdminShopIntegerInput(form?.eventPriceMinor),
+    discountValue: parseAdminShopIntegerInput(form?.discountValue)
+  }, unitPriceMinor);
+  if (!priced.valid) {
+    return invalid(priced.message);
   }
   return {
     valid: true,
-    eventPriceMinor,
+    discountType: priced.discountType,
+    eventPriceMinor: priced.eventPriceMinor,
+    discountValue: priced.discountValue,
     startDate,
     endDate
+  };
+}
+
+/**
+ * 이벤트 가격 저장 API body.
+ *
+ * @param {{ discountType: string, eventPriceMinor: number|null, discountValue: number|null, startDate: string|null, endDate: string|null }} parsed
+ *   {@link parseAdminShopEventPricePeriod} 성공 결과
+ * @returns {{ discountType: string, eventPriceMinor: number|null, discountValue: number|null, startDate: string|null, endDate: string|null }}
+ */
+export function buildAdminShopEventPriceBody(parsed) {
+  return {
+    discountType: parsed.discountType,
+    eventPriceMinor: parsed.discountType === SHOP_EVENT_DISCOUNT_TYPE.FIXED ? parsed.eventPriceMinor : null,
+    discountValue: parsed.discountValue,
+    startDate: parsed.startDate,
+    endDate: parsed.endDate
   };
 }
 

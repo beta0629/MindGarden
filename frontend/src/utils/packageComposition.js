@@ -219,6 +219,7 @@ export function mapSavedCompositionItem(raw) {
     unitPrice: toWhole(raw?.unitPriceSnapshot),
     sessions: toWhole(raw?.sessionCountSnapshot),
     quantity: Math.max(COMPOSITION_MIN_QUANTITY, toWhole(raw?.quantity)),
+    discountRate: clampDiscountRate(raw?.discountRate),
     priceChanged: raw?.priceChanged === true,
     currentUnitPrice: raw?.currentUnitPrice != null ? toWhole(raw.currentUnitPrice) : null,
     available: raw?.available !== false
@@ -244,10 +245,38 @@ export function addMallCompositionItem(items, candidate) {
     unitPrice: toWhole(candidate.unitPrice),
     sessions: toWhole(candidate.sessions),
     quantity: COMPOSITION_MIN_QUANTITY,
+    discountRate: 0,
     priceChanged: false,
     currentUnitPrice: toWhole(candidate.unitPrice),
     available: true
   }];
+}
+
+/**
+ * 구성 항목별 할인율(0~99)을 설정한다.
+ *
+ * @param {Array<object>} items
+ * @param {number} skuId
+ * @param {string|number} discountRate
+ * @returns {Array<object>}
+ */
+export function setMallCompositionItemDiscountRate(items, skuId, discountRate) {
+  const rate = clampDiscountRate(discountRate);
+  return (Array.isArray(items) ? items : []).map((i) => (
+    i.skuId === skuId ? { ...i, discountRate: rate } : i
+  ));
+}
+
+/**
+ * 항목 할인율이 하나라도 &gt; 0 이면 true.
+ *
+ * @param {Array<object>} items
+ * @returns {boolean}
+ */
+export function hasMallCompositionItemDiscount(items) {
+  return (Array.isArray(items) ? items : []).some(
+    (i) => clampDiscountRate(i?.discountRate) > 0
+  );
 }
 
 /**
@@ -293,37 +322,88 @@ export function hasMallCompositionPriceChange(items) {
 }
 
 /**
- * 몰 판매가 × 수량 합계 → 할인 → 최종 판매가(원 단위 버림).
+ * 구성 항목 한 줄 소계. BE ShopPackageCompositionPricing.line 과 동일(원 단위 floor).
  *
- * @param {Array<{ unitPrice: number, sessions: number, quantity: number }>} items
- * @param {string|number} discountRate 퍼센트 (0~99)
- * @returns {{ subtotal: number, sessions: number, discountAmount: number, finalPrice: number }}
+ * @param {{ unitPrice?: number, quantity?: number, discountRate?: number }} item
+ * @returns {{ listSubtotal: number, discountedSubtotal: number, discountRate: number }}
  */
-export function computeMallComposition(items, discountRate) {
-  const list = Array.isArray(items) ? items : [];
-  let subtotal = 0;
-  let sessions = 0;
-  list.forEach((i) => {
-    const qty = Math.max(COMPOSITION_MIN_QUANTITY, toWhole(i?.quantity));
-    subtotal += toWhole(i?.unitPrice) * qty;
-    sessions += toWhole(i?.sessions) * qty;
-  });
-  const rate = clampDiscountRate(discountRate);
-  const finalPrice = Math.floor((subtotal * (PERCENT_FULL - rate)) / PERCENT_FULL);
-  return { subtotal, sessions, discountAmount: subtotal - finalPrice, finalPrice };
+export function computeMallCompositionItemLine(item) {
+  const qty = Math.max(COMPOSITION_MIN_QUANTITY, toWhole(item?.quantity));
+  const unit = Math.max(0, toWhole(item?.unitPrice));
+  const discountRate = clampDiscountRate(item?.discountRate);
+  const listSubtotal = unit * qty;
+  const discountedSubtotal = Math.floor((listSubtotal * (PERCENT_FULL - discountRate)) / PERCENT_FULL);
+  return { listSubtotal, discountedSubtotal, discountRate };
 }
 
 /**
- * PUT 본문 — 서버 ShopPackageCompositionSaveRequest `{ items: [{ skuId, quantity }] }`.
+ * 몰 판매가 × 수량 합계 → 항목별 할인 또는 레거시 패키지 전체 할인 → 최종 판매가(원 단위 버림).
+ * 호환: 항목 discountRate 가 하나라도 &gt; 0 이면 항목 할인가 합산·파생 총 할인율,
+ * 전부 0 이면 packageDiscountRate 로 전체 할인(기존 동작).
+ *
+ * @param {Array<{ unitPrice: number, sessions: number, quantity: number, discountRate?: number }>} items
+ * @param {string|number} packageDiscountRate 퍼센트 (0~99) — 레거시 전체 할인
+ * @returns {{
+ *   subtotal: number,
+ *   sessions: number,
+ *   discountAmount: number,
+ *   finalPrice: number,
+ *   derivedDiscountRate: number,
+ *   effectiveDiscountRate: number,
+ *   usesItemDiscount: boolean
+ * }}
+ */
+export function computeMallComposition(items, packageDiscountRate) {
+  const list = Array.isArray(items) ? items : [];
+  let subtotal = 0;
+  let sessions = 0;
+  let itemDiscountedTotal = 0;
+  let usesItemDiscount = false;
+  list.forEach((i) => {
+    const qty = Math.max(COMPOSITION_MIN_QUANTITY, toWhole(i?.quantity));
+    const line = computeMallCompositionItemLine(i);
+    subtotal += line.listSubtotal;
+    itemDiscountedTotal += line.discountedSubtotal;
+    sessions += toWhole(i?.sessions) * qty;
+    if (line.discountRate > 0) {
+      usesItemDiscount = true;
+    }
+  });
+  const packageRate = clampDiscountRate(packageDiscountRate);
+  let finalPrice;
+  let derivedDiscountRate;
+  if (usesItemDiscount) {
+    finalPrice = itemDiscountedTotal;
+    derivedDiscountRate = subtotal > 0
+      ? clampDiscountRate(Math.round((1 - (finalPrice / subtotal)) * PERCENT_FULL))
+      : 0;
+  } else {
+    finalPrice = Math.floor((subtotal * (PERCENT_FULL - packageRate)) / PERCENT_FULL);
+    derivedDiscountRate = packageRate;
+  }
+  return {
+    subtotal,
+    sessions,
+    discountAmount: subtotal - finalPrice,
+    finalPrice,
+    derivedDiscountRate,
+    effectiveDiscountRate: derivedDiscountRate,
+    usesItemDiscount
+  };
+}
+
+/**
+ * PUT 본문 — 서버 ShopPackageCompositionSaveRequest `{ items: [{ skuId, quantity, discountRate }] }`.
  *
  * @param {Array<object>} items
- * @returns {{ items: Array<{ skuId: number, quantity: number }> }}
+ * @returns {{ items: Array<{ skuId: number, quantity: number, discountRate: number }> }}
  */
 export function buildCompositionSaveBody(items) {
   return {
     items: (Array.isArray(items) ? items : []).map((i) => ({
       skuId: i.skuId,
-      quantity: Math.max(COMPOSITION_MIN_QUANTITY, toWhole(i.quantity))
+      quantity: Math.max(COMPOSITION_MIN_QUANTITY, toWhole(i.quantity)),
+      discountRate: clampDiscountRate(i.discountRate)
     }))
   };
 }

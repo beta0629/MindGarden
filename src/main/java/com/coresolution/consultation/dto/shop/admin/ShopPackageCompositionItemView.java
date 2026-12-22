@@ -9,6 +9,7 @@ package com.coresolution.consultation.dto.shop.admin;
  * @param title 상품명 (SKU 가 사라졌으면 null)
  * @param catalogCategory 상품 유형
  * @param quantity 수량
+ * @param discountRate 항목별 할인율(0~99)
  * @param sortOrder 순서
  * @param unitPriceSnapshot 저장 시점 단가(원)
  * @param sessionCountSnapshot 저장 시점 회기
@@ -25,6 +26,7 @@ public record ShopPackageCompositionItemView(
         String title,
         String catalogCategory,
         int quantity,
+        int discountRate,
         int sortOrder,
         long unitPriceSnapshot,
         int sessionCountSnapshot,

@@ -24,6 +24,7 @@ import {
   removeMallCompositionItem,
   resolveCompositionPricingForSave,
   resolveLegacyCompositionLabels,
+  setMallCompositionItemDiscountRate,
   setMallCompositionQuantity
 } from '../../utils/packageComposition';
 import useCompositionCandidates from '../../hooks/useCompositionCandidates';
@@ -322,6 +323,10 @@ function AdminShopProductEditorPage({ isNew }) {
   const handleDiscountChange = (raw) => setForm((prev) => applyAdminShopProductComposition(
     { ...prev, discountRate: raw === '' ? 0 : clampDiscountRate(raw) },
     prev.items
+  ));
+  const handleItemDiscountChange = (skuId, raw) => setForm((prev) => applyAdminShopProductComposition(
+    prev,
+    setMallCompositionItemDiscountRate(prev.items, skuId, raw === '' ? 0 : raw)
   ));
 
   const pendingPreviewUrl = useMemo(
@@ -695,6 +700,7 @@ function AdminShopProductEditorPage({ isNew }) {
                   onRecalc={handleCompositionRecalc}
                   onRemove={handleCompositionRemove}
                   onDiscountChange={handleDiscountChange}
+                  onItemDiscountChange={handleItemDiscountChange}
                   legacyLabels={legacyCompositionLabels}
                   registerHref={ADMIN_SHOP_PRODUCT_ROUTES.NEW}
                   onRegisterClick={() => navigate(ADMIN_SHOP_PRODUCT_ROUTES.NEW)}

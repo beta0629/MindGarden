@@ -54,7 +54,7 @@ export async function getPackageComposition(packageCode) {
  * 패키지 구성 저장(전체 교체). 단가·회기 스냅샷은 서버가 현재 몰 판매가로 정한다.
  *
  * @param {string} packageCode
- * @param {Array<{ skuId: number, quantity: number }>} items
+ * @param {Array<{ skuId: number, quantity: number, discountRate?: number }>} items
  * @returns {Promise<object>} 저장 후 ShopPackageCompositionResponse
  */
 export async function savePackageComposition(packageCode, items) {

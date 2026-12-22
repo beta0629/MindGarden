@@ -117,12 +117,19 @@ export function resolveAdminShopFieldCodeGroup(catalogCategory) {
 }
 
 /**
+ * 분야·검사 종류 검증.
+ * ASSESSMENT 는 blank 허용(null). CONSULTATION(및 그 외)은 필수.
+ *
  * @param {object|null|undefined} form
- * @returns {{ valid: boolean, message?: string, fieldCode?: string }}
+ * @returns {{ valid: boolean, message?: string, fieldCode?: string|null }}
  */
 export function validateAdminShopCatalogFieldCode(form) {
   const fieldCode = toDisplayString(form?.fieldCode, '').trim();
+  const categoryRaw = toDisplayString(form?.catalogCategory, '').toUpperCase();
   if (!fieldCode) {
+    if (categoryRaw === SHOP_CATALOG_CATEGORY.ASSESSMENT) {
+      return { valid: true, fieldCode: null };
+    }
     return { valid: false, message: ADMIN_SHOP_FIELD_CODE_REQUIRED_MESSAGE };
   }
   return { valid: true, fieldCode };
@@ -228,11 +235,11 @@ export function buildAdminShopCatalogUpsertBody(form) {
   }
   const fieldParsed = validateAdminShopCatalogFieldCode(form);
   if (!fieldParsed.valid) {
-    throw new Error(ADMIN_SHOP_FIELD_CODE_REQUIRED_MESSAGE);
+    throw new Error(fieldParsed.message || ADMIN_SHOP_FIELD_CODE_REQUIRED_MESSAGE);
   }
   const consultantParsed = validateAdminShopCatalogConsultant(form);
   if (!consultantParsed.valid) {
-    throw new Error(ADMIN_SHOP_CONSULTANT_REQUIRED_MESSAGE);
+    throw new Error(consultantParsed.message || ADMIN_SHOP_CONSULTANT_REQUIRED_MESSAGE);
   }
   const eventFlags = parseAdminShopSkuEventFlags(form);
   if (!eventFlags.valid) {
@@ -428,21 +435,24 @@ export function parseAdminShopEventPricePeriod(form, unitPriceMinor) {
 }
 
 export function buildAdminShopPackageContentBody(form) {
-  const fieldParsed = validateAdminShopCatalogFieldCode(form);
-  if (!fieldParsed.valid) {
-    throw new Error(ADMIN_SHOP_FIELD_CODE_REQUIRED_MESSAGE);
-  }
   const categoryRaw = toDisplayString(form?.catalogCategory, '').toUpperCase();
   const catalogCategory =
     categoryRaw === SHOP_CATALOG_CATEGORY.ASSESSMENT
       ? SHOP_CATALOG_CATEGORY.ASSESSMENT
       : SHOP_CATALOG_CATEGORY.CONSULTATION;
+  const fieldParsed = validateAdminShopCatalogFieldCode({
+    ...form,
+    catalogCategory
+  });
+  if (!fieldParsed.valid) {
+    throw new Error(fieldParsed.message || ADMIN_SHOP_FIELD_CODE_REQUIRED_MESSAGE);
+  }
   const consultantParsed = validateAdminShopCatalogConsultant({
     ...form,
     catalogCategory
   });
   if (!consultantParsed.valid) {
-    throw new Error(ADMIN_SHOP_CONSULTANT_REQUIRED_MESSAGE);
+    throw new Error(consultantParsed.message || ADMIN_SHOP_CONSULTANT_REQUIRED_MESSAGE);
   }
   const sortOrder = Number.parseInt(String(form?.sortOrder ?? ''), 10);
   const description = String(form?.descriptionText ?? '').trim();

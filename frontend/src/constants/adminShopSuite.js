@@ -425,6 +425,8 @@ export const ADMIN_SHOP_PRODUCT_EDITOR_COPY = Object.freeze({
   NAME_ERROR: '상품명을 입력해 주세요.',
   CATEGORY: '구분',
   FIELD_MULTI_HINT: '하나 선택',
+  FIELD_OPTIONAL_HINT: '선택 사항',
+  FIELD_EMPTY_ASSESSMENT: '등록된 검사 종류가 없습니다. 선택 없이 저장할 수 있습니다.',
   CONSULTANT: '상담 선생님',
   CONSULTANT_PLACEHOLDER: '선생님 선택',
   CODE: '상품 코드',

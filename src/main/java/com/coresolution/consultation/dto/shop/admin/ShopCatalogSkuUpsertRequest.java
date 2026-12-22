@@ -13,6 +13,7 @@ import jakarta.validation.constraints.Size;
  * <p>이벤트 단가·기간은 {@code /event-prices} API 로 관리한다.</p>
  * <p>{@code sessionCount} 카테고리별 최소값(검사 0·상담 1)은 서비스
  * {@link ShopSessionCountConstants#requireValidSessionCount} 가 SSOT 로 검증한다.</p>
+ * <p>{@code fieldCode} — CONSULTATION 은 SPECIALTY 필수, ASSESSMENT 는 ASSESSMENT_TYPE 선택(blank 허용).</p>
  *
  * @author MindGarden
  * @since 2026-05-19

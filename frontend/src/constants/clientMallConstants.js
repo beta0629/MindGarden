@@ -71,6 +71,8 @@ export const CLIENT_MALL_COPY = Object.freeze({
   SESSION_NONE: SHOP_SESSION_COUNT_COPY.NONE,
   WON_UNIT: '원',
   PER_SESSION_PREFIX: '회당 ',
+  LIST_PRICE_SR: '정상가',
+  EVENT_PRICE_SR: '이벤트가',
   ROW_COMPOSITION: '구성',
   ROW_VALIDITY: '이용기간',
   VALIDITY_PREFIX: '결제일부터 ',

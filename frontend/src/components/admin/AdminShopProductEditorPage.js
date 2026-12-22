@@ -52,19 +52,31 @@ import {
   ADMIN_SHOP_FIELD_CODE_REQUIRED_MESSAGE
 } from '../../constants/adminShopCatalog';
 import { SHOP_CATALOG_CATEGORY, SHOP_CATEGORY_TABS } from '../../constants/clientShopConstants';
+import {
+  SHOP_EVENT_DISCOUNT_TYPE,
+  SHOP_EVENT_DISCOUNT_TYPE_LABEL,
+  SHOP_EVENT_DISCOUNT_TYPE_ORDER
+} from '../../constants/shopCatalogEventPricingConstants';
 import { RoleUtils } from '../../constants/roles';
 import { useSession } from '../../contexts/SessionContext';
 import useConfirm from '../../hooks/useConfirm';
 import notificationManager from '../../utils/notification';
 import { toDisplayString } from '../../utils/safeDisplay';
 import { formatShopMoney } from '../../utils/clientShopFormat';
+import {
+  formatShopEventBadge,
+  normalizeShopEventDiscountType,
+  validateShopEventPrice
+} from '../../utils/shopCatalogEventPricing';
 import { buildExtraDataString, parseExtraData } from '../../utils/packagePricing';
 import { getTenantCodes } from '../../utils/commonCodeApi';
 import { getAllConsultantsWithStats } from '../../utils/consultantHelper';
 import {
+  buildAdminShopEventPriceBody,
   buildAdminShopPackageContentBody,
   mapTenantConsultantSelectOptions,
   parseAdminShopEventPricePeriod,
+  parseAdminShopIntegerInput,
   resolveAdminShopFieldCodeGroup,
   shouldSyncAdminShopPackageContent,
   validateAdminShopCatalogConsultant,
@@ -106,6 +118,26 @@ import './AdminDashboard/AdminDashboardB0KlA.css';
 
 const PAGE_TITLE_ID = 'admin-shop-product-editor-title';
 
+const EMPTY_EVENT_PRICE_FORM = Object.freeze({
+  discountType: SHOP_EVENT_DISCOUNT_TYPE.FIXED,
+  eventPriceMinor: '',
+  discountValue: '',
+  startDate: '',
+  endDate: ''
+});
+
+/**
+ * @param {object} row 이벤트 가격 기간 행
+ * @returns {string} 목록용 할인 방식 문구 — 고정가 / N% 할인 / N원 할인
+ */
+function formatEventPriceRowDiscount(row) {
+  const type = normalizeShopEventDiscountType(row?.discountType);
+  if (type === SHOP_EVENT_DISCOUNT_TYPE.FIXED) {
+    return SHOP_EVENT_DISCOUNT_TYPE_LABEL[SHOP_EVENT_DISCOUNT_TYPE.FIXED];
+  }
+  return formatShopEventBadge({ discountType: type, discountValue: row?.discountValue });
+}
+
 /**
  * @param {Array<object>} products
  * @param {string|undefined} id 패키지 코드 또는 공통코드 id
@@ -141,11 +173,7 @@ function AdminShopProductEditorPage({ isNew }) {
   const [fieldOptions, setFieldOptions] = useState([]);
   const [consultantOptions, setConsultantOptions] = useState([]);
   const [eventPrices, setEventPrices] = useState([]);
-  const [eventPriceForm, setEventPriceForm] = useState({
-    eventPriceMinor: '',
-    startDate: '',
-    endDate: ''
-  });
+  const [eventPriceForm, setEventPriceForm] = useState(EMPTY_EVENT_PRICE_FORM);
   const [editingEventPriceId, setEditingEventPriceId] = useState(null);
   const [eventPriceSaving, setEventPriceSaving] = useState(false);
   const [eventPriceError, setEventPriceError] = useState('');
@@ -166,7 +194,7 @@ function AdminShopProductEditorPage({ isNew }) {
         setInitialForm(next);
         setEventPrices([]);
         setEditingEventPriceId(null);
-        setEventPriceForm({ eventPriceMinor: '', startDate: '', endDate: '' });
+        setEventPriceForm(EMPTY_EVENT_PRICE_FORM);
         return;
       }
       const found = findProduct(merged, id);
@@ -190,7 +218,7 @@ function AdminShopProductEditorPage({ isNew }) {
         setEventPrices([]);
       }
       setEditingEventPriceId(null);
-      setEventPriceForm({ eventPriceMinor: '', startDate: '', endDate: '' });
+      setEventPriceForm(EMPTY_EVENT_PRICE_FORM);
       setEventPriceError('');
     } catch (e) {
       notificationManager.error(e?.message != null ? String(e.message) : ADMIN_SHOP_PRODUCT_EDITOR_COPY.NOT_FOUND);
@@ -517,9 +545,29 @@ function AdminShopProductEditorPage({ isNew }) {
   const validityInvalid = Boolean(validation.errors.validityMonths);
   const sessionMinutesInvalid = Boolean(validation.errors.sessionMinutes);
 
+  const eventDiscountType = normalizeShopEventDiscountType(eventPriceForm.discountType);
+  const eventIsFixed = eventDiscountType === SHOP_EVENT_DISCOUNT_TYPE.FIXED;
+  const eventValueField = eventIsFixed ? 'eventPriceMinor' : 'discountValue';
+  const eventValueInput = eventPriceForm[eventValueField];
+  const eventPricePreview = validateShopEventPrice({
+    discountType: eventDiscountType,
+    eventPriceMinor: parseAdminShopIntegerInput(eventPriceForm.eventPriceMinor),
+    discountValue: parseAdminShopIntegerInput(eventPriceForm.discountValue)
+  }, validation.price);
+  const eventValueLabel = {
+    [SHOP_EVENT_DISCOUNT_TYPE.FIXED]: ADMIN_SHOP_PRODUCT_EDITOR_COPY.EVENT_PRICE,
+    [SHOP_EVENT_DISCOUNT_TYPE.RATE]: ADMIN_SHOP_PRODUCT_EDITOR_COPY.EVENT_DISCOUNT_RATE,
+    [SHOP_EVENT_DISCOUNT_TYPE.AMOUNT]: ADMIN_SHOP_PRODUCT_EDITOR_COPY.EVENT_DISCOUNT_AMOUNT
+  }[eventDiscountType] || ADMIN_SHOP_PRODUCT_EDITOR_COPY.EVENT_PRICE;
+  const eventValueHint = {
+    [SHOP_EVENT_DISCOUNT_TYPE.FIXED]: ADMIN_SHOP_PRODUCT_EDITOR_COPY.EVENT_PRICE_HINT,
+    [SHOP_EVENT_DISCOUNT_TYPE.RATE]: ADMIN_SHOP_PRODUCT_EDITOR_COPY.EVENT_DISCOUNT_RATE_HINT,
+    [SHOP_EVENT_DISCOUNT_TYPE.AMOUNT]: ADMIN_SHOP_PRODUCT_EDITOR_COPY.EVENT_DISCOUNT_AMOUNT_HINT
+  }[eventDiscountType] || ADMIN_SHOP_PRODUCT_EDITOR_COPY.EVENT_PRICE_HINT;
+
   const resetEventPriceForm = () => {
     setEditingEventPriceId(null);
-    setEventPriceForm({ eventPriceMinor: '', startDate: '', endDate: '' });
+    setEventPriceForm(EMPTY_EVENT_PRICE_FORM);
     setEventPriceError('');
   };
 
@@ -535,11 +583,7 @@ function AdminShopProductEditorPage({ isNew }) {
     setEventPriceSaving(true);
     setEventPriceError('');
     try {
-      const body = {
-        eventPriceMinor: parsed.eventPriceMinor,
-        startDate: parsed.startDate,
-        endDate: parsed.endDate
-      };
+      const body = buildAdminShopEventPriceBody(parsed);
       if (editingEventPriceId != null) {
         await updateAdminShopCatalogSkuEventPrice(skuId, editingEventPriceId, body);
       } else {
@@ -561,9 +605,13 @@ function AdminShopProductEditorPage({ isNew }) {
   };
 
   const handleEditEventPrice = (row) => {
+    const discountType = normalizeShopEventDiscountType(row?.discountType);
+    const isFixed = discountType === SHOP_EVENT_DISCOUNT_TYPE.FIXED;
     setEditingEventPriceId(row?.id ?? null);
     setEventPriceForm({
-      eventPriceMinor: row?.eventPriceMinor != null ? String(row.eventPriceMinor) : '',
+      discountType,
+      eventPriceMinor: isFixed && row?.eventPriceMinor != null ? String(row.eventPriceMinor) : '',
+      discountValue: !isFixed && row?.discountValue != null ? String(row.discountValue) : '',
       startDate: toDisplayString(row?.startDate, ''),
       endDate: toDisplayString(row?.endDate, '')
     });
@@ -907,8 +955,13 @@ function AdminShopProductEditorPage({ isNew }) {
                           <div key={row.id} className="admin-shop-suite__header-actions">
                             <span className="admin-shop-suite__cell-title">
                               <SafeText>
-                                {`${formatShopMoney(row.eventPriceMinor)} · ${toDisplayString(row.startDate, '')} ~ ${toDisplayString(row.endDate, '')}`}
+                                {`${formatEventPriceRowDiscount(row)} · ${ADMIN_SHOP_PRODUCT_EDITOR_COPY.EVENT_ROW_APPLIED} ${formatShopMoney(row.eventPriceMinor)} · ${toDisplayString(row.startDate, '')} ~ ${toDisplayString(row.endDate, '')}`}
                               </SafeText>
+                              {row.applicable === false ? (
+                                <span className="admin-shop-suite__hint admin-shop-suite__hint--error">
+                                  {ADMIN_SHOP_PRODUCT_EDITOR_COPY.EVENT_ROW_NOT_APPLICABLE}
+                                </span>
+                              ) : null}
                             </span>
                             <MGButton
                               type="button"
@@ -936,24 +989,69 @@ function AdminShopProductEditorPage({ isNew }) {
                         data-testid={ADMIN_SHOP_SUITE_TEST_IDS.PRODUCT_EDITOR_EVENT_PRICE_FORM}
                       >
                         <div className="admin-shop-suite__field">
-                          <label className="admin-shop-suite__label" htmlFor={`${baseId}-event-price`}>
-                            {ADMIN_SHOP_PRODUCT_EDITOR_COPY.EVENT_PRICE}
+                          <label className="admin-shop-suite__label" htmlFor={`${baseId}-event-discount-type`}>
+                            {ADMIN_SHOP_PRODUCT_EDITOR_COPY.EVENT_DISCOUNT_TYPE}
                           </label>
-                          <input
-                            id={`${baseId}-event-price`}
-                            className="admin-shop-suite__input admin-shop-suite__num"
-                            inputMode="numeric"
-                            value={eventPriceForm.eventPriceMinor}
+                          <select
+                            id={`${baseId}-event-discount-type`}
+                            className="admin-shop-suite__select"
+                            value={eventDiscountType}
                             disabled={saving || eventPriceSaving}
                             onChange={(e) => setEventPriceForm((prev) => ({
                               ...prev,
-                              eventPriceMinor: e.target.value.replace(/\D/g, '')
+                              discountType: e.target.value,
+                              discountValue: ''
+                            }))}
+                          >
+                            {SHOP_EVENT_DISCOUNT_TYPE_ORDER.map((type) => (
+                              <option key={type} value={type}>{SHOP_EVENT_DISCOUNT_TYPE_LABEL[type]}</option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="admin-shop-suite__field">
+                          <label className="admin-shop-suite__label" htmlFor={`${baseId}-event-value`}>
+                            {eventValueLabel}
+                          </label>
+                          <input
+                            id={`${baseId}-event-value`}
+                            className="admin-shop-suite__input admin-shop-suite__num"
+                            inputMode="numeric"
+                            value={eventValueInput}
+                            disabled={saving || eventPriceSaving}
+                            onChange={(e) => setEventPriceForm((prev) => ({
+                              ...prev,
+                              [eventValueField]: e.target.value.replace(/\D/g, '')
                             }))}
                           />
-                          <span className="admin-shop-suite__hint">
-                            {ADMIN_SHOP_PRODUCT_EDITOR_COPY.EVENT_PRICE_HINT}
-                          </span>
+                          <span className="admin-shop-suite__hint">{eventValueHint}</span>
                         </div>
+                        <div className="admin-shop-suite__field" aria-live="polite">
+                          <span className="admin-shop-suite__label">
+                            {ADMIN_SHOP_PRODUCT_EDITOR_COPY.EVENT_PREVIEW_LABEL}
+                          </span>
+                          {eventValueInput === '' ? (
+                            <span className="admin-shop-suite__hint">
+                              {ADMIN_SHOP_PRODUCT_EDITOR_COPY.EVENT_PREVIEW_EMPTY}
+                            </span>
+                          ) : eventPricePreview.valid ? (
+                            <span className="admin-shop-suite__cell-title">
+                              <SafeText>
+                                {`${ADMIN_SHOP_PRODUCT_EDITOR_COPY.EVENT_PREVIEW_REGULAR} ${formatShopMoney(validation.price)} → ${ADMIN_SHOP_PRODUCT_EDITOR_COPY.EVENT_PREVIEW_APPLIED} ${formatShopMoney(eventPricePreview.eventPriceMinor)} (${formatShopEventBadge({
+                                  discountType: eventPricePreview.discountType,
+                                  discountValue: eventPricePreview.discountValue,
+                                  listPriceMinor: validation.price,
+                                  eventPriceMinor: eventPricePreview.eventPriceMinor
+                                })})`}
+                              </SafeText>
+                            </span>
+                          ) : (
+                            <span className="admin-shop-suite__hint admin-shop-suite__hint--error">
+                              <SafeText>{eventPricePreview.message}</SafeText>
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <div className="admin-shop-suite__grid-2">
                         <div className="admin-shop-suite__field">
                           <label className="admin-shop-suite__label" htmlFor={`${baseId}-event-start`}>
                             {ADMIN_SHOP_PRODUCT_EDITOR_COPY.EVENT_START}

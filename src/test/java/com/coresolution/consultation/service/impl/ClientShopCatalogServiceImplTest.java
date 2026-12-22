@@ -5,20 +5,27 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 import com.coresolution.consultation.constant.ShopCatalogCategory;
 import com.coresolution.consultation.constant.ShopCatalogSkuConstants;
+import com.coresolution.consultation.constant.ShopCatalogSkuEventPriceConstants;
 import com.coresolution.consultation.dto.shop.ShopCatalogSkuResponse;
 import com.coresolution.consultation.entity.ConsultantClientMapping;
 import com.coresolution.consultation.entity.ShopCatalogSku;
+import com.coresolution.consultation.entity.ShopCatalogSkuEventPrice;
 import com.coresolution.consultation.entity.User;
 import com.coresolution.consultation.exception.EntityNotFoundException;
 import com.coresolution.consultation.repository.CommonCodeRepository;
 import com.coresolution.consultation.repository.ShopCatalogSkuRepository;
 import com.coresolution.consultation.service.ClientShopConsultantMappingService;
 import com.coresolution.consultation.service.ShopCatalogPackageOfferResolver;
+import com.coresolution.consultation.service.ShopCatalogSkuEventPriceResolver;
+import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -51,6 +58,9 @@ class ClientShopCatalogServiceImplTest {
 
     @Mock
     private CommonCodeRepository commonCodeRepository;
+
+    @Mock
+    private ShopCatalogSkuEventPriceResolver shopCatalogSkuEventPriceResolver;
 
     @InjectMocks
     private ClientShopCatalogServiceImpl clientShopCatalogService;
@@ -85,6 +95,51 @@ class ClientShopCatalogServiceImplTest {
         assertEquals(2, list.size());
         assertEquals(Integer.valueOf(3), list.get(0).getValidityMonths());
         assertNull(list.get(1).getValidityMonths());
+    }
+
+    @Test
+    @DisplayName("listVisibleSkus — 활성 AMOUNT 이벤트면 unitPrice=이벤트가, listPrice=정상가, 배지 필드 포함")
+    void listVisibleSkus_activeAmountEvent_exposesEventFields() {
+        ShopCatalogSku row = sampleSku();
+        ShopCatalogSku plain = sampleSku();
+        plain.setId(2L);
+        plain.setSkuCode("SKU-02");
+        when(shopCatalogSkuRepository.findCatalogForTenant(TENANT)).thenReturn(List.of(row, plain));
+        ShopCatalogSkuEventPrice event = ShopCatalogSkuEventPrice.builder()
+                .skuId(1L)
+                .eventPriceMinor(4000L)
+                .discountType(ShopCatalogSkuEventPriceConstants.DISCOUNT_TYPE_AMOUNT)
+                .discountValue(1000L)
+                .startDate(LocalDate.of(2026, 12, 1))
+                .endDate(LocalDate.of(2026, 12, 31))
+                .build();
+        when(shopCatalogSkuEventPriceResolver.loadActiveBySkuId(eq(TENANT), any())).thenReturn(Map.of(1L, event));
+
+        List<ShopCatalogSkuResponse> list = clientShopCatalogService.listVisibleSkus(TENANT);
+
+        assertEquals(2, list.size());
+        ShopCatalogSkuResponse discounted = list.get(0);
+        assertEquals(4000L, discounted.getUnitPriceMinor());
+        assertEquals(5000L, discounted.getListPriceMinor());
+        assertEquals(Long.valueOf(4000L), discounted.getEventPriceMinor());
+        assertEquals(ShopCatalogSkuEventPriceConstants.DISCOUNT_TYPE_AMOUNT, discounted.getEventDiscountType());
+        assertEquals(Long.valueOf(1000L), discounted.getEventDiscountValue());
+        assertEquals(LocalDate.of(2026, 12, 31), discounted.getEventEndDate());
+        ShopCatalogSkuResponse regular = list.get(1);
+        assertEquals(5000L, regular.getUnitPriceMinor());
+        assertEquals(5000L, regular.getListPriceMinor());
+        assertNull(regular.getEventPriceMinor());
+        assertNull(regular.getEventDiscountType());
+    }
+
+    @Test
+    @DisplayName("listVisibleSkus — 이벤트 전용 SKU 는 활성 이벤트가 없으면 몰에서 제외")
+    void listVisibleSkus_eventOnlyWithoutActiveEvent_excluded() {
+        ShopCatalogSku eventOnly = sampleSku();
+        eventOnly.setEventOnly(true);
+        when(shopCatalogSkuRepository.findCatalogForTenant(TENANT)).thenReturn(List.of(eventOnly));
+
+        assertTrue(clientShopCatalogService.listVisibleSkus(TENANT).isEmpty());
     }
 
     @Test

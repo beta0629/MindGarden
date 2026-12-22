@@ -11,6 +11,7 @@ import {
   CLIENT_MALL_COPY,
   CLIENT_MALL_DATE_COPY
 } from '../constants/clientMallConstants';
+import { pickShopEventFields } from './shopCatalogEventPricing';
 import { isShopNoSession, normalizeShopSessionCount } from './shopSessionCount';
 
 const KO_LOCALE = 'ko-KR';
@@ -216,7 +217,8 @@ export const buildCartFromGuestLines = (guestLines, catalog) => {
         quantity,
         unitPriceMinor,
         lineTotalMinor: unitPriceMinor * quantity,
-        sessionCount: row.sessionCount
+        sessionCount: row.sessionCount,
+        ...pickShopEventFields(row)
       };
     })
     .filter((line) => line && line.quantity > 0);

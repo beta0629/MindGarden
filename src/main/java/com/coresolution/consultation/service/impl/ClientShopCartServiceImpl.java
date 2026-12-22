@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import com.coresolution.consultation.constant.ShopCatalogSkuConstants;
+import com.coresolution.consultation.constant.ShopCatalogSkuEventPriceConstants;
 import com.coresolution.consultation.constant.ShopCheckoutConstants;
 import com.coresolution.consultation.constant.ShopSessionCountConstants;
 import com.coresolution.consultation.dto.shop.ShopCatalogOffer;
@@ -16,11 +17,14 @@ import com.coresolution.consultation.dto.shop.ShopCartResponse;
 import com.coresolution.consultation.entity.ShopCart;
 import com.coresolution.consultation.entity.ShopCartLine;
 import com.coresolution.consultation.entity.ShopCatalogSku;
+import com.coresolution.consultation.entity.ShopCatalogSkuEventPrice;
 import com.coresolution.consultation.repository.ShopCartLineRepository;
 import com.coresolution.consultation.repository.ShopCartRepository;
 import com.coresolution.consultation.service.ClientShopCartService;
 import com.coresolution.consultation.service.ShopCatalogPackageOfferResolver;
+import com.coresolution.consultation.service.ShopCatalogSkuEventPriceResolver;
 import com.coresolution.consultation.service.ShopOrderableSkuService;
+import com.coresolution.consultation.util.ShopCatalogSkuEventPricing;
 import org.springframework.util.StringUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,6 +44,7 @@ public class ClientShopCartServiceImpl implements ClientShopCartService {
     private final ShopCartLineRepository shopCartLineRepository;
     private final ShopOrderableSkuService shopOrderableSkuService;
     private final ShopCatalogPackageOfferResolver shopCatalogPackageOfferResolver;
+    private final ShopCatalogSkuEventPriceResolver shopCatalogSkuEventPriceResolver;
 
     @Override
     @Transactional(readOnly = true)
@@ -49,6 +54,11 @@ public class ClientShopCartServiceImpl implements ClientShopCartService {
             return ShopCartResponse.builder().lines(List.of()).subtotalMinor(0L).build();
         }
         List<ShopCartLine> lines = shopCartLineRepository.findByCart_IdAndIsDeletedFalse(cartOpt.get().getId());
+        List<ShopCatalogSku> skus = new ArrayList<>(lines.size());
+        for (ShopCartLine line : lines) {
+            skus.add(line.getSku());
+        }
+        Map<Long, ShopCatalogSkuEventPrice> activeEvents = loadActiveEvents(tenantId, skus);
         List<ShopCartLineResponse> dtos = new ArrayList<>();
         long subtotal = 0L;
         for (ShopCartLine line : lines) {
@@ -57,7 +67,13 @@ public class ClientShopCartServiceImpl implements ClientShopCartService {
             if (offer.linked() && !offer.sellable()) {
                 continue;
             }
-            long unit = offer.unitPriceMinor();
+            long listPrice = offer.unitPriceMinor();
+            ShopCatalogSkuEventPricing.AppliedEventPrice applied =
+                    ShopCatalogSkuEventPricing.resolveApplied(activeEvent(activeEvents, sku), listPrice);
+            if (!ShopCatalogSkuEventPricing.isPurchasable(sku, applied)) {
+                continue;
+            }
+            long unit = ShopCatalogSkuEventPricing.unitPriceMinor(applied, listPrice);
             long lineTotal = unit * line.getQuantity();
             subtotal += lineTotal;
             int sessionCount = offer.sessionCount();
@@ -67,6 +83,10 @@ public class ClientShopCartServiceImpl implements ClientShopCartService {
                     .quantity(line.getQuantity())
                     .unitPriceMinor(unit)
                     .lineTotalMinor(lineTotal)
+                    .listPriceMinor(listPrice)
+                    .eventPriceMinor(applied != null ? applied.eventPriceMinor() : null)
+                    .eventDiscountType(applied != null ? applied.discountType() : null)
+                    .eventDiscountValue(applied != null ? applied.discountValue() : null)
                     .sessionCount(sessionCount)
                     .packageType(ShopSessionCountConstants.resolvePackageType(sessionCount))
                     .build());
@@ -103,14 +123,25 @@ public class ClientShopCartServiceImpl implements ClientShopCartService {
         shopCartLineRepository.hardDeleteByCartId(cart.getId());
         shopCartLineRepository.flush();
 
+        List<ShopCatalogSku> skus = new ArrayList<>(merged.size());
         for (Map.Entry<String, Integer> e : merged.entrySet()) {
-            ShopCatalogSku sku = shopOrderableSkuService
+            skus.add(shopOrderableSkuService
                     .findOrderableForClient(tenantId, e.getKey(), clientId)
-                    .orElseThrow(() -> new IllegalArgumentException("유효하지 않은 상품 코드입니다: " + e.getKey()));
+                    .orElseThrow(() -> new IllegalArgumentException("유효하지 않은 상품 코드입니다: " + e.getKey())));
+        }
+        Map<Long, ShopCatalogSkuEventPrice> activeEvents = loadActiveEvents(tenantId, skus);
+        int index = 0;
+        for (Map.Entry<String, Integer> e : merged.entrySet()) {
+            ShopCatalogSku sku = skus.get(index++);
             ShopCatalogOffer offer = resolveOffer(tenantId, sku);
             if (!offer.sellable()) {
                 throw new IllegalArgumentException(
                         ShopCatalogSkuConstants.PACKAGE_NOT_SELLABLE_MESSAGE);
+            }
+            ShopCatalogSkuEventPricing.AppliedEventPrice applied = ShopCatalogSkuEventPricing.resolveApplied(
+                    activeEvent(activeEvents, sku), offer.unitPriceMinor());
+            if (!ShopCatalogSkuEventPricing.isPurchasable(sku, applied)) {
+                throw new IllegalArgumentException(ShopCatalogSkuEventPriceConstants.EVENT_ONLY_NOT_ACTIVE_MESSAGE);
             }
             ShopCartLine cl = ShopCartLine.builder()
                     .cart(cart)
@@ -120,6 +151,24 @@ public class ClientShopCartServiceImpl implements ClientShopCartService {
             cl.setTenantId(tenantId);
             shopCartLineRepository.save(cl);
         }
+    }
+
+    private Map<Long, ShopCatalogSkuEventPrice> loadActiveEvents(String tenantId, List<ShopCatalogSku> skus) {
+        List<Long> ids = new ArrayList<>(skus.size());
+        for (ShopCatalogSku sku : skus) {
+            if (sku != null && sku.getId() != null) {
+                ids.add(sku.getId());
+            }
+        }
+        return shopCatalogSkuEventPriceResolver.loadActiveBySkuId(tenantId, ids);
+    }
+
+    private static ShopCatalogSkuEventPrice activeEvent(
+            Map<Long, ShopCatalogSkuEventPrice> activeEvents, ShopCatalogSku sku) {
+        if (activeEvents == null || sku == null || sku.getId() == null) {
+            return null;
+        }
+        return activeEvents.get(sku.getId());
     }
 
     private ShopCatalogOffer resolveOffer(String tenantId, ShopCatalogSku sku) {

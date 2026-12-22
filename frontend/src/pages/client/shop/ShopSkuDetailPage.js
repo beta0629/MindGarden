@@ -42,6 +42,7 @@ import {
   resolveValidityMonths
 } from '../../../utils/clientMall';
 import { buildBuyNowCheckoutPath } from '../../../utils/clientMallBuyNow';
+import { resolveShopEventDisplay } from '../../../utils/shopCatalogEventPricing';
 
 const buildLoginPath = (redirect) => `/login?redirect=${encodeURIComponent(redirect)}`;
 
@@ -105,7 +106,8 @@ const ShopSkuDetailPage = () => {
   }
 
   const months = resolveValidityMonths(sku);
-  const unit = Number(sku?.unitPriceMinor) || 0;
+  const price = resolveShopEventDisplay(sku);
+  const unit = price.unitPriceMinor;
   const rows = sku ? [
     { key: 'composition', label: CLIENT_MALL_COPY.ROW_COMPOSITION, value: formatMallSessionLabel(sku.sessionCount) },
     ...(months != null ? [{
@@ -165,7 +167,12 @@ const ShopSkuDetailPage = () => {
             <MallSessionChip sessionCount={sku.sessionCount} testId="pdp-session-count-ticket" />
             <h1 className="client-mall-detail__title"><SafeText>{sku.title}</SafeText></h1>
             <p className="client-mall-card__desc"><SafeText>{buildMallCardDescription(sku)}</SafeText></p>
-            <MallPrice amountMinor={unit} sessionCount={sku.sessionCount} />
+            <MallPrice
+              amountMinor={unit}
+              listPriceMinor={price.listPriceMinor}
+              badgeLabel={price.badgeLabel}
+              sessionCount={sku.sessionCount}
+            />
             <MallInfoRows rows={rows} className="client-mall-rows--wide" />
             <div className="client-mall-detail__qty">
               <MallQtyStepper quantity={quantity} onChange={(d) => setQuantity((q) => Math.max(1, q + d))} />

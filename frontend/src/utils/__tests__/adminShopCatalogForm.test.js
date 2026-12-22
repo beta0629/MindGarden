@@ -12,15 +12,18 @@ import {
   ADMIN_SHOP_SKU_SESSION_COUNT_REQUIRED_MESSAGE
 } from '../../constants/adminShopCatalog';
 import { SHOP_CATALOG_CATEGORY } from '../../constants/clientShopConstants';
+import { SHOP_EVENT_PRICING_MESSAGE } from '../../constants/shopCatalogEventPricingConstants';
 import { SHOP_SESSION_COUNT_MIN } from '../shopSessionCount';
 import {
   buildAdminShopCatalogUpsertBody,
+  buildAdminShopEventPriceBody,
   buildAdminShopPackageContentBody,
   emptyAdminShopCatalogForm,
   mapAdminShopCatalogRowToForm,
   mapAdminShopPackageFeeToForm,
   mapTenantConsultantSelectOptions,
   parseAdminShopEventPricePeriod,
+  parseAdminShopIntegerInput,
   resolveAdminShopFieldCodeGroup,
   shouldSyncAdminShopPackageContent,
   validateAdminShopCatalogConsultant,
@@ -408,6 +411,93 @@ describe('parseAdminShopEventPricePeriod', () => {
       startDate: '2026-12-31',
       endDate: '2026-11-01'
     }, 60000).valid).toBe(false);
+  });
+
+  test('discountType 미지정은 FIXED, discountValue 는 null', () => {
+    expect(parseAdminShopEventPricePeriod({
+      eventPriceMinor: '45,000',
+      startDate: '2026-11-01',
+      endDate: '2026-12-31'
+    }, 60000)).toMatchObject({
+      valid: true,
+      discountType: 'FIXED',
+      eventPriceMinor: 45000,
+      discountValue: null
+    });
+  });
+
+  test('RATE 는 정상가 기준 원 단위 버림, AMOUNT 는 정상가 - 금액', () => {
+    expect(parseAdminShopEventPricePeriod({
+      discountType: 'RATE',
+      discountValue: '25',
+      startDate: '2026-11-01',
+      endDate: '2026-12-31'
+    }, 59999)).toMatchObject({
+      valid: true,
+      discountType: 'RATE',
+      eventPriceMinor: 44999,
+      discountValue: 25
+    });
+    expect(parseAdminShopEventPricePeriod({
+      discountType: 'AMOUNT',
+      discountValue: '10,000',
+      startDate: '2026-11-01',
+      endDate: '2026-12-31'
+    }, 60000)).toMatchObject({
+      valid: true,
+      discountType: 'AMOUNT',
+      eventPriceMinor: 50000,
+      discountValue: 10000
+    });
+  });
+
+  test('잘못된 할인값은 한국어 안내로 거절', () => {
+    const period = { startDate: '2026-11-01', endDate: '2026-12-31' };
+    expect(parseAdminShopEventPricePeriod({ ...period, discountType: 'RATE', discountValue: '100' }, 60000))
+      .toMatchObject({ valid: false, message: SHOP_EVENT_PRICING_MESSAGE.RATE_INVALID });
+    expect(parseAdminShopEventPricePeriod({ ...period, discountType: 'RATE', discountValue: '12.5' }, 60000))
+      .toMatchObject({ valid: false, message: SHOP_EVENT_PRICING_MESSAGE.RATE_INVALID });
+    expect(parseAdminShopEventPricePeriod({ ...period, discountType: 'AMOUNT', discountValue: '' }, 60000))
+      .toMatchObject({ valid: false, message: SHOP_EVENT_PRICING_MESSAGE.AMOUNT_INVALID });
+    expect(parseAdminShopEventPricePeriod({ ...period, discountType: 'AMOUNT', discountValue: '60000' }, 60000))
+      .toMatchObject({ valid: false, message: SHOP_EVENT_PRICING_MESSAGE.FINAL_PRICE_INVALID });
+    expect(parseAdminShopEventPricePeriod({ ...period, discountType: 'FIXED', eventPriceMinor: '' }, 60000))
+      .toMatchObject({ valid: false, message: SHOP_EVENT_PRICING_MESSAGE.FIXED_PRICE_REQUIRED });
+    expect(parseAdminShopEventPricePeriod({ ...period, discountType: 'RATE', discountValue: '10' }, null))
+      .toMatchObject({ valid: false, message: SHOP_EVENT_PRICING_MESSAGE.REGULAR_PRICE_REQUIRED });
+  });
+});
+
+describe('buildAdminShopEventPriceBody', () => {
+  test('FIXED 만 eventPriceMinor 를 보내고 RATE·AMOUNT 는 서버 계산에 맡긴다', () => {
+    expect(buildAdminShopEventPriceBody({
+      discountType: 'FIXED',
+      eventPriceMinor: 45000,
+      discountValue: null,
+      startDate: '2026-11-01',
+      endDate: '2026-12-31'
+    })).toEqual({
+      discountType: 'FIXED',
+      eventPriceMinor: 45000,
+      discountValue: null,
+      startDate: '2026-11-01',
+      endDate: '2026-12-31'
+    });
+    expect(buildAdminShopEventPriceBody({
+      discountType: 'RATE',
+      eventPriceMinor: 45000,
+      discountValue: 25,
+      startDate: '2026-11-01',
+      endDate: '2026-12-31'
+    })).toMatchObject({ discountType: 'RATE', eventPriceMinor: null, discountValue: 25 });
+  });
+});
+
+describe('parseAdminShopIntegerInput', () => {
+  test('쉼표·공백 허용, 빈 값 null, 숫자 외 문자는 NaN', () => {
+    expect(parseAdminShopIntegerInput(' 1,200 ')).toBe(1200);
+    expect(parseAdminShopIntegerInput('')).toBeNull();
+    expect(Number.isNaN(parseAdminShopIntegerInput('-5'))).toBe(true);
   });
 });
 

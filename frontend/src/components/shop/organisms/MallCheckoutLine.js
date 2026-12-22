@@ -8,6 +8,7 @@
 import React from 'react';
 import PropTypes from 'prop-types';
 import SafeText from '../../common/SafeText';
+import MallEventPriceTag from '../atoms/MallEventPriceTag';
 import MallSessionChip from '../atoms/MallSessionChip';
 import MallInfoRows from '../molecules/MallInfoRows';
 import MallQtyStepper from '../molecules/MallQtyStepper';
@@ -62,6 +63,7 @@ const MallCheckoutLine = ({ line, validityMonths, onQuantityChange, disabled = f
             <MallSessionChip sessionCount={line.sessionCount} testId={`checkout-session-ticket-${line.skuCode}`} />
           </p>
           <p className="client-mall-line__unit">
+            <MallEventPriceTag line={line} />
             {formatMallWon(unit)}
             {CLIENT_MALL_COPY.LINE_TIMES}
             {line.quantity}
@@ -87,6 +89,10 @@ MallCheckoutLine.propTypes = {
     title: PropTypes.string,
     quantity: PropTypes.number.isRequired,
     unitPriceMinor: PropTypes.number,
+    listPriceMinor: PropTypes.number,
+    eventPriceMinor: PropTypes.number,
+    eventDiscountType: PropTypes.string,
+    eventDiscountValue: PropTypes.number,
     sessionCount: PropTypes.oneOfType([PropTypes.number, PropTypes.string])
   }).isRequired,
   validityMonths: PropTypes.number,

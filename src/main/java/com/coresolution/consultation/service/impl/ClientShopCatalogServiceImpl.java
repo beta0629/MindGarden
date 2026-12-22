@@ -8,13 +8,16 @@ import com.coresolution.consultation.dto.shop.ShopCatalogSkuResponse;
 import com.coresolution.consultation.entity.CommonCode;
 import com.coresolution.consultation.entity.ConsultantClientMapping;
 import com.coresolution.consultation.entity.ShopCatalogSku;
+import com.coresolution.consultation.entity.ShopCatalogSkuEventPrice;
 import com.coresolution.consultation.exception.EntityNotFoundException;
 import com.coresolution.consultation.repository.CommonCodeRepository;
 import com.coresolution.consultation.repository.ShopCatalogSkuRepository;
 import com.coresolution.consultation.service.ClientShopCatalogService;
 import com.coresolution.consultation.service.ClientShopConsultantMappingService;
 import com.coresolution.consultation.service.ShopCatalogPackageOfferResolver;
+import com.coresolution.consultation.service.ShopCatalogSkuEventPriceResolver;
 import com.coresolution.consultation.util.ShopCatalogClientVisibility;
+import com.coresolution.consultation.util.ShopCatalogSkuEventPricing;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -40,6 +43,7 @@ public class ClientShopCatalogServiceImpl implements ClientShopCatalogService {
     private final ShopCatalogPackageOfferResolver shopCatalogPackageOfferResolver;
     private final ClientShopConsultantMappingService clientShopConsultantMappingService;
     private final CommonCodeRepository commonCodeRepository;
+    private final ShopCatalogSkuEventPriceResolver shopCatalogSkuEventPriceResolver;
 
     @Override
     @Transactional(readOnly = true)
@@ -78,9 +82,16 @@ public class ClientShopCatalogServiceImpl implements ClientShopCatalogService {
 
     private List<ShopCatalogSkuResponse> listVisible(String tenantId, Long clientUserId) {
         ClientCatalogScope scope = scopeFor(tenantId, clientUserId);
+        List<ShopCatalogSku> rows = shopCatalogSkuRepository.findCatalogForTenant(tenantId);
+        List<Long> skuIds = new ArrayList<>(rows.size());
+        for (ShopCatalogSku sku : rows) {
+            skuIds.add(sku.getId());
+        }
+        Map<Long, ShopCatalogSkuEventPrice> activeEvents =
+                shopCatalogSkuEventPriceResolver.loadActiveBySkuId(tenantId, skuIds);
         List<ShopCatalogSkuResponse> out = new ArrayList<>();
-        for (ShopCatalogSku sku : shopCatalogSkuRepository.findCatalogForTenant(tenantId)) {
-            ShopCatalogSkuResponse response = toVisibleResponse(tenantId, sku, scope);
+        for (ShopCatalogSku sku : rows) {
+            ShopCatalogSkuResponse response = toVisibleResponse(tenantId, sku, scope, activeEvent(activeEvents, sku));
             if (response != null) {
                 out.add(response);
             }
@@ -96,15 +107,28 @@ public class ClientShopCatalogServiceImpl implements ClientShopCatalogService {
         ShopCatalogSku row = shopCatalogSkuRepository
                 .findVisibleByTenantAndSkuCode(tenantId, code)
                 .orElseThrow(() -> new EntityNotFoundException(ENTITY_NAME, code));
-        ShopCatalogSkuResponse response = toVisibleResponse(tenantId, row, scopeFor(tenantId, clientUserId));
+        Map<Long, ShopCatalogSkuEventPrice> activeEvents = row.getId() != null
+                ? shopCatalogSkuEventPriceResolver.loadActiveBySkuId(tenantId, List.of(row.getId()))
+                : Map.of();
+        ShopCatalogSkuResponse response = toVisibleResponse(
+                tenantId, row, scopeFor(tenantId, clientUserId), activeEvent(activeEvents, row));
         if (response == null) {
             throw new EntityNotFoundException(ENTITY_NAME, code);
         }
         return response;
     }
 
+    /**
+     * 노출 가능한 SKU 응답. 이벤트 전용 SKU 는 적용 가능한 활성 이벤트가 없으면 제외한다.
+     *
+     * @param tenantId 테넌트 ID
+     * @param sku 카탈로그 SKU
+     * @param scope 내담자 범위 (게스트 null)
+     * @param activeEvent 오늘 활성 이벤트 행 (없으면 null)
+     * @return 응답 또는 null(비노출)
+     */
     private ShopCatalogSkuResponse toVisibleResponse(
-            String tenantId, ShopCatalogSku sku, ClientCatalogScope scope) {
+            String tenantId, ShopCatalogSku sku, ClientCatalogScope scope, ShopCatalogSkuEventPrice activeEvent) {
         ShopCatalogOffer offer = resolveOffer(tenantId, sku);
         if (offer.linked() && !offer.sellable()) {
             return null;
@@ -112,12 +136,23 @@ public class ClientShopCatalogServiceImpl implements ClientShopCatalogService {
         if (scope != null && !scope.visible(sku, offer)) {
             return null;
         }
+        long listPrice = offer.unitPriceMinor();
+        ShopCatalogSkuEventPricing.AppliedEventPrice applied =
+                ShopCatalogSkuEventPricing.resolveApplied(activeEvent, listPrice);
+        if (!ShopCatalogSkuEventPricing.isPurchasable(sku, applied)) {
+            return null;
+        }
         int sessionCount = offer.sessionCount();
         return ShopCatalogSkuResponse.builder()
                 .skuCode(sku.getSkuCode())
                 .title(offer.title())
                 .descriptionText(sku.getDescriptionText())
-                .unitPriceMinor(offer.unitPriceMinor())
+                .unitPriceMinor(ShopCatalogSkuEventPricing.unitPriceMinor(applied, listPrice))
+                .listPriceMinor(listPrice)
+                .eventPriceMinor(applied != null ? applied.eventPriceMinor() : null)
+                .eventDiscountType(applied != null ? applied.discountType() : null)
+                .eventDiscountValue(applied != null ? applied.discountValue() : null)
+                .eventEndDate(applied != null ? applied.endDate() : null)
                 .currency(sku.getCurrency())
                 .catalogCategory(resolveCatalogCategory(sku))
                 .thumbnailUrl(sku.getThumbnailUrl())
@@ -202,6 +237,14 @@ public class ClientShopCatalogServiceImpl implements ClientShopCatalogService {
         addAlias(candidates, sku.getTitle());
         addAlias(candidates, sku.getSourcePackageCode());
         return candidates;
+    }
+
+    private static ShopCatalogSkuEventPrice activeEvent(
+            Map<Long, ShopCatalogSkuEventPrice> activeEvents, ShopCatalogSku sku) {
+        if (activeEvents == null || sku == null || sku.getId() == null) {
+            return null;
+        }
+        return activeEvents.get(sku.getId());
     }
 
     private ShopCatalogOffer resolveOffer(String tenantId, ShopCatalogSku sku) {

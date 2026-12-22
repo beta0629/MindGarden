@@ -8,6 +8,7 @@
 import {
   ADMIN_SHOP_CONSULTANT_REQUIRED_MESSAGE,
   ADMIN_SHOP_FIELD_CODE_REQUIRED_MESSAGE,
+  ADMIN_SHOP_SKU_ASSESSMENT_SESSION_COUNT_REQUIRED_MESSAGE,
   ADMIN_SHOP_SKU_SESSION_COUNT_REQUIRED_MESSAGE
 } from '../../constants/adminShopCatalog';
 import { SHOP_CATALOG_CATEGORY } from '../../constants/clientShopConstants';
@@ -16,6 +17,7 @@ import {
   buildAdminShopCatalogUpsertBody,
   buildAdminShopPackageContentBody,
   emptyAdminShopCatalogForm,
+  mapAdminShopCatalogRowToForm,
   mapAdminShopPackageFeeToForm,
   mapTenantConsultantSelectOptions,
   parseAdminShopEventPricePeriod,
@@ -46,6 +48,60 @@ describe('validateAdminShopCatalogSessionCount', () => {
     const result = validateAdminShopCatalogSessionCount({ sessionCount });
     expect(result.valid).toBe(true);
     expect(result.sessionCount).toBe(expected);
+  });
+});
+
+describe('심리 검사(ASSESSMENT) 0회기', () => {
+  const { ASSESSMENT, CONSULTATION } = SHOP_CATALOG_CATEGORY;
+
+  test('검사는 0 허용, 음수·빈 값은 검사 문구로 거절', () => {
+    expect(validateAdminShopCatalogSessionCount({ catalogCategory: ASSESSMENT, sessionCount: '0' }))
+      .toEqual({ valid: true, sessionCount: 0 });
+    expect(validateAdminShopCatalogSessionCount({ catalogCategory: 'assessment', sessionCount: '2' }))
+      .toEqual({ valid: true, sessionCount: 2 });
+    ['', '-1', '1.5', undefined].forEach((sessionCount) => {
+      const result = validateAdminShopCatalogSessionCount({ catalogCategory: ASSESSMENT, sessionCount });
+      expect(result.valid).toBe(false);
+      expect(result.message).toBe(ADMIN_SHOP_SKU_ASSESSMENT_SESSION_COUNT_REQUIRED_MESSAGE);
+    });
+  });
+
+  test('상담 0 은 1 로 올리지 않고 거절', () => {
+    const result = validateAdminShopCatalogSessionCount({ catalogCategory: CONSULTATION, sessionCount: '0' });
+    expect(result.valid).toBe(false);
+    expect(result.message).toBe(ADMIN_SHOP_SKU_SESSION_COUNT_REQUIRED_MESSAGE);
+  });
+
+  test('빈 폼 기본 회기 — 검사 0, 상담 1', () => {
+    expect(emptyAdminShopCatalogForm().sessionCount).toBe('1');
+    expect(emptyAdminShopCatalogForm(ASSESSMENT)).toMatchObject({ catalogCategory: ASSESSMENT, sessionCount: '0' });
+  });
+
+  test('행 → 폼 매핑은 0 을 올리지 않는다', () => {
+    expect(mapAdminShopCatalogRowToForm({ catalogCategory: ASSESSMENT, sessionCount: 0 }).sessionCount).toBe('0');
+    expect(mapAdminShopCatalogRowToForm({ catalogCategory: CONSULTATION, sessionCount: 0 }).sessionCount).toBe('0');
+    expect(mapAdminShopCatalogRowToForm({ catalogCategory: ASSESSMENT, sessionCount: null }).sessionCount).toBe('0');
+    expect(mapAdminShopCatalogRowToForm({ catalogCategory: CONSULTATION, sessionCount: null }).sessionCount).toBe('1');
+  });
+
+  test('검사 0회기 upsert 본문은 sessionCount 0 을 보낸다', () => {
+    const body = buildAdminShopCatalogUpsertBody({
+      ...emptyAdminShopCatalogForm(ASSESSMENT),
+      title: '종합 심리검사',
+      unitPriceMinor: '50000',
+      fieldCode: 'MMPI'
+    });
+    expect(body).toMatchObject({ catalogCategory: ASSESSMENT, sessionCount: 0, consultantId: null });
+  });
+
+  test('검사 음수 회기 upsert 는 검사 문구로 throw', () => {
+    expect(() => buildAdminShopCatalogUpsertBody({
+      ...emptyAdminShopCatalogForm(ASSESSMENT),
+      title: '검사',
+      unitPriceMinor: '1000',
+      fieldCode: 'MMPI',
+      sessionCount: '-1'
+    })).toThrow(ADMIN_SHOP_SKU_ASSESSMENT_SESSION_COUNT_REQUIRED_MESSAGE);
   });
 });
 

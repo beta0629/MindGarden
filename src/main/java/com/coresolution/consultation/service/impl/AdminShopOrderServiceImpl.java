@@ -13,6 +13,7 @@ import com.coresolution.consultation.dto.shop.admin.ShopOrderFulfillmentEventSum
 import com.coresolution.consultation.entity.AuditLog;
 import com.coresolution.consultation.entity.Payment;
 import com.coresolution.consultation.util.PaymentSourceResolver;
+import com.coresolution.consultation.util.ShopOrderLineDisplaySsot;
 import com.coresolution.consultation.entity.ShopClientOrder;
 import com.coresolution.consultation.entity.ShopClientOrderLine;
 import com.coresolution.consultation.entity.ShopOrderFulfillmentEvent;
@@ -191,22 +192,13 @@ public class AdminShopOrderServiceImpl implements AdminShopOrderService {
     }
 
     /**
-     * 라인 스냅샷 회기수(없으면 SKU 또는 최소값).
+     * 라인 스냅샷 회기수(0 포함). 없으면 SKU 저장값·카테고리 기본값.
      *
      * @param line 주문 라인
-     * @return 회기수
+     * @return 회기수 (0 이상)
      */
     private static int resolveOrderLineSessionCount(ShopClientOrderLine line) {
-        Integer snapshot = line.getSessionCountSnapshot();
-        if (snapshot != null && snapshot >= ShopSessionCountConstants.MIN_SESSION_COUNT) {
-            return snapshot;
-        }
-        if (line.getSku() != null
-                && line.getSku().getSessionCount() != null
-                && line.getSku().getSessionCount() >= ShopSessionCountConstants.MIN_SESSION_COUNT) {
-            return line.getSku().getSessionCount();
-        }
-        return ShopSessionCountConstants.MIN_SESSION_COUNT;
+        return ShopOrderLineDisplaySsot.resolveSessionCountPerUnit(line);
     }
 
     @Override

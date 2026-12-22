@@ -11,6 +11,8 @@ import jakarta.validation.constraints.Size;
  * 어드민 SKU 생성·수정 요청.
  * <p>신규 생성 시 {@code skuCode} 생략 가능(서버 자동 발급). 수정 시 skuCode는 변경되지 않습니다.</p>
  * <p>이벤트 단가·기간은 {@code /event-prices} API 로 관리한다.</p>
+ * <p>{@code sessionCount} 카테고리별 최소값(검사 0·상담 1)은 서비스
+ * {@link ShopSessionCountConstants#requireValidSessionCount} 가 SSOT 로 검증한다.</p>
  *
  * @author MindGarden
  * @since 2026-05-19
@@ -26,7 +28,7 @@ public record ShopCatalogSkuUpsertRequest(
         boolean catalogVisible,
         boolean active,
         @PositiveOrZero int sortOrder,
-        @NotNull @Min(ShopSessionCountConstants.MIN_SESSION_COUNT) Integer sessionCount,
+        @NotNull @Min(ShopSessionCountConstants.MIN_ASSESSMENT_SESSION_COUNT) Integer sessionCount,
         @Size(max = 50) String fieldCode,
         Long consultantId,
         boolean eventOnly,

@@ -43,8 +43,11 @@ export const ADMIN_SHOP_ORDER_SHORT_ID_SEGMENT = 4;
 /** 몰 설명 최대 글자 수 */
 export const ADMIN_SHOP_PRODUCT_DESCRIPTION_MAX = 500;
 
-/** 회기 수 최소값(저장 가능) */
+/** 회기 수 최소값(저장 가능) — 상담(CONSULTATION) */
 export const ADMIN_SHOP_PRODUCT_SESSION_MIN = 1;
+
+/** 심리 검사(ASSESSMENT) 회기 수 최소값 — 0 = 회기 없음 */
+export const ADMIN_SHOP_PRODUCT_ASSESSMENT_SESSION_MIN = 0;
 
 /** 유효기간(개월) 최소값 — 상한 없음, 비우면 기한 없음 */
 export const ADMIN_SHOP_PRODUCT_VALIDITY_MIN = 1;
@@ -332,6 +335,7 @@ export const ADMIN_SHOP_PRODUCTS_COPY = Object.freeze({
   COL_MENU: '메뉴',
   SESSION_UNIT: '회기',
   SESSION_UNSET: '회기 미설정',
+  SESSION_NONE: '회기 없음',
   CONTENT_READY: '등록됨',
   CONTENT_EDIT: '내용 등록',
   MALL_BLOCKED_HINT: '회기 수를 넣으면 켤 수 있어요',
@@ -377,6 +381,8 @@ export const ADMIN_SHOP_PRODUCT_EDITOR_COPY = Object.freeze({
   SESSIONS: '회기 수',
   SESSIONS_HINT: '결제되면 이 수만큼 회기가 부여됩니다',
   SESSIONS_ERROR: '회기 수는 1 이상이어야 저장됩니다.',
+  SESSIONS_ERROR_ASSESSMENT: '심리 검사 회기 수는 0 이상이어야 저장됩니다.',
+  SESSIONS_HINT_ASSESSMENT: '회기 없음 · 심리 검사는 결제해도 회기가 붙지 않아요',
   SESSIONS_DEC: '회기 수 줄이기',
   SESSIONS_INC: '회기 수 늘리기',
   STEP_DEC: '−',
@@ -711,6 +717,7 @@ export const ADMIN_SHOP_SUITE_TEST_IDS = Object.freeze({
   PRODUCT_EDITOR_SAVE: 'admin-shop-product-editor-save',
   PRODUCT_EDITOR_LOCKED_NOTICE: 'admin-shop-product-editor-locked-notice',
   PRODUCT_EDITOR_SESSIONS: 'admin-shop-product-editor-sessions',
+  PRODUCT_EDITOR_SESSIONS_HINT: 'admin-shop-product-editor-sessions-hint',
   REWARD_PAGE: 'admin-shop-reward-page',
   REWARD_SAVE: 'admin-shop-reward-save',
   PG_DETAIL: 'admin-shop-pg-detail',

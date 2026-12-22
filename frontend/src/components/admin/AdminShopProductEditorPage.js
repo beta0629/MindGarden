@@ -41,7 +41,6 @@ import {
   ADMIN_SHOP_PRODUCT_EDITOR_V2_COPY,
   ADMIN_SHOP_COMPOSITION_COPY,
   ADMIN_SHOP_PRODUCT_ROUTES,
-  ADMIN_SHOP_PRODUCT_SESSION_MIN,
   ADMIN_SHOP_PRODUCTS_COPY,
   ADMIN_SHOP_SUITE_TEST_IDS,
   formatAdminShopCopy
@@ -76,8 +75,11 @@ import {
   emptyAdminShopProductForm,
   mapAdminShopProductToForm,
   applyAdminShopProductComposition,
+  changeAdminShopProductCategory,
   clearAdminShopProductComposition,
+  isAdminShopProductSessionsFixed,
   mergeAdminShopProducts,
+  normalizeAdminShopProductSessionsForCategory,
   validateAdminShopProductForm
 } from '../../utils/adminShopSuite';
 import {
@@ -173,10 +175,10 @@ function AdminShopProductEditorPage({ isNew }) {
         return;
       }
       const composition = await getPackageComposition(found.code).catch(() => null);
-      const next = {
+      const next = normalizeAdminShopProductSessionsForCategory({
         ...mapAdminShopProductToForm(found),
         items: (Array.isArray(composition?.items) ? composition.items : []).map(mapSavedCompositionItem)
-      };
+      });
       setProduct(found);
       setForm(next);
       setInitialForm(next);
@@ -285,6 +287,8 @@ function AdminShopProductEditorPage({ isNew }) {
   const showErrors = touched;
   const perSession = computeAdminShopPerSessionPrice(validation.price, validation.sessions);
   const hasComposition = form.items.length > 0;
+  const sessionsFixed = isAdminShopProductSessionsFixed(form);
+  const sessionsLocked = hasComposition || sessionsFixed;
   const { t: tComposition } = useTranslation('adminShopComposition');
   const { t: tEditor } = useTranslation('adminShopProductEditor');
   const [saleToggleBusy, setSaleToggleBusy] = useState(false);
@@ -590,9 +594,25 @@ function AdminShopProductEditorPage({ isNew }) {
     }
   };
   const priceText = validation.price != null ? formatShopMoney(validation.price) : '—';
-  const sessionsText = validation.sessions != null && validation.sessions >= ADMIN_SHOP_PRODUCT_SESSION_MIN
-    ? `${validation.sessions}${ADMIN_SHOP_PRODUCTS_COPY.SESSION_UNIT}`
-    : ADMIN_SHOP_PRODUCTS_COPY.SESSION_UNSET;
+  const sessionsUnset = validation.sessions == null || Boolean(validation.errors.sessions);
+  const sessionsNone = !sessionsUnset && validation.sessions === 0;
+  let sessionsText = `${validation.sessions}${ADMIN_SHOP_PRODUCTS_COPY.SESSION_UNIT}`;
+  if (sessionsUnset) {
+    sessionsText = ADMIN_SHOP_PRODUCTS_COPY.SESSION_UNSET;
+  } else if (sessionsNone) {
+    sessionsText = ADMIN_SHOP_PRODUCTS_COPY.SESSION_NONE;
+  }
+  const sessionsFlowText = sessionsNone ? sessionsText : `+${sessionsText}`;
+  let sessionsHint = ADMIN_SHOP_PRODUCT_EDITOR_COPY.SESSIONS_HINT;
+  if (validation.errors.sessions) {
+    sessionsHint = isConsultation
+      ? ADMIN_SHOP_PRODUCT_EDITOR_COPY.SESSIONS_ERROR
+      : ADMIN_SHOP_PRODUCT_EDITOR_COPY.SESSIONS_ERROR_ASSESSMENT;
+  } else if (hasComposition) {
+    sessionsHint = tEditor('sessionsHintLocked');
+  } else if (sessionsFixed) {
+    sessionsHint = ADMIN_SHOP_PRODUCT_EDITOR_COPY.SESSIONS_HINT_ASSESSMENT;
+  }
 
   return (
     <AdminCommonLayout title={title} loading={loading}>
@@ -697,7 +717,7 @@ function AdminShopProductEditorPage({ isNew }) {
                   </AdminShopNotice>
                 ) : null}
                 <div className="admin-shop-suite__grid-3">
-                  <div className={`admin-shop-suite__field${hasComposition ? ' admin-shop-suite__field--locked' : ''}`}>
+                  <div className={`admin-shop-suite__field${sessionsLocked ? ' admin-shop-suite__field--locked' : ''}`}>
                     <div className="admin-shop-suite__label-row">
                       <label className="admin-shop-suite__label" htmlFor={`${baseId}-sessions`}>
                         {ADMIN_SHOP_PRODUCT_EDITOR_COPY.SESSIONS}
@@ -711,7 +731,7 @@ function AdminShopProductEditorPage({ isNew }) {
                       ) : null}
                     </div>
                     <div className={`admin-shop-suite__stepper${sessionsInvalid || validation.errors.sessions ? ' admin-shop-suite__stepper--error' : ''}`}>
-                      {hasComposition ? null : (
+                      {sessionsLocked ? null : (
                         <button
                           type="button"
                           aria-label={ADMIN_SHOP_PRODUCT_EDITOR_COPY.SESSIONS_DEC}
@@ -726,13 +746,15 @@ function AdminShopProductEditorPage({ isNew }) {
                         inputMode="numeric"
                         value={form.sessions}
                         readOnly={hasComposition}
+                        disabled={sessionsFixed}
                         aria-readonly={hasComposition ? true : undefined}
                         aria-label={hasComposition ? tEditor('sessionsReadonlyAria') : undefined}
+                        aria-describedby={`${baseId}-sessions-hint`}
                         aria-invalid={validation.errors.sessions ? true : undefined}
                         data-testid={ADMIN_SHOP_SUITE_TEST_IDS.PRODUCT_EDITOR_SESSIONS}
                         onChange={(e) => setField('sessions', e.target.value.replace(/\D/g, ''))}
                       />
-                      {hasComposition ? null : (
+                      {sessionsLocked ? null : (
                         <button
                           type="button"
                           aria-label={ADMIN_SHOP_PRODUCT_EDITOR_COPY.SESSIONS_INC}
@@ -743,10 +765,12 @@ function AdminShopProductEditorPage({ isNew }) {
                         </button>
                       )}
                     </div>
-                    <span className={`admin-shop-suite__hint${validation.errors.sessions ? ' admin-shop-suite__hint--error' : ''}`}>
-                      {validation.errors.sessions
-                        ? ADMIN_SHOP_PRODUCT_EDITOR_COPY.SESSIONS_ERROR
-                        : (hasComposition ? tEditor('sessionsHintLocked') : ADMIN_SHOP_PRODUCT_EDITOR_COPY.SESSIONS_HINT)}
+                    <span
+                      id={`${baseId}-sessions-hint`}
+                      className={`admin-shop-suite__hint${validation.errors.sessions ? ' admin-shop-suite__hint--error' : ''}`}
+                      data-testid={ADMIN_SHOP_SUITE_TEST_IDS.PRODUCT_EDITOR_SESSIONS_HINT}
+                    >
+                      {sessionsHint}
                     </span>
                   </div>
                   <div className={`admin-shop-suite__field${hasComposition ? ' admin-shop-suite__field--locked' : ''}`}>
@@ -1034,11 +1058,7 @@ function AdminShopProductEditorPage({ isNew }) {
                           type="button"
                           className="admin-shop-suite__chip-option"
                           aria-pressed={form.catalogCategory === tab.key}
-                          onClick={() => setForm((prev) => ({
-                            ...prev,
-                            catalogCategory: tab.key,
-                            fieldCode: prev.catalogCategory === tab.key ? prev.fieldCode : ''
-                          }))}
+                          onClick={() => setForm((prev) => changeAdminShopProductCategory(prev, tab.key))}
                         >
                           {tab.label}
                         </button>
@@ -1171,7 +1191,7 @@ function AdminShopProductEditorPage({ isNew }) {
                   {ADMIN_SHOP_PRODUCT_EDITOR_COPY.FLOW_PAY}
                   <span className="admin-shop-suite__muted">{ADMIN_SHOP_PRODUCT_EDITOR_COPY.FLOW_PAY_NOTE}</span>
                 </span>
-                <span className="admin-shop-suite__row-line-value"><SafeText>{`+${sessionsText}`}</SafeText></span>
+                <span className="admin-shop-suite__row-line-value"><SafeText>{sessionsFlowText}</SafeText></span>
               </div>
               <div className="admin-shop-suite__row-line">
                 <span className="admin-shop-suite__row-line-label">

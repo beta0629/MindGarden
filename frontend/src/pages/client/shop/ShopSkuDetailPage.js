@@ -37,6 +37,7 @@ import {
   buildValidityExampleText,
   formatMallNumber,
   formatMallSessionLabel,
+  formatMallSessionsAddedText,
   formatValidityLabel,
   resolveValidityMonths
 } from '../../../utils/clientMall';
@@ -116,8 +117,7 @@ const ShopSkuDetailPage = () => {
     {
       key: 'sessions',
       label: CLIENT_MALL_COPY.DETAIL_ROW_SESSIONS_ADDED_LABEL,
-      value: `${CLIENT_MALL_COPY.DETAIL_ROW_SESSIONS_ADDED_PREFIX}${formatMallSessionLabel(sku.sessionCount)}`
-        + CLIENT_MALL_COPY.DETAIL_ROW_SESSIONS_ADDED_SUFFIX
+      value: formatMallSessionsAddedText(sku.sessionCount)
     },
     { key: 'refund', label: CLIENT_MALL_COPY.DETAIL_ROW_REFUND_LABEL, value: CLIENT_REFUND_NOTICE }
   ] : [];

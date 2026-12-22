@@ -734,4 +734,120 @@ class AdminShopCatalogSkuServiceImplTest {
         assertEquals("PACKAGE001", items.get(0).sourcePackageCode());
         assertNull(items.get(1).sourcePackageCode());
     }
+
+    private void stubAssessmentFieldCode() {
+        CommonCode exam = new CommonCode();
+        exam.setCodeValue("MMPI");
+        exam.setCodeGroup(ShopCatalogSkuConstants.FIELD_CODE_GROUP_ASSESSMENT);
+        exam.setIsActive(true);
+        exam.setIsDeleted(false);
+        when(commonCodeRepository.findByTenantIdAndCodeGroupAndCodeValue(
+                TENANT, ShopCatalogSkuConstants.FIELD_CODE_GROUP_ASSESSMENT, "MMPI"))
+                .thenReturn(Optional.of(exam));
+    }
+
+    private static ShopCatalogSkuUpsertRequest assessmentUpsert(String skuCode, Integer sessionCount) {
+        return new ShopCatalogSkuUpsertRequest(
+                skuCode, "MMPI 검사", null, 30000L, "KRW", ShopCatalogCategory.ASSESSMENT,
+                THUMB, true, true, 0, sessionCount, "MMPI", null, false, null);
+    }
+
+    @Test
+    @DisplayName("create — ASSESSMENT 회기 0 저장 성공 (1 로 올리지 않음)")
+    void create_assessmentZeroSessions_persistsZero() {
+        stubAssessmentFieldCode();
+        when(shopCatalogSkuRepository.existsByTenantIdAndSkuCodeAndIsDeletedFalse(TENANT, "ASSESS-0"))
+                .thenReturn(false);
+        when(shopCatalogSkuRepository.save(any(ShopCatalogSku.class))).thenAnswer(inv -> {
+            ShopCatalogSku row = inv.getArgument(0);
+            row.setId(40L);
+            return row;
+        });
+        when(shopCatalogSkuPriceHistoryRepository.save(any(ShopCatalogSkuPriceHistory.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        ShopCatalogSkuAdminDetail detail =
+                adminShopCatalogSkuService.create(TENANT, assessmentUpsert("ASSESS-0", 0));
+
+        ArgumentCaptor<ShopCatalogSku> captor = ArgumentCaptor.forClass(ShopCatalogSku.class);
+        verify(shopCatalogSkuRepository).save(captor.capture());
+        assertEquals(0, captor.getValue().getSessionCount());
+        assertEquals(ShopCatalogCategory.ASSESSMENT, captor.getValue().getCatalogCategory());
+        assertEquals(0, detail.sessionCount());
+        assertEquals(ShopSessionCountConstants.PACKAGE_TYPE_SINGLE, detail.packageType());
+    }
+
+    @Test
+    @DisplayName("create — ASSESSMENT 회기 음수는 검사 전용 메시지로 거부")
+    void create_assessmentNegativeSessions_rejected() {
+        when(shopCatalogSkuRepository.existsByTenantIdAndSkuCodeAndIsDeletedFalse(TENANT, "ASSESS-NEG"))
+                .thenReturn(false);
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> adminShopCatalogSkuService.create(TENANT, assessmentUpsert("ASSESS-NEG", -1)));
+        assertEquals(ShopSessionCountConstants.MSG_ASSESSMENT_SESSION_COUNT_REQUIRED, ex.getMessage());
+        verify(shopCatalogSkuRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("getForAdmin — 저장된 ASSESSMENT 회기 0 은 0 으로 응답")
+    void getForAdmin_assessmentZero_notCoerced() {
+        ShopCatalogSku row = existingSku(41L);
+        row.setCatalogCategory(ShopCatalogCategory.ASSESSMENT);
+        row.setSessionCount(0);
+        when(shopCatalogSkuRepository.findByIdAndTenantIdAndIsDeletedFalse(41L, TENANT))
+                .thenReturn(Optional.of(row));
+
+        assertEquals(0, adminShopCatalogSkuService.getForAdmin(TENANT, 41L).sessionCount());
+    }
+
+    @Test
+    @DisplayName("patchPackageCatalogVisible — 카테고리 미기재 요금(회기 0)도 연결 SKU 가 ASSESSMENT 면 노출 허용")
+    void patchPackageCatalogVisible_assessmentZeroSessionsWithoutExtraCategory_allowed() {
+        ShopCatalogSku existing = new ShopCatalogSku();
+        existing.setId(42L);
+        existing.setTenantId(TENANT);
+        existing.setSkuCode("SHOP-ASSESS-0");
+        existing.setSourcePackageCode("PACKAGE_EXAM");
+        existing.setTitle("검사");
+        existing.setUnitPriceMinor(20000L);
+        existing.setSessionCount(0);
+        existing.setCatalogCategory(ShopCatalogCategory.ASSESSMENT);
+        existing.setCatalogVisible(false);
+        existing.setThumbnailUrl(THUMB);
+        existing.setActive(true);
+        when(shopCatalogPackageOfferResolver.requireIdentity(TENANT, "PACKAGE_EXAM"))
+                .thenReturn(new ShopCatalogPackageIdentity(
+                        "PACKAGE_EXAM", "검사", 20000L, 0, true, false, null));
+        when(shopCatalogSkuRepository
+                .findByTenantIdAndSourcePackageCodeAndIsDeletedFalseOrderByIdAsc(TENANT, "PACKAGE_EXAM"))
+                .thenReturn(List.of(existing));
+        when(shopCatalogSkuRepository.save(any(ShopCatalogSku.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        adminShopCatalogSkuService.patchPackageCatalogVisible(TENANT, "PACKAGE_EXAM", true);
+
+        ArgumentCaptor<ShopCatalogSku> captor = ArgumentCaptor.forClass(ShopCatalogSku.class);
+        verify(shopCatalogSkuRepository).save(captor.capture());
+        assertEquals(0, captor.getValue().getSessionCount());
+        assertEquals(true, captor.getValue().getCatalogVisible());
+    }
+
+    @Test
+    @DisplayName("patchPackageCatalogVisible — CONSULTATION 연결 요금 회기 0 은 노출 거부")
+    void patchPackageCatalogVisible_consultationZeroSessions_rejected() {
+        ShopCatalogSku existing = existingSku(43L);
+        existing.setSourcePackageCode("PACKAGE_CONS");
+        existing.setCatalogCategory(ShopCatalogCategory.CONSULTATION);
+        when(shopCatalogPackageOfferResolver.requireIdentity(TENANT, "PACKAGE_CONS"))
+                .thenReturn(new ShopCatalogPackageIdentity(
+                        "PACKAGE_CONS", "상담", 20000L, 0, true, false, null));
+        when(shopCatalogSkuRepository
+                .findByTenantIdAndSourcePackageCodeAndIsDeletedFalseOrderByIdAsc(TENANT, "PACKAGE_CONS"))
+                .thenReturn(List.of(existing));
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> adminShopCatalogSkuService.patchPackageCatalogVisible(TENANT, "PACKAGE_CONS", true));
+        assertEquals(ShopCatalogSkuConstants.PACKAGE_NOT_SELLABLE_MESSAGE, ex.getMessage());
+        verify(shopCatalogSkuRepository, never()).save(any());
+    }
 }

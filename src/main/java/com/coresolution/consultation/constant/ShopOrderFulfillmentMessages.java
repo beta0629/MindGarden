@@ -28,6 +28,12 @@ public final class ShopOrderFulfillmentMessages {
     public static final String CONSULTATION_MAPPING_MISSING_FAILED =
             "Consultation SKU: consultant_client_mapping_id missing; fulfillment FAILED (retryable)";
 
+    /**
+     * 상담 라인 회기 스냅샷이 1 미만 — 가짜 1회기 가산 금지. 재시도해도 같으므로 retryable 표기 없음.
+     */
+    public static final String CONSULTATION_SESSION_COUNT_INVALID_FAILED =
+            "Consultation SKU: session count below 1; sessions not granted (fulfillment FAILED)";
+
     /** 상담 패키지 ERP/회기 이행 실패 (주문 PAID 유지, 이벤트 FAILED·재시도 가능) */
     public static final String CONSULTATION_ERP_SYNC_FAILED =
             "Consultation ERP sync failed (order remains PAID; fulfillment FAILED, retryable)";

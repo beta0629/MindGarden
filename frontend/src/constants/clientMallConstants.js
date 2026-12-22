@@ -8,7 +8,7 @@
  */
 
 import { CLIENT_DASHBOARD_ROUTES } from './clientDashboardRoutes';
-import { CLIENT_SHOP_ROUTES } from './clientShopConstants';
+import { CLIENT_SHOP_ROUTES, SHOP_SESSION_COUNT_COPY } from './clientShopConstants';
 
 /** 환불 안내 — 목록·상세·결제 전 확인이 공유하는 단일 문구 */
 export const CLIENT_REFUND_NOTICE = '환불 기준과 신청 방법은 센터 환불 규칙에 따라 안내해 드려요.';
@@ -67,6 +67,8 @@ export const CLIENT_MALL_COPY = Object.freeze({
   LOGIN_LINK: '로그인',
 
   SESSION_UNIT: '회기',
+  /** 0회기(심리 검사 등) — 「0회기」 대신 표시 */
+  SESSION_NONE: SHOP_SESSION_COUNT_COPY.NONE,
   WON_UNIT: '원',
   PER_SESSION_PREFIX: '회당 ',
   ROW_COMPOSITION: '구성',
@@ -108,6 +110,7 @@ export const CLIENT_MALL_COPY = Object.freeze({
   BAR_LABEL: '장바구니',
   CARD_DESC_FALLBACK_PREFIX: '50분 개인상담 ',
   CARD_DESC_FALLBACK_SUFFIX: '회',
+  CARD_DESC_FALLBACK_NO_SESSION: '상담 회기 없이 진행하는 상품',
   QTY_DECREASE: '수량 줄이기',
   QTY_INCREASE: '수량 늘리기',
 
@@ -119,6 +122,7 @@ export const CLIENT_MALL_COPY = Object.freeze({
   DETAIL_ROW_SESSIONS_ADDED_SUFFIX: '가 바로 추가돼요',
   DETAIL_ROW_SESSIONS_ADDED_PREFIX: '결제가 끝나면 ',
   DETAIL_ROW_SESSIONS_ADDED_LABEL: '회기 추가',
+  DETAIL_ROW_NO_SESSION: '결제해도 상담 회기는 추가되지 않아요',
   DETAIL_ROW_REFUND_LABEL: '환불',
   DETAIL_NOT_FOUND: '상품을 찾을 수 없거나 지금은 판매하지 않아요.',
   DETAIL_VALIDITY_INCLUSIVE: ' (당일 포함)'
@@ -241,6 +245,7 @@ export const CLIENT_MALL_COMPLETE_COPY = Object.freeze({
   EYEBROW: '결제 완료',
   HEADING: '결제가 완료됐어요',
   SESSIONS_ADDED_SUFFIX: '회기가 추가됐어요.',
+  NO_SESSIONS_LEAD: '상담 회기 없이 진행하는 상품이에요.',
   ROW_PRODUCT: '상품',
   ROW_SESSIONS: '추가된 회기',
   ROW_EXPIRE: '사용 기한',

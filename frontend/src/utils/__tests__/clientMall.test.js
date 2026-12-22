@@ -15,6 +15,7 @@ import {
   formatMallDotDate,
   formatMallPhoneInput,
   formatMallSessionLabel,
+  formatMallSessionsAddedText,
   formatMallSessionsPlus,
   formatMallWon,
   maskMallPhone,
@@ -22,9 +23,13 @@ import {
   resolveMallPayBlockMessage,
   resolvePerSessionMinor,
   resolveValidityMonths,
-  summarizeMallCart
+  summarizeMallCart,
+  sumMallLineSessions
 } from '../clientMall';
-import { CLIENT_MALL_CHECKOUT_COPY } from '../../constants/clientMallConstants';
+import {
+  CLIENT_MALL_CHECKOUT_COPY,
+  CLIENT_MALL_COPY
+} from '../../constants/clientMallConstants';
 
 describe('clientMall price', () => {
   test('N원 표기 (₩ 없음)', () => {
@@ -125,5 +130,46 @@ describe('회기·설명 표기', () => {
   test('설명 없으면 「50분 개인상담 N회」, 있으면 그대로', () => {
     expect(buildMallCardDescription({ descriptionText: '', sessionCount: 10 })).toBe('50분 개인상담 10회');
     expect(buildMallCardDescription({ descriptionText: '  맞춤 설명 ', sessionCount: 10 })).toBe('맞춤 설명');
+  });
+});
+
+describe('심리 검사 0회기 표기·합산', () => {
+  test('0회기는 「회기 없음」, 0회기로 1 을 위장하지 않음', () => {
+    expect(formatMallSessionLabel(0)).toBe(CLIENT_MALL_COPY.SESSION_NONE);
+    expect(formatMallSessionLabel('0')).toBe(CLIENT_MALL_COPY.SESSION_NONE);
+    expect(formatMallSessionsPlus(0)).toBe(CLIENT_MALL_COPY.SESSION_NONE);
+    expect(formatMallSessionsAddedText(0)).toBe(CLIENT_MALL_COPY.DETAIL_ROW_NO_SESSION);
+    expect(formatMallSessionsAddedText(10)).toBe('결제가 끝나면 10회기가 바로 추가돼요');
+    expect(buildMallCardDescription({ descriptionText: '', sessionCount: 0 }))
+      .toBe(CLIENT_MALL_COPY.CARD_DESC_FALLBACK_NO_SESSION);
+  });
+
+  test('회당 단가 — 0회기는 null (NaN·Infinity 없음)', () => {
+    expect(resolvePerSessionMinor(50000, 0)).toBeNull();
+    expect(resolvePerSessionMinor(50000, '0')).toBeNull();
+  });
+
+  test('장바구니 합계 — 검사 0회기는 0 으로 더한다', () => {
+    const assessmentOnly = summarizeMallCart({
+      lines: [{ skuCode: 'T', quantity: 2, sessionCount: 0 }]
+    });
+    expect(assessmentOnly.totalSessions).toBe(0);
+    const mixed = summarizeMallCart({
+      lines: [
+        { skuCode: 'T', quantity: 1, sessionCount: 0 },
+        { skuCode: 'C', quantity: 1, sessionCount: 1 }
+      ]
+    });
+    expect(mixed.totalSessions).toBe(1);
+  });
+
+  test('주문 줄 합계 — 0 은 0, null 은 카테고리 기본값', () => {
+    expect(sumMallLineSessions([
+      { sessionCount: 0, quantity: 1 },
+      { sessionCount: 1, quantity: 1 }
+    ])).toBe(1);
+    expect(sumMallLineSessions([{ sessionCount: null, quantity: 1, catalogCategory: 'ASSESSMENT' }])).toBe(0);
+    expect(sumMallLineSessions([{ sessionCount: null, quantity: 2 }])).toBe(2);
+    expect(sumMallLineSessions(null)).toBe(0);
   });
 });

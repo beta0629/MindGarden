@@ -615,6 +615,51 @@ class ShopOrderFulfillmentServiceImplTest {
     }
 
     @Test
+    @DisplayName("ASSESSMENT 라인 회기 스냅샷 0 — PENDING, 회기 가산 없음 (가짜 1 없음)")
+    void fulfillPaidOrder_assessmentZeroSessions_pendingWithoutGrant() {
+        ShopClientOrder order = paidOrder();
+        ShopClientOrderLine line =
+                orderLineWithSessions("SKU-ASSESS-0", ShopCatalogCategory.ASSESSMENT, 30_000L, null, 0);
+        when(fulfillmentEventRepository.findByTenantIdAndOrderPublicIdAndIsDeletedFalseOrderBySkuCodeAsc(
+                        TENANT, ORDER_PUBLIC_ID))
+                .thenReturn(Collections.emptyList());
+        when(shopClientOrderLineRepository.findByClientOrder_IdAndIsDeletedFalseOrderByLineNoAsc(ORDER_PK))
+                .thenReturn(List.of(line));
+
+        service.fulfillPaidOrder(TENANT, order);
+
+        ArgumentCaptor<ShopOrderFulfillmentEvent> eventCaptor = ArgumentCaptor.forClass(ShopOrderFulfillmentEvent.class);
+        verify(fulfillmentEventRepository).save(eventCaptor.capture());
+        assertEquals(ShopOrderFulfillmentStatus.PENDING, eventCaptor.getValue().getStatus());
+        verify(consultationFulfillmentHook, never()).onConsultationPackagePaid(any());
+        verify(consultantClientMappingRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("CONSULTATION 라인 회기 스냅샷 0 — FAILED(재시도 불가), 훅 미호출 (가짜 1회기 가산 금지)")
+    void fulfillPaidOrder_consultationZeroSessions_failsWithoutGrant() {
+        ShopClientOrder order = paidOrder();
+        ShopClientOrderLine line =
+                orderLineWithSessions("SKU-CONS-0", ShopCatalogCategory.CONSULTATION, 30_000L, MAPPING_ID, 0);
+        when(fulfillmentEventRepository.findByTenantIdAndOrderPublicIdAndIsDeletedFalseOrderBySkuCodeAsc(
+                        TENANT, ORDER_PUBLIC_ID))
+                .thenReturn(Collections.emptyList());
+        when(shopClientOrderLineRepository.findByClientOrder_IdAndIsDeletedFalseOrderByLineNoAsc(ORDER_PK))
+                .thenReturn(List.of(line));
+
+        service.fulfillPaidOrder(TENANT, order);
+
+        ArgumentCaptor<ShopOrderFulfillmentEvent> eventCaptor = ArgumentCaptor.forClass(ShopOrderFulfillmentEvent.class);
+        verify(fulfillmentEventRepository).save(eventCaptor.capture());
+        ShopOrderFulfillmentEvent saved = eventCaptor.getValue();
+        assertEquals(ShopOrderFulfillmentStatus.FAILED, saved.getStatus());
+        assertEquals(ShopOrderFulfillmentMessages.CONSULTATION_SESSION_COUNT_INVALID_FAILED, saved.getMessage());
+        assertFalse(ShopOrderFulfillmentRetryConstants.isRetryableFailed(saved.getStatus(), saved.getMessage()));
+        verify(consultationFulfillmentHook, never()).onConsultationPackagePaid(any());
+        verify(adminService, never()).ensureConsultationDepositIncomeInCurrentTransaction(any(), any());
+    }
+
+    @Test
     @DisplayName("전액 환불 원복 — COMPLETED 상담 라인 회기 차감·REVERSED·paymentStatus REFUNDED")
     void reversePaidOrderFulfillment_completedConsultation_reversesSessions() {
         ShopClientOrder order = paidOrder();

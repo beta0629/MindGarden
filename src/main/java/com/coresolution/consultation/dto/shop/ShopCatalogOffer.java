@@ -26,26 +26,21 @@ public record ShopCatalogOffer(
 
     /**
      * 요금 관리에 연결되지 않은 SKU의 저장값.
+     * <p>회기 0 은 0 그대로 둔다(검사). null·음수만 카테고리 기본값(검사 0·상담 1).
+     * 상담 SKU 회기가 1 미만이면 판매 불가로 표시한다 — 가짜 1회기로 팔지 않는다.</p>
      *
      * @param sku 카탈로그 SKU
-     * @return 항상 sellable 인 오퍼 (가격 없음은 0)
+     * @return 오퍼 (가격 없음은 0)
      */
     public static ShopCatalogOffer unlinked(ShopCatalogSku sku) {
-        int sessions = ShopSessionCountConstants.MIN_SESSION_COUNT;
-        long price = 0L;
-        String name = "";
-        if (sku != null) {
-            if (sku.getSessionCount() != null
-                    && sku.getSessionCount() >= ShopSessionCountConstants.MIN_SESSION_COUNT) {
-                sessions = sku.getSessionCount();
-            }
-            if (sku.getUnitPriceMinor() != null) {
-                price = sku.getUnitPriceMinor();
-            }
-            if (sku.getTitle() != null) {
-                name = sku.getTitle();
-            }
+        if (sku == null) {
+            return new ShopCatalogOffer(false, true, "", 0L, ShopSessionCountConstants.MIN_SESSION_COUNT);
         }
-        return new ShopCatalogOffer(false, true, name, price, sessions);
+        String category = sku.getCatalogCategory();
+        int sessions = ShopSessionCountConstants.resolveStoredSessionCount(category, sku.getSessionCount());
+        boolean sellable = ShopSessionCountConstants.isValidSessionCount(category, sessions);
+        long price = sku.getUnitPriceMinor() != null ? sku.getUnitPriceMinor() : 0L;
+        String name = sku.getTitle() != null ? sku.getTitle() : "";
+        return new ShopCatalogOffer(false, sellable, name, price, sessions);
     }
 }

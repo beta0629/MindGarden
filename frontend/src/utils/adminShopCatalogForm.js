@@ -11,30 +11,37 @@ import {
   ADMIN_SHOP_DESCRIPTION_MAX_LENGTH,
   ADMIN_SHOP_FIELD_CODE_GROUP,
   ADMIN_SHOP_FIELD_CODE_REQUIRED_MESSAGE,
+  ADMIN_SHOP_SKU_ASSESSMENT_SESSION_COUNT_REQUIRED_MESSAGE,
   ADMIN_SHOP_SKU_SESSION_COUNT_REQUIRED_MESSAGE
 } from '../constants/adminShopCatalog';
 import { SHOP_CATALOG_CATEGORY } from '../constants/clientShopConstants';
 import { toDisplayString } from './safeDisplay';
 import {
-  SHOP_SESSION_COUNT_MIN,
+  isValidShopSessionCount,
+  minShopSessionCountForCategory,
   normalizeShopSessionCount,
   resolveShopPackageType
 } from './shopSessionCount';
 
 export const ADMIN_SHOP_SKU_TITLE_MAX = 200;
 
-export const emptyAdminShopCatalogForm = () => ({
+/**
+ * @param {string} [catalogCategory] 회기수 기본값 기준 — 검사 0, 상담 1
+ */
+export const emptyAdminShopCatalogForm = (catalogCategory = SHOP_CATALOG_CATEGORY.CONSULTATION) => ({
   title: '',
   descriptionText: '',
   unitPriceMinor: '',
   currency: 'KRW',
-  catalogCategory: SHOP_CATALOG_CATEGORY.CONSULTATION,
+  catalogCategory: catalogCategory === SHOP_CATALOG_CATEGORY.ASSESSMENT
+    ? SHOP_CATALOG_CATEGORY.ASSESSMENT
+    : SHOP_CATALOG_CATEGORY.CONSULTATION,
   catalogVisible: true,
   active: true,
   sortOrder: '0',
   thumbnailUrl: '',
   skuCode: '',
-  sessionCount: String(SHOP_SESSION_COUNT_MIN),
+  sessionCount: String(minShopSessionCountForCategory(catalogCategory)),
   fieldCode: '',
   consultantId: '',
   eventOnly: false,
@@ -65,7 +72,7 @@ export function mapAdminShopCatalogRowToForm(row) {
     active: row.active !== false,
     sortOrder: row.sortOrder != null ? String(row.sortOrder) : '0',
     thumbnailUrl: toDisplayString(row.thumbnailUrl || row.heroImageUrl, ''),
-    sessionCount: String(normalizeShopSessionCount(row.sessionCount)),
+    sessionCount: String(normalizeShopSessionCount(row.sessionCount, catalogCategory)),
     fieldCode: toDisplayString(row.fieldCode, ''),
     consultantId: row.consultantId != null ? String(row.consultantId) : '',
     eventOnly: row.eventOnly === true,
@@ -74,17 +81,24 @@ export function mapAdminShopCatalogRowToForm(row) {
 }
 
 /**
+ * 회기수 검증 — 심리 검사 0 이상, 상담·미지정 1 이상.
+ *
  * @param {ReturnType<typeof emptyAdminShopCatalogForm>} form
  * @returns {{ valid: boolean, message?: string, sessionCount?: number }}
  */
 export function validateAdminShopCatalogSessionCount(form) {
+  const isAssessment = toDisplayString(form?.catalogCategory, '').trim().toUpperCase()
+    === SHOP_CATALOG_CATEGORY.ASSESSMENT;
+  const message = isAssessment
+    ? ADMIN_SHOP_SKU_ASSESSMENT_SESSION_COUNT_REQUIRED_MESSAGE
+    : ADMIN_SHOP_SKU_SESSION_COUNT_REQUIRED_MESSAGE;
   const raw = String(form?.sessionCount ?? '').trim();
-  if (!raw) {
-    return { valid: false, message: ADMIN_SHOP_SKU_SESSION_COUNT_REQUIRED_MESSAGE };
+  if (!/^\d+$/.test(raw)) {
+    return { valid: false, message };
   }
   const sessionCount = Number.parseInt(raw, 10);
-  if (!Number.isFinite(sessionCount) || sessionCount < SHOP_SESSION_COUNT_MIN) {
-    return { valid: false, message: ADMIN_SHOP_SKU_SESSION_COUNT_REQUIRED_MESSAGE };
+  if (!isValidShopSessionCount(form?.catalogCategory, sessionCount)) {
+    return { valid: false, message };
   }
   return { valid: true, sessionCount };
 }
@@ -210,7 +224,7 @@ export function buildAdminShopCatalogUpsertBody(form) {
   const sortOrder = Number.parseInt(String(form.sortOrder), 10);
   const sessionParsed = validateAdminShopCatalogSessionCount(form);
   if (!sessionParsed.valid) {
-    throw new Error(ADMIN_SHOP_SKU_SESSION_COUNT_REQUIRED_MESSAGE);
+    throw new Error(sessionParsed.message);
   }
   const fieldParsed = validateAdminShopCatalogFieldCode(form);
   if (!fieldParsed.valid) {

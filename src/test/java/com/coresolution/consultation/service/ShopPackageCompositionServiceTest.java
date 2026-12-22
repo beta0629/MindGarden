@@ -132,6 +132,20 @@ class ShopPackageCompositionServiceTest {
     }
 
     @Test
+    @DisplayName("검사(회기 0) + 해석상담(회기 1) 조합 — 회기 합계 1, 판매가 전체 합산")
+    void save_assessmentZeroPlusConsultationOne_sumsSessionsAndPrice() {
+        sku(1L, TENANT, "ASSESS-MMPI", ShopCatalogCategory.ASSESSMENT, 30_000L, 0);
+        sku(2L, TENANT, "CONS-INTERP", ShopCatalogCategory.CONSULTATION, 70_000L, 1);
+
+        ShopPackageCompositionResponse res = service.save(TENANT, PKG, request(1L, 1L, 2L, 1L));
+
+        assertEquals(1, res.totalSessions());
+        assertEquals(30_000L + 70_000L, res.totalPriceMinor());
+        assertEquals(0, stored.get(0).getSessionCountSnapshot());
+        assertEquals(1, stored.get(1).getSessionCountSnapshot());
+    }
+
+    @Test
     @DisplayName("현재가가 스냅샷과 다르면 가격 변경 표시만 하고 합계는 스냅샷 기준")
     void get_priceChangedWithoutRecalc() {
         ShopCatalogSku s = sku(1L, TENANT, "CONS-1", ShopCatalogCategory.CONSULTATION, 50_000L, 1);

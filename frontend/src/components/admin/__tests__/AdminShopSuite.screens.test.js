@@ -57,6 +57,17 @@ describe('admin shop suite screens (v3.2)', () => {
     expect(PRODUCTS).toMatch(/COL_VALIDITY/);
   });
 
+  test('심리 검사 0회기 — 구분 변경·잠금·「회기 없음」, 목록은 구분 기준으로 미설정 판정', () => {
+    expect(EDITOR).toMatch(/changeAdminShopProductCategory\(prev, tab\.key\)/);
+    expect(EDITOR).toMatch(/disabled=\{sessionsFixed\}/);
+    expect(EDITOR).toMatch(/SESSIONS_HINT_ASSESSMENT/);
+    expect(EDITOR).toMatch(/SESSIONS_ERROR_ASSESSMENT/);
+    expect(EDITOR).toMatch(/ADMIN_SHOP_PRODUCTS_COPY\.SESSION_NONE/);
+    expect(EDITOR).toMatch(/normalizeAdminShopProductSessionsForCategory\(\{/);
+    expect(PRODUCTS).toMatch(/isAdminShopProductSessionUnset\(product\.sessions, product\.category\)/);
+    expect(PRODUCTS).toMatch(/ADMIN_SHOP_PRODUCTS_COPY\.SESSION_NONE/);
+  });
+
   test('orders page: server paging/segment/period, no per-row detail GET', () => {
     expect(ORDERS).toMatch(/resolveAdminShopOrderPeriodRange\(period\)/);
     expect(ORDERS).toMatch(/page: page - 1/);

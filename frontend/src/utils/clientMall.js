@@ -11,7 +11,7 @@ import {
   CLIENT_MALL_COPY,
   CLIENT_MALL_DATE_COPY
 } from '../constants/clientMallConstants';
-import { normalizeShopSessionCount } from './shopSessionCount';
+import { isShopNoSession, normalizeShopSessionCount } from './shopSessionCount';
 
 const KO_LOCALE = 'ko-KR';
 
@@ -33,7 +33,7 @@ export const formatMallNumber = (minor) => {
 export const formatMallWon = (minor) => `${formatMallNumber(minor)}${CLIENT_MALL_COPY.WON_UNIT}`;
 
 /**
- * 회당 단가 — 2회기 이상일 때만.
+ * 회당 단가 — 2회기 이상일 때만. 0회기(검사)·1회기는 null.
  *
  * @param {number} unitPriceMinor
  * @param {number|string} sessionCount
@@ -50,24 +50,48 @@ export const resolvePerSessionMinor = (unitPriceMinor, sessionCount) => {
 
 /**
  * @param {number|string} sessionCount
- * @returns {string} 예: 10회기
+ * @returns {string} 예: 10회기 · 0 이면 「회기 없음」
  */
-export const formatMallSessionLabel = (sessionCount) =>
-  `${normalizeShopSessionCount(sessionCount)}${CLIENT_MALL_COPY.SESSION_UNIT}`;
+export const formatMallSessionLabel = (sessionCount) => {
+  if (isShopNoSession(sessionCount)) {
+    return CLIENT_MALL_COPY.SESSION_NONE;
+  }
+  return `${normalizeShopSessionCount(sessionCount)}${CLIENT_MALL_COPY.SESSION_UNIT}`;
+};
 
 /**
- * 받는·추가된 회기 — 「+10회기」.
+ * 받는·추가된 회기 — 「+10회기」. 합계 0 이면 「회기 없음」.
  *
  * @param {number|string} totalSessions 이미 합산된 회기 수
  * @returns {string}
  */
 export const formatMallSessionsPlus = (totalSessions) => {
   const n = Math.max(0, Math.floor(Number(totalSessions) || 0));
+  if (n === 0) {
+    return CLIENT_MALL_COPY.SESSION_NONE;
+  }
   return `${CLIENT_MALL_CHECKOUT_COPY.SESSIONS_PLUS_PREFIX}${n}${CLIENT_MALL_COPY.SESSION_UNIT}`;
 };
 
 /**
- * 카드·상세 설명 — 상품 설명이 없으면 「50분 개인상담 N회」.
+ * 상세 「회기 추가」 행 — 「결제가 끝나면 N회기가 바로 추가돼요」, 0회기는 추가 없음 안내.
+ *
+ * @param {number|string} sessionCount
+ * @returns {string}
+ */
+export const formatMallSessionsAddedText = (sessionCount) => {
+  if (isShopNoSession(sessionCount)) {
+    return CLIENT_MALL_COPY.DETAIL_ROW_NO_SESSION;
+  }
+  const {
+    DETAIL_ROW_SESSIONS_ADDED_PREFIX: prefix,
+    DETAIL_ROW_SESSIONS_ADDED_SUFFIX: suffix
+  } = CLIENT_MALL_COPY;
+  return `${prefix}${formatMallSessionLabel(sessionCount)}${suffix}`;
+};
+
+/**
+ * 카드·상세 설명 — 상품 설명이 없으면 「50분 개인상담 N회」, 0회기는 회기 없음 안내.
  *
  * @param {{ descriptionText?: string|null, sessionCount?: number|string }|null|undefined} sku
  * @returns {string}
@@ -77,9 +101,24 @@ export const buildMallCardDescription = (sku) => {
   if (text) {
     return text;
   }
+  if (isShopNoSession(sku?.sessionCount)) {
+    return CLIENT_MALL_COPY.CARD_DESC_FALLBACK_NO_SESSION;
+  }
   const { CARD_DESC_FALLBACK_PREFIX: prefix, CARD_DESC_FALLBACK_SUFFIX: suffix } = CLIENT_MALL_COPY;
   return `${prefix}${normalizeShopSessionCount(sku?.sessionCount)}${suffix}`;
 };
+
+/**
+ * 주문·장바구니 줄 회기 합계. 0회기 줄은 0 으로 더한다.
+ *
+ * @param {Array<{ sessionCount?: number|string|null, quantity?: number|string, catalogCategory?: string|null }>} lines
+ * @returns {number}
+ */
+export const sumMallLineSessions = (lines) => (Array.isArray(lines) ? lines : []).reduce(
+  (sum, line) => sum
+    + normalizeShopSessionCount(line?.sessionCount, line?.catalogCategory) * (Number(line?.quantity) || 0),
+  0
+);
 
 /**
  * 상품 설정 이용기간(개월). 양의 정수가 아니면 null (표시 생략).
@@ -209,7 +248,7 @@ export const summarizeMallCart = (cart, catalog = []) => {
   lines.forEach((line) => {
     const qty = Number(line.quantity) || 0;
     quantity += qty;
-    totalSessions += normalizeShopSessionCount(line.sessionCount) * qty;
+    totalSessions += normalizeShopSessionCount(line.sessionCount, line.catalogCategory) * qty;
     const months = resolveValidityMonths(line) ?? resolveValidityMonths(bySku.get(line.skuCode));
     if (months == null) {
       unknownMonths = true;

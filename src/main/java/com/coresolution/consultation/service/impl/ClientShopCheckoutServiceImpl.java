@@ -44,6 +44,7 @@ import com.coresolution.consultation.entity.ShopOrderFulfillmentEvent;
 import com.coresolution.consultation.entity.User;
 import com.coresolution.consultation.util.ShopClientOfferSkuPolicy;
 import com.coresolution.consultation.util.ShopConsultantMappingBindUtil;
+import com.coresolution.consultation.util.ShopOrderLineDisplaySsot;
 import com.coresolution.consultation.repository.PaymentRepository;
 import com.coresolution.consultation.repository.ShopCartLineRepository;
 import com.coresolution.consultation.repository.ShopCartRepository;
@@ -1834,22 +1835,7 @@ public class ClientShopCheckoutServiceImpl implements ClientShopCheckoutService 
     private record PricedCartLine(CheckoutLine line, ShopCatalogOffer offer) {
     }
 
-    private static int resolveSessionCount(ShopCatalogSku sku) {
-        Integer value = sku.getSessionCount();
-        if (value == null || value < ShopSessionCountConstants.MIN_SESSION_COUNT) {
-            return ShopSessionCountConstants.MIN_SESSION_COUNT;
-        }
-        return value;
-    }
-
     private static int resolveOrderLineSessionCount(ShopClientOrderLine line) {
-        Integer snapshot = line.getSessionCountSnapshot();
-        if (snapshot != null && snapshot >= ShopSessionCountConstants.MIN_SESSION_COUNT) {
-            return snapshot;
-        }
-        if (line.getSku() != null) {
-            return resolveSessionCount(line.getSku());
-        }
-        return ShopSessionCountConstants.MIN_SESSION_COUNT;
+        return ShopOrderLineDisplaySsot.resolveSessionCountPerUnit(line);
     }
 }

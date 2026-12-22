@@ -5,15 +5,24 @@ import {
   addMonthsToAdminShopIsoDate,
   adminShopBpsToPercent,
   adminShopPercentToBps,
+  applyAdminShopProductComposition,
   buildAdminShopOrderLedgerItem,
+  changeAdminShopProductCategory,
+  clearAdminShopProductComposition,
+  computeAdminShopPerSessionPrice,
   computeAdminShopRewardExample,
   countAdminShopProductSegments,
   diffAdminShopIsoDays,
+  emptyAdminShopProductForm,
   filterAdminShopProducts,
   formatAdminShopDate,
   formatAdminShopShortDate,
+  isAdminShopProductSessionUnset,
+  isAdminShopProductSessionsFixed,
   mapAdminShopServerProduct,
+  minAdminShopProductSessions,
   normalizeAdminShopOrderSummary,
+  normalizeAdminShopProductSessionsForCategory,
   resolveAdminShopExtendBaseDate,
   resolveAdminShopLedgerState,
   resolveAdminShopOrderPeriodRange,
@@ -25,6 +34,7 @@ import {
   ADMIN_SHOP_ORDER_PERIOD,
   ADMIN_SHOP_PRODUCT_SEGMENT
 } from '../../constants/adminShopSuite';
+import { SHOP_CATALOG_CATEGORY } from '../../constants/clientShopConstants';
 import { buildAdminShopOrderTimeline } from '../../components/admin/shop/AdminShopOrderDetailModal';
 
 const products = [
@@ -198,6 +208,117 @@ describe('adminShopSuite products — validity & server rows', () => {
       legacySku: { id: 4, skuCode: 'OLD', title: '예전 상품', active: true, catalogVisible: true }
     });
     expect(legacy).toMatchObject({ kind: ADMIN_SHOP_PRODUCT_KIND.LEGACY, skuId: 4, active: true, mallVisible: true });
+  });
+});
+
+describe('adminShopSuite products — 심리 검사 0회기', () => {
+  const { ASSESSMENT, CONSULTATION } = SHOP_CATALOG_CATEGORY;
+  const base = { name: '검사', price: '50000' };
+
+  test('구분별 최소 회기 — 검사 0 · 상담/미지정 1', () => {
+    expect(minAdminShopProductSessions(ASSESSMENT)).toBe(0);
+    expect(minAdminShopProductSessions(CONSULTATION)).toBe(1);
+    expect(minAdminShopProductSessions(undefined)).toBe(1);
+  });
+
+  test('검사 0회기는 저장 가능, 상담 0회기는 거절(1 로 올리지 않음)', () => {
+    expect(validateAdminShopProductForm({ ...base, sessions: '0', catalogCategory: ASSESSMENT }))
+      .toMatchObject({ valid: true, sessions: 0 });
+    const consultation = validateAdminShopProductForm({ ...base, sessions: '0', catalogCategory: CONSULTATION });
+    expect(consultation.errors.sessions).toBe(true);
+    expect(consultation.sessions).toBe(0);
+    expect(validateAdminShopProductForm({ ...base, sessions: '', catalogCategory: ASSESSMENT }).errors.sessions)
+      .toBe(true);
+  });
+
+  test('빈 폼·구분 변경 — 검사 기본 0, 상담 전환 시 1', () => {
+    expect(emptyAdminShopProductForm().sessions).toBe('1');
+    expect(emptyAdminShopProductForm(ASSESSMENT)).toMatchObject({ sessions: '0', catalogCategory: ASSESSMENT });
+
+    const toAssessment = changeAdminShopProductCategory(
+      { ...emptyAdminShopProductForm(), sessions: '5', fieldCode: 'SPEECH' },
+      ASSESSMENT
+    );
+    expect(toAssessment).toMatchObject({ catalogCategory: ASSESSMENT, sessions: '0', fieldCode: '' });
+    expect(isAdminShopProductSessionsFixed(toAssessment)).toBe(true);
+
+    const backToConsultation = changeAdminShopProductCategory(toAssessment, CONSULTATION);
+    expect(backToConsultation).toMatchObject({ catalogCategory: CONSULTATION, sessions: '1' });
+    expect(isAdminShopProductSessionsFixed(backToConsultation)).toBe(false);
+
+    const keepConsultation = changeAdminShopProductCategory(
+      { ...emptyAdminShopProductForm(), sessions: '10' },
+      CONSULTATION
+    );
+    expect(keepConsultation.sessions).toBe('10');
+  });
+
+  test('구성이 있으면 구분 변경·정규화가 회기 합계를 덮지 않는다', () => {
+    const withItems = { ...emptyAdminShopProductForm(), items: [{ skuId: 1, sessions: 1, unitPrice: 1, quantity: 1 }], sessions: '1' };
+    expect(changeAdminShopProductCategory(withItems, ASSESSMENT).sessions).toBe('1');
+    expect(normalizeAdminShopProductSessionsForCategory({ ...withItems, catalogCategory: ASSESSMENT }).sessions).toBe('1');
+    expect(normalizeAdminShopProductSessionsForCategory({ ...emptyAdminShopProductForm(ASSESSMENT), sessions: '3' }).sessions)
+      .toBe('0');
+  });
+
+  test('구성 비우기 — 검사는 0, 상담은 빈 값', () => {
+    expect(clearAdminShopProductComposition({ ...emptyAdminShopProductForm(ASSESSMENT), sessions: '4' }).sessions).toBe('0');
+    expect(clearAdminShopProductComposition({ ...emptyAdminShopProductForm(), sessions: '4' }).sessions).toBe('');
+  });
+
+  test('회기 미설정 — 검사 0 은 설정됨, 상담 0 은 미설정', () => {
+    expect(isAdminShopProductSessionUnset(0, ASSESSMENT)).toBe(false);
+    expect(isAdminShopProductSessionUnset(null, ASSESSMENT)).toBe(true);
+    expect(isAdminShopProductSessionUnset(0, CONSULTATION)).toBe(true);
+    expect(isAdminShopProductSessionUnset(0)).toBe(true);
+    expect(isAdminShopProductSessionUnset(3)).toBe(false);
+  });
+
+  test('회당 단가 — 0회기·미설정은 null (NaN·Infinity·0원 없음)', () => {
+    expect(computeAdminShopPerSessionPrice(50000, 0)).toBeNull();
+    expect(computeAdminShopPerSessionPrice(50000, null)).toBeNull();
+    expect(computeAdminShopPerSessionPrice(null, 5)).toBeNull();
+    expect(computeAdminShopPerSessionPrice(100000, 4)).toBe(25000);
+  });
+
+  test('혼합 패키지 — 검사(0회기) + 해석 상담(1회기) → 회기 1, 판매가 합산', () => {
+    const items = [
+      { skuId: 1, unitPrice: 50000, sessions: 0, quantity: 1 },
+      { skuId: 2, unitPrice: 50000, sessions: 1, quantity: 1 }
+    ];
+    const form = applyAdminShopProductComposition(
+      { ...emptyAdminShopProductForm(), discountRate: 0 },
+      items
+    );
+    expect(form).toMatchObject({ sessions: '1', price: '100000', originalPrice: 100000 });
+    const validation = validateAdminShopProductForm({ ...form, name: '검사+해석' });
+    expect(validation).toMatchObject({ valid: true, sessions: 1, price: 100000 });
+    expect(computeAdminShopPerSessionPrice(validation.price, validation.sessions)).toBe(100000);
+  });
+
+  test('검사만 담은 구성 — 회기 0, 판매가 합산, 회당 단가 없음', () => {
+    const form = applyAdminShopProductComposition(
+      { ...emptyAdminShopProductForm(ASSESSMENT), discountRate: 0 },
+      [
+        { skuId: 1, unitPrice: 30000, sessions: 0, quantity: 2 }
+      ]
+    );
+    expect(form).toMatchObject({ sessions: '0', price: '60000' });
+    const validation = validateAdminShopProductForm({ ...form, name: '검사 2종' });
+    expect(validation.valid).toBe(true);
+    expect(computeAdminShopPerSessionPrice(validation.price, validation.sessions)).toBeNull();
+  });
+
+  test('서버 상품 행 — 검사 0회기는 회당 단가 null, 구분은 extraData 로 보완', () => {
+    const row = mapAdminShopServerProduct({
+      kind: ADMIN_SHOP_PRODUCT_KIND.PACKAGE,
+      code: 'A1',
+      active: true,
+      codeRow: { id: 3, codeValue: 'A1', koreanName: '검사', extraData: '{"sessions":0,"price":50000,"category":"ASSESSMENT"}' },
+      fee: null
+    });
+    expect(row).toMatchObject({ sessions: 0, price: 50000, perSession: null, category: ASSESSMENT });
+    expect(isAdminShopProductSessionUnset(row.sessions, row.category)).toBe(false);
   });
 });
 

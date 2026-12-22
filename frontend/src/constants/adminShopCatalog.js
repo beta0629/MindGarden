@@ -37,6 +37,10 @@ export const ADMIN_SHOP_DESCRIPTION_MAX_LENGTH = 4000;
 export const ADMIN_SHOP_SKU_SESSION_COUNT_REQUIRED_MESSAGE =
   '회기수는 1 이상의 양의 정수여야 합니다.';
 
+/** 심리 검사(ASSESSMENT) 회기수 — 0(회기 없음) 허용. BE MSG_ASSESSMENT_SESSION_COUNT_REQUIRED 와 동일 */
+export const ADMIN_SHOP_SKU_ASSESSMENT_SESSION_COUNT_REQUIRED_MESSAGE =
+  '심리 검사 회기수는 0 이상의 정수여야 합니다.';
+
 /** 상품 분야 공통코드 그룹. CONSULTATION=SPECIALTY, ASSESSMENT=ASSESSMENT_TYPE. */
 export const ADMIN_SHOP_FIELD_CODE_GROUP = Object.freeze({
   CONSULTATION: 'SPECIALTY',

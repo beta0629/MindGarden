@@ -456,16 +456,23 @@ export const SHOP_SESSION_COUNT_COPY = {
   LABEL: '회기수',
   UNIT_SUFFIX: '회',
   TYPE_SINGLE: '단회기',
-  TYPE_PACKAGE: '패키지'
+  TYPE_PACKAGE: '패키지',
+  /** 심리 검사 등 회기 없는(0회기) 상품 */
+  NONE: '회기 없음'
 };
 
 /**
+ * 0 은 「회기 없음」. null·비정수·음수만 1회(단회기)로 읽는다.
+ *
  * @param {number|string|null|undefined} sessionCount
  * @param {{ labelSingle?: string, labelPackage?: string }} [labels]
  * @returns {string}
  */
 export function formatShopSessionCountDisplay(sessionCount, labels = {}) {
-  const n = Number(sessionCount);
+  const n = sessionCount == null || sessionCount === '' ? Number.NaN : Number(sessionCount);
+  if (n === 0) {
+    return SHOP_SESSION_COUNT_COPY.NONE;
+  }
   const count = Number.isFinite(n) && n > 0 ? n : 1;
   const typeLabel =
     count === 1

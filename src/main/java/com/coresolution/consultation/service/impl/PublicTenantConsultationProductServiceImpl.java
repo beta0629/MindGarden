@@ -133,10 +133,8 @@ public class PublicTenantConsultationProductServiceImpl implements PublicTenantC
             eventStart = activeToday.getStartDate();
             eventEnd = activeToday.getEndDate();
         }
-        int sessionCount = row.getSessionCount() != null
-                && row.getSessionCount() >= ShopSessionCountConstants.MIN_SESSION_COUNT
-                ? row.getSessionCount()
-                : ShopSessionCountConstants.MIN_SESSION_COUNT;
+        int sessionCount = ShopSessionCountConstants.resolveStoredSessionCount(
+                row.getCatalogCategory(), row.getSessionCount());
         long price = row.getUnitPriceMinor() != null ? row.getUnitPriceMinor() : 0L;
         int displayOrder = row.getSortOrder() != null ? row.getSortOrder() : 0;
         return new PublicConsultationProductResponse(

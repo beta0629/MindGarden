@@ -44,9 +44,9 @@ import {
   formatMallSessionsPlus,
   formatMallWon,
   indexCatalogBySku,
-  resolveValidityMonths
+  resolveValidityMonths,
+  sumMallLineSessions
 } from '../../../utils/clientMall';
-import { normalizeShopSessionCount } from '../../../utils/shopSessionCount';
 import { requestClientHomeMappingsSoftRefresh } from '../../../utils/clientHomeSoftRefresh';
 
 const PAID_STATUS = 'PAID';
@@ -107,10 +107,7 @@ const ShopPaymentCompletePage = () => {
   const lines = Array.isArray(order?.lines) ? order.lines : [];
   const bySku = indexCatalogBySku(catalog);
   const today = new Date();
-  const totalSessions = lines.reduce(
-    (sum, line) => sum + normalizeShopSessionCount(line.sessionCount) * (Number(line.quantity) || 0),
-    0
-  );
+  const totalSessions = sumMallLineSessions(lines);
   const expiryDates = Array.from(new Set(
     lines
       .map((line) => resolveValidityMonths(line) ?? resolveValidityMonths(bySku.get(line.skuCode)))
@@ -237,8 +234,9 @@ const ShopPaymentCompletePage = () => {
           <p className="client-mall-complete__eyebrow">{CLIENT_MALL_COMPLETE_COPY.EYEBROW}</p>
           <h1 className="client-mall-complete__title">{CLIENT_MALL_COMPLETE_COPY.HEADING}</h1>
           <p className="client-mall-complete__lead">
-            {totalSessions}
-            {CLIENT_MALL_COMPLETE_COPY.SESSIONS_ADDED_SUFFIX}
+            {totalSessions > 0
+              ? `${totalSessions}${CLIENT_MALL_COMPLETE_COPY.SESSIONS_ADDED_SUFFIX}`
+              : CLIENT_MALL_COMPLETE_COPY.NO_SESSIONS_LEAD}
           </p>
           <MallInfoRows rows={rows} className="client-mall-rows--wide" />
           {isNarrow ? null : (

@@ -182,6 +182,9 @@ export const COMPOSITION_MIN_QUANTITY = 1;
 /** 상담(회기) 상품 카테고리 — 서버 ShopCatalogCategory.CONSULTATION */
 export const COMPOSITION_SESSION_CATEGORY = 'CONSULTATION';
 
+/** 심리 검사 상품 카테고리 — 서버 ShopCatalogCategory.ASSESSMENT */
+export const COMPOSITION_ASSESSMENT_CATEGORY = 'ASSESSMENT';
+
 function toWhole(value) {
   const n = Number(value);
   return Number.isFinite(n) ? Math.trunc(n) : 0;

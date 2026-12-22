@@ -12,6 +12,7 @@
   "composedTag": "구성 상품이라 담을 수 없음",
   "kindSession": "회기 상품",
   "kindGoods": "실물 상품",
+  "kindAssessment": "심리 검사",
   "resultMeta": "판매가 {{price}}원 · 회기 없음({{kind}})",
   "resultMetaSession": "판매가 {{price}}원 · {{n}}회기",
   "searching": "몰 상품을 검색하는 중…",

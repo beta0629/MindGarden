@@ -167,4 +167,15 @@ describe('예전 구성 이름 · 편집 화면 상단/스위치', () => {
     expect(ADMIN_SHOP_PRODUCT_EDITOR_V2_COPY.TOGGLE_OFF).toBe('꺼짐');
     expect(EDITOR).toMatch(/TOGGLE_ON : ADMIN_SHOP_PRODUCT_EDITOR_V2_COPY\.TOGGLE_OFF/);
   });
+
+  test('토글 상태 라벨은 nowrap·shrink 방지(판매 중 옆 한 줄)', () => {
+    const css = fs.readFileSync(
+      path.join(__dirname, '..', '..', 'styles', 'shop', 'AdminShopSuite.css'),
+      'utf8'
+    );
+    const block = css.match(/\.admin-shop-suite__toggle-state\s*\{[^}]*\}/);
+    expect(block).toBeTruthy();
+    expect(block[0]).toMatch(/white-space:\s*nowrap/);
+    expect(block[0]).toMatch(/flex-shrink:\s*0/);
+  });
 });

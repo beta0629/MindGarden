@@ -146,13 +146,37 @@ describe('buildAdminShopCatalogUpsertBody', () => {
     expect(body.consultantId).toBeNull();
   });
 
-  test('분야 미선택이면 throw (fail-closed)', () => {
+  test('CONSULTATION 분야 미선택이면 throw (fail-closed)', () => {
     expect(() =>
       buildAdminShopCatalogUpsertBody({
         ...baseForm(),
         fieldCode: '  '
       })
     ).toThrow(ADMIN_SHOP_FIELD_CODE_REQUIRED_MESSAGE);
+  });
+
+  test('ASSESSMENT 검사 종류 미선택이면 fieldCode null 로 본문을 만든다', () => {
+    const body = buildAdminShopCatalogUpsertBody({
+      ...emptyAdminShopCatalogForm(SHOP_CATALOG_CATEGORY.ASSESSMENT),
+      title: '종합 심리검사',
+      unitPriceMinor: '50000',
+      fieldCode: ''
+    });
+    expect(body).toMatchObject({
+      catalogCategory: SHOP_CATALOG_CATEGORY.ASSESSMENT,
+      fieldCode: null,
+      consultantId: null
+    });
+  });
+
+  test('ASSESSMENT + MMPI 는 fieldCode 를 보낸다', () => {
+    const body = buildAdminShopCatalogUpsertBody({
+      ...emptyAdminShopCatalogForm(SHOP_CATALOG_CATEGORY.ASSESSMENT),
+      title: 'MMPI',
+      unitPriceMinor: '50000',
+      fieldCode: 'MMPI'
+    });
+    expect(body.fieldCode).toBe('MMPI');
   });
 
   test.each([
@@ -171,10 +195,37 @@ describe('buildAdminShopCatalogUpsertBody', () => {
 });
 
 describe('validateAdminShopCatalogFieldCode', () => {
-  test('빈 값이면 submit 을 막는다', () => {
+  test('catalogCategory 없이 빈 값이면 CONSULTATION 취급으로 submit 을 막는다', () => {
     const result = validateAdminShopCatalogFieldCode({ fieldCode: '' });
     expect(result.valid).toBe(false);
     expect(result.message).toBe(ADMIN_SHOP_FIELD_CODE_REQUIRED_MESSAGE);
+  });
+
+  test('CONSULTATION + 빈 fieldCode 는 거부한다', () => {
+    const result = validateAdminShopCatalogFieldCode({
+      catalogCategory: SHOP_CATALOG_CATEGORY.CONSULTATION,
+      fieldCode: '  '
+    });
+    expect(result.valid).toBe(false);
+    expect(result.message).toBe(ADMIN_SHOP_FIELD_CODE_REQUIRED_MESSAGE);
+  });
+
+  test('ASSESSMENT + 빈 fieldCode 는 허용하고 null 을 반환한다', () => {
+    expect(validateAdminShopCatalogFieldCode({
+      catalogCategory: SHOP_CATALOG_CATEGORY.ASSESSMENT,
+      fieldCode: ''
+    })).toEqual({ valid: true, fieldCode: null });
+    expect(validateAdminShopCatalogFieldCode({
+      catalogCategory: SHOP_CATALOG_CATEGORY.ASSESSMENT,
+      fieldCode: null
+    })).toEqual({ valid: true, fieldCode: null });
+  });
+
+  test('ASSESSMENT + MMPI 는 trim 후 통과한다', () => {
+    expect(validateAdminShopCatalogFieldCode({
+      catalogCategory: SHOP_CATALOG_CATEGORY.ASSESSMENT,
+      fieldCode: '  MMPI  '
+    })).toEqual({ valid: true, fieldCode: 'MMPI' });
   });
 
   test('ASSESSMENT 는 검사 종류 그룹을 쓴다', () => {
@@ -228,7 +279,7 @@ describe('buildAdminShopPackageContentBody', () => {
     expect(body).not.toHaveProperty('eventEndDate');
   });
 
-  test('분야 미선택이면 throw', () => {
+  test('CONSULTATION 분야 미선택이면 throw', () => {
     expect(() =>
       buildAdminShopPackageContentBody({
         descriptionText: '안내',
@@ -237,6 +288,21 @@ describe('buildAdminShopPackageContentBody', () => {
         fieldCode: ''
       })
     ).toThrow(ADMIN_SHOP_FIELD_CODE_REQUIRED_MESSAGE);
+  });
+
+  test('ASSESSMENT 검사 종류 미선택이면 fieldCode null 로 본문을 만든다', () => {
+    const body = buildAdminShopPackageContentBody({
+      descriptionText: '검사 안내',
+      catalogVisible: false,
+      sortOrder: '0',
+      catalogCategory: SHOP_CATALOG_CATEGORY.ASSESSMENT,
+      fieldCode: ''
+    });
+    expect(body).toMatchObject({
+      catalogCategory: SHOP_CATALOG_CATEGORY.ASSESSMENT,
+      fieldCode: null,
+      consultantId: null
+    });
   });
 
   test('요금 행의 이름과 단가는 읽기 전용 폼에만 남긴다', () => {

@@ -11,7 +11,7 @@ import jakarta.validation.constraints.Size;
  * @param catalogVisible 온라인 노출
  * @param sortOrder 정렬 순서
  * @param catalogCategory CONSULTATION 또는 ASSESSMENT
- * @param fieldCode 분야 공통코드. CONSULTATION 은 SPECIALTY, ASSESSMENT 는 ASSESSMENT_TYPE
+ * @param fieldCode 분야 공통코드. CONSULTATION 은 SPECIALTY 필수, ASSESSMENT 는 ASSESSMENT_TYPE 선택(blank 허용)
  * @param consultantId 상담사 users.id. CONSULTATION 필수, ASSESSMENT 는 무시
  * @param validityMonths 사용 기한(개월). 1 이상 정수, 상한 없음, null 이면 기한 없음
  * @param eventOnly 이벤트 기간에만 공개

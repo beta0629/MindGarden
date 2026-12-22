@@ -572,15 +572,19 @@ public class AdminShopCatalogSkuServiceImpl implements AdminShopCatalogSkuServic
 
     /**
      * 카테고리에 맞는 공통코드 그룹에서 분야 코드를 확인한다.
+     * <p>ASSESSMENT 는 blank 이면 null(선택). CONSULTATION 은 SPECIALTY 필수.</p>
      *
      * @param tenantId 테넌트 ID
      * @param catalogCategory CONSULTATION 또는 ASSESSMENT
      * @param fieldCode 요청 코드
-     * @return 저장된 code_value
-     * @throws IllegalArgumentException 비어 있거나 테넌트 공통코드에 없을 때
+     * @return 저장된 code_value, ASSESSMENT blank 이면 null
+     * @throws IllegalArgumentException CONSULTATION 이 비어 있거나 테넌트 공통코드에 없을 때
      */
     private String requireFieldCode(String tenantId, String catalogCategory, String fieldCode) {
         if (!StringUtils.hasText(fieldCode)) {
+            if (ShopCatalogCategory.ASSESSMENT.equals(catalogCategory)) {
+                return null;
+            }
             throw new IllegalArgumentException(ShopCatalogSkuConstants.FIELD_CODE_REQUIRED_MESSAGE);
         }
         String code = fieldCode.trim();

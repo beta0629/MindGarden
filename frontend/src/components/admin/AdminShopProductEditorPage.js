@@ -1075,21 +1075,31 @@ function AdminShopProductEditorPage({ isNew }) {
                 <div className="admin-shop-suite__field">
                   <span className="admin-shop-suite__label">
                     {fieldLabel}
-                    <span className="admin-shop-suite__muted">{` · ${ADMIN_SHOP_PRODUCT_EDITOR_COPY.FIELD_MULTI_HINT}`}</span>
+                    <span className="admin-shop-suite__muted">{` · ${
+                      isConsultation
+                        ? ADMIN_SHOP_PRODUCT_EDITOR_COPY.FIELD_MULTI_HINT
+                        : ADMIN_SHOP_PRODUCT_EDITOR_COPY.FIELD_OPTIONAL_HINT
+                    }`}</span>
                   </span>
-                  <div className="admin-shop-suite__chip-group" role="group" aria-label={fieldLabel}>
-                    {fieldOptions.map((opt) => (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        className="admin-shop-suite__chip-option"
-                        aria-pressed={form.fieldCode === opt.value}
-                        onClick={() => setField('fieldCode', form.fieldCode === opt.value ? '' : opt.value)}
-                      >
-                        <SafeText>{opt.label}</SafeText>
-                      </button>
-                    ))}
-                  </div>
+                  {!isConsultation && fieldOptions.length === 0 ? (
+                    <p className="admin-shop-suite__muted">
+                      {ADMIN_SHOP_PRODUCT_EDITOR_COPY.FIELD_EMPTY_ASSESSMENT}
+                    </p>
+                  ) : (
+                    <div className="admin-shop-suite__chip-group" role="group" aria-label={fieldLabel}>
+                      {fieldOptions.map((opt) => (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          className="admin-shop-suite__chip-option"
+                          aria-pressed={form.fieldCode === opt.value}
+                          onClick={() => setField('fieldCode', form.fieldCode === opt.value ? '' : opt.value)}
+                        >
+                          <SafeText>{opt.label}</SafeText>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
                 {isConsultation ? (
                   <div className="admin-shop-suite__field">

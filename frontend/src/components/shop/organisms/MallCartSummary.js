@@ -14,6 +14,7 @@ import { CLIENT_MALL_COPY, CLIENT_MALL_TEST_IDS } from '../../../constants/clien
 import { CLIENT_SHOP_ROUTES } from '../../../constants/clientShopConstants';
 import { ICONS, ICON_SIZES } from '../../../constants/icons';
 import { formatMallNumber, formatMallWon } from '../../../utils/clientMall';
+import MallEventPriceTag from '../atoms/MallEventPriceTag';
 
 const CartIcon = ICONS.SHOPPING_CART;
 
@@ -63,6 +64,7 @@ const MallCartSummary = ({ cart, summary, lastAddedSku = null, onCheckout, disab
               ) : null}
             </span>
             <span className="client-mall-cart__line-amount">
+              <MallEventPriceTag line={line} quantity={Number(line.quantity) || 0} showBadge={false} />
               {formatMallWon((Number(line.unitPriceMinor) || 0) * (Number(line.quantity) || 0))}
             </span>
           </li>

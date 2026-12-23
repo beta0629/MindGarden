@@ -1,6 +1,7 @@
 package com.coresolution.consultation.util;
 
 import java.util.List;
+import com.coresolution.consultation.constant.ShopSessionCountConstants;
 import com.coresolution.consultation.dto.shop.ShopOrderIncomeClaim;
 import com.coresolution.consultation.entity.ShopClientOrderLine;
 import org.springframework.util.StringUtils;
@@ -28,6 +29,28 @@ public final class ShopOrderLineDisplaySsot {
             return null;
         }
         return line.getTitleSnapshot().trim();
+    }
+
+    /**
+     * 주문 라인 단위(수량 1개당) 회기수.
+     * <p>스냅샷(0 포함) 우선 → SKU 저장값 → 카테고리 기본값(검사 0·상담 1). 0 을 1 로 올리지 않는다.</p>
+     *
+     * @param line 주문 라인
+     * @return 회기수 (0 이상)
+     */
+    public static int resolveSessionCountPerUnit(ShopClientOrderLine line) {
+        if (line == null) {
+            return ShopSessionCountConstants.MIN_SESSION_COUNT;
+        }
+        Integer snapshot = line.getSessionCountSnapshot();
+        if (snapshot != null && snapshot >= ShopSessionCountConstants.MIN_ASSESSMENT_SESSION_COUNT) {
+            return snapshot;
+        }
+        if (line.getSku() != null) {
+            return ShopSessionCountConstants.resolveStoredSessionCount(
+                    line.getSku().getCatalogCategory(), line.getSku().getSessionCount());
+        }
+        return ShopSessionCountConstants.MIN_SESSION_COUNT;
     }
 
     /**

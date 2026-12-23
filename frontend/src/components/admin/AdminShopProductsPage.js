@@ -278,7 +278,7 @@ const AdminShopProductsPage = () => {
     const isHome = kind === TOGGLE.HOME;
     const checked = isHome ? product.homePublic : product.mallVisible;
     const stopped = product.active === false;
-    const unset = !isHome && isAdminShopProductSessionUnset(product.sessions);
+    const unset = !isHome && isAdminShopProductSessionUnset(product.sessions, product.category);
     const blocked = stopped || (!checked && unset);
     const toggle = (
       <Switch
@@ -313,7 +313,7 @@ const AdminShopProductsPage = () => {
   };
 
   const renderCell = (key, product) => {
-    const unset = isAdminShopProductSessionUnset(product.sessions);
+    const unset = isAdminShopProductSessionUnset(product.sessions, product.category);
     const stopped = product.active === false;
     const editId = resolveEditId(product);
     switch (key) {
@@ -351,7 +351,12 @@ const AdminShopProductsPage = () => {
           </SettingsRowControl>
         );
       case 'sessions':
-        return unset ? '—' : <SafeText>{`${product.sessions}${ADMIN_SHOP_PRODUCTS_COPY.SESSION_UNIT}`}</SafeText>;
+        if (unset) {
+          return '—';
+        }
+        return Number(product.sessions) === 0
+          ? <SafeText className="mg-v2-settings-muted">{ADMIN_SHOP_PRODUCTS_COPY.SESSION_NONE}</SafeText>
+          : <SafeText>{`${product.sessions}${ADMIN_SHOP_PRODUCTS_COPY.SESSION_UNIT}`}</SafeText>;
       case 'price':
         return <SafeText>{product.price != null ? formatShopMoney(product.price) : '—'}</SafeText>;
       case 'perSession':

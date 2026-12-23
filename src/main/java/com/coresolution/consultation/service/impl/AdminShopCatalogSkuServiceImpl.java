@@ -125,10 +125,12 @@ public class AdminShopCatalogSkuServiceImpl implements AdminShopCatalogSkuServic
             ShopCatalogPackageContentRequest request) {
         String tid = requireTenant(tenantId);
         ShopCatalogPackageIdentity identity = shopCatalogPackageOfferResolver.requireIdentity(tid, packageCode);
-        if (request.catalogVisible()) {
-            assertPackageSellable(identity);
-        }
         ShopCatalogSku row = findOrCreateLinked(tid, identity);
+        if (request.catalogVisible()) {
+            assertPackageSellable(identity, StringUtils.hasText(request.catalogCategory())
+                    ? request.catalogCategory()
+                    : row.getCatalogCategory());
+        }
         Long previousPrice = row.getId() == null ? null : row.getUnitPriceMinor();
         applyPackageIdentity(row, identity);
         row.setDescriptionText(
@@ -163,10 +165,10 @@ public class AdminShopCatalogSkuServiceImpl implements AdminShopCatalogSkuServic
     public void patchPackageCatalogVisible(String tenantId, String packageCode, boolean catalogVisible) {
         String tid = requireTenant(tenantId);
         ShopCatalogPackageIdentity identity = shopCatalogPackageOfferResolver.requireIdentity(tid, packageCode);
-        if (catalogVisible) {
-            assertPackageSellable(identity);
-        }
         ShopCatalogSku row = findOrCreateLinked(tid, identity);
+        if (catalogVisible) {
+            assertPackageSellable(identity, row.getCatalogCategory());
+        }
         Long previousPrice = row.getId() == null ? null : row.getUnitPriceMinor();
         applyPackageIdentity(row, identity);
         row.setCatalogVisible(catalogVisible);
@@ -352,9 +354,8 @@ public class AdminShopCatalogSkuServiceImpl implements AdminShopCatalogSkuServic
         row.setCatalogVisible(false);
         row.setActive(identity.active());
         row.setSortOrder(0);
-        row.setSessionCount(identity.sessionCount() != null
-                ? identity.sessionCount()
-                : ShopSessionCountConstants.MIN_SESSION_COUNT);
+        row.setSessionCount(ShopSessionCountConstants.resolveStoredSessionCount(
+                row.getCatalogCategory(), identity.sessionCount()));
         row.setUnitPriceMinor(identity.unitPriceMinor() != null ? identity.unitPriceMinor() : 0L);
         row.setTitle(identity.packageName());
         return row;
@@ -376,9 +377,9 @@ public class AdminShopCatalogSkuServiceImpl implements AdminShopCatalogSkuServic
         }
         if (identity.sessionCount() != null) {
             row.setSessionCount(identity.sessionCount());
-        } else if (row.getSessionCount() == null
-                || row.getSessionCount() < ShopSessionCountConstants.MIN_SESSION_COUNT) {
-            row.setSessionCount(ShopSessionCountConstants.MIN_SESSION_COUNT);
+        } else {
+            row.setSessionCount(ShopSessionCountConstants.resolveStoredSessionCount(
+                    row.getCatalogCategory(), row.getSessionCount()));
         }
     }
 
@@ -397,8 +398,8 @@ public class AdminShopCatalogSkuServiceImpl implements AdminShopCatalogSkuServic
                 || ShopCatalogCategory.CONSULTATION.equals(normalized);
     }
 
-    private static void assertPackageSellable(ShopCatalogPackageIdentity identity) {
-        if (!identity.active() || !identity.priceReady()) {
+    private static void assertPackageSellable(ShopCatalogPackageIdentity identity, String fallbackCategory) {
+        if (!ShopCatalogPackageOfferResolver.isSellable(identity, fallbackCategory)) {
             throw new IllegalArgumentException(ShopCatalogSkuConstants.PACKAGE_NOT_SELLABLE_MESSAGE);
         }
     }
@@ -449,6 +450,7 @@ public class AdminShopCatalogSkuServiceImpl implements AdminShopCatalogSkuServic
         row.setActive(request.active());
         row.setSortOrder(request.sortOrder());
         String category = normalizeCatalogCategory(request.catalogCategory(), row.getSkuCode());
+        int sessionCount = ShopSessionCountConstants.requireValidSessionCount(category, request.sessionCount());
         row.setCatalogCategory(category);
         row.setFieldCode(requireFieldCode(row.getTenantId(), category, request.fieldCode()));
         row.setConsultantId(resolveBoundConsultantId(row.getTenantId(), category, request.consultantId()));
@@ -456,7 +458,7 @@ public class AdminShopCatalogSkuServiceImpl implements AdminShopCatalogSkuServic
         if (StringUtils.hasText(request.thumbnailUrl())) {
             row.setThumbnailUrl(request.thumbnailUrl().trim());
         }
-        row.setSessionCount(requirePositiveSessionCount(request.sessionCount()));
+        row.setSessionCount(sessionCount);
         applySkuEventFlags(row, request.eventOnly(), request.sessionMinutes());
     }
 
@@ -473,19 +475,8 @@ public class AdminShopCatalogSkuServiceImpl implements AdminShopCatalogSkuServic
         row.setSessionMinutes(sessionMinutes);
     }
 
-    private static int requirePositiveSessionCount(Integer sessionCount) {
-        if (sessionCount == null || sessionCount < ShopSessionCountConstants.MIN_SESSION_COUNT) {
-            throw new IllegalArgumentException(ShopSessionCountConstants.MSG_SESSION_COUNT_REQUIRED);
-        }
-        return sessionCount;
-    }
-
     private static int resolveSessionCount(ShopCatalogSku row) {
-        Integer value = row.getSessionCount();
-        if (value == null || value < ShopSessionCountConstants.MIN_SESSION_COUNT) {
-            return ShopSessionCountConstants.MIN_SESSION_COUNT;
-        }
-        return value;
+        return ShopSessionCountConstants.resolveStoredSessionCount(row.getCatalogCategory(), row.getSessionCount());
     }
 
     private static void requireThumbnailUrl(ShopCatalogSku row) {
@@ -581,15 +572,19 @@ public class AdminShopCatalogSkuServiceImpl implements AdminShopCatalogSkuServic
 
     /**
      * 카테고리에 맞는 공통코드 그룹에서 분야 코드를 확인한다.
+     * <p>ASSESSMENT 는 blank 이면 null(선택). CONSULTATION 은 SPECIALTY 필수.</p>
      *
      * @param tenantId 테넌트 ID
      * @param catalogCategory CONSULTATION 또는 ASSESSMENT
      * @param fieldCode 요청 코드
-     * @return 저장된 code_value
-     * @throws IllegalArgumentException 비어 있거나 테넌트 공통코드에 없을 때
+     * @return 저장된 code_value, ASSESSMENT blank 이면 null
+     * @throws IllegalArgumentException CONSULTATION 이 비어 있거나 테넌트 공통코드에 없을 때
      */
     private String requireFieldCode(String tenantId, String catalogCategory, String fieldCode) {
         if (!StringUtils.hasText(fieldCode)) {
+            if (ShopCatalogCategory.ASSESSMENT.equals(catalogCategory)) {
+                return null;
+            }
             throw new IllegalArgumentException(ShopCatalogSkuConstants.FIELD_CODE_REQUIRED_MESSAGE);
         }
         String code = fieldCode.trim();

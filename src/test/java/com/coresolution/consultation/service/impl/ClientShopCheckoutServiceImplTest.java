@@ -21,6 +21,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -41,6 +42,8 @@ import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.constant.ClientRegistrationConstants;
 import com.coresolution.consultation.constant.PointTenantPolicyKeys;
 import com.coresolution.consultation.constant.ShopCatalogCategory;
+import com.coresolution.consultation.constant.ShopCatalogSkuConstants;
+import com.coresolution.consultation.constant.ShopCatalogSkuEventPriceConstants;
 import com.coresolution.consultation.constant.ShopCheckoutConstants;
 import com.coresolution.consultation.constant.ShopClientOrderStatus;
 import com.coresolution.consultation.constant.ShopOrderFulfillmentMessages;
@@ -60,6 +63,7 @@ import com.coresolution.consultation.entity.ShopOrderFulfillmentEvent;
 import com.coresolution.consultation.entity.ShopCart;
 import com.coresolution.consultation.entity.ShopCartLine;
 import com.coresolution.consultation.entity.ShopCatalogSku;
+import com.coresolution.consultation.entity.ShopCatalogSkuEventPrice;
 import com.coresolution.consultation.entity.ShopClientOrder;
 import com.coresolution.consultation.entity.ShopClientOrderLine;
 import com.coresolution.consultation.entity.User;
@@ -82,6 +86,7 @@ import com.coresolution.consultation.service.ClientShopConsultantMappingService;
 import com.coresolution.consultation.service.PaymentService;
 import com.coresolution.consultation.service.PointTenantPolicyService;
 import com.coresolution.consultation.service.ShopCatalogPackageOfferResolver;
+import com.coresolution.consultation.service.ShopCatalogSkuEventPriceResolver;
 import com.coresolution.consultation.service.ShopNotificationHelper;
 import com.coresolution.consultation.service.ShopOrderFulfillmentService;
 import com.coresolution.consultation.service.portone.PortOneShopPaidMatch;
@@ -166,6 +171,9 @@ class ClientShopCheckoutServiceImplTest {
 
     @Mock
     private ShopCatalogPackageOfferResolver shopCatalogPackageOfferResolver;
+
+    @Mock
+    private ShopCatalogSkuEventPriceResolver shopCatalogSkuEventPriceResolver;
 
     @Mock
     private ClientShopCatalogService clientShopCatalogService;
@@ -1545,6 +1553,150 @@ class ClientShopCheckoutServiceImplTest {
 
         assertEquals(ShopCheckoutConstants.CHECKOUT_SOURCE_CART, orderCaptor.getValue().getCheckoutSource());
         verify(shopOrderableSkuService, never()).findOrderableForClient(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("체크아웃 — 활성 RATE 이벤트면 라인 단가·소계·cashDue 모두 이벤트가로 스냅샷")
+    void checkout_activeRateEvent_snapshotsEventUnitPriceAndCashDue() {
+        String idemKey = "idem-event-rate";
+        ShopCartLine line = cartLine(60_000L);
+        line.setQuantity(2);
+        stubCheckoutUpToMappings(idemKey, line);
+        when(shopCatalogSkuEventPriceResolver.loadActiveBySkuId(eq(TENANT), any()))
+                .thenReturn(Map.of(10L, eventPrice(10L, ShopCatalogSkuEventPriceConstants.DISCOUNT_TYPE_RATE, 25L)));
+        ArgumentCaptor<ShopClientOrder> orderCaptor = ArgumentCaptor.forClass(ShopClientOrder.class);
+        when(shopClientOrderRepository.save(orderCaptor.capture())).thenAnswer(inv -> inv.getArgument(0));
+        ArgumentCaptor<ShopClientOrderLine> lineCaptor = ArgumentCaptor.forClass(ShopClientOrderLine.class);
+        when(shopClientOrderLineRepository.save(lineCaptor.capture())).thenAnswer(inv -> inv.getArgument(0));
+        when(shopClientOrderRepository.findByTenantIdAndPublicId(eq(TENANT), anyString()))
+                .thenAnswer(inv -> Optional.of(orderCaptor.getValue()));
+
+        ShopCheckoutResponse response = service.checkout(
+                TENANT,
+                CLIENT_ID,
+                ShopCheckoutRequest.builder().idempotencyKey(idemKey).pointsToRedeemMinor(0L).build());
+
+        assertEquals(90_000L, response.getSubtotalMinor());
+        assertEquals(90_000L, response.getCashDueMinor());
+        assertEquals(90_000L, orderCaptor.getValue().getSubtotalMinor());
+        assertEquals(90_000L, orderCaptor.getValue().getCashDueMinor());
+        assertEquals(45_000L, lineCaptor.getValue().getUnitPriceMinor());
+        assertEquals(90_000L, lineCaptor.getValue().getLineTotalMinor());
+    }
+
+    @Test
+    @DisplayName("체크아웃 — 정상가 이상이 되는 AMOUNT 이벤트는 런타임 가드로 미적용(정상가)")
+    void checkout_invalidAmountEvent_fallsBackToRegularPrice() {
+        String idemKey = "idem-event-invalid";
+        ShopCartLine line = cartLine(60_000L);
+        stubCheckoutUpToMappings(idemKey, line);
+        when(shopCatalogSkuEventPriceResolver.loadActiveBySkuId(eq(TENANT), any()))
+                .thenReturn(Map.of(10L, eventPrice(10L, ShopCatalogSkuEventPriceConstants.DISCOUNT_TYPE_AMOUNT, 70_000L)));
+        ArgumentCaptor<ShopClientOrder> orderCaptor = ArgumentCaptor.forClass(ShopClientOrder.class);
+        when(shopClientOrderRepository.save(orderCaptor.capture())).thenAnswer(inv -> inv.getArgument(0));
+        ArgumentCaptor<ShopClientOrderLine> lineCaptor = ArgumentCaptor.forClass(ShopClientOrderLine.class);
+        when(shopClientOrderLineRepository.save(lineCaptor.capture())).thenAnswer(inv -> inv.getArgument(0));
+        when(shopClientOrderRepository.findByTenantIdAndPublicId(eq(TENANT), anyString()))
+                .thenAnswer(inv -> Optional.of(orderCaptor.getValue()));
+
+        ShopCheckoutResponse response = service.checkout(
+                TENANT,
+                CLIENT_ID,
+                ShopCheckoutRequest.builder().idempotencyKey(idemKey).pointsToRedeemMinor(0L).build());
+
+        assertEquals(60_000L, response.getSubtotalMinor());
+        assertEquals(60_000L, lineCaptor.getValue().getUnitPriceMinor());
+    }
+
+    @Test
+    @DisplayName("체크아웃 — 이벤트 전용 SKU 는 활성 이벤트가 없으면 주문 저장 전 거부")
+    void checkout_eventOnlySkuWithoutActiveEvent_rejectsBeforeOrderSave() {
+        String idemKey = "idem-event-only";
+        ShopCartLine line = cartLine(60_000L);
+        line.getSku().setEventOnly(true);
+        ShopCart cart = line.getCart();
+        when(shopClientOrderRepository.findByTenantClientAndCheckoutKey(TENANT, CLIENT_ID, idemKey))
+                .thenReturn(Optional.empty());
+        when(shopCartRepository.findByTenantIdAndClientId(TENANT, CLIENT_ID)).thenReturn(Optional.of(cart));
+        when(shopCartLineRepository.findByCart_IdAndIsDeletedFalse(cart.getId())).thenReturn(List.of(line));
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> service.checkout(
+                TENANT,
+                CLIENT_ID,
+                ShopCheckoutRequest.builder().idempotencyKey(idemKey).pointsToRedeemMinor(0L).build()));
+
+        assertEquals(ShopCatalogSkuEventPriceConstants.EVENT_ONLY_NOT_ACTIVE_MESSAGE, ex.getMessage());
+        verify(shopClientOrderRepository, never()).save(any());
+        verify(shopClientOrderLineRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("체크아웃 — ASSESSMENT 회기 0 SKU 는 sessionCountSnapshot=0 으로 저장 (1 로 올리지 않음)")
+    void checkout_assessmentZeroSessions_snapshotZero() {
+        String idemKey = "idem-assess-zero";
+        ShopCartLine line = cartLine(30_000L);
+        line.getSku().setSessionCount(0);
+        stubCheckoutUpToMappings(idemKey, line);
+        ArgumentCaptor<ShopClientOrder> orderCaptor = ArgumentCaptor.forClass(ShopClientOrder.class);
+        when(shopClientOrderRepository.save(orderCaptor.capture())).thenAnswer(inv -> inv.getArgument(0));
+        ArgumentCaptor<ShopClientOrderLine> lineCaptor = ArgumentCaptor.forClass(ShopClientOrderLine.class);
+        when(shopClientOrderLineRepository.save(lineCaptor.capture())).thenAnswer(inv -> inv.getArgument(0));
+        when(shopClientOrderRepository.findByTenantIdAndPublicId(eq(TENANT), anyString()))
+                .thenAnswer(inv -> Optional.of(orderCaptor.getValue()));
+
+        ShopCheckoutResponse response = service.checkout(
+                TENANT,
+                CLIENT_ID,
+                ShopCheckoutRequest.builder().idempotencyKey(idemKey).pointsToRedeemMinor(0L).build());
+
+        assertEquals(30_000L, response.getSubtotalMinor());
+        assertEquals(0, lineCaptor.getValue().getSessionCountSnapshot());
+    }
+
+    @Test
+    @DisplayName("체크아웃 — CONSULTATION 회기 0 SKU 는 주문 저장 전 거부 (가짜 1회기 판매 금지)")
+    void checkout_consultationZeroSessions_rejectedBeforeOrderSave() {
+        String idemKey = "idem-cons-zero";
+        ShopCartLine line = consultationCartLine(30_000L);
+        line.getSku().setSessionCount(0);
+        ShopCart cart = line.getCart();
+        when(shopClientOrderRepository.findByTenantClientAndCheckoutKey(TENANT, CLIENT_ID, idemKey))
+                .thenReturn(Optional.empty());
+        when(shopCartRepository.findByTenantIdAndClientId(TENANT, CLIENT_ID)).thenReturn(Optional.of(cart));
+        when(shopCartLineRepository.findByCart_IdAndIsDeletedFalse(cart.getId())).thenReturn(List.of(line));
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> service.checkout(
+                TENANT,
+                CLIENT_ID,
+                ShopCheckoutRequest.builder().idempotencyKey(idemKey).pointsToRedeemMinor(0L).build()));
+
+        assertEquals(ShopCatalogSkuConstants.PACKAGE_NOT_SELLABLE_MESSAGE, ex.getMessage());
+        verify(shopClientOrderRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("getOrder — 라인 스냅샷 0 은 sessionCount 0 으로 응답")
+    void getOrder_zeroSnapshot_notCoerced() {
+        ShopClientOrder order = pendingOrder(0L);
+        ShopClientOrderLine assessment = ShopClientOrderLine.builder()
+                .lineNo(1).skuCodeSnapshot("ASSESS-1").titleSnapshot("검사").quantity(1)
+                .unitPriceMinor(30_000L).lineTotalMinor(30_000L).sessionCountSnapshot(0).build();
+        when(shopClientOrderRepository.findByTenantIdAndPublicId(TENANT, ORDER_ID))
+                .thenReturn(Optional.of(order));
+        when(shopClientOrderLineRepository.findByClientOrder_IdAndIsDeletedFalseOrderByLineNoAsc(order.getId()))
+                .thenReturn(List.of(assessment));
+        when(shopOrderFulfillmentEventRepository.findByTenantIdAndOrderPublicIdAndIsDeletedFalseOrderBySkuCodeAsc(
+                        TENANT, ORDER_ID))
+                .thenReturn(List.of());
+        when(paymentRepository.findFirstByTenantIdAndOrderIdAndStatusAndIsDeletedFalseOrderByIdDesc(
+                        eq(TENANT), eq(ORDER_ID), any()))
+                .thenReturn(Optional.empty());
+        when(paymentRepository.findByTenantIdAndOrderIdAndIsDeletedFalse(TENANT, ORDER_ID))
+                .thenReturn(List.of());
+
+        ShopOrderResponse response = service.getOrder(TENANT, CLIENT_ID, ORDER_ID);
+
+        assertEquals(0, response.getLines().get(0).getSessionCount());
     }
 
     @Test
@@ -3055,6 +3207,19 @@ class ClientShopCheckoutServiceImplTest {
         ShopCartLine line = ShopCartLine.builder().cart(cart).sku(sku).quantity(1).build();
         line.setId(100L);
         return line;
+    }
+
+    private static ShopCatalogSkuEventPrice eventPrice(Long skuId, String discountType, Long discountValue) {
+        ShopCatalogSkuEventPrice row = ShopCatalogSkuEventPrice.builder()
+                .skuId(skuId)
+                .eventPriceMinor(1L)
+                .discountType(discountType)
+                .discountValue(discountValue)
+                .startDate(LocalDate.of(2026, 12, 1))
+                .endDate(LocalDate.of(2026, 12, 31))
+                .build();
+        row.setTenantId(TENANT);
+        return row;
     }
 
     private static ShopCartLineRequest buyNowLine(String skuCode, int quantity) {

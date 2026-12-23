@@ -12,6 +12,7 @@ import {
   ADMIN_SHOP_ORDER_PERIOD,
   ADMIN_SHOP_ORDER_SHORT_ID_SEGMENT,
   ADMIN_SHOP_PRODUCT_CATEGORY_ALL,
+  ADMIN_SHOP_PRODUCT_ASSESSMENT_SESSION_MIN,
   ADMIN_SHOP_PRODUCT_SEGMENT,
   ADMIN_SHOP_PRODUCT_SESSION_MIN,
   ADMIN_SHOP_PRODUCT_VALIDITY_MIN
@@ -27,7 +28,7 @@ import {
   SHOP_CATALOG_CATEGORY
 } from '../constants/clientShopConstants';
 import { isPublicVisible, parseExtraData } from './packagePricing';
-import { computeMallComposition } from './packageComposition';
+import { clampDiscountRate, computeMallComposition } from './packageComposition';
 import { isShopCatalogPlaceholderUrl } from './shopCatalogThumbnail';
 import { toDisplayString } from './safeDisplay';
 
@@ -566,28 +567,47 @@ export function paginateAdminShopItems(items, page, size) {
 }
 
 /**
- * 회당 단가 (가격 ÷ 회기, 반올림). 회기 미설정이면 null.
+ * 구분별 최소 회기 수 — 심리 검사 0, 상담·미지정 1.
+ *
+ * @param {string|null|undefined} catalogCategory
+ * @returns {number}
+ */
+export function minAdminShopProductSessions(catalogCategory) {
+  return normalizeShopCatalogCategory(catalogCategory) === SHOP_CATALOG_CATEGORY.ASSESSMENT
+    ? ADMIN_SHOP_PRODUCT_ASSESSMENT_SESSION_MIN
+    : ADMIN_SHOP_PRODUCT_SESSION_MIN;
+}
+
+/**
+ * 회당 단가 (가격 ÷ 회기, 반올림). 회기 미설정·0회기(검사)면 null — 0 나눗셈 없음.
  *
  * @param {number|null} price
  * @param {number|null} sessions
  * @returns {number|null}
  */
 export function computeAdminShopPerSessionPrice(price, sessions) {
+  if (price == null || sessions == null) {
+    return null;
+  }
   const p = Number(price);
   const s = Number(sessions);
-  if (!Number.isFinite(p) || !Number.isFinite(s) || s < ADMIN_SHOP_PRODUCT_SESSION_MIN) {
+  if (!Number.isFinite(p) || !Number.isFinite(s) || s <= 0) {
     return null;
   }
   return Math.round(p / s);
 }
 
 /**
+ * 회기 미설정 여부. 심리 검사 0회기는 설정된 값이다.
+ *
  * @param {number|null|undefined} sessions
+ * @param {string|null|undefined} [catalogCategory] 없으면 상담 기준(1 이상)
  * @returns {boolean}
  */
-export function isAdminShopProductSessionUnset(sessions) {
+export function isAdminShopProductSessionUnset(sessions, catalogCategory) {
   const s = Number(sessions);
-  return sessions == null || !Number.isFinite(s) || s < ADMIN_SHOP_PRODUCT_SESSION_MIN;
+  return sessions == null || sessions === '' || !Number.isFinite(s)
+    || s < minAdminShopProductSessions(catalogCategory);
 }
 
 /** 상품 행 종류 */
@@ -622,6 +642,7 @@ function buildAdminShopPackageRow(codeRow, fee, code, activeOverride) {
   const extra = parseExtraData(codeRow?.extraData);
   const sessions = extra.sessions != null ? extra.sessions : (fee?.sessionCount ?? null);
   const price = extra.price != null ? extra.price : (fee?.unitPriceMinor ?? null);
+  const category = normalizeShopCatalogCategory(fee?.catalogCategory || extra.category);
   const active = activeOverride != null
     ? activeOverride
     : (codeRow ? codeRow.isActive !== false : fee?.packageActive !== false);
@@ -632,7 +653,7 @@ function buildAdminShopPackageRow(codeRow, fee, code, activeOverride) {
     codeId: codeRow?.id ?? null,
     skuId: fee?.skuId ?? null,
     name: toDisplayString(codeRow?.koreanName || codeRow?.codeLabel || fee?.packageName, code),
-    category: normalizeShopCatalogCategory(fee?.catalogCategory),
+    category,
     sessions,
     price,
     perSession: computeAdminShopPerSessionPrice(price, sessions),
@@ -855,14 +876,16 @@ export function computeAdminShopRewardExample({
 }
 
 /**
- * 상품 편집 폼 초기값.
+ * 상품 편집 폼 초기값. 회기 수는 구분 기본값(검사 0, 상담 1).
  *
+ * @param {string} [catalogCategory]
  * @returns {object}
  */
-export function emptyAdminShopProductForm() {
+export function emptyAdminShopProductForm(catalogCategory = SHOP_CATALOG_CATEGORY.CONSULTATION) {
+  const category = normalizeShopCatalogCategory(catalogCategory);
   return {
     name: '',
-    sessions: String(ADMIN_SHOP_PRODUCT_SESSION_MIN),
+    sessions: String(minAdminShopProductSessions(category)),
     price: '',
     remark: '',
     items: [],
@@ -871,7 +894,7 @@ export function emptyAdminShopProductForm() {
     homePublic: true,
     mallVisible: false,
     active: true,
-    catalogCategory: SHOP_CATALOG_CATEGORY.CONSULTATION,
+    catalogCategory: category,
     fieldCode: '',
     consultantId: '',
     descriptionText: '',
@@ -909,7 +932,7 @@ export function mapAdminShopProductToForm(product) {
     homePublic: product.homePublic === true,
     mallVisible: product.mallVisible === true,
     active: product.active !== false,
-    catalogCategory: normalizeShopCatalogCategory(fee.catalogCategory),
+    catalogCategory: normalizeShopCatalogCategory(fee.catalogCategory || extra.category),
     fieldCode: toDisplayString(fee.fieldCode, ''),
     consultantId: fee.consultantId != null ? String(fee.consultantId) : '',
     descriptionText: toDisplayString(fee.descriptionText, ''),
@@ -922,23 +945,32 @@ export function mapAdminShopProductToForm(product) {
 }
 
 /**
- * 구성(몰 SKU) → 회기·가격 자동 계산. 몰 판매가 × 수량 합계에 할인율(%) 적용.
+ * 구성(몰 SKU) → 회기·가격 자동 계산.
+ * 항목별 할인이 있으면 파생 총 할인율로 form.discountRate 를 맞추고,
+ * 전부 0 이면 기존 패키지 전체 할인율(form.discountRate)을 유지한다.
  *
  * @param {object} form
- * @param {Array<{ unitPrice: number, sessions: number, quantity: number }>} items
+ * @param {Array<{ unitPrice: number, sessions: number, quantity: number, discountRate?: number }>} items
  * @returns {object}
  */
 export function applyAdminShopProductComposition(form, items) {
   if (!items || items.length === 0) {
     return { ...form, items: [], originalPrice: null };
   }
-  const { subtotal, sessions, finalPrice } = computeMallComposition(items, form.discountRate);
+  const {
+    subtotal,
+    sessions,
+    finalPrice,
+    derivedDiscountRate,
+    usesItemDiscount
+  } = computeMallComposition(items, form.discountRate);
   return {
     ...form,
     items,
     sessions: String(sessions),
     originalPrice: subtotal,
-    price: String(finalPrice)
+    price: String(finalPrice),
+    discountRate: usesItemDiscount ? derivedDiscountRate : clampDiscountRate(form.discountRate)
   };
 }
 
@@ -949,7 +981,67 @@ export function applyAdminShopProductComposition(form, items) {
  * @returns {object}
  */
 export function clearAdminShopProductComposition(form) {
-  return { ...form, items: [], sessions: '', price: '', originalPrice: null, discountRate: 0 };
+  return normalizeAdminShopProductSessionsForCategory({
+    ...form,
+    items: [],
+    sessions: '',
+    price: '',
+    originalPrice: null,
+    discountRate: 0
+  });
+}
+
+/**
+ * 회기 수를 직접 입력하지 않는 상태 — 구성 없는 심리 검사(항상 0회기).
+ *
+ * @param {object|null|undefined} form
+ * @returns {boolean}
+ */
+export function isAdminShopProductSessionsFixed(form) {
+  const items = Array.isArray(form?.items) ? form.items : [];
+  return items.length === 0
+    && normalizeShopCatalogCategory(form?.catalogCategory) === SHOP_CATALOG_CATEGORY.ASSESSMENT;
+}
+
+/**
+ * 구성 없는 심리 검사는 회기 수를 0 으로 맞춘다. 그 외는 그대로.
+ *
+ * @param {object} form
+ * @returns {object}
+ */
+export function normalizeAdminShopProductSessionsForCategory(form) {
+  if (!isAdminShopProductSessionsFixed(form)) {
+    return form;
+  }
+  const fixed = String(ADMIN_SHOP_PRODUCT_ASSESSMENT_SESSION_MIN);
+  return form.sessions === fixed ? form : { ...form, sessions: fixed };
+}
+
+/**
+ * 구분 변경 — 분야 초기화, 검사 → 0회기, 상담 전환 시 1 미만이면 1.
+ * 구성이 있으면 회기는 구성 합계를 유지한다.
+ *
+ * @param {object} form
+ * @param {string} catalogCategory
+ * @returns {object}
+ */
+export function changeAdminShopProductCategory(form, catalogCategory) {
+  const category = normalizeShopCatalogCategory(catalogCategory);
+  const next = {
+    ...form,
+    catalogCategory: category,
+    fieldCode: form?.catalogCategory === category ? form.fieldCode : ''
+  };
+  if (Array.isArray(next.items) && next.items.length > 0) {
+    return next;
+  }
+  if (category === SHOP_CATALOG_CATEGORY.ASSESSMENT) {
+    return normalizeAdminShopProductSessionsForCategory(next);
+  }
+  const sessions = parseWholeNumber(next.sessions);
+  return sessions == null || sessions < ADMIN_SHOP_PRODUCT_SESSION_MIN
+    ? { ...next, sessions: String(ADMIN_SHOP_PRODUCT_SESSION_MIN) }
+    : next;
 }
 
 /**
@@ -983,7 +1075,7 @@ export function validateAdminShopProductForm(form) {
   if (!toDisplayString(form?.name, '').trim()) {
     errors.name = true;
   }
-  if (sessions == null || sessions < ADMIN_SHOP_PRODUCT_SESSION_MIN) {
+  if (sessions == null || sessions < minAdminShopProductSessions(form?.catalogCategory)) {
     errors.sessions = true;
   }
   if (price == null) {

@@ -110,9 +110,32 @@ class ShopPackageCompositionServiceTest {
         List<ShopPackageCompositionSaveRequest.Item> items = new ArrayList<>();
         for (int i = 0; i < skuIdAndQty.length; i += 2) {
             items.add(new ShopPackageCompositionSaveRequest.Item(
-                    skuIdAndQty[i], skuIdAndQty[i + 1] == null ? null : skuIdAndQty[i + 1].intValue()));
+                    skuIdAndQty[i],
+                    skuIdAndQty[i + 1] == null ? null : skuIdAndQty[i + 1].intValue(),
+                    0));
         }
         return new ShopPackageCompositionSaveRequest(items);
+    }
+
+    private static ShopPackageCompositionSaveRequest requestWithRates(Object... skuQtyRate) {
+        List<ShopPackageCompositionSaveRequest.Item> items = new ArrayList<>();
+        for (int i = 0; i < skuQtyRate.length; i += 3) {
+            Long skuId = (Long) skuQtyRate[i];
+            Integer qty = skuQtyRate[i + 1] == null ? null : ((Number) skuQtyRate[i + 1]).intValue();
+            Integer rate = skuQtyRate[i + 2] == null ? null : ((Number) skuQtyRate[i + 2]).intValue();
+            items.add(new ShopPackageCompositionSaveRequest.Item(skuId, qty, rate));
+        }
+        return new ShopPackageCompositionSaveRequest(items);
+    }
+
+    private CommonCode stubPackageExtra(String extraJson) {
+        CommonCode row = new CommonCode();
+        row.setCodeValue(PKG);
+        row.setIsDeleted(false);
+        row.setExtraData(extraJson);
+        when(commonCodeRepository.findByTenantIdAndCodeGroupAndCodeValue(
+                TENANT, ConsultationPackageCodeConstants.CODE_GROUP, PKG)).thenReturn(Optional.of(row));
+        return row;
     }
 
     @Test
@@ -129,6 +152,20 @@ class ShopPackageCompositionServiceTest {
         assertEquals(0, stored.get(1).getSessionCountSnapshot());
         assertFalse(res.priceChanged());
         verify(compositionRepository).deleteByTenantAndPackageCode(TENANT, PKG);
+    }
+
+    @Test
+    @DisplayName("검사(회기 0) + 해석상담(회기 1) 조합 — 회기 합계 1, 판매가 전체 합산")
+    void save_assessmentZeroPlusConsultationOne_sumsSessionsAndPrice() {
+        sku(1L, TENANT, "ASSESS-MMPI", ShopCatalogCategory.ASSESSMENT, 30_000L, 0);
+        sku(2L, TENANT, "CONS-INTERP", ShopCatalogCategory.CONSULTATION, 70_000L, 1);
+
+        ShopPackageCompositionResponse res = service.save(TENANT, PKG, request(1L, 1L, 2L, 1L));
+
+        assertEquals(1, res.totalSessions());
+        assertEquals(30_000L + 70_000L, res.totalPriceMinor());
+        assertEquals(0, stored.get(0).getSessionCountSnapshot());
+        assertEquals(1, stored.get(1).getSessionCountSnapshot());
     }
 
     @Test
@@ -208,12 +245,7 @@ class ShopPackageCompositionServiceTest {
     @Test
     @DisplayName("레거시 extraData.items 는 조회 시 legacy 표시, 저장 시 비운다")
     void legacyItems_flaggedThenCleared() {
-        CommonCode row = new CommonCode();
-        row.setCodeValue(PKG);
-        row.setIsDeleted(false);
-        row.setExtraData("{\"price\":100000,\"items\":[{\"code\":\"A\"},{\"code\":\"B\"}]}");
-        when(commonCodeRepository.findByTenantIdAndCodeGroupAndCodeValue(
-                TENANT, ConsultationPackageCodeConstants.CODE_GROUP, PKG)).thenReturn(Optional.of(row));
+        stubPackageExtra("{\"price\":100000,\"items\":[{\"code\":\"A\"},{\"code\":\"B\"}]}");
 
         ShopPackageCompositionResponse before = service.get(TENANT, PKG);
         assertTrue(before.legacy());
@@ -227,6 +259,83 @@ class ShopPackageCompositionServiceTest {
         assertFalse(saved.getValue().getExtraData().contains("\"items\""));
         assertTrue(saved.getValue().getExtraData().contains("\"price\""));
         assertFalse(after.legacy());
+    }
+
+    @Test
+    @DisplayName("항목 할인 10%: 상담 90_000×10 → list 900_000, final 810_000, sessions 10, extraData 갱신")
+    void save_itemDiscount_updatesExtraData() {
+        stubPackageExtra("{\"price\":900000,\"originalPrice\":900000,\"sessions\":10,\"discountRate\":0}");
+        sku(1L, TENANT, "CONS-1", ShopCatalogCategory.CONSULTATION, 90_000L, 1);
+
+        ShopPackageCompositionResponse res = service.save(
+                TENANT, PKG, requestWithRates(1L, 10, 10));
+
+        assertEquals(900_000L, res.listPriceTotal());
+        assertEquals(810_000L, res.finalPrice());
+        assertEquals(10, res.totalSessions());
+        assertEquals(10, res.derivedDiscountRate());
+        assertTrue(res.usesItemDiscount());
+        assertEquals(10, stored.get(0).getDiscountRate());
+        ArgumentCaptor<CommonCode> saved = ArgumentCaptor.forClass(CommonCode.class);
+        verify(commonCodeRepository).save(saved.capture());
+        String extra = saved.getValue().getExtraData();
+        assertTrue(extra.contains("\"price\":810000"));
+        assertTrue(extra.contains("\"originalPrice\":900000"));
+        assertTrue(extra.contains("\"sessions\":10"));
+        assertTrue(extra.contains("\"discountRate\":10"));
+    }
+
+    @Test
+    @DisplayName("혼합 항목 할인: A50k@10 + B50k@20 + 상담90k@0 → final 175_000")
+    void save_mixedItemDiscounts() {
+        stubPackageExtra("{\"discountRate\":0}");
+        sku(1L, TENANT, "A", ShopCatalogCategory.ASSESSMENT, 50_000L, 0);
+        sku(2L, TENANT, "B", ShopCatalogCategory.ASSESSMENT, 50_000L, 0);
+        sku(3L, TENANT, "C", ShopCatalogCategory.CONSULTATION, 90_000L, 1);
+
+        ShopPackageCompositionResponse res = service.save(
+                TENANT, PKG, requestWithRates(1L, 1, 10, 2L, 1, 20, 3L, 1, 0));
+
+        assertEquals(190_000L, res.listPriceTotal());
+        assertEquals(175_000L, res.finalPrice());
+        assertEquals(1, res.totalSessions());
+        assertEquals(8, res.derivedDiscountRate());
+        assertTrue(res.usesItemDiscount());
+    }
+
+    @Test
+    @DisplayName("항목 할인 전부 0이면 레거시 패키지 할인율 유지·적용")
+    void save_legacyPackageDiscount_preserved() {
+        stubPackageExtra("{\"price\":100000,\"originalPrice\":100000,\"sessions\":1,\"discountRate\":20}");
+        sku(1L, TENANT, "CONS-1", ShopCatalogCategory.CONSULTATION, 100_000L, 1);
+
+        ShopPackageCompositionResponse res = service.save(TENANT, PKG, request(1L, 1L));
+
+        assertFalse(res.usesItemDiscount());
+        assertEquals(100_000L, res.listPriceTotal());
+        assertEquals(80_000L, res.finalPrice());
+        assertEquals(20, res.derivedDiscountRate());
+        ArgumentCaptor<CommonCode> saved = ArgumentCaptor.forClass(CommonCode.class);
+        verify(commonCodeRepository).save(saved.capture());
+        assertTrue(saved.getValue().getExtraData().contains("\"discountRate\":20"));
+        assertTrue(saved.getValue().getExtraData().contains("\"price\":80000"));
+    }
+
+    @Test
+    @DisplayName("할인율 -1·100 은 거부, 경계 0·99 는 허용")
+    void save_discountRate_validation() {
+        sku(1L, TENANT, "A", ShopCatalogCategory.CONSULTATION, 1_000L, 1);
+        assertEquals(ShopPackageCompositionConstants.MSG_DISCOUNT_RATE_INVALID,
+                assertThrows(IllegalArgumentException.class,
+                        () -> service.save(TENANT, PKG, requestWithRates(1L, 1, -1))).getMessage());
+        assertEquals(ShopPackageCompositionConstants.MSG_DISCOUNT_RATE_INVALID,
+                assertThrows(IllegalArgumentException.class,
+                        () -> service.save(TENANT, PKG, requestWithRates(1L, 1, 100))).getMessage());
+        ShopPackageCompositionResponse zero = service.save(TENANT, PKG, requestWithRates(1L, 1, 0));
+        assertEquals(0, zero.items().get(0).discountRate());
+        ShopPackageCompositionResponse max = service.save(TENANT, PKG, requestWithRates(1L, 1, 99));
+        assertEquals(99, max.items().get(0).discountRate());
+        assertEquals(10L, max.finalPrice());
     }
 
     @Test

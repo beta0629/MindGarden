@@ -54,6 +54,10 @@ import ScheduleCalendarView from '../ScheduleCalendarView';
 
 const CSS_PATH = path.resolve(__dirname, '..', 'ScheduleCalendarView.css');
 
+// 2026-12-20 00:00:00 Asia/Seoul. 일간 클릭 09:00 은 미래, 과거 날짜(2026-10-05·2000-01-15)는 과거로 유지.
+const DAY_ZOOM_FROZEN_NOW_ISO = '2026-12-19T15:00:00.000Z';
+const DAY_ZOOM_FROZEN_NOW = new Date(DAY_ZOOM_FROZEN_NOW_ISO);
+
 const baseProps = (overrides = {}) => ({
   events: [],
   userRole: 'ADMIN',
@@ -77,6 +81,7 @@ beforeEach(() => {
   mockCalendarApi.changeView.mockClear();
   mockCalendarApi.gotoDate.mockClear();
   jest.useFakeTimers();
+  jest.setSystemTime(DAY_ZOOM_FROZEN_NOW);
 });
 
 afterEach(() => {

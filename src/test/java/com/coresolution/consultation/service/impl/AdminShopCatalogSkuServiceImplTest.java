@@ -734,4 +734,272 @@ class AdminShopCatalogSkuServiceImplTest {
         assertEquals("PACKAGE001", items.get(0).sourcePackageCode());
         assertNull(items.get(1).sourcePackageCode());
     }
+
+    private void stubAssessmentFieldCode() {
+        CommonCode exam = new CommonCode();
+        exam.setCodeValue("MMPI");
+        exam.setCodeGroup(ShopCatalogSkuConstants.FIELD_CODE_GROUP_ASSESSMENT);
+        exam.setIsActive(true);
+        exam.setIsDeleted(false);
+        when(commonCodeRepository.findByTenantIdAndCodeGroupAndCodeValue(
+                TENANT, ShopCatalogSkuConstants.FIELD_CODE_GROUP_ASSESSMENT, "MMPI"))
+                .thenReturn(Optional.of(exam));
+    }
+
+    private static ShopCatalogSkuUpsertRequest assessmentUpsert(String skuCode, Integer sessionCount) {
+        return new ShopCatalogSkuUpsertRequest(
+                skuCode, "MMPI 검사", null, 30000L, "KRW", ShopCatalogCategory.ASSESSMENT,
+                THUMB, true, true, 0, sessionCount, "MMPI", null, false, null);
+    }
+
+    @Test
+    @DisplayName("create — ASSESSMENT 회기 0 저장 성공 (1 로 올리지 않음)")
+    void create_assessmentZeroSessions_persistsZero() {
+        stubAssessmentFieldCode();
+        when(shopCatalogSkuRepository.existsByTenantIdAndSkuCodeAndIsDeletedFalse(TENANT, "ASSESS-0"))
+                .thenReturn(false);
+        when(shopCatalogSkuRepository.save(any(ShopCatalogSku.class))).thenAnswer(inv -> {
+            ShopCatalogSku row = inv.getArgument(0);
+            row.setId(40L);
+            return row;
+        });
+        when(shopCatalogSkuPriceHistoryRepository.save(any(ShopCatalogSkuPriceHistory.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        ShopCatalogSkuAdminDetail detail =
+                adminShopCatalogSkuService.create(TENANT, assessmentUpsert("ASSESS-0", 0));
+
+        ArgumentCaptor<ShopCatalogSku> captor = ArgumentCaptor.forClass(ShopCatalogSku.class);
+        verify(shopCatalogSkuRepository).save(captor.capture());
+        assertEquals(0, captor.getValue().getSessionCount());
+        assertEquals(ShopCatalogCategory.ASSESSMENT, captor.getValue().getCatalogCategory());
+        assertEquals(0, detail.sessionCount());
+        assertEquals(ShopSessionCountConstants.PACKAGE_TYPE_SINGLE, detail.packageType());
+    }
+
+    @Test
+    @DisplayName("create — ASSESSMENT 회기 음수는 검사 전용 메시지로 거부")
+    void create_assessmentNegativeSessions_rejected() {
+        when(shopCatalogSkuRepository.existsByTenantIdAndSkuCodeAndIsDeletedFalse(TENANT, "ASSESS-NEG"))
+                .thenReturn(false);
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> adminShopCatalogSkuService.create(TENANT, assessmentUpsert("ASSESS-NEG", -1)));
+        assertEquals(ShopSessionCountConstants.MSG_ASSESSMENT_SESSION_COUNT_REQUIRED, ex.getMessage());
+        verify(shopCatalogSkuRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("getForAdmin — 저장된 ASSESSMENT 회기 0 은 0 으로 응답")
+    void getForAdmin_assessmentZero_notCoerced() {
+        ShopCatalogSku row = existingSku(41L);
+        row.setCatalogCategory(ShopCatalogCategory.ASSESSMENT);
+        row.setSessionCount(0);
+        when(shopCatalogSkuRepository.findByIdAndTenantIdAndIsDeletedFalse(41L, TENANT))
+                .thenReturn(Optional.of(row));
+
+        assertEquals(0, adminShopCatalogSkuService.getForAdmin(TENANT, 41L).sessionCount());
+    }
+
+    @Test
+    @DisplayName("patchPackageCatalogVisible — 카테고리 미기재 요금(회기 0)도 연결 SKU 가 ASSESSMENT 면 노출 허용")
+    void patchPackageCatalogVisible_assessmentZeroSessionsWithoutExtraCategory_allowed() {
+        ShopCatalogSku existing = new ShopCatalogSku();
+        existing.setId(42L);
+        existing.setTenantId(TENANT);
+        existing.setSkuCode("SHOP-ASSESS-0");
+        existing.setSourcePackageCode("PACKAGE_EXAM");
+        existing.setTitle("검사");
+        existing.setUnitPriceMinor(20000L);
+        existing.setSessionCount(0);
+        existing.setCatalogCategory(ShopCatalogCategory.ASSESSMENT);
+        existing.setCatalogVisible(false);
+        existing.setThumbnailUrl(THUMB);
+        existing.setActive(true);
+        when(shopCatalogPackageOfferResolver.requireIdentity(TENANT, "PACKAGE_EXAM"))
+                .thenReturn(new ShopCatalogPackageIdentity(
+                        "PACKAGE_EXAM", "검사", 20000L, 0, true, false, null));
+        when(shopCatalogSkuRepository
+                .findByTenantIdAndSourcePackageCodeAndIsDeletedFalseOrderByIdAsc(TENANT, "PACKAGE_EXAM"))
+                .thenReturn(List.of(existing));
+        when(shopCatalogSkuRepository.save(any(ShopCatalogSku.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        adminShopCatalogSkuService.patchPackageCatalogVisible(TENANT, "PACKAGE_EXAM", true);
+
+        ArgumentCaptor<ShopCatalogSku> captor = ArgumentCaptor.forClass(ShopCatalogSku.class);
+        verify(shopCatalogSkuRepository).save(captor.capture());
+        assertEquals(0, captor.getValue().getSessionCount());
+        assertEquals(true, captor.getValue().getCatalogVisible());
+    }
+
+    @Test
+    @DisplayName("patchPackageCatalogVisible — CONSULTATION 연결 요금 회기 0 은 노출 거부")
+    void patchPackageCatalogVisible_consultationZeroSessions_rejected() {
+        ShopCatalogSku existing = existingSku(43L);
+        existing.setSourcePackageCode("PACKAGE_CONS");
+        existing.setCatalogCategory(ShopCatalogCategory.CONSULTATION);
+        when(shopCatalogPackageOfferResolver.requireIdentity(TENANT, "PACKAGE_CONS"))
+                .thenReturn(new ShopCatalogPackageIdentity(
+                        "PACKAGE_CONS", "상담", 20000L, 0, true, false, null));
+        when(shopCatalogSkuRepository
+                .findByTenantIdAndSourcePackageCodeAndIsDeletedFalseOrderByIdAsc(TENANT, "PACKAGE_CONS"))
+                .thenReturn(List.of(existing));
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> adminShopCatalogSkuService.patchPackageCatalogVisible(TENANT, "PACKAGE_CONS", true));
+        assertEquals(ShopCatalogSkuConstants.PACKAGE_NOT_SELLABLE_MESSAGE, ex.getMessage());
+        verify(shopCatalogSkuRepository, never()).save(any());
+    }
+
+    private static ShopCatalogSkuUpsertRequest assessmentUpsertWithFieldCode(
+            String skuCode,
+            Integer sessionCount,
+            String fieldCode) {
+        return new ShopCatalogSkuUpsertRequest(
+                skuCode, "심리 검사", null, 30000L, "KRW", ShopCatalogCategory.ASSESSMENT,
+                THUMB, true, true, 0, sessionCount, fieldCode, null, false, null);
+    }
+
+    @Test
+    @DisplayName("create — ASSESSMENT fieldCode null 이면 저장 성공·공통코드 조회 없음")
+    void create_assessmentBlankFieldCode_persistsNull() {
+        when(shopCatalogSkuRepository.existsByTenantIdAndSkuCodeAndIsDeletedFalse(TENANT, "ASSESS-FC-NULL"))
+                .thenReturn(false);
+        when(shopCatalogSkuRepository.save(any(ShopCatalogSku.class))).thenAnswer(inv -> {
+            ShopCatalogSku row = inv.getArgument(0);
+            row.setId(50L);
+            return row;
+        });
+        when(shopCatalogSkuPriceHistoryRepository.save(any(ShopCatalogSkuPriceHistory.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        ShopCatalogSkuAdminDetail detail = adminShopCatalogSkuService.create(
+                TENANT, assessmentUpsertWithFieldCode("ASSESS-FC-NULL", 0, null));
+
+        ArgumentCaptor<ShopCatalogSku> captor = ArgumentCaptor.forClass(ShopCatalogSku.class);
+        verify(shopCatalogSkuRepository).save(captor.capture());
+        assertNull(captor.getValue().getFieldCode());
+        assertNull(detail.fieldCode());
+        verify(commonCodeRepository, never()).findByTenantIdAndCodeGroupAndCodeValue(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("create — ASSESSMENT fieldCode blank 이면 저장 성공·공통코드 조회 없음")
+    void create_assessmentBlankFieldCodeString_persistsNull() {
+        when(shopCatalogSkuRepository.existsByTenantIdAndSkuCodeAndIsDeletedFalse(TENANT, "ASSESS-FC-BLANK"))
+                .thenReturn(false);
+        when(shopCatalogSkuRepository.save(any(ShopCatalogSku.class))).thenAnswer(inv -> {
+            ShopCatalogSku row = inv.getArgument(0);
+            row.setId(51L);
+            return row;
+        });
+        when(shopCatalogSkuPriceHistoryRepository.save(any(ShopCatalogSkuPriceHistory.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        ShopCatalogSkuAdminDetail detail = adminShopCatalogSkuService.create(
+                TENANT, assessmentUpsertWithFieldCode("ASSESS-FC-BLANK", 0, "  "));
+
+        assertNull(detail.fieldCode());
+        verify(commonCodeRepository, never()).findByTenantIdAndCodeGroupAndCodeValue(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("create — ASSESSMENT 유효 fieldCode(MMPI) 저장 성공")
+    void create_assessmentValidFieldCode_persistsCode() {
+        stubAssessmentFieldCode();
+        when(shopCatalogSkuRepository.existsByTenantIdAndSkuCodeAndIsDeletedFalse(TENANT, "ASSESS-MMPI"))
+                .thenReturn(false);
+        when(shopCatalogSkuRepository.save(any(ShopCatalogSku.class))).thenAnswer(inv -> {
+            ShopCatalogSku row = inv.getArgument(0);
+            row.setId(52L);
+            return row;
+        });
+        when(shopCatalogSkuPriceHistoryRepository.save(any(ShopCatalogSkuPriceHistory.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        ShopCatalogSkuAdminDetail detail = adminShopCatalogSkuService.create(
+                TENANT, assessmentUpsertWithFieldCode("ASSESS-MMPI", 0, "MMPI"));
+
+        ArgumentCaptor<ShopCatalogSku> captor = ArgumentCaptor.forClass(ShopCatalogSku.class);
+        verify(shopCatalogSkuRepository).save(captor.capture());
+        assertEquals("MMPI", captor.getValue().getFieldCode());
+        assertEquals("MMPI", detail.fieldCode());
+    }
+
+    @Test
+    @DisplayName("update — ASSESSMENT 유효 fieldCode(MMPI) 저장 성공")
+    void update_assessmentValidFieldCode_persistsCode() {
+        stubAssessmentFieldCode();
+        ShopCatalogSku existing = existingSku(53L);
+        existing.setSkuCode("ASSESS-UPD");
+        existing.setCatalogCategory(ShopCatalogCategory.ASSESSMENT);
+        existing.setSessionCount(0);
+        existing.setFieldCode(null);
+        when(shopCatalogSkuRepository.findByIdAndTenantIdAndIsDeletedFalse(53L, TENANT))
+                .thenReturn(Optional.of(existing));
+        when(shopCatalogSkuRepository.save(any(ShopCatalogSku.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        ShopCatalogSkuAdminDetail detail = adminShopCatalogSkuService.update(
+                TENANT, 53L, assessmentUpsertWithFieldCode("ASSESS-UPD", 0, "MMPI"));
+
+        assertEquals("MMPI", detail.fieldCode());
+        ArgumentCaptor<ShopCatalogSku> captor = ArgumentCaptor.forClass(ShopCatalogSku.class);
+        verify(shopCatalogSkuRepository).save(captor.capture());
+        assertEquals("MMPI", captor.getValue().getFieldCode());
+    }
+
+    @Test
+    @DisplayName("getForAdmin — ASSESSMENT fieldCode null 이 그대로 노출")
+    void getForAdmin_assessmentNullFieldCode_exposed() {
+        ShopCatalogSku row = existingSku(54L);
+        row.setCatalogCategory(ShopCatalogCategory.ASSESSMENT);
+        row.setSessionCount(0);
+        row.setFieldCode(null);
+        when(shopCatalogSkuRepository.findByIdAndTenantIdAndIsDeletedFalse(54L, TENANT))
+                .thenReturn(Optional.of(row));
+
+        assertNull(adminShopCatalogSkuService.getForAdmin(TENANT, 54L).fieldCode());
+    }
+
+    @Test
+    @DisplayName("updatePackageContent — ASSESSMENT fieldCode null 이면 저장 성공")
+    void updatePackageContent_assessmentBlankFieldCode_persistsNull() {
+        when(shopCatalogPackageOfferResolver.requireIdentity(TENANT, "PACKAGE_EXAM_NULL"))
+                .thenReturn(new ShopCatalogPackageIdentity(
+                        "PACKAGE_EXAM_NULL", "검사", 20000L, 0, true, true, ShopCatalogCategory.ASSESSMENT));
+        when(shopCatalogSkuRepository
+                .findByTenantIdAndSourcePackageCodeAndIsDeletedFalseOrderByIdAsc(TENANT, "PACKAGE_EXAM_NULL"))
+                .thenReturn(List.of());
+        when(shopCatalogSkuCodeGenerator.generateNextCode(TENANT)).thenReturn("SHOP-ASSESS-NULL");
+        when(shopCatalogSkuRepository.save(any(ShopCatalogSku.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        ShopCatalogPackageFeeItem item = adminShopCatalogSkuService.updatePackageContent(
+                TENANT,
+                "PACKAGE_EXAM_NULL",
+                new ShopCatalogPackageContentRequest(
+                        "검사 안내", false, 0, ShopCatalogCategory.ASSESSMENT, null, null, null,
+                        false, null));
+
+        ArgumentCaptor<ShopCatalogSku> captor = ArgumentCaptor.forClass(ShopCatalogSku.class);
+        verify(shopCatalogSkuRepository).save(captor.capture());
+        assertNull(captor.getValue().getFieldCode());
+        assertNull(item.fieldCode());
+        verify(commonCodeRepository, never()).findByTenantIdAndCodeGroupAndCodeValue(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("create — CONSULTATION fieldCode blank 이면 거부")
+    void create_consultationBlankFieldCode_rejected() {
+        when(shopCatalogSkuRepository.existsByTenantIdAndSkuCodeAndIsDeletedFalse(TENANT, "PKG-FC-BLANK"))
+                .thenReturn(false);
+
+        ShopCatalogSkuUpsertRequest request = new ShopCatalogSkuUpsertRequest(
+                "PKG-FC-BLANK", "패키지", null, 10000L, "KRW", ShopCatalogCategory.CONSULTATION,
+                THUMB, true, true, 0, 10, null, CONSULTANT_ID, false, null);
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> adminShopCatalogSkuService.create(TENANT, request));
+        assertEquals(ShopCatalogSkuConstants.FIELD_CODE_REQUIRED_MESSAGE, ex.getMessage());
+        verify(shopCatalogSkuRepository, never()).save(any());
+    }
 }

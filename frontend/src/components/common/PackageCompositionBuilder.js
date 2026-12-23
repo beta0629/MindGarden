@@ -14,10 +14,12 @@ import SafeText from './SafeText';
 import { AlertCircle, Check, Lock, PackageOpen, RefreshCw, Search, SearchX, X } from 'lucide-react';
 import {
   COMPOSITION_CANDIDATE_STATE,
+  COMPOSITION_ASSESSMENT_CATEGORY,
   COMPOSITION_DISCOUNT_MAX,
   COMPOSITION_MIN_QUANTITY,
   COMPOSITION_SESSION_CATEGORY,
   computeMallComposition,
+  computeMallCompositionItemLine,
   hasMallCompositionPriceChange,
   resolveCompositionCandidateState
 } from '../../utils/packageComposition';
@@ -66,6 +68,7 @@ function PackageCompositionBuilder({
   onQuantityChange,
   onRemove,
   onDiscountChange,
+  onItemDiscountChange,
   onRecalc,
   registerHref,
   onRegisterClick,
@@ -76,6 +79,7 @@ function PackageCompositionBuilder({
   const rootRef = useRef(null);
   const [open, setOpen] = useState(false);
   const [overRange, setOverRange] = useState(false);
+  const [itemOverSkuId, setItemOverSkuId] = useState(null);
   const [nav, setNav] = useState({ key: '', index: -1 });
   const candidateKey = candidates.map((c) => String(c.skuId)).join('\u0000');
   const activeIndex = nav.key === candidateKey && nav.index >= 0 && nav.index < candidates.length
@@ -90,17 +94,35 @@ function PackageCompositionBuilder({
   const noResults = candidateState === COMPOSITION_CANDIDATE_STATE.NO_RESULTS;
   const addedIds = new Set(items.map((i) => i.skuId));
   const totals = computeMallComposition(items, discountRate);
+  const packageDiscountLocked = totals.usesItemDiscount;
+  const displayPackageRate = packageDiscountLocked
+    ? totals.derivedDiscountRate
+    : discountRate;
   const priceChanged = hasMallCompositionPriceChange(items);
   const popOpen = open && !noCandidates && !disabled;
   const listId = `${baseId}-results`;
 
+  const handleItemDiscountInput = (item, rawValue) => {
+    if (!onItemDiscountChange) {
+      return;
+    }
+    const digits = String(rawValue || '').replace(/\D/g, '');
+    const over = digits !== '' && Number(digits) > COMPOSITION_DISCOUNT_MAX;
+    setItemOverSkuId(over ? item.skuId : null);
+    onItemDiscountChange(item.skuId, over ? String(COMPOSITION_DISCOUNT_MAX) : digits);
+  };
+
+  const kindLabelOf = (category) => {
+    if (category === COMPOSITION_SESSION_CATEGORY) return t('kindSession');
+    if (category === COMPOSITION_ASSESSMENT_CATEGORY) return t('kindAssessment');
+    return t('kindGoods');
+  };
   const metaOf = (c) => (c.catalogCategory === COMPOSITION_SESSION_CATEGORY
     ? t('resultMetaSession', { price: money(c.unitPrice), n: c.sessions })
-    : t('resultMeta', { price: money(c.unitPrice), kind: t('kindGoods') }));
-
+    : t('resultMeta', { price: money(c.unitPrice), kind: kindLabelOf(c.catalogCategory) }));
   const tagOf = (item) => (item.catalogCategory === COMPOSITION_SESSION_CATEGORY
     ? t('tagSession', { kind: t('kindSession'), n: item.sessions })
-    : t('kindGoods'));
+    : kindLabelOf(item.catalogCategory));
 
   // 포커스가 구성 빌더 밖 요소로 옮겨질 때만 닫는다.
   // 삭제·수량처럼 빌더 안의 컨트롤, relatedTarget 이 null 인 blur 는 목록을 닫지 않는다.
@@ -336,65 +358,111 @@ function PackageCompositionBuilder({
             <span>{t('colName')}</span>
             <span className="mg-package-composition__num">{t('colUnit')}</span>
             <span className="mg-package-composition__cen">{t('colQty')}</span>
+            <span className="mg-package-composition__cen">{t('colDiscount')}</span>
             <span className="mg-package-composition__num">{t('colSub')}</span>
             <span />
           </li>
-          {items.map((item) => (
-            <li key={item.skuId} className="mg-package-composition__item">
-              <span className="mg-package-composition__name-wrap">
-                <span className="mg-package-composition__name"><SafeText>{item.label}</SafeText></span>
-                <span className="mg-package-composition__tag">
-                  <SafeText>{item.available === false ? t('unavailableTag') : tagOf(item)}</SafeText>
-                </span>
-                {item.priceChanged ? (
-                  <span
-                    className="mg-package-composition__badge"
-                    aria-label={t('priceChangedAria', { label: item.label, price: money(item.currentUnitPrice) })}
-                  >
-                    {ADMIN_SHOP_COMPOSITION_COPY.PRICE_CHANGED}
+          {items.map((item) => {
+            const line = computeMallCompositionItemLine(item);
+            const itemRate = line.discountRate;
+            const showCompare = itemRate > 0 && line.discountedSubtotal !== line.listSubtotal;
+            return (
+              <li key={item.skuId} className="mg-package-composition__item">
+                <span className="mg-package-composition__name-wrap">
+                  <span className="mg-package-composition__name"><SafeText>{item.label}</SafeText></span>
+                  <span className="mg-package-composition__tag">
+                    <SafeText>{item.available === false ? t('unavailableTag') : tagOf(item)}</SafeText>
                   </span>
-                ) : null}
-              </span>
-              <span className="mg-package-composition__num mg-package-composition__unit-price">
-                <SafeText>{t('priceText', { price: money(item.unitPrice) })}</SafeText>
-              </span>
-              <span className="mg-package-composition__cen mg-package-composition__qty">
-                <span className="mg-package-composition__stepper">
-                  <button
-                    type="button"
-                    className="mg-package-composition__step"
-                    aria-label={t('qtyDec', { label: item.label })}
-                    disabled={disabled || item.quantity <= COMPOSITION_MIN_QUANTITY}
-                    onClick={() => onQuantityChange(item.skuId, item.quantity - 1)}
-                  >
-                    {t('qtyDecSymbol')}
-                  </button>
-                  <span className="mg-package-composition__step-val" aria-live="polite">{item.quantity}</span>
-                  <button
-                    type="button"
-                    className="mg-package-composition__step"
-                    aria-label={t('qtyInc', { label: item.label })}
-                    disabled={disabled}
-                    onClick={() => onQuantityChange(item.skuId, item.quantity + 1)}
-                  >
-                    {t('qtyIncSymbol')}
-                  </button>
+                  {item.priceChanged ? (
+                    <span
+                      className="mg-package-composition__badge"
+                      aria-label={t('priceChangedAria', { label: item.label, price: money(item.currentUnitPrice) })}
+                    >
+                      {ADMIN_SHOP_COMPOSITION_COPY.PRICE_CHANGED}
+                    </span>
+                  ) : null}
                 </span>
-              </span>
-              <span className="mg-package-composition__num mg-package-composition__sub">
-                <SafeText>{t('priceText', { price: money(item.unitPrice * item.quantity) })}</SafeText>
-              </span>
-              <button
-                type="button"
-                className="mg-package-composition__remove"
-                aria-label={t('remove', { label: item.label })}
-                disabled={disabled}
-                onClick={() => onRemove(item.skuId)}
-              >
-                <X aria-hidden="true" focusable="false" />
-              </button>
-            </li>
-          ))}
+                <span className="mg-package-composition__num mg-package-composition__unit-price">
+                  <SafeText>{t('priceText', { price: money(item.unitPrice) })}</SafeText>
+                </span>
+                <span className="mg-package-composition__cen mg-package-composition__qty">
+                  <span className="mg-package-composition__stepper">
+                    <button
+                      type="button"
+                      className="mg-package-composition__step"
+                      aria-label={t('qtyDec', { label: item.label })}
+                      disabled={disabled || item.quantity <= COMPOSITION_MIN_QUANTITY}
+                      onClick={() => onQuantityChange(item.skuId, item.quantity - 1)}
+                    >
+                      {t('qtyDecSymbol')}
+                    </button>
+                    <span className="mg-package-composition__step-val" aria-live="polite">{item.quantity}</span>
+                    <button
+                      type="button"
+                      className="mg-package-composition__step"
+                      aria-label={t('qtyInc', { label: item.label })}
+                      disabled={disabled}
+                      onClick={() => onQuantityChange(item.skuId, item.quantity + 1)}
+                    >
+                      {t('qtyIncSymbol')}
+                    </button>
+                  </span>
+                </span>
+                <span className="mg-package-composition__cen mg-package-composition__item-discount">
+                  <input
+                    id={`${baseId}-item-discount-${item.skuId}`}
+                    className="mg-package-composition__item-discount-input"
+                    type="text"
+                    inputMode="numeric"
+                    value={itemRate === 0 ? '' : String(itemRate)}
+                    placeholder="0"
+                    disabled={disabled || !onItemDiscountChange}
+                    aria-label={t('itemDiscountAria', { label: item.label })}
+                    aria-invalid={itemOverSkuId === item.skuId ? 'true' : undefined}
+                    aria-describedby={
+                      itemOverSkuId === item.skuId
+                        ? `${baseId}-item-discount-hint-${item.skuId}`
+                        : undefined
+                    }
+                    onChange={(e) => handleItemDiscountInput(item, e.target.value)}
+                  />
+                  <span className="mg-package-composition__item-discount-unit">{t('discountUnit')}</span>
+                  {itemOverSkuId === item.skuId ? (
+                    <span
+                      id={`${baseId}-item-discount-hint-${item.skuId}`}
+                      className="mg-package-composition__sr-only"
+                      role="alert"
+                    >
+                      {t('itemDiscountOver', { label: item.label })}
+                    </span>
+                  ) : null}
+                </span>
+                <span className="mg-package-composition__num mg-package-composition__sub">
+                  <SafeText>
+                    {t('priceText', {
+                      price: money(showCompare ? line.discountedSubtotal : line.listSubtotal)
+                    })}
+                  </SafeText>
+                  {showCompare ? (
+                    <span className="mg-package-composition__sub-compare">
+                      <SafeText>
+                        {t('listPriceCompare', { price: money(line.listSubtotal) })}
+                      </SafeText>
+                    </span>
+                  ) : null}
+                </span>
+                <button
+                  type="button"
+                  className="mg-package-composition__remove"
+                  aria-label={t('remove', { label: item.label })}
+                  disabled={disabled}
+                  onClick={() => onRemove(item.skuId)}
+                >
+                  <X aria-hidden="true" focusable="false" />
+                </button>
+              </li>
+            );
+          })}
         </ul>
       ) : null}
       {hasItems && priceChanged ? (
@@ -421,13 +489,15 @@ function PackageCompositionBuilder({
             </div>
             <div className="mg-package-composition__row">
               <label className="mg-package-composition__cap" htmlFor={`${baseId}-discount`}>
-                {t('discountRate')}
+                {packageDiscountLocked ? t('derivedDiscountRate') : t('packageDiscountRate')}
                 <span
                   id={`${baseId}-discount-hint`}
-                  className={`mg-package-composition__cap-sub${overRange ? ' mg-package-composition__hint--error' : ''}`}
-                  role={overRange ? 'alert' : undefined}
+                  className={`mg-package-composition__cap-sub${overRange && !packageDiscountLocked ? ' mg-package-composition__hint--error' : ''}`}
+                  role={overRange && !packageDiscountLocked ? 'alert' : undefined}
                 >
-                  {overRange ? t('discountRateOver') : t('discountHint')}
+                  {packageDiscountLocked
+                    ? t('derivedDiscountHint')
+                    : (overRange ? t('discountRateOver') : t('discountHint'))}
                 </span>
               </label>
               <span className="mg-package-composition__affix">
@@ -436,11 +506,15 @@ function PackageCompositionBuilder({
                   className="mg-package-composition__discount"
                   type="text"
                   inputMode="numeric"
-                  value={Number(discountRate) === 0 ? '' : discountRate}
+                  value={Number(displayPackageRate) === 0 ? '' : displayPackageRate}
                   placeholder="0"
-                  disabled={disabled}
+                  disabled={disabled || packageDiscountLocked}
+                  readOnly={packageDiscountLocked}
                   aria-describedby={`${baseId}-discount-hint`}
                   onChange={(e) => {
+                    if (packageDiscountLocked) {
+                      return;
+                    }
                     const digits = e.target.value.replace(/\D/g, '');
                     const over = digits !== '' && Number(digits) > COMPOSITION_DISCOUNT_MAX;
                     setOverRange(over);
@@ -480,6 +554,7 @@ const itemShape = PropTypes.shape({
   unitPrice: PropTypes.number,
   sessions: PropTypes.number,
   quantity: PropTypes.number,
+  discountRate: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
   priceChanged: PropTypes.bool,
   currentUnitPrice: PropTypes.number,
   available: PropTypes.bool
@@ -499,6 +574,7 @@ PackageCompositionBuilder.propTypes = {
   onQuantityChange: PropTypes.func.isRequired,
   onRemove: PropTypes.func.isRequired,
   onDiscountChange: PropTypes.func.isRequired,
+  onItemDiscountChange: PropTypes.func,
   onRecalc: PropTypes.func,
   registerHref: PropTypes.string,
   onRegisterClick: PropTypes.func,
@@ -514,6 +590,7 @@ PackageCompositionBuilder.defaultProps = {
   onRetry: undefined,
   discountRate: 0,
   disabled: false,
+  onItemDiscountChange: undefined,
   onRecalc: undefined,
   registerHref: '',
   onRegisterClick: undefined,

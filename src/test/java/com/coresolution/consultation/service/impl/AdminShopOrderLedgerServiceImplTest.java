@@ -36,7 +36,9 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -202,6 +204,35 @@ class AdminShopOrderLedgerServiceImplTest {
         assertEquals(1L, res.getCounts().get(ShopAdminOrderLedgerConstants.STATE_PAID));
         assertEquals(1L, res.getCounts().get(ShopAdminOrderLedgerConstants.STATE_EXPIRING_SOON));
         verify(shopClientOrderRepository, never()).findByTenantIdAndPublicId(any(), any());
+    }
+
+    @Test
+    @DisplayName("listOrders — 회기 스냅샷 0(검사)은 0 으로 합산 (검사0 + 상담1 = 1, 검사 단독 = 0)")
+    void listOrders_zeroSessionSnapshot_summedAsZero() {
+        ShopClientOrder assessmentOnly = order(3L, "order-assess", ShopClientOrderStatus.PAID, 30_000L);
+        ShopClientOrder mixed = order(4L, "order-mixed", ShopClientOrderStatus.PAID, 100_000L);
+        ShopClientOrderLine mixedAssessment = line(mixed, 0, null);
+        ShopClientOrderLine mixedConsultation = line(mixed, 1, null);
+        mixedConsultation.setLineNo(2);
+        when(shopClientOrderRepository.findLedgerByTenantInRange(eq(TENANT), any(), any()))
+                .thenReturn(List.of(assessmentOnly, mixed));
+        when(shopClientOrderLineRepository.findByTenantIdAndClientOrderPublicIdInAndIsDeletedFalseOrderByIdDesc(
+                eq(TENANT), anyList()))
+                .thenReturn(List.of(line(assessmentOnly, 0, null), mixedAssessment, mixedConsultation));
+        when(paymentRepository.findByTenantIdAndOrderIdInAndIsDeletedFalse(eq(TENANT), anyList()))
+                .thenReturn(List.of());
+        when(shopOrderFulfillmentEventRepository.findByTenantIdAndOrderPublicIdInAndIsDeletedFalse(
+                eq(TENANT), anyCollection())).thenReturn(List.of());
+        when(shopOrderExpiryExtensionRepository.findByTenantIdAndOrderPublicIdInAndIsDeletedFalse(
+                eq(TENANT), anyCollection())).thenReturn(List.of());
+
+        ShopOrderAdminListResponse res = service.listOrders(TENANT, new ShopOrderAdminListQuery(
+                0, 20, null, null, null, null));
+
+        Map<String, Integer> sessionsByOrder = res.getOrders().stream().collect(Collectors.toMap(
+                ShopOrderAdminSummaryItem::getOrderPublicId, ShopOrderAdminSummaryItem::getSessionCount));
+        assertEquals(0, sessionsByOrder.get("order-assess"));
+        assertEquals(1, sessionsByOrder.get("order-mixed"));
     }
 
     @Test

@@ -9,6 +9,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import ShopClientLayout from '../../../components/shop/templates/ShopClientLayout';
 import ShopClientSessionLoading from '../../../components/shop/templates/ShopClientSessionLoading';
+import MallEventPriceTag from '../../../components/shop/atoms/MallEventPriceTag';
 import MallSessionChip from '../../../components/shop/atoms/MallSessionChip';
 import MallEmptyState from '../../../components/shop/molecules/MallEmptyState';
 import MallPaymentCancelNotice from '../../../components/shop/molecules/MallPaymentCancelNotice';
@@ -95,7 +96,10 @@ const ShopCartPage = () => {
               {CLIENT_MALL_COPY.LINE_TIMES}
               {line.quantity}
             </dt>
-            <dd>{formatMallWon((Number(line.unitPriceMinor) || 0) * line.quantity)}</dd>
+            <dd>
+              <MallEventPriceTag line={line} quantity={line.quantity} showBadge={false} />
+              {formatMallWon((Number(line.unitPriceMinor) || 0) * line.quantity)}
+            </dd>
           </div>
         ))}
         <div className="client-mall-pay__row">
@@ -179,6 +183,7 @@ const ShopCartPage = () => {
                         <MallSessionChip sessionCount={line.sessionCount} testId={`cart-session-ticket-${line.skuCode}`} />
                       </p>
                       <p className="client-mall-line__unit">
+                        <MallEventPriceTag line={line} />
                         {formatMallWon(line.unitPriceMinor)}
                         {months != null ? `${CLIENT_MALL_CHECKOUT_COPY.PAY_ROW_POINTS_SEPARATOR}${formatValidityLabel(months)}` : ''}
                       </p>

@@ -24,6 +24,7 @@ import {
   removeMallCompositionItem,
   resolveCompositionPricingForSave,
   resolveLegacyCompositionLabels,
+  setMallCompositionItemDiscountRate,
   setMallCompositionQuantity
 } from '../../utils/packageComposition';
 import useCompositionCandidates from '../../hooks/useCompositionCandidates';
@@ -41,7 +42,6 @@ import {
   ADMIN_SHOP_PRODUCT_EDITOR_V2_COPY,
   ADMIN_SHOP_COMPOSITION_COPY,
   ADMIN_SHOP_PRODUCT_ROUTES,
-  ADMIN_SHOP_PRODUCT_SESSION_MIN,
   ADMIN_SHOP_PRODUCTS_COPY,
   ADMIN_SHOP_SUITE_TEST_IDS,
   formatAdminShopCopy
@@ -52,19 +52,31 @@ import {
   ADMIN_SHOP_FIELD_CODE_REQUIRED_MESSAGE
 } from '../../constants/adminShopCatalog';
 import { SHOP_CATALOG_CATEGORY, SHOP_CATEGORY_TABS } from '../../constants/clientShopConstants';
+import {
+  SHOP_EVENT_DISCOUNT_TYPE,
+  SHOP_EVENT_DISCOUNT_TYPE_LABEL,
+  SHOP_EVENT_DISCOUNT_TYPE_ORDER
+} from '../../constants/shopCatalogEventPricingConstants';
 import { RoleUtils } from '../../constants/roles';
 import { useSession } from '../../contexts/SessionContext';
 import useConfirm from '../../hooks/useConfirm';
 import notificationManager from '../../utils/notification';
 import { toDisplayString } from '../../utils/safeDisplay';
 import { formatShopMoney } from '../../utils/clientShopFormat';
+import {
+  formatShopEventBadge,
+  normalizeShopEventDiscountType,
+  validateShopEventPrice
+} from '../../utils/shopCatalogEventPricing';
 import { buildExtraDataString, parseExtraData } from '../../utils/packagePricing';
 import { getTenantCodes } from '../../utils/commonCodeApi';
 import { getAllConsultantsWithStats } from '../../utils/consultantHelper';
 import {
+  buildAdminShopEventPriceBody,
   buildAdminShopPackageContentBody,
   mapTenantConsultantSelectOptions,
   parseAdminShopEventPricePeriod,
+  parseAdminShopIntegerInput,
   resolveAdminShopFieldCodeGroup,
   shouldSyncAdminShopPackageContent,
   validateAdminShopCatalogConsultant,
@@ -76,8 +88,11 @@ import {
   emptyAdminShopProductForm,
   mapAdminShopProductToForm,
   applyAdminShopProductComposition,
+  changeAdminShopProductCategory,
   clearAdminShopProductComposition,
+  isAdminShopProductSessionsFixed,
   mergeAdminShopProducts,
+  normalizeAdminShopProductSessionsForCategory,
   validateAdminShopProductForm
 } from '../../utils/adminShopSuite';
 import {
@@ -102,6 +117,26 @@ import '../../styles/shop/AdminShopSuite.css';
 import './AdminDashboard/AdminDashboardB0KlA.css';
 
 const PAGE_TITLE_ID = 'admin-shop-product-editor-title';
+
+const EMPTY_EVENT_PRICE_FORM = Object.freeze({
+  discountType: SHOP_EVENT_DISCOUNT_TYPE.FIXED,
+  eventPriceMinor: '',
+  discountValue: '',
+  startDate: '',
+  endDate: ''
+});
+
+/**
+ * @param {object} row 이벤트 가격 기간 행
+ * @returns {string} 목록용 할인 방식 문구 — 고정가 / N% 할인 / N원 할인
+ */
+function formatEventPriceRowDiscount(row) {
+  const type = normalizeShopEventDiscountType(row?.discountType);
+  if (type === SHOP_EVENT_DISCOUNT_TYPE.FIXED) {
+    return SHOP_EVENT_DISCOUNT_TYPE_LABEL[SHOP_EVENT_DISCOUNT_TYPE.FIXED];
+  }
+  return formatShopEventBadge({ discountType: type, discountValue: row?.discountValue });
+}
 
 /**
  * @param {Array<object>} products
@@ -138,11 +173,7 @@ function AdminShopProductEditorPage({ isNew }) {
   const [fieldOptions, setFieldOptions] = useState([]);
   const [consultantOptions, setConsultantOptions] = useState([]);
   const [eventPrices, setEventPrices] = useState([]);
-  const [eventPriceForm, setEventPriceForm] = useState({
-    eventPriceMinor: '',
-    startDate: '',
-    endDate: ''
-  });
+  const [eventPriceForm, setEventPriceForm] = useState(EMPTY_EVENT_PRICE_FORM);
   const [editingEventPriceId, setEditingEventPriceId] = useState(null);
   const [eventPriceSaving, setEventPriceSaving] = useState(false);
   const [eventPriceError, setEventPriceError] = useState('');
@@ -163,7 +194,7 @@ function AdminShopProductEditorPage({ isNew }) {
         setInitialForm(next);
         setEventPrices([]);
         setEditingEventPriceId(null);
-        setEventPriceForm({ eventPriceMinor: '', startDate: '', endDate: '' });
+        setEventPriceForm(EMPTY_EVENT_PRICE_FORM);
         return;
       }
       const found = findProduct(merged, id);
@@ -173,10 +204,10 @@ function AdminShopProductEditorPage({ isNew }) {
         return;
       }
       const composition = await getPackageComposition(found.code).catch(() => null);
-      const next = {
+      const next = normalizeAdminShopProductSessionsForCategory({
         ...mapAdminShopProductToForm(found),
         items: (Array.isArray(composition?.items) ? composition.items : []).map(mapSavedCompositionItem)
-      };
+      });
       setProduct(found);
       setForm(next);
       setInitialForm(next);
@@ -187,7 +218,7 @@ function AdminShopProductEditorPage({ isNew }) {
         setEventPrices([]);
       }
       setEditingEventPriceId(null);
-      setEventPriceForm({ eventPriceMinor: '', startDate: '', endDate: '' });
+      setEventPriceForm(EMPTY_EVENT_PRICE_FORM);
       setEventPriceError('');
     } catch (e) {
       notificationManager.error(e?.message != null ? String(e.message) : ADMIN_SHOP_PRODUCT_EDITOR_COPY.NOT_FOUND);
@@ -285,6 +316,8 @@ function AdminShopProductEditorPage({ isNew }) {
   const showErrors = touched;
   const perSession = computeAdminShopPerSessionPrice(validation.price, validation.sessions);
   const hasComposition = form.items.length > 0;
+  const sessionsFixed = isAdminShopProductSessionsFixed(form);
+  const sessionsLocked = hasComposition || sessionsFixed;
   const { t: tComposition } = useTranslation('adminShopComposition');
   const { t: tEditor } = useTranslation('adminShopProductEditor');
   const [saleToggleBusy, setSaleToggleBusy] = useState(false);
@@ -318,6 +351,10 @@ function AdminShopProductEditorPage({ isNew }) {
   const handleDiscountChange = (raw) => setForm((prev) => applyAdminShopProductComposition(
     { ...prev, discountRate: raw === '' ? 0 : clampDiscountRate(raw) },
     prev.items
+  ));
+  const handleItemDiscountChange = (skuId, raw) => setForm((prev) => applyAdminShopProductComposition(
+    prev,
+    setMallCompositionItemDiscountRate(prev.items, skuId, raw === '' ? 0 : raw)
   ));
 
   const pendingPreviewUrl = useMemo(
@@ -508,9 +545,29 @@ function AdminShopProductEditorPage({ isNew }) {
   const validityInvalid = Boolean(validation.errors.validityMonths);
   const sessionMinutesInvalid = Boolean(validation.errors.sessionMinutes);
 
+  const eventDiscountType = normalizeShopEventDiscountType(eventPriceForm.discountType);
+  const eventIsFixed = eventDiscountType === SHOP_EVENT_DISCOUNT_TYPE.FIXED;
+  const eventValueField = eventIsFixed ? 'eventPriceMinor' : 'discountValue';
+  const eventValueInput = eventPriceForm[eventValueField];
+  const eventPricePreview = validateShopEventPrice({
+    discountType: eventDiscountType,
+    eventPriceMinor: parseAdminShopIntegerInput(eventPriceForm.eventPriceMinor),
+    discountValue: parseAdminShopIntegerInput(eventPriceForm.discountValue)
+  }, validation.price);
+  const eventValueLabel = {
+    [SHOP_EVENT_DISCOUNT_TYPE.FIXED]: ADMIN_SHOP_PRODUCT_EDITOR_COPY.EVENT_PRICE,
+    [SHOP_EVENT_DISCOUNT_TYPE.RATE]: ADMIN_SHOP_PRODUCT_EDITOR_COPY.EVENT_DISCOUNT_RATE,
+    [SHOP_EVENT_DISCOUNT_TYPE.AMOUNT]: ADMIN_SHOP_PRODUCT_EDITOR_COPY.EVENT_DISCOUNT_AMOUNT
+  }[eventDiscountType] || ADMIN_SHOP_PRODUCT_EDITOR_COPY.EVENT_PRICE;
+  const eventValueHint = {
+    [SHOP_EVENT_DISCOUNT_TYPE.FIXED]: ADMIN_SHOP_PRODUCT_EDITOR_COPY.EVENT_PRICE_HINT,
+    [SHOP_EVENT_DISCOUNT_TYPE.RATE]: ADMIN_SHOP_PRODUCT_EDITOR_COPY.EVENT_DISCOUNT_RATE_HINT,
+    [SHOP_EVENT_DISCOUNT_TYPE.AMOUNT]: ADMIN_SHOP_PRODUCT_EDITOR_COPY.EVENT_DISCOUNT_AMOUNT_HINT
+  }[eventDiscountType] || ADMIN_SHOP_PRODUCT_EDITOR_COPY.EVENT_PRICE_HINT;
+
   const resetEventPriceForm = () => {
     setEditingEventPriceId(null);
-    setEventPriceForm({ eventPriceMinor: '', startDate: '', endDate: '' });
+    setEventPriceForm(EMPTY_EVENT_PRICE_FORM);
     setEventPriceError('');
   };
 
@@ -526,11 +583,7 @@ function AdminShopProductEditorPage({ isNew }) {
     setEventPriceSaving(true);
     setEventPriceError('');
     try {
-      const body = {
-        eventPriceMinor: parsed.eventPriceMinor,
-        startDate: parsed.startDate,
-        endDate: parsed.endDate
-      };
+      const body = buildAdminShopEventPriceBody(parsed);
       if (editingEventPriceId != null) {
         await updateAdminShopCatalogSkuEventPrice(skuId, editingEventPriceId, body);
       } else {
@@ -552,9 +605,13 @@ function AdminShopProductEditorPage({ isNew }) {
   };
 
   const handleEditEventPrice = (row) => {
+    const discountType = normalizeShopEventDiscountType(row?.discountType);
+    const isFixed = discountType === SHOP_EVENT_DISCOUNT_TYPE.FIXED;
     setEditingEventPriceId(row?.id ?? null);
     setEventPriceForm({
-      eventPriceMinor: row?.eventPriceMinor != null ? String(row.eventPriceMinor) : '',
+      discountType,
+      eventPriceMinor: isFixed && row?.eventPriceMinor != null ? String(row.eventPriceMinor) : '',
+      discountValue: !isFixed && row?.discountValue != null ? String(row.discountValue) : '',
       startDate: toDisplayString(row?.startDate, ''),
       endDate: toDisplayString(row?.endDate, '')
     });
@@ -590,9 +647,25 @@ function AdminShopProductEditorPage({ isNew }) {
     }
   };
   const priceText = validation.price != null ? formatShopMoney(validation.price) : '—';
-  const sessionsText = validation.sessions != null && validation.sessions >= ADMIN_SHOP_PRODUCT_SESSION_MIN
-    ? `${validation.sessions}${ADMIN_SHOP_PRODUCTS_COPY.SESSION_UNIT}`
-    : ADMIN_SHOP_PRODUCTS_COPY.SESSION_UNSET;
+  const sessionsUnset = validation.sessions == null || Boolean(validation.errors.sessions);
+  const sessionsNone = !sessionsUnset && validation.sessions === 0;
+  let sessionsText = `${validation.sessions}${ADMIN_SHOP_PRODUCTS_COPY.SESSION_UNIT}`;
+  if (sessionsUnset) {
+    sessionsText = ADMIN_SHOP_PRODUCTS_COPY.SESSION_UNSET;
+  } else if (sessionsNone) {
+    sessionsText = ADMIN_SHOP_PRODUCTS_COPY.SESSION_NONE;
+  }
+  const sessionsFlowText = sessionsNone ? sessionsText : `+${sessionsText}`;
+  let sessionsHint = ADMIN_SHOP_PRODUCT_EDITOR_COPY.SESSIONS_HINT;
+  if (validation.errors.sessions) {
+    sessionsHint = isConsultation
+      ? ADMIN_SHOP_PRODUCT_EDITOR_COPY.SESSIONS_ERROR
+      : ADMIN_SHOP_PRODUCT_EDITOR_COPY.SESSIONS_ERROR_ASSESSMENT;
+  } else if (hasComposition) {
+    sessionsHint = tEditor('sessionsHintLocked');
+  } else if (sessionsFixed) {
+    sessionsHint = ADMIN_SHOP_PRODUCT_EDITOR_COPY.SESSIONS_HINT_ASSESSMENT;
+  }
 
   return (
     <AdminCommonLayout title={title} loading={loading}>
@@ -675,6 +748,7 @@ function AdminShopProductEditorPage({ isNew }) {
                   onRecalc={handleCompositionRecalc}
                   onRemove={handleCompositionRemove}
                   onDiscountChange={handleDiscountChange}
+                  onItemDiscountChange={handleItemDiscountChange}
                   legacyLabels={legacyCompositionLabels}
                   registerHref={ADMIN_SHOP_PRODUCT_ROUTES.NEW}
                   onRegisterClick={() => navigate(ADMIN_SHOP_PRODUCT_ROUTES.NEW)}
@@ -697,7 +771,7 @@ function AdminShopProductEditorPage({ isNew }) {
                   </AdminShopNotice>
                 ) : null}
                 <div className="admin-shop-suite__grid-3">
-                  <div className={`admin-shop-suite__field${hasComposition ? ' admin-shop-suite__field--locked' : ''}`}>
+                  <div className={`admin-shop-suite__field${sessionsLocked ? ' admin-shop-suite__field--locked' : ''}`}>
                     <div className="admin-shop-suite__label-row">
                       <label className="admin-shop-suite__label" htmlFor={`${baseId}-sessions`}>
                         {ADMIN_SHOP_PRODUCT_EDITOR_COPY.SESSIONS}
@@ -711,7 +785,7 @@ function AdminShopProductEditorPage({ isNew }) {
                       ) : null}
                     </div>
                     <div className={`admin-shop-suite__stepper${sessionsInvalid || validation.errors.sessions ? ' admin-shop-suite__stepper--error' : ''}`}>
-                      {hasComposition ? null : (
+                      {sessionsLocked ? null : (
                         <button
                           type="button"
                           aria-label={ADMIN_SHOP_PRODUCT_EDITOR_COPY.SESSIONS_DEC}
@@ -726,13 +800,15 @@ function AdminShopProductEditorPage({ isNew }) {
                         inputMode="numeric"
                         value={form.sessions}
                         readOnly={hasComposition}
+                        disabled={sessionsFixed}
                         aria-readonly={hasComposition ? true : undefined}
                         aria-label={hasComposition ? tEditor('sessionsReadonlyAria') : undefined}
+                        aria-describedby={`${baseId}-sessions-hint`}
                         aria-invalid={validation.errors.sessions ? true : undefined}
                         data-testid={ADMIN_SHOP_SUITE_TEST_IDS.PRODUCT_EDITOR_SESSIONS}
                         onChange={(e) => setField('sessions', e.target.value.replace(/\D/g, ''))}
                       />
-                      {hasComposition ? null : (
+                      {sessionsLocked ? null : (
                         <button
                           type="button"
                           aria-label={ADMIN_SHOP_PRODUCT_EDITOR_COPY.SESSIONS_INC}
@@ -743,10 +819,12 @@ function AdminShopProductEditorPage({ isNew }) {
                         </button>
                       )}
                     </div>
-                    <span className={`admin-shop-suite__hint${validation.errors.sessions ? ' admin-shop-suite__hint--error' : ''}`}>
-                      {validation.errors.sessions
-                        ? ADMIN_SHOP_PRODUCT_EDITOR_COPY.SESSIONS_ERROR
-                        : (hasComposition ? tEditor('sessionsHintLocked') : ADMIN_SHOP_PRODUCT_EDITOR_COPY.SESSIONS_HINT)}
+                    <span
+                      id={`${baseId}-sessions-hint`}
+                      className={`admin-shop-suite__hint${validation.errors.sessions ? ' admin-shop-suite__hint--error' : ''}`}
+                      data-testid={ADMIN_SHOP_SUITE_TEST_IDS.PRODUCT_EDITOR_SESSIONS_HINT}
+                    >
+                      {sessionsHint}
                     </span>
                   </div>
                   <div className={`admin-shop-suite__field${hasComposition ? ' admin-shop-suite__field--locked' : ''}`}>
@@ -877,8 +955,13 @@ function AdminShopProductEditorPage({ isNew }) {
                           <div key={row.id} className="admin-shop-suite__header-actions">
                             <span className="admin-shop-suite__cell-title">
                               <SafeText>
-                                {`${formatShopMoney(row.eventPriceMinor)} · ${toDisplayString(row.startDate, '')} ~ ${toDisplayString(row.endDate, '')}`}
+                                {`${formatEventPriceRowDiscount(row)} · ${ADMIN_SHOP_PRODUCT_EDITOR_COPY.EVENT_ROW_APPLIED} ${formatShopMoney(row.eventPriceMinor)} · ${toDisplayString(row.startDate, '')} ~ ${toDisplayString(row.endDate, '')}`}
                               </SafeText>
+                              {row.applicable === false ? (
+                                <span className="admin-shop-suite__hint admin-shop-suite__hint--error">
+                                  {ADMIN_SHOP_PRODUCT_EDITOR_COPY.EVENT_ROW_NOT_APPLICABLE}
+                                </span>
+                              ) : null}
                             </span>
                             <MGButton
                               type="button"
@@ -906,24 +989,69 @@ function AdminShopProductEditorPage({ isNew }) {
                         data-testid={ADMIN_SHOP_SUITE_TEST_IDS.PRODUCT_EDITOR_EVENT_PRICE_FORM}
                       >
                         <div className="admin-shop-suite__field">
-                          <label className="admin-shop-suite__label" htmlFor={`${baseId}-event-price`}>
-                            {ADMIN_SHOP_PRODUCT_EDITOR_COPY.EVENT_PRICE}
+                          <label className="admin-shop-suite__label" htmlFor={`${baseId}-event-discount-type`}>
+                            {ADMIN_SHOP_PRODUCT_EDITOR_COPY.EVENT_DISCOUNT_TYPE}
                           </label>
-                          <input
-                            id={`${baseId}-event-price`}
-                            className="admin-shop-suite__input admin-shop-suite__num"
-                            inputMode="numeric"
-                            value={eventPriceForm.eventPriceMinor}
+                          <select
+                            id={`${baseId}-event-discount-type`}
+                            className="admin-shop-suite__select"
+                            value={eventDiscountType}
                             disabled={saving || eventPriceSaving}
                             onChange={(e) => setEventPriceForm((prev) => ({
                               ...prev,
-                              eventPriceMinor: e.target.value.replace(/\D/g, '')
+                              discountType: e.target.value,
+                              discountValue: ''
+                            }))}
+                          >
+                            {SHOP_EVENT_DISCOUNT_TYPE_ORDER.map((type) => (
+                              <option key={type} value={type}>{SHOP_EVENT_DISCOUNT_TYPE_LABEL[type]}</option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="admin-shop-suite__field">
+                          <label className="admin-shop-suite__label" htmlFor={`${baseId}-event-value`}>
+                            {eventValueLabel}
+                          </label>
+                          <input
+                            id={`${baseId}-event-value`}
+                            className="admin-shop-suite__input admin-shop-suite__num"
+                            inputMode="numeric"
+                            value={eventValueInput}
+                            disabled={saving || eventPriceSaving}
+                            onChange={(e) => setEventPriceForm((prev) => ({
+                              ...prev,
+                              [eventValueField]: e.target.value.replace(/\D/g, '')
                             }))}
                           />
-                          <span className="admin-shop-suite__hint">
-                            {ADMIN_SHOP_PRODUCT_EDITOR_COPY.EVENT_PRICE_HINT}
-                          </span>
+                          <span className="admin-shop-suite__hint">{eventValueHint}</span>
                         </div>
+                        <div className="admin-shop-suite__field" aria-live="polite">
+                          <span className="admin-shop-suite__label">
+                            {ADMIN_SHOP_PRODUCT_EDITOR_COPY.EVENT_PREVIEW_LABEL}
+                          </span>
+                          {eventValueInput === '' ? (
+                            <span className="admin-shop-suite__hint">
+                              {ADMIN_SHOP_PRODUCT_EDITOR_COPY.EVENT_PREVIEW_EMPTY}
+                            </span>
+                          ) : eventPricePreview.valid ? (
+                            <span className="admin-shop-suite__cell-title">
+                              <SafeText>
+                                {`${ADMIN_SHOP_PRODUCT_EDITOR_COPY.EVENT_PREVIEW_REGULAR} ${formatShopMoney(validation.price)} → ${ADMIN_SHOP_PRODUCT_EDITOR_COPY.EVENT_PREVIEW_APPLIED} ${formatShopMoney(eventPricePreview.eventPriceMinor)} (${formatShopEventBadge({
+                                  discountType: eventPricePreview.discountType,
+                                  discountValue: eventPricePreview.discountValue,
+                                  listPriceMinor: validation.price,
+                                  eventPriceMinor: eventPricePreview.eventPriceMinor
+                                })})`}
+                              </SafeText>
+                            </span>
+                          ) : (
+                            <span className="admin-shop-suite__hint admin-shop-suite__hint--error">
+                              <SafeText>{eventPricePreview.message}</SafeText>
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <div className="admin-shop-suite__grid-2">
                         <div className="admin-shop-suite__field">
                           <label className="admin-shop-suite__label" htmlFor={`${baseId}-event-start`}>
                             {ADMIN_SHOP_PRODUCT_EDITOR_COPY.EVENT_START}
@@ -1034,11 +1162,7 @@ function AdminShopProductEditorPage({ isNew }) {
                           type="button"
                           className="admin-shop-suite__chip-option"
                           aria-pressed={form.catalogCategory === tab.key}
-                          onClick={() => setForm((prev) => ({
-                            ...prev,
-                            catalogCategory: tab.key,
-                            fieldCode: prev.catalogCategory === tab.key ? prev.fieldCode : ''
-                          }))}
+                          onClick={() => setForm((prev) => changeAdminShopProductCategory(prev, tab.key))}
                         >
                           {tab.label}
                         </button>
@@ -1055,21 +1179,31 @@ function AdminShopProductEditorPage({ isNew }) {
                 <div className="admin-shop-suite__field">
                   <span className="admin-shop-suite__label">
                     {fieldLabel}
-                    <span className="admin-shop-suite__muted">{` · ${ADMIN_SHOP_PRODUCT_EDITOR_COPY.FIELD_MULTI_HINT}`}</span>
+                    <span className="admin-shop-suite__muted">{` · ${
+                      isConsultation
+                        ? ADMIN_SHOP_PRODUCT_EDITOR_COPY.FIELD_MULTI_HINT
+                        : ADMIN_SHOP_PRODUCT_EDITOR_COPY.FIELD_OPTIONAL_HINT
+                    }`}</span>
                   </span>
-                  <div className="admin-shop-suite__chip-group" role="group" aria-label={fieldLabel}>
-                    {fieldOptions.map((opt) => (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        className="admin-shop-suite__chip-option"
-                        aria-pressed={form.fieldCode === opt.value}
-                        onClick={() => setField('fieldCode', form.fieldCode === opt.value ? '' : opt.value)}
-                      >
-                        <SafeText>{opt.label}</SafeText>
-                      </button>
-                    ))}
-                  </div>
+                  {!isConsultation && fieldOptions.length === 0 ? (
+                    <p className="admin-shop-suite__muted">
+                      {ADMIN_SHOP_PRODUCT_EDITOR_COPY.FIELD_EMPTY_ASSESSMENT}
+                    </p>
+                  ) : (
+                    <div className="admin-shop-suite__chip-group" role="group" aria-label={fieldLabel}>
+                      {fieldOptions.map((opt) => (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          className="admin-shop-suite__chip-option"
+                          aria-pressed={form.fieldCode === opt.value}
+                          onClick={() => setField('fieldCode', form.fieldCode === opt.value ? '' : opt.value)}
+                        >
+                          <SafeText>{opt.label}</SafeText>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
                 {isConsultation ? (
                   <div className="admin-shop-suite__field">
@@ -1171,7 +1305,7 @@ function AdminShopProductEditorPage({ isNew }) {
                   {ADMIN_SHOP_PRODUCT_EDITOR_COPY.FLOW_PAY}
                   <span className="admin-shop-suite__muted">{ADMIN_SHOP_PRODUCT_EDITOR_COPY.FLOW_PAY_NOTE}</span>
                 </span>
-                <span className="admin-shop-suite__row-line-value"><SafeText>{`+${sessionsText}`}</SafeText></span>
+                <span className="admin-shop-suite__row-line-value"><SafeText>{sessionsFlowText}</SafeText></span>
               </div>
               <div className="admin-shop-suite__row-line">
                 <span className="admin-shop-suite__row-line-label">

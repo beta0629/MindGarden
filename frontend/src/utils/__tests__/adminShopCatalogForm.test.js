@@ -8,17 +8,22 @@
 import {
   ADMIN_SHOP_CONSULTANT_REQUIRED_MESSAGE,
   ADMIN_SHOP_FIELD_CODE_REQUIRED_MESSAGE,
+  ADMIN_SHOP_SKU_ASSESSMENT_SESSION_COUNT_REQUIRED_MESSAGE,
   ADMIN_SHOP_SKU_SESSION_COUNT_REQUIRED_MESSAGE
 } from '../../constants/adminShopCatalog';
 import { SHOP_CATALOG_CATEGORY } from '../../constants/clientShopConstants';
+import { SHOP_EVENT_PRICING_MESSAGE } from '../../constants/shopCatalogEventPricingConstants';
 import { SHOP_SESSION_COUNT_MIN } from '../shopSessionCount';
 import {
   buildAdminShopCatalogUpsertBody,
+  buildAdminShopEventPriceBody,
   buildAdminShopPackageContentBody,
   emptyAdminShopCatalogForm,
+  mapAdminShopCatalogRowToForm,
   mapAdminShopPackageFeeToForm,
   mapTenantConsultantSelectOptions,
   parseAdminShopEventPricePeriod,
+  parseAdminShopIntegerInput,
   resolveAdminShopFieldCodeGroup,
   shouldSyncAdminShopPackageContent,
   validateAdminShopCatalogConsultant,
@@ -46,6 +51,60 @@ describe('validateAdminShopCatalogSessionCount', () => {
     const result = validateAdminShopCatalogSessionCount({ sessionCount });
     expect(result.valid).toBe(true);
     expect(result.sessionCount).toBe(expected);
+  });
+});
+
+describe('심리 검사(ASSESSMENT) 0회기', () => {
+  const { ASSESSMENT, CONSULTATION } = SHOP_CATALOG_CATEGORY;
+
+  test('검사는 0 허용, 음수·빈 값은 검사 문구로 거절', () => {
+    expect(validateAdminShopCatalogSessionCount({ catalogCategory: ASSESSMENT, sessionCount: '0' }))
+      .toEqual({ valid: true, sessionCount: 0 });
+    expect(validateAdminShopCatalogSessionCount({ catalogCategory: 'assessment', sessionCount: '2' }))
+      .toEqual({ valid: true, sessionCount: 2 });
+    ['', '-1', '1.5', undefined].forEach((sessionCount) => {
+      const result = validateAdminShopCatalogSessionCount({ catalogCategory: ASSESSMENT, sessionCount });
+      expect(result.valid).toBe(false);
+      expect(result.message).toBe(ADMIN_SHOP_SKU_ASSESSMENT_SESSION_COUNT_REQUIRED_MESSAGE);
+    });
+  });
+
+  test('상담 0 은 1 로 올리지 않고 거절', () => {
+    const result = validateAdminShopCatalogSessionCount({ catalogCategory: CONSULTATION, sessionCount: '0' });
+    expect(result.valid).toBe(false);
+    expect(result.message).toBe(ADMIN_SHOP_SKU_SESSION_COUNT_REQUIRED_MESSAGE);
+  });
+
+  test('빈 폼 기본 회기 — 검사 0, 상담 1', () => {
+    expect(emptyAdminShopCatalogForm().sessionCount).toBe('1');
+    expect(emptyAdminShopCatalogForm(ASSESSMENT)).toMatchObject({ catalogCategory: ASSESSMENT, sessionCount: '0' });
+  });
+
+  test('행 → 폼 매핑은 0 을 올리지 않는다', () => {
+    expect(mapAdminShopCatalogRowToForm({ catalogCategory: ASSESSMENT, sessionCount: 0 }).sessionCount).toBe('0');
+    expect(mapAdminShopCatalogRowToForm({ catalogCategory: CONSULTATION, sessionCount: 0 }).sessionCount).toBe('0');
+    expect(mapAdminShopCatalogRowToForm({ catalogCategory: ASSESSMENT, sessionCount: null }).sessionCount).toBe('0');
+    expect(mapAdminShopCatalogRowToForm({ catalogCategory: CONSULTATION, sessionCount: null }).sessionCount).toBe('1');
+  });
+
+  test('검사 0회기 upsert 본문은 sessionCount 0 을 보낸다', () => {
+    const body = buildAdminShopCatalogUpsertBody({
+      ...emptyAdminShopCatalogForm(ASSESSMENT),
+      title: '종합 심리검사',
+      unitPriceMinor: '50000',
+      fieldCode: 'MMPI'
+    });
+    expect(body).toMatchObject({ catalogCategory: ASSESSMENT, sessionCount: 0, consultantId: null });
+  });
+
+  test('검사 음수 회기 upsert 는 검사 문구로 throw', () => {
+    expect(() => buildAdminShopCatalogUpsertBody({
+      ...emptyAdminShopCatalogForm(ASSESSMENT),
+      title: '검사',
+      unitPriceMinor: '1000',
+      fieldCode: 'MMPI',
+      sessionCount: '-1'
+    })).toThrow(ADMIN_SHOP_SKU_ASSESSMENT_SESSION_COUNT_REQUIRED_MESSAGE);
   });
 });
 
@@ -90,13 +149,37 @@ describe('buildAdminShopCatalogUpsertBody', () => {
     expect(body.consultantId).toBeNull();
   });
 
-  test('분야 미선택이면 throw (fail-closed)', () => {
+  test('CONSULTATION 분야 미선택이면 throw (fail-closed)', () => {
     expect(() =>
       buildAdminShopCatalogUpsertBody({
         ...baseForm(),
         fieldCode: '  '
       })
     ).toThrow(ADMIN_SHOP_FIELD_CODE_REQUIRED_MESSAGE);
+  });
+
+  test('ASSESSMENT 검사 종류 미선택이면 fieldCode null 로 본문을 만든다', () => {
+    const body = buildAdminShopCatalogUpsertBody({
+      ...emptyAdminShopCatalogForm(SHOP_CATALOG_CATEGORY.ASSESSMENT),
+      title: '종합 심리검사',
+      unitPriceMinor: '50000',
+      fieldCode: ''
+    });
+    expect(body).toMatchObject({
+      catalogCategory: SHOP_CATALOG_CATEGORY.ASSESSMENT,
+      fieldCode: null,
+      consultantId: null
+    });
+  });
+
+  test('ASSESSMENT + MMPI 는 fieldCode 를 보낸다', () => {
+    const body = buildAdminShopCatalogUpsertBody({
+      ...emptyAdminShopCatalogForm(SHOP_CATALOG_CATEGORY.ASSESSMENT),
+      title: 'MMPI',
+      unitPriceMinor: '50000',
+      fieldCode: 'MMPI'
+    });
+    expect(body.fieldCode).toBe('MMPI');
   });
 
   test.each([
@@ -115,10 +198,37 @@ describe('buildAdminShopCatalogUpsertBody', () => {
 });
 
 describe('validateAdminShopCatalogFieldCode', () => {
-  test('빈 값이면 submit 을 막는다', () => {
+  test('catalogCategory 없이 빈 값이면 CONSULTATION 취급으로 submit 을 막는다', () => {
     const result = validateAdminShopCatalogFieldCode({ fieldCode: '' });
     expect(result.valid).toBe(false);
     expect(result.message).toBe(ADMIN_SHOP_FIELD_CODE_REQUIRED_MESSAGE);
+  });
+
+  test('CONSULTATION + 빈 fieldCode 는 거부한다', () => {
+    const result = validateAdminShopCatalogFieldCode({
+      catalogCategory: SHOP_CATALOG_CATEGORY.CONSULTATION,
+      fieldCode: '  '
+    });
+    expect(result.valid).toBe(false);
+    expect(result.message).toBe(ADMIN_SHOP_FIELD_CODE_REQUIRED_MESSAGE);
+  });
+
+  test('ASSESSMENT + 빈 fieldCode 는 허용하고 null 을 반환한다', () => {
+    expect(validateAdminShopCatalogFieldCode({
+      catalogCategory: SHOP_CATALOG_CATEGORY.ASSESSMENT,
+      fieldCode: ''
+    })).toEqual({ valid: true, fieldCode: null });
+    expect(validateAdminShopCatalogFieldCode({
+      catalogCategory: SHOP_CATALOG_CATEGORY.ASSESSMENT,
+      fieldCode: null
+    })).toEqual({ valid: true, fieldCode: null });
+  });
+
+  test('ASSESSMENT + MMPI 는 trim 후 통과한다', () => {
+    expect(validateAdminShopCatalogFieldCode({
+      catalogCategory: SHOP_CATALOG_CATEGORY.ASSESSMENT,
+      fieldCode: '  MMPI  '
+    })).toEqual({ valid: true, fieldCode: 'MMPI' });
   });
 
   test('ASSESSMENT 는 검사 종류 그룹을 쓴다', () => {
@@ -172,7 +282,7 @@ describe('buildAdminShopPackageContentBody', () => {
     expect(body).not.toHaveProperty('eventEndDate');
   });
 
-  test('분야 미선택이면 throw', () => {
+  test('CONSULTATION 분야 미선택이면 throw', () => {
     expect(() =>
       buildAdminShopPackageContentBody({
         descriptionText: '안내',
@@ -181,6 +291,21 @@ describe('buildAdminShopPackageContentBody', () => {
         fieldCode: ''
       })
     ).toThrow(ADMIN_SHOP_FIELD_CODE_REQUIRED_MESSAGE);
+  });
+
+  test('ASSESSMENT 검사 종류 미선택이면 fieldCode null 로 본문을 만든다', () => {
+    const body = buildAdminShopPackageContentBody({
+      descriptionText: '검사 안내',
+      catalogVisible: false,
+      sortOrder: '0',
+      catalogCategory: SHOP_CATALOG_CATEGORY.ASSESSMENT,
+      fieldCode: ''
+    });
+    expect(body).toMatchObject({
+      catalogCategory: SHOP_CATALOG_CATEGORY.ASSESSMENT,
+      fieldCode: null,
+      consultantId: null
+    });
   });
 
   test('요금 행의 이름과 단가는 읽기 전용 폼에만 남긴다', () => {
@@ -286,6 +411,93 @@ describe('parseAdminShopEventPricePeriod', () => {
       startDate: '2026-12-31',
       endDate: '2026-11-01'
     }, 60000).valid).toBe(false);
+  });
+
+  test('discountType 미지정은 FIXED, discountValue 는 null', () => {
+    expect(parseAdminShopEventPricePeriod({
+      eventPriceMinor: '45,000',
+      startDate: '2026-11-01',
+      endDate: '2026-12-31'
+    }, 60000)).toMatchObject({
+      valid: true,
+      discountType: 'FIXED',
+      eventPriceMinor: 45000,
+      discountValue: null
+    });
+  });
+
+  test('RATE 는 정상가 기준 원 단위 버림, AMOUNT 는 정상가 - 금액', () => {
+    expect(parseAdminShopEventPricePeriod({
+      discountType: 'RATE',
+      discountValue: '25',
+      startDate: '2026-11-01',
+      endDate: '2026-12-31'
+    }, 59999)).toMatchObject({
+      valid: true,
+      discountType: 'RATE',
+      eventPriceMinor: 44999,
+      discountValue: 25
+    });
+    expect(parseAdminShopEventPricePeriod({
+      discountType: 'AMOUNT',
+      discountValue: '10,000',
+      startDate: '2026-11-01',
+      endDate: '2026-12-31'
+    }, 60000)).toMatchObject({
+      valid: true,
+      discountType: 'AMOUNT',
+      eventPriceMinor: 50000,
+      discountValue: 10000
+    });
+  });
+
+  test('잘못된 할인값은 한국어 안내로 거절', () => {
+    const period = { startDate: '2026-11-01', endDate: '2026-12-31' };
+    expect(parseAdminShopEventPricePeriod({ ...period, discountType: 'RATE', discountValue: '100' }, 60000))
+      .toMatchObject({ valid: false, message: SHOP_EVENT_PRICING_MESSAGE.RATE_INVALID });
+    expect(parseAdminShopEventPricePeriod({ ...period, discountType: 'RATE', discountValue: '12.5' }, 60000))
+      .toMatchObject({ valid: false, message: SHOP_EVENT_PRICING_MESSAGE.RATE_INVALID });
+    expect(parseAdminShopEventPricePeriod({ ...period, discountType: 'AMOUNT', discountValue: '' }, 60000))
+      .toMatchObject({ valid: false, message: SHOP_EVENT_PRICING_MESSAGE.AMOUNT_INVALID });
+    expect(parseAdminShopEventPricePeriod({ ...period, discountType: 'AMOUNT', discountValue: '60000' }, 60000))
+      .toMatchObject({ valid: false, message: SHOP_EVENT_PRICING_MESSAGE.FINAL_PRICE_INVALID });
+    expect(parseAdminShopEventPricePeriod({ ...period, discountType: 'FIXED', eventPriceMinor: '' }, 60000))
+      .toMatchObject({ valid: false, message: SHOP_EVENT_PRICING_MESSAGE.FIXED_PRICE_REQUIRED });
+    expect(parseAdminShopEventPricePeriod({ ...period, discountType: 'RATE', discountValue: '10' }, null))
+      .toMatchObject({ valid: false, message: SHOP_EVENT_PRICING_MESSAGE.REGULAR_PRICE_REQUIRED });
+  });
+});
+
+describe('buildAdminShopEventPriceBody', () => {
+  test('FIXED 만 eventPriceMinor 를 보내고 RATE·AMOUNT 는 서버 계산에 맡긴다', () => {
+    expect(buildAdminShopEventPriceBody({
+      discountType: 'FIXED',
+      eventPriceMinor: 45000,
+      discountValue: null,
+      startDate: '2026-11-01',
+      endDate: '2026-12-31'
+    })).toEqual({
+      discountType: 'FIXED',
+      eventPriceMinor: 45000,
+      discountValue: null,
+      startDate: '2026-11-01',
+      endDate: '2026-12-31'
+    });
+    expect(buildAdminShopEventPriceBody({
+      discountType: 'RATE',
+      eventPriceMinor: 45000,
+      discountValue: 25,
+      startDate: '2026-11-01',
+      endDate: '2026-12-31'
+    })).toMatchObject({ discountType: 'RATE', eventPriceMinor: null, discountValue: 25 });
+  });
+});
+
+describe('parseAdminShopIntegerInput', () => {
+  test('쉼표·공백 허용, 빈 값 null, 숫자 외 문자는 NaN', () => {
+    expect(parseAdminShopIntegerInput(' 1,200 ')).toBe(1200);
+    expect(parseAdminShopIntegerInput('')).toBeNull();
+    expect(Number.isNaN(parseAdminShopIntegerInput('-5'))).toBe(true);
   });
 });
 

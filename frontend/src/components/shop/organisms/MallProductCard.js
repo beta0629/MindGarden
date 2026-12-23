@@ -14,6 +14,7 @@ import MallSessionChip from '../atoms/MallSessionChip';
 import MallInfoRows from '../molecules/MallInfoRows';
 import MallPrice from '../molecules/MallPrice';
 import { CLIENT_MALL_COPY, CLIENT_MALL_TEST_IDS } from '../../../constants/clientMallConstants';
+import { resolveShopEventDisplay } from '../../../utils/shopCatalogEventPricing';
 import {
   buildMallCardDescription,
   formatMallSessionLabel,
@@ -34,6 +35,7 @@ import {
  */
 const MallProductCard = ({ sku, detailTo, onAdd, onBuyNow, disabled = false, addTestId, buyNowTestId }) => {
   const months = resolveValidityMonths(sku);
+  const price = resolveShopEventDisplay(sku);
   const rows = [
     { key: 'composition', label: CLIENT_MALL_COPY.ROW_COMPOSITION, value: formatMallSessionLabel(sku.sessionCount) }
   ];
@@ -49,7 +51,12 @@ const MallProductCard = ({ sku, detailTo, onAdd, onBuyNow, disabled = false, add
         </Link>
       </h3>
       <p className="client-mall-card__desc"><SafeText>{buildMallCardDescription(sku)}</SafeText></p>
-      <MallPrice amountMinor={Number(sku.unitPriceMinor) || 0} sessionCount={sku.sessionCount} />
+      <MallPrice
+        amountMinor={price.unitPriceMinor}
+        listPriceMinor={price.listPriceMinor}
+        badgeLabel={price.badgeLabel}
+        sessionCount={sku.sessionCount}
+      />
       <MallInfoRows rows={rows} className="client-mall-card__rows" />
       <div className="client-mall-card__actions">
         <MGButton
@@ -84,6 +91,10 @@ MallProductCard.propTypes = {
     title: PropTypes.string,
     descriptionText: PropTypes.string,
     unitPriceMinor: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
+    listPriceMinor: PropTypes.number,
+    eventPriceMinor: PropTypes.number,
+    eventDiscountType: PropTypes.string,
+    eventDiscountValue: PropTypes.number,
     sessionCount: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
     validityMonths: PropTypes.oneOfType([PropTypes.number, PropTypes.string])
   }).isRequired,

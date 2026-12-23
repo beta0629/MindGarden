@@ -113,9 +113,7 @@ public class ShopCatalogPackageOfferResolver {
             return unsellable(sku);
         }
         ShopCatalogPackageIdentity identity = toIdentity(row);
-        if (!identity.active() || !identity.priceReady()
-                || identity.unitPriceMinor() == null
-                || identity.sessionCount() == null) {
+        if (!isSellable(identity, sku.getCatalogCategory())) {
             return unsellable(sku);
         }
         return new ShopCatalogOffer(
@@ -154,6 +152,31 @@ public class ShopCatalogPackageOfferResolver {
         return toIdentity(row);
     }
 
+    /**
+     * 요금 식별 값이 온라인 판매 가능한지 판정한다.
+     * <p>{@code priceReady} 가 true 이면 판매 가능. extraData.category 가 없어 보수적으로(회기 1 이상)
+     * 판정된 경우에만 연결 SKU 카테고리({@code fallbackCategory})로 회기 최소값을 다시 본다.
+     * 예: 카테고리 미기재 요금 + 검사 SKU + 회기 0 → 판매 가능.</p>
+     *
+     * @param identity 요금 식별 값
+     * @param fallbackCategory extraData.category 가 없을 때 쓸 카테고리(연결 SKU·요청 값)
+     * @return 판매 가능하면 true
+     */
+    public static boolean isSellable(ShopCatalogPackageIdentity identity, String fallbackCategory) {
+        if (identity == null || !identity.active()
+                || identity.unitPriceMinor() == null
+                || identity.sessionCount() == null) {
+            return false;
+        }
+        if (identity.priceReady()) {
+            return true;
+        }
+        if (StringUtils.hasText(identity.catalogCategory()) || !StringUtils.hasText(identity.packageName())) {
+            return false;
+        }
+        return ShopSessionCountConstants.isValidSessionCount(fallbackCategory, identity.sessionCount());
+    }
+
     private static ShopCatalogOffer unsellable(ShopCatalogSku sku) {
         ShopCatalogOffer base = ShopCatalogOffer.unlinked(sku);
         return new ShopCatalogOffer(true, false, base.title(), base.unitPriceMinor(), base.sessionCount());
@@ -167,7 +190,9 @@ public class ShopCatalogPackageOfferResolver {
         Integer sessions = toSessionsOrNull(extra.get(EXTRA_SESSIONS));
         String catalogCategory = toCatalogCategoryOrNull(extra.get(EXTRA_CATEGORY));
         boolean active = Boolean.TRUE.equals(row.getIsActive());
-        boolean priceReady = active && price != null && sessions != null && StringUtils.hasText(name);
+        // 검사(ASSESSMENT)는 회기 0 도 판매 가능, 상담·미지정은 1 이상만.
+        boolean priceReady = active && price != null && StringUtils.hasText(name)
+                && ShopSessionCountConstants.isValidSessionCount(catalogCategory, sessions);
         return new ShopCatalogPackageIdentity(code, name, price, sessions, active, priceReady, catalogCategory);
     }
 
@@ -214,19 +239,18 @@ public class ShopCatalogPackageOfferResolver {
         return won;
     }
 
+    /**
+     * extraData.sessions 를 0 이상 정수로 읽는다. 0 은 유효값(검사), 음수·소수·비유한만 null.
+     */
     private static Integer toSessionsOrNull(Object value) {
         Double number = toFiniteDouble(value);
         if (number == null
-                || number < ShopSessionCountConstants.MIN_SESSION_COUNT
+                || number < ShopSessionCountConstants.MIN_ASSESSMENT_SESSION_COUNT
                 || number > Integer.MAX_VALUE
                 || number != Math.rint(number)) {
             return null;
         }
-        int sessions = number.intValue();
-        if (sessions < ShopSessionCountConstants.MIN_SESSION_COUNT) {
-            return null;
-        }
-        return sessions;
+        return number.intValue();
     }
 
     private static Double toFiniteDouble(Object value) {

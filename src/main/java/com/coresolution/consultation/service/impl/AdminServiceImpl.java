@@ -2765,7 +2765,8 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         }
         int perUnit = 0;
         Integer snapshot = line.getSessionCountSnapshot();
-        if (snapshot != null && snapshot >= ShopSessionCountConstants.MIN_SESSION_COUNT) {
+        if (snapshot != null && snapshot >= ShopSessionCountConstants.MIN_ASSESSMENT_SESSION_COUNT) {
+            // 스냅샷 0(검사) 은 SKU 현재값으로 대체하지 않고 0 grant
             perUnit = snapshot;
         } else if (line.getSku() != null
                 && line.getSku().getSessionCount() != null

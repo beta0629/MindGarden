@@ -7,6 +7,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.coresolution.consultation.constant.ShopCatalogSkuEventPriceConstants;
 import com.coresolution.consultation.dto.publicapi.PublicConsultationProductResponse;
 import com.coresolution.consultation.entity.ShopCatalogSku;
 import com.coresolution.consultation.entity.ShopCatalogSkuEventPrice;
@@ -167,6 +168,48 @@ class PublicTenantConsultationProductServiceImplTest {
         verify(shopCatalogSkuEventPriceRepository).findActiveOnDateForSkuIds(
                 eq(TENANT_ID), idsCaptor.capture(), eq(LocalDate.of(2026, 11, 11)));
         assertThat(idsCaptor.getValue()).containsExactly(FIXTURE_SKU_ID);
+    }
+
+    @Test
+    @DisplayName("RATE·AMOUNT 이벤트 — SSOT 로 정상가 기준 이벤트가 계산")
+    void rateAndAmountEvents_computedFromRegularPrice() {
+        stubActiveTenant();
+        ShopCatalogSku rateSku = baseSku("RATE-001", "율 할인", 59999L);
+        ShopCatalogSku amountSku = baseSku("AMOUNT-001", "금액 할인", 80000L);
+        amountSku.setId(100L);
+        when(shopCatalogSkuRepository.findCatalogForTenant(TENANT_ID)).thenReturn(List.of(rateSku, amountSku));
+        ShopCatalogSkuEventPrice rate = eventPrice(FIXTURE_SKU_ID, 1L,
+                LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30));
+        rate.setDiscountType(ShopCatalogSkuEventPriceConstants.DISCOUNT_TYPE_RATE);
+        rate.setDiscountValue(25L);
+        ShopCatalogSkuEventPrice amount = eventPrice(100L, 1L,
+                LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30));
+        amount.setDiscountType(ShopCatalogSkuEventPriceConstants.DISCOUNT_TYPE_AMOUNT);
+        amount.setDiscountValue(15000L);
+        when(shopCatalogSkuEventPriceRepository.findActiveOnDateForSkuIds(
+                eq(TENANT_ID), any(), eq(LocalDate.of(2026, 11, 11))))
+                .thenReturn(List.of(rate, amount));
+        service.useClock(fixedKst("2026-11-11T12:00:00Z"));
+
+        List<PublicConsultationProductResponse> items = service.listByTenantSlug(SLUG);
+
+        assertThat(items).hasSize(2);
+        assertThat(items.get(0).eventPrice()).isEqualTo(44999L);
+        assertThat(items.get(1).eventPrice()).isEqualTo(65000L);
+    }
+
+    @Test
+    @DisplayName("event-only SKU — 활성이지만 정상가 이상이 되는 이벤트는 미적용으로 보고 제외")
+    void eventOnly_invalidActiveEvent_excluded() {
+        stubActiveTenant();
+        when(shopCatalogSkuRepository.findCatalogForTenant(TENANT_ID)).thenReturn(List.of(eventOnlyFixture()));
+        when(shopCatalogSkuEventPriceRepository.findActiveOnDateForSkuIds(
+                eq(TENANT_ID), any(), eq(LocalDate.of(2026, 11, 11))))
+                .thenReturn(List.of(eventPrice(FIXTURE_SKU_ID, 60000L,
+                        LocalDate.of(2026, 11, 1), LocalDate.of(2026, 12, 31))));
+        service.useClock(fixedKst("2026-11-11T12:00:00Z"));
+
+        assertThat(service.listByTenantSlug(SLUG)).isEmpty();
     }
 
     @Test

@@ -43,8 +43,11 @@ export const ADMIN_SHOP_ORDER_SHORT_ID_SEGMENT = 4;
 /** 몰 설명 최대 글자 수 */
 export const ADMIN_SHOP_PRODUCT_DESCRIPTION_MAX = 500;
 
-/** 회기 수 최소값(저장 가능) */
+/** 회기 수 최소값(저장 가능) — 상담(CONSULTATION) */
 export const ADMIN_SHOP_PRODUCT_SESSION_MIN = 1;
+
+/** 심리 검사(ASSESSMENT) 회기 수 최소값 — 0 = 회기 없음 */
+export const ADMIN_SHOP_PRODUCT_ASSESSMENT_SESSION_MIN = 0;
 
 /** 유효기간(개월) 최소값 — 상한 없음, 비우면 기한 없음 */
 export const ADMIN_SHOP_PRODUCT_VALIDITY_MIN = 1;
@@ -332,6 +335,7 @@ export const ADMIN_SHOP_PRODUCTS_COPY = Object.freeze({
   COL_MENU: '메뉴',
   SESSION_UNIT: '회기',
   SESSION_UNSET: '회기 미설정',
+  SESSION_NONE: '회기 없음',
   CONTENT_READY: '등록됨',
   CONTENT_EDIT: '내용 등록',
   MALL_BLOCKED_HINT: '회기 수를 넣으면 켤 수 있어요',
@@ -377,6 +381,8 @@ export const ADMIN_SHOP_PRODUCT_EDITOR_COPY = Object.freeze({
   SESSIONS: '회기 수',
   SESSIONS_HINT: '결제되면 이 수만큼 회기가 부여됩니다',
   SESSIONS_ERROR: '회기 수는 1 이상이어야 저장됩니다.',
+  SESSIONS_ERROR_ASSESSMENT: '심리 검사 회기 수는 0 이상이어야 저장됩니다.',
+  SESSIONS_HINT_ASSESSMENT: '회기 없음 · 심리 검사는 결제해도 회기가 붙지 않아요',
   SESSIONS_DEC: '회기 수 줄이기',
   SESSIONS_INC: '회기 수 늘리기',
   STEP_DEC: '−',
@@ -402,6 +408,17 @@ export const ADMIN_SHOP_PRODUCT_EDITOR_COPY = Object.freeze({
   EVENT_PRICES_EMPTY: '등록된 이벤트 가격 기간이 없습니다',
   EVENT_PRICE: '이벤트 가격',
   EVENT_PRICE_HINT: '정상 가격보다 낮아야 합니다',
+  EVENT_DISCOUNT_TYPE: '할인 방식',
+  EVENT_DISCOUNT_RATE: '할인율(%)',
+  EVENT_DISCOUNT_RATE_HINT: '1~99 정수 · 원 단위 버림',
+  EVENT_DISCOUNT_AMOUNT: '할인 금액(원)',
+  EVENT_DISCOUNT_AMOUNT_HINT: '정상 가격에서 뺄 금액',
+  EVENT_PREVIEW_LABEL: '적용 미리보기',
+  EVENT_PREVIEW_EMPTY: '할인 값을 입력하면 적용 가격을 계산합니다',
+  EVENT_PREVIEW_REGULAR: '정상가',
+  EVENT_PREVIEW_APPLIED: '이벤트가',
+  EVENT_ROW_APPLIED: '적용가',
+  EVENT_ROW_NOT_APPLICABLE: '현재 정상가 기준 미적용(정상가 판매)',
   EVENT_PRICE_ERROR: '이벤트 가격은 정상 가격보다 낮아야 합니다.',
   EVENT_START: '시작일',
   EVENT_END: '종료일',
@@ -419,6 +436,8 @@ export const ADMIN_SHOP_PRODUCT_EDITOR_COPY = Object.freeze({
   NAME_ERROR: '상품명을 입력해 주세요.',
   CATEGORY: '구분',
   FIELD_MULTI_HINT: '하나 선택',
+  FIELD_OPTIONAL_HINT: '선택 사항',
+  FIELD_EMPTY_ASSESSMENT: '등록된 검사 종류가 없습니다. 선택 없이 저장할 수 있습니다.',
   CONSULTANT: '상담 선생님',
   CONSULTANT_PLACEHOLDER: '선생님 선택',
   CODE: '상품 코드',
@@ -711,6 +730,7 @@ export const ADMIN_SHOP_SUITE_TEST_IDS = Object.freeze({
   PRODUCT_EDITOR_SAVE: 'admin-shop-product-editor-save',
   PRODUCT_EDITOR_LOCKED_NOTICE: 'admin-shop-product-editor-locked-notice',
   PRODUCT_EDITOR_SESSIONS: 'admin-shop-product-editor-sessions',
+  PRODUCT_EDITOR_SESSIONS_HINT: 'admin-shop-product-editor-sessions-hint',
   REWARD_PAGE: 'admin-shop-reward-page',
   REWARD_SAVE: 'admin-shop-reward-save',
   PG_DETAIL: 'admin-shop-pg-detail',

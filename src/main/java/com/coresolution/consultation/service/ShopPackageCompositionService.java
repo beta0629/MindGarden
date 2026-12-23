@@ -16,6 +16,7 @@ import com.coresolution.consultation.entity.ShopPackageCompositionItem;
 import com.coresolution.consultation.repository.CommonCodeRepository;
 import com.coresolution.consultation.repository.ShopCatalogSkuRepository;
 import com.coresolution.consultation.repository.ShopPackageCompositionItemRepository;
+import com.coresolution.consultation.util.ShopPackageCompositionPricing;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
@@ -72,39 +73,47 @@ public class ShopPackageCompositionService {
         Map<Long, ShopCatalogSku> skus = loadSkus(tenantId, rows.stream()
                 .map(ShopPackageCompositionItem::getItemSkuId).collect(Collectors.toSet()));
         List<ShopPackageCompositionItemView> views = new ArrayList<>(rows.size());
-        long totalPrice = 0L;
-        int totalSessions = 0;
+        List<ShopPackageCompositionPricing.LineInput> pricingLines = new ArrayList<>(rows.size());
         boolean anyChanged = false;
+        int packageDiscountRate = readPackageDiscountRate(tenantId, code);
         for (ShopPackageCompositionItem row : rows) {
             ShopCatalogSku sku = skus.get(row.getItemSkuId());
             boolean available = sku != null && isSelectable(sku);
             Long current = available ? priceOf(tenantId, sku) : null;
             boolean changed = current != null && current.longValue() != row.getUnitPriceSnapshot();
             anyChanged |= changed;
-            totalPrice += row.getUnitPriceSnapshot() * row.getQuantity();
-            totalSessions += row.getSessionCountSnapshot() * row.getQuantity();
+            int itemRate = normalizeStoredDiscountRate(row.getDiscountRate());
+            pricingLines.add(new ShopPackageCompositionPricing.LineInput(
+                    row.getUnitPriceSnapshot(),
+                    row.getQuantity(),
+                    row.getSessionCountSnapshot(),
+                    itemRate));
             views.add(new ShopPackageCompositionItemView(
                     row.getId(), row.getItemSkuId(),
                     sku != null ? sku.getSkuCode() : null,
                     sku != null ? sku.getTitle() : null,
                     sku != null ? sku.getCatalogCategory() : null,
-                    row.getQuantity(), row.getSortOrder(),
+                    row.getQuantity(),
+                    itemRate,
+                    row.getSortOrder(),
                     row.getUnitPriceSnapshot(), row.getSessionCountSnapshot(),
                     current, changed, available));
         }
+        ShopPackageCompositionPricing.Totals totals =
+                ShopPackageCompositionPricing.compute(pricingLines, packageDiscountRate);
         int legacyCount = legacyItemCount(tenantId, code);
-        return new ShopPackageCompositionResponse(
-                code, views, totalPrice, totalSessions, anyChanged, legacyCount > 0, legacyCount);
+        return toResponse(code, views, totals, anyChanged, legacyCount);
     }
 
     /**
-     * 패키지 구성 저장(전체 교체). 단가·회기는 현재 몰 판매가로 복사하고, 레거시 extraData.items 는 비운다.
+     * 패키지 구성 저장(전체 교체). 단가·회기는 현재 몰 판매가로 복사하고,
+     * 공통코드 extraData 의 price·originalPrice·sessions·discountRate 를 갱신하며 레거시 items 는 비운다.
      *
      * @param tenantId 테넌트 ID
      * @param packageCode 패키지 코드
      * @param request 구성 항목
      * @return 저장 후 구성
-     * @throws IllegalArgumentException 다른 테넌트·비활성·삭제·OFFER_·자기참조·중첩·수량 오류일 때
+     * @throws IllegalArgumentException 다른 테넌트·비활성·삭제·OFFER_·자기참조·중첩·수량·할인율 오류일 때
      */
     @Transactional
     public ShopPackageCompositionResponse save(
@@ -123,30 +132,44 @@ public class ShopPackageCompositionService {
             if (line.quantity() == null || line.quantity() < ShopPackageCompositionConstants.MIN_QUANTITY) {
                 throw new IllegalArgumentException(ShopPackageCompositionConstants.MSG_QUANTITY_INVALID);
             }
+            requireDiscountRate(line.discountRate());
             if (!ids.add(line.skuId())) {
                 throw new IllegalArgumentException(ShopPackageCompositionConstants.MSG_ITEM_DUPLICATE);
             }
         }
+        int existingPackageDiscountRate = readPackageDiscountRate(tenantId, code);
         Map<Long, ShopCatalogSku> skus = loadSkus(tenantId, ids);
         Set<String> composed = composedPackageCodes(tenantId, skus.values());
         List<ShopPackageCompositionItem> toSave = new ArrayList<>(lines.size());
+        List<ShopPackageCompositionPricing.LineInput> pricingLines = new ArrayList<>(lines.size());
         int order = 0;
         for (ShopPackageCompositionSaveRequest.Item line : lines) {
             ShopCatalogSku sku = skus.get(line.skuId());
             requireAddable(code, sku, composed);
+            int itemRate = requireDiscountRate(line.discountRate());
+            long unitPrice = priceOf(tenantId, sku);
+            int sessionCount = sessionsOf(tenantId, sku);
             ShopPackageCompositionItem row = new ShopPackageCompositionItem();
             row.setTenantId(tenantId);
             row.setPackageCode(code);
             row.setItemSkuId(sku.getId());
             row.setQuantity(line.quantity());
+            row.setDiscountRate(itemRate);
             row.setSortOrder(order++);
-            row.setUnitPriceSnapshot(priceOf(tenantId, sku));
-            row.setSessionCountSnapshot(sessionsOf(tenantId, sku));
+            row.setUnitPriceSnapshot(unitPrice);
+            row.setSessionCountSnapshot(sessionCount);
             toSave.add(row);
+            pricingLines.add(new ShopPackageCompositionPricing.LineInput(
+                    unitPrice, line.quantity(), sessionCount, itemRate));
         }
+        ShopPackageCompositionPricing.Totals totals =
+                ShopPackageCompositionPricing.compute(pricingLines, existingPackageDiscountRate);
+        int discountRateToStore = totals.usesItemDiscount()
+                ? totals.derivedDiscountRate()
+                : existingPackageDiscountRate;
         compositionRepository.deleteByTenantAndPackageCode(tenantId, code);
         compositionRepository.saveAll(toSave);
-        clearLegacyItems(tenantId, code);
+        syncPackageExtraPricing(tenantId, code, totals, discountRateToStore);
         return get(tenantId, code);
     }
 
@@ -202,6 +225,29 @@ public class ShopPackageCompositionService {
         if (source != null && composed.contains(source)) {
             throw new IllegalArgumentException(ShopPackageCompositionConstants.MSG_ITEM_NESTED);
         }
+    }
+
+    /**
+     * 할인율 null → 0. 범위 밖은 거부.
+     *
+     * @param raw 요청 할인율
+     * @return 0~99
+     * @throws IllegalArgumentException 범위 밖일 때
+     */
+    static int requireDiscountRate(Integer raw) {
+        int rate = raw == null ? ShopPackageCompositionConstants.MIN_DISCOUNT_RATE : raw;
+        if (rate < ShopPackageCompositionConstants.MIN_DISCOUNT_RATE
+                || rate > ShopPackageCompositionConstants.MAX_DISCOUNT_RATE) {
+            throw new IllegalArgumentException(ShopPackageCompositionConstants.MSG_DISCOUNT_RATE_INVALID);
+        }
+        return rate;
+    }
+
+    private static int normalizeStoredDiscountRate(Integer raw) {
+        if (raw == null) {
+            return ShopPackageCompositionConstants.MIN_DISCOUNT_RATE;
+        }
+        return ShopPackageCompositionPricing.clampRate(raw);
     }
 
     /** 같은 테넌트·미삭제 SKU 만 조회한다(다른 테넌트·삭제 SKU 는 없는 것으로 본다). */
@@ -278,19 +324,83 @@ public class ShopPackageCompositionService {
         return items instanceof Collection<?> list ? list.size() : 0;
     }
 
-    private void clearLegacyItems(String tenantId, String packageCode) {
+    private int readPackageDiscountRate(String tenantId, String packageCode) {
+        Object raw = packageRow(tenantId, packageCode)
+                .map(row -> parseExtra(row.getExtraData()).get(ShopPackageCompositionConstants.EXTRA_DISCOUNT_RATE_KEY))
+                .orElse(null);
+        return parseDiscountRateValue(raw);
+    }
+
+    /**
+     * extraData.discountRate 원시값을 0~99로 정규화한다. 없거나 파싱 불가면 0.
+     *
+     * @param raw JSON 숫자·문자열
+     * @return 0~99
+     */
+    static int parseDiscountRateValue(Object raw) {
+        if (raw == null) {
+            return ShopPackageCompositionConstants.MIN_DISCOUNT_RATE;
+        }
+        int value;
+        if (raw instanceof Number number) {
+            value = number.intValue();
+        } else {
+            try {
+                value = Integer.parseInt(String.valueOf(raw).trim());
+            } catch (NumberFormatException ex) {
+                return ShopPackageCompositionConstants.MIN_DISCOUNT_RATE;
+            }
+        }
+        return ShopPackageCompositionPricing.clampRate(value);
+    }
+
+    /**
+     * 패키지 공통코드 extraData 에 판매가·정가·회기·할인율을 쓰고 레거시 items 를 제거한다.
+     *
+     * @param tenantId 테넌트
+     * @param packageCode 패키지 코드
+     * @param totals 계산 결과
+     * @param discountRateToStore 저장할 총 할인율(항목 파생 또는 레거시 유지)
+     */
+    private void syncPackageExtraPricing(
+            String tenantId,
+            String packageCode,
+            ShopPackageCompositionPricing.Totals totals,
+            int discountRateToStore) {
         packageRow(tenantId, packageCode).ifPresent(row -> {
             Map<String, Object> extra = new LinkedHashMap<>(parseExtra(row.getExtraData()));
-            if (extra.remove(ShopPackageCompositionConstants.LEGACY_EXTRA_ITEMS_KEY) == null) {
-                return;
-            }
+            extra.remove(ShopPackageCompositionConstants.LEGACY_EXTRA_ITEMS_KEY);
+            extra.put(ShopPackageCompositionConstants.EXTRA_PRICE_KEY, totals.finalPrice());
+            extra.put(ShopPackageCompositionConstants.EXTRA_ORIGINAL_PRICE_KEY, totals.listPriceTotal());
+            extra.put(ShopPackageCompositionConstants.EXTRA_SESSIONS_KEY, totals.sessions());
+            extra.put(ShopPackageCompositionConstants.EXTRA_DISCOUNT_RATE_KEY, discountRateToStore);
             try {
                 row.setExtraData(objectMapper.writeValueAsString(extra));
             } catch (Exception ex) {
-                throw new IllegalStateException(ShopPackageCompositionConstants.MSG_LEGACY_CLEAR_FAILED, ex);
+                throw new IllegalStateException(ShopPackageCompositionConstants.MSG_EXTRA_SYNC_FAILED, ex);
             }
             commonCodeRepository.save(row);
         });
+    }
+
+    private static ShopPackageCompositionResponse toResponse(
+            String code,
+            List<ShopPackageCompositionItemView> views,
+            ShopPackageCompositionPricing.Totals totals,
+            boolean anyChanged,
+            int legacyCount) {
+        return new ShopPackageCompositionResponse(
+                code,
+                views,
+                totals.listPriceTotal(),
+                totals.sessions(),
+                anyChanged,
+                legacyCount > 0,
+                legacyCount,
+                totals.listPriceTotal(),
+                totals.finalPrice(),
+                totals.derivedDiscountRate(),
+                totals.usesItemDiscount());
     }
 
     private Map<String, Object> parseExtra(String extraData) {

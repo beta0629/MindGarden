@@ -35,6 +35,7 @@ import com.coresolution.consultation.service.ShopOrderFulfillmentService;
 import com.coresolution.consultation.service.shop.ShopConsultationFulfillmentHook;
 import com.coresolution.consultation.service.shop.impl.ErpShopConsultationFulfillmentHook;
 import com.coresolution.consultation.util.MappingAssignmentStatus;
+import com.coresolution.consultation.util.ShopOrderLineDisplaySsot;
 import com.coresolution.core.context.TenantContextHolder;
 import com.coresolution.core.util.StatusCodeHelper;
 import org.springframework.stereotype.Service;
@@ -1272,6 +1273,17 @@ public class ShopOrderFulfillmentServiceImpl implements ShopOrderFulfillmentServ
                         ShopOrderFulfillmentStatus.FAILED,
                         ShopOrderFulfillmentMessages.CONSULTATION_MAPPING_MISSING_FAILED);
             }
+            if (resolveSessionsToGrant(line) < ShopSessionCountConstants.MIN_CONSULTATION_SESSION_COUNT) {
+                log.warn(
+                        "Consultation line session count below minimum; not granting:"
+                                + " tenantId={}, orderPublicId={}, skuCode={}",
+                        tenantId,
+                        order.getPublicId(),
+                        skuCode);
+                return new FulfillmentOutcome(
+                        ShopOrderFulfillmentStatus.FAILED,
+                        ShopOrderFulfillmentMessages.CONSULTATION_SESSION_COUNT_INVALID_FAILED);
+            }
             return invokeConsultationHook(tenantId, order, line, skuCode, mappingId, existingEvent);
         }
         if (ShopCatalogCategory.ASSESSMENT.equals(category)) {
@@ -1548,25 +1560,17 @@ public class ShopOrderFulfillmentServiceImpl implements ShopOrderFulfillmentServ
     }
 
     /**
-     * 라인 스냅샷 우선, 없으면 SKU.sessionCount × quantity.
+     * 라인 스냅샷(0 포함) 우선, 없으면 SKU.sessionCount × quantity.
+     * <p>스냅샷 0(검사 등)은 0 을 반환한다 — 가짜 1회기 가산 금지. 상담 가산 경로는
+     * {@link #resolveOutcome} 에서 1 미만을 FAILED 로 막는다.</p>
      *
      * @param line 주문 라인
-     * @return 매핑 가산 회기수
+     * @return 매핑 가산 회기수 (0 이상)
      */
     private static int resolveSessionsToGrant(ShopClientOrderLine line) {
-        int perUnit;
-        Integer snapshot = line.getSessionCountSnapshot();
-        if (snapshot != null && snapshot >= ShopSessionCountConstants.MIN_SESSION_COUNT) {
-            perUnit = snapshot;
-        } else if (line.getSku() != null
-                && line.getSku().getSessionCount() != null
-                && line.getSku().getSessionCount() >= ShopSessionCountConstants.MIN_SESSION_COUNT) {
-            perUnit = line.getSku().getSessionCount();
-        } else {
-            perUnit = ShopSessionCountConstants.MIN_SESSION_COUNT;
-        }
-        int quantity = line.getQuantity() != null ? line.getQuantity() : ShopSessionCountConstants.MIN_SESSION_COUNT;
-        return ShopSessionCountConstants.resolveSessionsToGrant(perUnit, quantity);
+        int perUnit = ShopOrderLineDisplaySsot.resolveSessionCountPerUnit(line);
+        int quantity = line.getQuantity() != null ? line.getQuantity() : ShopSessionCountConstants.MIN_QUANTITY;
+        return ShopSessionCountConstants.resolveSessionsToGrantAllowingZero(perUnit, quantity);
     }
 
     /**

@@ -20,6 +20,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -308,6 +309,22 @@ class AmountManagementServiceImplTest {
             assertThat(result.isConsistent()).isFalse();
             assertThat(result.getInconsistencyReason()).contains("매핑을 찾을 수 없습니다");
         }
+    }
+
+    @Test
+    @DisplayName("통합 금액 정보 — totalSessions=0(검사 단독) 이어도 0 나누기 없이 회기당 단가=결제액")
+    void integratedAmountInfo_zeroTotalSessions_noDivisionByZero() {
+        ConsultantClientMapping mapping = mappingWithPrices(30_000L, 30_000L);
+        mapping.setTotalSessions(0);
+        lenient().when(mappingRepository.findByTenantIdAndId(eq(TENANT_ID), eq(MAPPING_ID)))
+                .thenReturn(Optional.of(mapping));
+        stubTransactions(List.of(income(30_000L)));
+
+        Map<String, Object> info = service.getIntegratedAmountInfo(MAPPING_ID);
+
+        assertThat(info)
+                .containsEntry("totalSessions", 0)
+                .containsEntry("pricePerSession", 30_000L);
     }
 
     // =========================================================================

@@ -17,6 +17,7 @@ import {
   getGuestShopCartLines
 } from '../utils/guestShopCart';
 import { toDisplayString } from '../utils/safeDisplay';
+import { pickShopEventFields } from '../utils/shopCatalogEventPricing';
 import { API_CLIENT_MAPPINGS } from '../components/client/clientDashboard/constants';
 import { isApiGetNullFailure, normalizeMappingsListPayload } from '../utils/apiResponseNormalize';
 import { calculateClientSessionTotalsFromMappings } from '../utils/clientSessionTotals';
@@ -58,6 +59,7 @@ const mapCatalogRow = (row) => {
   );
   return {
     ...row,
+    ...pickShopEventFields(row),
     catalogCategory: normalizeShopCatalogCategory(row.catalogCategory),
     thumbnailUrl: thumbnailUrl || null
   };

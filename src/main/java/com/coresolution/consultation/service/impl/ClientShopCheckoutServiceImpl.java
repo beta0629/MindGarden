@@ -13,6 +13,7 @@ import com.coresolution.consultation.constant.ClientRegistrationConstants;
 import com.coresolution.consultation.constant.PaymentConstants;
 import com.coresolution.consultation.constant.ShopCatalogCategory;
 import com.coresolution.consultation.constant.ShopCatalogSkuConstants;
+import com.coresolution.consultation.constant.ShopCatalogSkuEventPriceConstants;
 import com.coresolution.consultation.constant.ShopCheckoutConstants;
 import com.coresolution.consultation.constant.ShopClientOrderStatus;
 import com.coresolution.consultation.constant.ShopLatePaymentConstants;
@@ -38,12 +39,15 @@ import com.coresolution.consultation.entity.Payment;
 import com.coresolution.consultation.entity.ShopCart;
 import com.coresolution.consultation.entity.ShopCartLine;
 import com.coresolution.consultation.entity.ShopCatalogSku;
+import com.coresolution.consultation.entity.ShopCatalogSkuEventPrice;
 import com.coresolution.consultation.entity.ShopClientOrder;
 import com.coresolution.consultation.entity.ShopClientOrderLine;
 import com.coresolution.consultation.entity.ShopOrderFulfillmentEvent;
 import com.coresolution.consultation.entity.User;
+import com.coresolution.consultation.util.ShopCatalogSkuEventPricing;
 import com.coresolution.consultation.util.ShopClientOfferSkuPolicy;
 import com.coresolution.consultation.util.ShopConsultantMappingBindUtil;
+import com.coresolution.consultation.util.ShopOrderLineDisplaySsot;
 import com.coresolution.consultation.repository.PaymentRepository;
 import com.coresolution.consultation.repository.ShopCartLineRepository;
 import com.coresolution.consultation.repository.ShopCartRepository;
@@ -57,6 +61,7 @@ import com.coresolution.consultation.service.ClientProfilePhoneVerificationServi
 import com.coresolution.consultation.service.ClientShopCatalogService;
 import com.coresolution.consultation.service.ClientShopCheckoutService;
 import com.coresolution.consultation.service.ShopCatalogPackageOfferResolver;
+import com.coresolution.consultation.service.ShopCatalogSkuEventPriceResolver;
 import com.coresolution.consultation.service.ClientShopConsultantMappingService;
 import com.coresolution.consultation.service.PaymentService;
 import com.coresolution.consultation.service.PointTenantPolicyService;
@@ -116,6 +121,7 @@ public class ClientShopCheckoutServiceImpl implements ClientShopCheckoutService 
     private final ShopNotificationHelper shopNotificationHelper;
     private final TenantPgConfigurationService tenantPgConfigurationService;
     private final ShopCatalogPackageOfferResolver shopCatalogPackageOfferResolver;
+    private final ShopCatalogSkuEventPriceResolver shopCatalogSkuEventPriceResolver;
     private final ClientShopCatalogService clientShopCatalogService;
     private final ShopOrderableSkuService shopOrderableSkuService;
     private final PortOneV2PaymentCancelService portOneV2PaymentCancelService;
@@ -144,6 +150,8 @@ public class ClientShopCheckoutServiceImpl implements ClientShopCheckoutService 
                 ? resolveBuyNowLines(tenantId, clientUserId, request.getLines())
                 : loadCartCheckoutLines(tenantId, clientUserId);
 
+        // 판매 단가는 주문 생성 시점에 확정(라인 스냅샷) — 이후 이벤트 변경은 과거 주문에 영향 없음
+        Map<Long, ShopCatalogSkuEventPrice> activeEvents = loadActiveEvents(tenantId, cartLines);
         List<PricedCartLine> pricedLines = new ArrayList<>();
         long subtotal = 0L;
         for (CheckoutLine cl : cartLines) {
@@ -151,8 +159,14 @@ public class ClientShopCheckoutServiceImpl implements ClientShopCheckoutService 
             if (!offer.sellable()) {
                 throw new IllegalArgumentException(ShopCatalogSkuConstants.PACKAGE_NOT_SELLABLE_MESSAGE);
             }
-            pricedLines.add(new PricedCartLine(cl, offer));
-            subtotal += offer.unitPriceMinor() * cl.quantity();
+            ShopCatalogSkuEventPricing.AppliedEventPrice applied = ShopCatalogSkuEventPricing.resolveApplied(
+                    activeEvent(activeEvents, cl.sku()), offer.unitPriceMinor());
+            if (!ShopCatalogSkuEventPricing.isPurchasable(cl.sku(), applied)) {
+                throw new IllegalArgumentException(ShopCatalogSkuEventPriceConstants.EVENT_ONLY_NOT_ACTIVE_MESSAGE);
+            }
+            long unitPrice = ShopCatalogSkuEventPricing.unitPriceMinor(applied, offer.unitPriceMinor());
+            pricedLines.add(new PricedCartLine(cl, offer, unitPrice));
+            subtotal += unitPrice * cl.quantity();
         }
         if (subtotal <= 0L) {
             throw new IllegalArgumentException("주문 금액이 유효하지 않습니다.");
@@ -265,7 +279,7 @@ public class ClientShopCheckoutServiceImpl implements ClientShopCheckoutService 
             CheckoutLine cl = priced.line();
             ShopCatalogSku sku = cl.sku();
             ShopCatalogOffer offer = priced.offer();
-            long lineTotal = offer.unitPriceMinor() * cl.quantity();
+            long lineTotal = priced.unitPriceMinor() * cl.quantity();
             Long lineMappingId = lineMappingIds.get(i);
             ShopClientOrderLine ol = ShopClientOrderLine.builder()
                     .clientOrder(order)
@@ -273,7 +287,7 @@ public class ClientShopCheckoutServiceImpl implements ClientShopCheckoutService 
                     .sku(sku)
                     .skuCodeSnapshot(sku.getSkuCode())
                     .titleSnapshot(offer.title())
-                    .unitPriceMinor(offer.unitPriceMinor())
+                    .unitPriceMinor(priced.unitPriceMinor())
                     .sessionCountSnapshot(offer.sessionCount())
                     .validityMonthsSnapshot(sku.getValidityMonths())
                     .quantity(cl.quantity())
@@ -1827,29 +1841,39 @@ public class ClientShopCheckoutServiceImpl implements ClientShopCheckoutService 
         return shopCatalogPackageOfferResolver.resolveLinked(tenantId, sku);
     }
 
+    private Map<Long, ShopCatalogSkuEventPrice> loadActiveEvents(String tenantId, List<CheckoutLine> lines) {
+        List<Long> skuIds = new ArrayList<>(lines.size());
+        for (CheckoutLine line : lines) {
+            if (line.sku() != null && line.sku().getId() != null) {
+                skuIds.add(line.sku().getId());
+            }
+        }
+        return shopCatalogSkuEventPriceResolver.loadActiveBySkuId(tenantId, skuIds);
+    }
+
+    private static ShopCatalogSkuEventPrice activeEvent(
+            Map<Long, ShopCatalogSkuEventPrice> activeEvents, ShopCatalogSku sku) {
+        if (activeEvents == null || sku == null || sku.getId() == null) {
+            return null;
+        }
+        return activeEvents.get(sku.getId());
+    }
+
     /** 체크아웃 입력 한 줄 — 장바구니 라인 또는 바로 구매 라인. */
     private record CheckoutLine(ShopCatalogSku sku, int quantity) {
     }
 
-    private record PricedCartLine(CheckoutLine line, ShopCatalogOffer offer) {
-    }
-
-    private static int resolveSessionCount(ShopCatalogSku sku) {
-        Integer value = sku.getSessionCount();
-        if (value == null || value < ShopSessionCountConstants.MIN_SESSION_COUNT) {
-            return ShopSessionCountConstants.MIN_SESSION_COUNT;
-        }
-        return value;
+    /**
+     * 가격 확정된 라인.
+     *
+     * @param line 입력 라인
+     * @param offer 판매 조건(정상가·상품명·회기)
+     * @param unitPriceMinor 확정 판매 단가 — 활성·유효 이벤트가 또는 정상가
+     */
+    private record PricedCartLine(CheckoutLine line, ShopCatalogOffer offer, long unitPriceMinor) {
     }
 
     private static int resolveOrderLineSessionCount(ShopClientOrderLine line) {
-        Integer snapshot = line.getSessionCountSnapshot();
-        if (snapshot != null && snapshot >= ShopSessionCountConstants.MIN_SESSION_COUNT) {
-            return snapshot;
-        }
-        if (line.getSku() != null) {
-            return resolveSessionCount(line.getSku());
-        }
-        return ShopSessionCountConstants.MIN_SESSION_COUNT;
+        return ShopOrderLineDisplaySsot.resolveSessionCountPerUnit(line);
     }
 }

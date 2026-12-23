@@ -30,15 +30,20 @@ describe('adminShopCompositionService', () => {
     expect(StandardizedApi.get).toHaveBeenCalledWith(ADMIN_SHOP_API.COMPOSITION_CANDIDATES, {});
   });
 
-  test('저장은 PUT /package-compositions/{packageCode} 에 {items:[{skuId,quantity}]}', async() => {
+  test('저장은 PUT /package-compositions/{packageCode} 에 {items:[{skuId,quantity,discountRate}]}', async() => {
     StandardizedApi.put.mockResolvedValue({ data: { packageCode: 'PKG_A', items: [] } });
     await savePackageComposition('PKG_A', [
-      { skuId: 1, label: 'A', unitPrice: 100, quantity: 2 },
+      { skuId: 1, label: 'A', unitPrice: 100, quantity: 2, discountRate: 10 },
       { skuId: 2, label: 'B', unitPrice: 50, quantity: 0 }
     ]);
     expect(StandardizedApi.put).toHaveBeenCalledWith(
       '/api/v1/admin/shop/package-compositions/PKG_A',
-      { items: [{ skuId: 1, quantity: 2 }, { skuId: 2, quantity: 1 }] }
+      {
+        items: [
+          { skuId: 1, quantity: 2, discountRate: 10 },
+          { skuId: 2, quantity: 1, discountRate: 0 }
+        ]
+      }
     );
   });
 

@@ -29,6 +29,7 @@ import com.coresolution.consultation.service.AdminShopOrderLedgerService;
 import com.coresolution.consultation.service.shop.ShopOrderExpiryCalculator;
 import com.coresolution.consultation.util.PersonalDataEncryptionUtil;
 import com.coresolution.consultation.util.PaymentSourceResolver;
+import com.coresolution.consultation.util.ShopOrderLineDisplaySsot;
 import com.coresolution.core.util.PaginationUtils;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -425,11 +426,11 @@ public class AdminShopOrderLedgerServiceImpl implements AdminShopOrderLedgerServ
         }
         int total = 0;
         for (ShopClientOrderLine line : lines) {
-            Integer snapshot = line.getSessionCountSnapshot();
-            int sessions = snapshot != null && snapshot >= ShopSessionCountConstants.MIN_SESSION_COUNT
-                    ? snapshot
-                    : ShopSessionCountConstants.MIN_SESSION_COUNT;
-            int qty = line.getQuantity() != null && line.getQuantity() > 0 ? line.getQuantity() : 1;
+            // 검사 라인 스냅샷 0 은 0 으로 합산 (1 로 부풀리지 않음)
+            int sessions = ShopOrderLineDisplaySsot.resolveSessionCountPerUnit(line);
+            int qty = line.getQuantity() != null && line.getQuantity() >= ShopSessionCountConstants.MIN_QUANTITY
+                    ? line.getQuantity()
+                    : ShopSessionCountConstants.MIN_QUANTITY;
             total += sessions * qty;
         }
         return total;

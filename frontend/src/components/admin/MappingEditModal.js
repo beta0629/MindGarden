@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Package2, DollarSign, Calendar, AlertCircle, User, CalendarDays } from 'lucide-react';
 import notificationManager from '../../utils/notification';
 import csrfTokenManager from '../../utils/csrfTokenManager';
@@ -10,6 +10,9 @@ import {
   validateTotalSessionsAgainstUsed
 } from '../../utils/mappingSessionCountInvariant';
 import PackageOptionCard from './mapping-management/PackageOptionCard';
+import PackageScrollArea from './mapping-management/PackageScrollArea';
+import PackageSearchField from './mapping-management/PackageSearchField';
+import { filterPackagesByName } from './mapping-management/packageSearch';
 import './MappingEditModal.css';
 import { useTranslation } from 'react-i18next';
 
@@ -32,6 +35,7 @@ const formatPrice = (price) =>
  */
 const MappingEditModal = ({ isOpen, onClose, mapping, onSuccess }) => {
   const { t } = useTranslation();
+  const { t: tAdmin } = useTranslation('admin');
   const [formData, setFormData] = useState({
     packageName: '',
     packagePrice: '',
@@ -42,6 +46,14 @@ const MappingEditModal = ({ isOpen, onClose, mapping, onSuccess }) => {
   const [packageOptions, setPackageOptions] = useState([]);
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState({});
+  const [searchQuery, setSearchQuery] = useState('');
+  const packageSectionRef = useRef(null);
+
+  useEffect(() => {
+    if (!isOpen) {
+      setSearchQuery('');
+    }
+  }, [isOpen]);
 
   const formatDate = (dateString) => {
     if (!dateString) return '-';
@@ -71,7 +83,7 @@ const MappingEditModal = ({ isOpen, onClose, mapping, onSuccess }) => {
     if (!statusKey) {
       return pkgLabel;
     }
-    return `${pkgLabel}, ${t(statusKey)}`;
+    return `${pkgLabel}, ${tAdmin(statusKey)}`;
   };
 
   // 매칭 데이터가 변경될 때 폼 초기화
@@ -242,6 +254,7 @@ const MappingEditModal = ({ isOpen, onClose, mapping, onSuccess }) => {
       setCurrentPackageIds([]);
       setSelectedPackageIds([]);
       setErrors({});
+      setSearchQuery('');
       onClose();
     }
   };
@@ -264,6 +277,9 @@ const MappingEditModal = ({ isOpen, onClose, mapping, onSuccess }) => {
   if (!isOpen || !mapping) {
     return null;
   }
+
+  const filteredPackageOptions = filterPackagesByName(packageOptions, searchQuery);
+  const isSearchEmpty = packageOptions.length > 0 && filteredPackageOptions.length === 0;
 
   return (
     <UnifiedModal
@@ -294,7 +310,15 @@ const MappingEditModal = ({ isOpen, onClose, mapping, onSuccess }) => {
         </>
       }
     >
-        <div className="mg-v2-modal-body">
+      <div className="mg-v2-modal-body mg-v2-mapping-edit-modal mg-v2-package-picker">
+        <PackageSearchField
+          value={searchQuery}
+          onChange={setSearchQuery}
+          placeholder={tAdmin('mapping.pendingPackage.modal.searchPlaceholder')}
+          clearLabel={tAdmin('mapping.pendingPackage.modal.searchClear')}
+          clearAriaLabel={tAdmin('mapping.pendingPackage.modal.searchClearAria')}
+        />
+        <PackageScrollArea anchorRef={packageSectionRef} revealKey={searchQuery.trim()}>
           {/* 현재 매칭 정보 섹션 - B0KlA 카드, 섹션 제목, 악센트 바 */}
           <section className="mg-v2-ad-b0kla__card mg-v2-mapping-edit-modal__section">
             <h3 className="mg-v2-ad-b0kla__section-title">
@@ -353,13 +377,18 @@ const MappingEditModal = ({ isOpen, onClose, mapping, onSuccess }) => {
 
           <form onSubmit={handleSubmit}>
             {/* 패키지 선택 - 카드형, 선택 시 좌측 악센트 */}
-            <section className="mg-v2-ad-b0kla__card mg-v2-mapping-edit-modal__section">
+            <section ref={packageSectionRef} className="mg-v2-ad-b0kla__card mg-v2-mapping-edit-modal__section">
               <h3 className="mg-v2-ad-b0kla__section-title">
               <Package2 size={18} className="mg-v2-mapping-edit-modal__section-title-icon" />
               패키지 변경
             </h3>
+              {isSearchEmpty && (
+                <p className="mg-v2-form-help" role="status">
+                  {tAdmin('mapping.pendingPackage.modal.searchEmpty')}
+                </p>
+              )}
               <div className="mg-v2-mapping-edit-modal__package-grid">
-                {packageOptions.map(pkg => {
+                {filteredPackageOptions.map(pkg => {
                   const isCurrent = currentPackageIds.includes(pkg.value);
                   const isSelected = selectedPackageIds.includes(pkg.value);
                   return (
@@ -370,8 +399,8 @@ const MappingEditModal = ({ isOpen, onClose, mapping, onSuccess }) => {
                       meta={`${formatSessions(pkg.sessions)} · ${formatPrice(pkg.price)}`}
                       isCurrent={isCurrent}
                       isSelected={isSelected}
-                      badgeCurrentLabel={t('mapping.pendingPackage.modal.badgeCurrent')}
-                      badgePendingChangeLabel={t('mapping.pendingPackage.modal.badgePendingChange')}
+                      badgeCurrentLabel={tAdmin('mapping.pendingPackage.modal.badgeCurrent')}
+                      badgePendingChangeLabel={tAdmin('mapping.pendingPackage.modal.badgePendingChange')}
                       ariaLabel={buildPackageAriaLabel(pkg.label, isCurrent, isSelected)}
                       onClick={() => handlePackageSelect(pkg)}
                       disabled={loading}
@@ -429,7 +458,8 @@ const MappingEditModal = ({ isOpen, onClose, mapping, onSuccess }) => {
               </div>
             </div>
           </form>
-        </div>
+        </PackageScrollArea>
+      </div>
     </UnifiedModal>
   );
 };

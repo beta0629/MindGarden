@@ -1,5 +1,5 @@
 /**
- * PendingPackageEditModal — 현재 vs 선택 vs 변경예정 칩 구분 · 레이아웃 회귀
+ * PendingPackageEditModal — 현재 vs 선택 vs 변경예정 칩 구분 · 패키지명 검색 · 단일 스크롤 레이아웃 회귀
  *
  * @author CoreSolution
  * @since 2026-09-04
@@ -11,8 +11,15 @@ import fs from 'fs';
 import path from 'path';
 
 jest.mock('react-i18next', () => {
+  const adminKo = require('../../../../locales/ko/admin.json');
+  const searchKo = Object.fromEntries(
+    Object.entries(adminKo.mapping.pendingPackage.modal)
+      .filter(([leaf]) => leaf.startsWith('search'))
+      .map(([leaf, text]) => [`mapping.pendingPackage.modal.${leaf}`, text])
+  );
   const stableT = (key, fallback) => {
     const ko = {
+      ...searchKo,
       'mapping.pendingPackage.modal.badgeCurrent': '현재',
       'mapping.pendingPackage.modal.badgePendingChange': '변경예정',
       'mapping.pendingPackage.modal.ariaStatusCurrent': '현재',
@@ -54,6 +61,27 @@ const PACKAGE_CODES_FIXTURE = [
     koreanName: '단회기',
     extraData: JSON.stringify({ sessions: 1, price: 50000 }),
     sortOrder: 2
+  },
+  {
+    codeValue: 'COUPLE_PKG',
+    codeLabel: '부부상담 5회',
+    koreanName: '부부상담 5회',
+    extraData: JSON.stringify({ sessions: 5, price: 400000 }),
+    sortOrder: 3
+  },
+  {
+    codeValue: 'EN_PKG',
+    codeLabel: 'Premium Care',
+    koreanName: 'Premium Care',
+    extraData: JSON.stringify({ sessions: 8, price: 640000 }),
+    sortOrder: 4
+  },
+  {
+    codeValue: 'NEW_PKG',
+    codeLabel: '신규 심리검사 패키지',
+    koreanName: '신규 심리검사 패키지',
+    extraData: JSON.stringify({ sessions: 2, price: 120000 }),
+    sortOrder: 99
   }
 ];
 
@@ -128,6 +156,7 @@ jest.mock('../../../common/SafeText', () => ({
 
 import PendingPackageEditModal from '../PendingPackageEditModal';
 import { getTenantCodes } from '../../../../utils/commonCodeApi';
+import StandardizedApi from '../../../../utils/standardizedApi';
 
 describe('PendingPackageEditModal — 패키지 선택 현재/선택 구분', () => {
   const mappingFixture = {
@@ -289,6 +318,154 @@ describe('PendingPackageEditModal — 패키지 선택 현재/선택 구분', ()
     expect(labelEl).toBeTruthy();
     expect(metaEl).toBeTruthy();
     expect(labelEl.textContent).toBe(LONG_LABEL);
+  });
+
+  const renderModal = async (props = {}) => {
+    const view = render(
+      <PendingPackageEditModal
+        isOpen={true}
+        onClose={jest.fn()}
+        mapping={mappingFixture}
+        onSuccess={jest.fn()}
+        {...props}
+      />
+    );
+    await findCardByLabel(LONG_LABEL);
+    return view;
+  };
+
+  const getSearchInput = () => screen.getByRole('searchbox', { name: '패키지명 검색' });
+
+  const typeSearch = (value) => fireEvent.change(getSearchInput(), { target: { value } });
+
+  const getCards = () => Array.from(document.querySelectorAll('button.mg-v2-package-option-card'));
+
+  const getCardIds = () => getCards().map((el) => el.getAttribute('data-package-id'));
+
+  const getCardById = (id) => document.querySelector(`[data-package-id="${id}"]`);
+
+  test('검색: trim·대소문자를 무시하고 패키지명으로 거른다', async() => {
+    await renderModal();
+    expect(getCards()).toHaveLength(PACKAGE_CODES_FIXTURE.length);
+    expect(getSearchInput()).toHaveAttribute('placeholder', '패키지명 검색');
+
+    typeSearch('  상담 ');
+    expect(getCardIds()).toEqual(['LONG_LABEL_PKG', 'COUPLE_PKG']);
+
+    typeSearch('premium CARE');
+    expect(getCardIds()).toEqual(['EN_PKG']);
+  });
+
+  test('초기화 버튼은 입력값이 있을 때만 보이고 전체 목록을 복원한다', async() => {
+    await renderModal();
+    expect(screen.queryByRole('button', { name: '검색어 초기화' })).toBeNull();
+
+    typeSearch('부부');
+    expect(getCards()).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole('button', { name: '검색어 초기화' }));
+    expect(getSearchInput()).toHaveValue('');
+    expect(getCards()).toHaveLength(PACKAGE_CODES_FIXTURE.length);
+    expect(screen.queryByRole('button', { name: '검색어 초기화' })).toBeNull();
+  });
+
+  test('검색 결과가 없으면 안내 문구를 표시한다', async() => {
+    await renderModal();
+
+    typeSearch('없는패키지');
+    expect(screen.getByText('일치하는 패키지가 없습니다.')).toBeTruthy();
+    expect(getCards()).toHaveLength(0);
+
+    typeSearch('');
+    expect(screen.queryByText('일치하는 패키지가 없습니다.')).toBeNull();
+  });
+
+  test('검색·초기화해도 선택·현재 상태와 저장 값이 유지된다', async() => {
+    StandardizedApi.post.mockResolvedValue({});
+    await renderModal();
+
+    typeSearch('신규');
+    fireEvent.click(getCardById('NEW_PKG'));
+    expect(getCardById('NEW_PKG')).toHaveAttribute('aria-pressed', 'true');
+
+    typeSearch('부부');
+    expect(getCardById('NEW_PKG')).toBeNull();
+    fireEvent.click(getCardById('COUPLE_PKG'));
+
+    typeSearch('');
+    expect(getCardById('NEW_PKG')).toHaveAttribute('aria-pressed', 'true');
+    expect(getCardById('COUPLE_PKG')).toHaveAttribute('aria-pressed', 'true');
+    expect(getCardById('SHORT_PKG')).toHaveAttribute('aria-pressed', 'true');
+    expect(getCardById('SHORT_PKG')).toHaveAttribute('data-package-current', 'true');
+
+    typeSearch('없는패키지');
+    fireEvent.click(screen.getByText('mapping.pendingPackage.modal.submit'));
+
+    await waitFor(() => expect(StandardizedApi.post).toHaveBeenCalled());
+    expect(StandardizedApi.post.mock.calls[0][1]).toMatchObject({
+      packagePrice: 570000,
+      totalSessions: 8
+    });
+  });
+
+  test('모달을 닫으면 검색어가 초기화된다', async() => {
+    const onClose = jest.fn();
+    const view = await renderModal({ onClose });
+    typeSearch('부부');
+
+    fireEvent.click(screen.getByText('mapping.pendingPackage.modal.cancel'));
+    expect(onClose).toHaveBeenCalled();
+    expect(getSearchInput()).toHaveValue('');
+
+    typeSearch('부부');
+    const modalProps = { onClose, mapping: mappingFixture, onSuccess: jest.fn() };
+    view.rerender(<PendingPackageEditModal {...modalProps} isOpen={false} />);
+    view.rerender(<PendingPackageEditModal {...modalProps} isOpen={true} />);
+    await findCardByLabel(LONG_LABEL);
+    expect(getSearchInput()).toHaveValue('');
+  });
+
+  test('스크롤 구조: 검색창은 스크롤 영역 밖, 패키지 그리드는 단일 스크롤 영역 안', async() => {
+    await renderModal();
+
+    const body = document.querySelector('.mg-v2-modal-body');
+    expect(body).toHaveClass('mg-v2-pending-package-edit', 'mg-v2-package-picker');
+
+    const viewports = document.querySelectorAll('.mg-v2-package-scroll__viewport');
+    expect(viewports).toHaveLength(1);
+    expect(viewports[0].contains(getSearchInput())).toBe(false);
+    getCards().forEach((card) => expect(viewports[0].contains(card)).toBe(true));
+  });
+
+  test('아래에 내용이 더 있을 때만 하단 overflow 표시 클래스를 붙인다', async() => {
+    await renderModal();
+    const viewport = document.querySelector('.mg-v2-package-scroll__viewport');
+    const wrapper = viewport.parentElement;
+    expect(wrapper).not.toHaveClass('mg-v2-package-scroll--more');
+
+    Object.defineProperty(viewport, 'scrollHeight', { configurable: true, value: 1000 });
+    Object.defineProperty(viewport, 'clientHeight', { configurable: true, value: 300 });
+    fireEvent.scroll(viewport, { target: { scrollTop: 0 } });
+    expect(wrapper).toHaveClass('mg-v2-package-scroll--more');
+
+    fireEvent.scroll(viewport, { target: { scrollTop: 700 } });
+    expect(wrapper).not.toHaveClass('mg-v2-package-scroll--more');
+  });
+
+  test('PackagePicker CSS: 스코프 한정 단일 스크롤·토큰만 사용', () => {
+    const cssPath = path.resolve(__dirname, '../PackagePicker.css');
+    const css = fs.readFileSync(cssPath, 'utf8');
+
+    expect(css).toMatch(
+      /\.mg-modal__body:has\(> \.mg-v2-package-picker\)\s*\{[^}]*overflow:\s*hidden/s
+    );
+    expect(css).toMatch(
+      /\.mg-v2-modal-body\.mg-v2-package-picker\s*\{[^}]*max-height:\s*none;[^}]*overflow:\s*hidden/s
+    );
+    expect(css).toMatch(/\.mg-v2-package-scroll__viewport\s*\{[^}]*overflow-y:\s*auto/s);
+    expect(css).not.toMatch(/^\s*\.mg-modal__body|^\s*\.mg-v2-modal-body/m);
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(css).not.toMatch(/rgba?\(/);
   });
 
   test('PackageOptionCard CSS: pending-change warning·solid current+selected·padding·hex 없음', () => {

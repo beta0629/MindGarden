@@ -1,5 +1,5 @@
 /**
- * MappingEditModal — 회기 0 검증 가드 회귀 테스트.
+ * MappingEditModal — 회기 0 검증 가드 · 패키지명 검색 · 단일 스크롤 회귀 테스트.
  *
  * @author MindGarden
  * @since 2026-07-13
@@ -9,10 +9,17 @@ import React from 'react';
 import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
 
 jest.mock('react-i18next', () => {
-  const stableT = (key, fallback) => (typeof fallback === 'string' ? fallback : key);
+  const adminKo = require('../../../locales/ko/admin.json');
+  const passthroughT = (key, fallback) => (typeof fallback === 'string' ? fallback : key);
+  const adminT = (key, fallback) => {
+    const text = key.split('.').reduce((node, part) => node?.[part], adminKo);
+    return typeof text === 'string' ? text : passthroughT(key, fallback);
+  };
+  const byNamespace = { admin: { t: adminT } };
+  const defaultValue = { t: passthroughT };
   return {
     __esModule: true,
-    useTranslation: () => ({ t: stableT }),
+    useTranslation: (ns) => byNamespace[ns] || defaultValue,
     initReactI18next: { type: '3rdParty', init: jest.fn() }
   };
 });
@@ -44,14 +51,7 @@ jest.mock('../../../utils/csrfTokenManager', () => ({
 
 jest.mock('../../../utils/commonCodeApi', () => ({
   __esModule: true,
-  getTenantCodes: jest.fn().mockResolvedValue([
-    {
-      codeValue: 'PSYCH_TEST',
-      codeLabel: '심리검사',
-      koreanName: '심리검사',
-      extraData: JSON.stringify({ sessions: 0, price: 50000 })
-    }
-  ])
+  getTenantCodes: jest.fn()
 }));
 
 jest.mock('../../common/modals/UnifiedModal', () => ({
@@ -68,8 +68,18 @@ jest.mock('../../common/modals/UnifiedModal', () => ({
 
 jest.mock('../../common/MGButton', () => ({
   __esModule: true,
-  default: ({ children, onClick, disabled, type = 'button', className, loading }) => (
-    <button type={type} onClick={onClick} disabled={disabled || loading} className={className}>
+  default: ({
+    children,
+    onClick,
+    disabled,
+    type = 'button',
+    className,
+    loading,
+    variant,
+    preventDoubleClick,
+    ...rest
+  }) => (
+    <button type={type} onClick={onClick} disabled={disabled || loading} className={className} {...rest}>
       {children}
     </button>
   )
@@ -95,21 +105,38 @@ jest.mock('../../erp/common/erpMgButtonProps', () => ({
 }));
 
 import csrfTokenManager from '../../../utils/csrfTokenManager';
+import { getTenantCodes } from '../../../utils/commonCodeApi';
 import MappingEditModal from '../MappingEditModal';
 
-describe('MappingEditModal — 회기 0 검증', () => {
-  const mappingFixture = {
-    id: 42,
-    packageName: '심리검사',
-    packagePrice: 50000,
-    totalSessions: 0,
-    consultantName: '상담사A',
-    clientName: '내담자A',
-    status: 'ACTIVE'
-  };
+const buildPackageCode = (codeValue, label, sessions, price, sortOrder) => ({
+  codeValue,
+  codeLabel: label,
+  koreanName: label,
+  extraData: JSON.stringify({ sessions, price }),
+  sortOrder
+});
 
+const PACKAGE_CODES_FIXTURE = [
+  buildPackageCode('PSYCH_TEST', '심리검사', 0, 50000, 1),
+  buildPackageCode('COUPLE_PKG', '부부상담 5회', 5, 400000, 2),
+  buildPackageCode('EN_PKG', 'Premium Care', 8, 640000, 3),
+  buildPackageCode('NEW_PKG', '신규 종합검사 패키지', 2, 120000, 99)
+];
+
+const mappingFixture = {
+  id: 42,
+  packageName: '심리검사',
+  packagePrice: 50000,
+  totalSessions: 0,
+  consultantName: '상담사A',
+  clientName: '내담자A',
+  status: 'ACTIVE'
+};
+
+describe('MappingEditModal — 회기 0 검증', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    getTenantCodes.mockResolvedValue(PACKAGE_CODES_FIXTURE);
     sessionStorage.setItem('tenantId', 'test-tenant');
     localStorage.setItem('tenantId', 'test-tenant');
     global.fetch = jest.fn().mockResolvedValue({
@@ -166,5 +193,94 @@ describe('MappingEditModal — 회기 0 검증', () => {
     expect(body.totalSessions).toBe(0);
     expect(body.packagePrice).toBe(50000);
     expect(onSuccess).toHaveBeenCalled();
+  });
+});
+
+describe('MappingEditModal — 패키지명 검색·단일 스크롤', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    getTenantCodes.mockResolvedValue(PACKAGE_CODES_FIXTURE);
+  });
+
+  const getCards = () => Array.from(document.querySelectorAll('button.mg-v2-package-option-card'));
+
+  const getCardById = (id) => document.querySelector(`[data-package-id="${id}"]`);
+
+  const getSearchInput = () => screen.getByRole('searchbox', { name: '패키지명 검색' });
+
+  const typeSearch = (value) => fireEvent.change(getSearchInput(), { target: { value } });
+
+  const renderModal = async (props = {}) => {
+    const view = render(
+      <MappingEditModal
+        isOpen={true}
+        onClose={jest.fn()}
+        mapping={mappingFixture}
+        onSuccess={jest.fn()}
+        {...props}
+      />
+    );
+    await waitFor(() => expect(getCardById('PSYCH_TEST')).toHaveAttribute('aria-pressed', 'true'));
+    return view;
+  };
+
+  test('검색·초기화: 필터링 후 전체 목록을 복원한다', async() => {
+    await renderModal();
+    expect(getCards()).toHaveLength(PACKAGE_CODES_FIXTURE.length);
+
+    typeSearch('  PREMIUM ');
+    expect(getCards()).toHaveLength(1);
+    expect(getCardById('EN_PKG')).not.toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '검색어 초기화' }));
+    expect(getSearchInput()).toHaveValue('');
+    expect(getCards()).toHaveLength(PACKAGE_CODES_FIXTURE.length);
+  });
+
+  test('빈 결과 안내 문구를 표시한다', async() => {
+    await renderModal();
+
+    typeSearch('없는패키지');
+    expect(screen.getByText('일치하는 패키지가 없습니다.')).toBeTruthy();
+    expect(getCards()).toHaveLength(0);
+  });
+
+  test('검색 중 선택해도 선택·현재 상태가 유지되고 배지가 한국어로 표시된다', async() => {
+    await renderModal();
+
+    typeSearch('신규');
+    fireEvent.click(getCardById('NEW_PKG'));
+    typeSearch('부부');
+    expect(getCardById('NEW_PKG')).toBeNull();
+    typeSearch('');
+
+    expect(getCardById('NEW_PKG')).toHaveAttribute('aria-pressed', 'true');
+    expect(getCardById('NEW_PKG').textContent).toContain('변경예정');
+    expect(getCardById('PSYCH_TEST')).toHaveAttribute('aria-pressed', 'true');
+    expect(getCardById('PSYCH_TEST')).toHaveAttribute('data-package-current', 'true');
+    expect(getCardById('PSYCH_TEST').textContent).toContain('현재');
+  });
+
+  test('모달을 닫으면 검색어가 초기화된다', async() => {
+    const onClose = jest.fn();
+    await renderModal({ onClose });
+    typeSearch('부부');
+
+    fireEvent.click(screen.getByText('admin.actions.cancel'));
+
+    expect(onClose).toHaveBeenCalled();
+    expect(getSearchInput()).toHaveValue('');
+  });
+
+  test('스크롤 구조: 검색창은 스크롤 영역 밖, 패키지 그리드는 단일 스크롤 영역 안', async() => {
+    await renderModal();
+
+    const body = document.querySelector('.mg-v2-modal-body');
+    expect(body).toHaveClass('mg-v2-mapping-edit-modal', 'mg-v2-package-picker');
+
+    const viewports = document.querySelectorAll('.mg-v2-package-scroll__viewport');
+    expect(viewports).toHaveLength(1);
+    expect(viewports[0].contains(getSearchInput())).toBe(false);
+    getCards().forEach((card) => expect(viewports[0].contains(card)).toBe(true));
   });
 });

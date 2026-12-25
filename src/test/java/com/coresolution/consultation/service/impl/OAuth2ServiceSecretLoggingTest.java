@@ -142,6 +142,16 @@ class OAuth2ServiceSecretLoggingTest {
         Class<?>[] paramTypes = type.getConstructors()[0].getParameterTypes();
         Object[] args = new Object[paramTypes.length];
         args[0] = restTemplate;
+        for (int i = 1; i < paramTypes.length; i++) {
+            if (paramTypes[i] == com.coresolution.core.service.social.SocialOAuthCredentialResolver.class) {
+                com.coresolution.core.service.social.SocialOAuthCredentialResolver resolver =
+                        mock(com.coresolution.core.service.social.SocialOAuthCredentialResolver.class);
+                when(resolver.resolveWeb(any(), any(), any(), any())).thenReturn(java.util.Optional.of(
+                        new com.coresolution.core.service.social.SocialOAuthClientCredential(CLIENT_ID, SECRET,
+                                com.coresolution.core.service.social.SocialOAuthClientCredential.Source.TENANT)));
+                args[i] = resolver;
+            }
+        }
         AbstractOAuth2Service service =
                 (AbstractOAuth2Service) type.getConstructors()[0].newInstance(args);
         ReflectionTestUtils.setField(service, "clientId", CLIENT_ID);

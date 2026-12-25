@@ -38,6 +38,9 @@ public class NaverOAuth2ServiceImpl extends AbstractOAuth2Service {
 
     private final RestTemplate restTemplate;
 
+    /** 웹 OAuth 자격 증명 해석(테넌트 행 → 플랫폼 기본 행 → env 폴백). */
+    private final com.coresolution.core.service.social.SocialOAuthCredentialResolver credentialResolver;
+
     @Value("${spring.security.oauth2.client.registration.naver.client-id:${NAVER_CLIENT_ID:dummy}}")
     private String clientId;
 
@@ -56,10 +59,12 @@ public class NaverOAuth2ServiceImpl extends AbstractOAuth2Service {
             com.coresolution.consultation.service.DynamicPermissionService dynamicPermissionService,
             PersonalDataEncryptionUtil encryptionUtil,
             PasswordService passwordService,
-            UserService userService) {
+            UserService userService,
+            com.coresolution.core.service.social.SocialOAuthCredentialResolver credentialResolver) {
         super(userRepository, clientRepository, userSocialAccountRepository, jwtService,
             dynamicPermissionService, encryptionUtil, passwordService, userService);
         this.restTemplate = restTemplate;
+        this.credentialResolver = credentialResolver;
     }
     
     @PostConstruct
@@ -70,6 +75,20 @@ public class NaverOAuth2ServiceImpl extends AbstractOAuth2Service {
                 StringUtils.hasText(clientId),
                 StringUtils.hasText(clientSecret),
                 redirectUri);
+    }
+
+    /**
+     * 웹 OAuth(authorize·토큰 교환)에 쓸 자격 증명. 테넌트 행 → 플랫폼 기본 행 → env 폴백(전환기) 순.
+     * 네이티브 SDK 경로는 단일 플랫폼 앱 키만 쓰므로 이 메서드를 쓰지 않는다.
+     *
+     * @param tenantId 서명 state·Host 로 확정된 테넌트(없으면 플랫폼 기본·env)
+     * @return 자격 증명
+     * @throws IllegalStateException 어느 단계에도 없거나 복호화 실패(fail-closed)
+     */
+    public com.coresolution.core.service.social.SocialOAuthClientCredential resolveWebCredential(String tenantId) {
+        return credentialResolver.resolveWeb(tenantId,
+                com.coresolution.core.domain.social.SocialOAuthProvider.NAVER, clientId, clientSecret)
+                .orElseThrow(() -> new IllegalStateException("네이버 OAuth 자격 증명을 찾을 수 없습니다."));
     }
 
     @Override
@@ -151,6 +170,9 @@ public class NaverOAuth2ServiceImpl extends AbstractOAuth2Service {
      */
     public String getAccessToken(String code, String redirectUri) {
         String redirectUriToUse = (redirectUri != null && !redirectUri.isEmpty()) ? redirectUri : this.redirectUri;
+        // 콜백 시점 TenantContextHolder 는 서명 state 로 복원된 테넌트다(authorize 와 같은 행을 쓴다).
+        com.coresolution.core.service.social.SocialOAuthClientCredential credential =
+                resolveWebCredential(com.coresolution.core.context.TenantContextHolder.getTenantId());
         
         try {
             HttpHeaders headers = new HttpHeaders();
@@ -158,15 +180,15 @@ public class NaverOAuth2ServiceImpl extends AbstractOAuth2Service {
             
             MultiValueMap<String, String> params = new LinkedMultiValueMap<>();
             params.add("grant_type", "authorization_code");
-            params.add("client_id", clientId);
-            params.add("client_secret", clientSecret);
+            params.add("client_id", credential.clientId());
+            params.add("client_secret", credential.clientSecret());
             params.add("code", code);
             // 네이버 OAuth2 토큰 요청에는 state 파라미터가 필요 없음 (인증 요청 시에만 사용)
             params.add("redirect_uri", redirectUriToUse);
             
             // client_secret·인가 code·토큰은 일부·길이도 로그에 남기지 않는다.
             log.info("네이버 액세스 토큰 획득 시도: client_id={}, redirect_uri={}, codePresent={}",
-                    clientId, redirectUriToUse, StringUtils.hasText(code));
+                    credential.clientId(), redirectUriToUse, StringUtils.hasText(code));
             
             HttpEntity<MultiValueMap<String, String>> entity = new HttpEntity<>(params, headers);
             

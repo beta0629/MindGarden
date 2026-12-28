@@ -38,6 +38,9 @@ describe('PackageOptionInlineLabel', () => {
       /\.mg-v2-package-option-inline__name\s*\{[^}]*min-width:\s*0/s
     );
     expect(css).toMatch(
+      /\.mg-v2-package-option-inline__name\s*\{[^}]*flex:\s*0 1 auto/s
+    );
+    expect(css).toMatch(
       /\.mg-v2-package-option-inline__meta\s*\{[^}]*flex:\s*0 1 auto/s
     );
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);

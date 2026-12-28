@@ -113,9 +113,14 @@ jest.mock('../../common/BadgeSelect', () => ({
   __esModule: true,
   default: ({ value, onChange, options = [], multiple }) => (
     <div data-testid="badge-select-mock">
-      {options.map((o) => (
+      {options.map((o) => {
+        const displayName = o.name || o.label;
+        const displayText = o.meta ? `${displayName} ${o.meta}` : o.label;
+        return (
         <button 
-          key={o.value} 
+          key={o.value}
+          title={displayText}
+          aria-label={displayText}
           onClick={() => {
             if (multiple) {
               const current = Array.isArray(value) ? value : [];
@@ -129,9 +134,10 @@ jest.mock('../../common/BadgeSelect', () => ({
             }
           }}
         >
-          {o.label}
+          {displayText}
         </button>
-      ))}
+        );
+      })}
       {multiple && options.length > 0 && (
         <button
           type="button"

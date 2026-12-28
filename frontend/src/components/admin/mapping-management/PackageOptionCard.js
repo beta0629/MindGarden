@@ -9,7 +9,7 @@
 import React from 'react';
 import PropTypes from 'prop-types';
 import MGButton from '../../common/MGButton';
-import SafeText from '../../common/SafeText';
+import PackageOptionInlineLabel from '../../common/PackageOptionInlineLabel';
 import './PackageOptionCard.css';
 
 const ROOT = 'mg-v2-package-option-card';
@@ -42,6 +42,7 @@ const PackageOptionCard = ({
   className = ''
 }) => {
   const isPendingChange = Boolean(isSelected && !isCurrent);
+  const fullLabel = meta ? `${label} ${meta}` : label;
 
   const stateClass = [
     ROOT,
@@ -70,23 +71,25 @@ const PackageOptionCard = ({
       disabled={disabled}
       preventDoubleClick={false}
       aria-pressed={isSelected}
-      aria-label={ariaLabel || label}
+      aria-label={ariaLabel || fullLabel}
+      title={fullLabel}
       data-package-id={id}
       data-package-current={isCurrent ? 'true' : 'false'}
       data-package-selected={isSelected ? 'true' : 'false'}
       data-package-pending-change={isPendingChange ? 'true' : 'false'}
     >
       <span className={`${ROOT}__header`}>
-        <SafeText className={`${ROOT}__label`} tag="span">
-          {label}
-        </SafeText>
+        <PackageOptionInlineLabel
+          className="mg-v2-package-option-card__label"
+          name={label}
+          meta={meta}
+        />
         {badgeLabel && (
           <span className={[`${ROOT}__badge`, badgeModifier].filter(Boolean).join(' ')}>
             {badgeLabel}
           </span>
         )}
       </span>
-      <span className={`${ROOT}__meta`}>{meta}</span>
     </MGButton>
   );
 };

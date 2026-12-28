@@ -1,0 +1,45 @@
+import React from 'react';
+import { render, screen } from '@testing-library/react';
+import fs from 'fs';
+import path from 'path';
+import PackageOptionInlineLabel from '../PackageOptionInlineLabel';
+
+describe('PackageOptionInlineLabel', () => {
+  test('이름과 메타를 분리된 DOM으로 그리고 짧은 이름은 그대로 보인다', () => {
+    render(
+      <PackageOptionInlineLabel name="표준 패키지" meta="(5회, 300,000원)" />
+    );
+
+    const nameEl = document.querySelector('.mg-v2-package-option-inline__name');
+    const metaEl = document.querySelector('.mg-v2-package-option-inline__meta');
+    expect(nameEl).toHaveTextContent('표준 패키지');
+    expect(metaEl).toHaveTextContent('(5회, 300,000원)');
+    expect(document.querySelector('.mg-v2-package-option-inline').textContent)
+      .toBe('표준 패키지 (5회, 300,000원)');
+  });
+
+  test('메타가 없으면 이름만 렌더한다', () => {
+    render(<PackageOptionInlineLabel name="단회기" />);
+    expect(screen.getByText('단회기')).toBeInTheDocument();
+    expect(document.querySelector('.mg-v2-package-option-inline__meta')).toBeNull();
+  });
+
+  test('CSS: 한 줄·min-width 0·이름 ellipsis·메타 축소', () => {
+    const cssPath = path.resolve(__dirname, '../PackageOptionInlineLabel.css');
+    const css = fs.readFileSync(cssPath, 'utf8');
+
+    expect(css).toMatch(/\.mg-v2-package-option-inline\s*\{[^}]*min-width:\s*0/s);
+    expect(css).toMatch(/\.mg-v2-package-option-inline\s*\{[^}]*white-space:\s*nowrap/s);
+    expect(css).toMatch(/\.mg-v2-package-option-inline\s*\{[^}]*overflow:\s*hidden/s);
+    expect(css).toMatch(
+      /\.mg-v2-package-option-inline__name\s*\{[^}]*text-overflow:\s*ellipsis/s
+    );
+    expect(css).toMatch(
+      /\.mg-v2-package-option-inline__name\s*\{[^}]*min-width:\s*0/s
+    );
+    expect(css).toMatch(
+      /\.mg-v2-package-option-inline__meta\s*\{[^}]*flex:\s*0 1 auto/s
+    );
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+  });
+});

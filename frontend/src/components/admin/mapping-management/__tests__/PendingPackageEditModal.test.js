@@ -291,7 +291,7 @@ describe('PendingPackageEditModal — 패키지 선택 현재/선택 구분', ()
     expect(card.className).not.toContain('mg-button--primary');
   });
 
-  test('좁은 폭 시나리오: 긴 라벨 선택 상태에서도 그리드·라벨 래핑 클래스가 유지된다', async () => {
+  test('좁은 폭 시나리오: 긴 라벨 선택 상태에서도 그리드·한 줄 라벨 클래스가 유지된다', async () => {
     render(
       <PendingPackageEditModal
         isOpen={true}
@@ -314,10 +314,16 @@ describe('PendingPackageEditModal — 패키지 선택 현재/선택 구분', ()
     expect(grid.contains(card)).toBe(true);
 
     const labelEl = card.querySelector('.mg-v2-package-option-card__label');
-    const metaEl = card.querySelector('.mg-v2-package-option-card__meta');
+    const nameEl = card.querySelector('.mg-v2-package-option-inline__name');
+    const metaEl = card.querySelector('.mg-v2-package-option-inline__meta');
     expect(labelEl).toBeTruthy();
+    expect(nameEl).toBeTruthy();
     expect(metaEl).toBeTruthy();
-    expect(labelEl.textContent).toBe(LONG_LABEL);
+    expect(nameEl.textContent).toBe(LONG_LABEL);
+    expect(metaEl.textContent).toBe('(10회, 350,000원)');
+    expect(card).toHaveAttribute('title', `${LONG_LABEL} (10회, 350,000원)`);
+    expect(card.getAttribute('aria-label')).toContain(LONG_LABEL);
+    expect(card.getAttribute('aria-label')).toContain('(10회, 350,000원)');
   });
 
   const renderModal = async (props = {}) => {
@@ -497,6 +503,16 @@ describe('PendingPackageEditModal — 패키지 선택 현재/선택 구분', ()
       /\.mg-v2-package-option-card\.mg-button\.mg-button--outline[\s\S]*?\{[^}]*min-width:\s*0/
     );
     expect(css).toMatch(/max-height:\s*none\s*!important/);
+    expect(css).toMatch(
+      /\.mg-v2-package-option-card\.mg-button \.mg-button__text\s*\{[^}]*white-space:\s*nowrap/s
+    );
+    expect(css).toMatch(
+      /\.mg-v2-package-option-card__header\s*\{[^}]*flex-wrap:\s*nowrap/s
+    );
+    expect(css).toMatch(
+      /\.mg-v2-package-option-card__label\s*\{[^}]*min-width:\s*0/s
+    );
+    expect(css).not.toMatch(/overflow-wrap:\s*anywhere/);
     expect(css).not.toMatch(/max-height:\s*auto/);
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
     expect(css).not.toMatch(/rgb\(/);

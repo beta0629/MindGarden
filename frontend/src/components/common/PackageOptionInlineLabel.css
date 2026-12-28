@@ -1,0 +1,32 @@
+/**
+ * PackageOptionInlineLabel — 한 줄, 이름만 ellipsis, 메타는 기본 유지.
+ * 칸이 매우 좁으면 메타도 축소·말줄임. 토큰만 사용.
+ *
+ * @author CoreSolution
+ * @since 2026-12-28
+ */
+
+.mg-v2-package-option-inline {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.mg-v2-package-option-inline__name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mg-v2-package-option-inline__meta {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

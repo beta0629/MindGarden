@@ -30,6 +30,10 @@ import PackageOptionCard from './PackageOptionCard';
 import PackageScrollArea from './PackageScrollArea';
 import PackageSearchField from './PackageSearchField';
 import { filterPackagesByName } from './packageSearch';
+import {
+  formatPackageOptionFullLabel,
+  formatPackageOptionSessionsPrice
+} from '../../../utils/formatPackageOptionSessionsPrice';
 import '../MappingEditModal.css';
 import './PendingPackageEditModal.css';
 
@@ -316,17 +320,23 @@ const PendingPackageEditModal = ({ isOpen, onClose, mapping, onSuccess }) => {
                 {filteredPackageOptions.map((pkg) => {
                   const isCurrent = currentPackageIds.includes(pkg.value);
                   const isSelected = selectedPackageIds.includes(pkg.value);
+                  const optionMeta = formatPackageOptionSessionsPrice(pkg.sessions, pkg.price);
+                  const optionFullLabel = formatPackageOptionFullLabel(
+                    pkg.label,
+                    pkg.sessions,
+                    pkg.price
+                  );
                   return (
                     <PackageOptionCard
                       key={pkg.value}
                       id={pkg.value}
                       label={pkg.label}
-                      meta={`${formatSessions(pkg.sessions)} · ${formatPrice(pkg.price)}`}
+                      meta={optionMeta}
                       isCurrent={isCurrent}
                       isSelected={isSelected}
                       badgeCurrentLabel={t('mapping.pendingPackage.modal.badgeCurrent')}
                       badgePendingChangeLabel={t('mapping.pendingPackage.modal.badgePendingChange')}
-                      ariaLabel={buildPackageAriaLabel(pkg.label, isCurrent, isSelected)}
+                      ariaLabel={buildPackageAriaLabel(optionFullLabel, isCurrent, isSelected)}
                       onClick={() => handlePackageSelect(pkg)}
                       disabled={loading}
                     />

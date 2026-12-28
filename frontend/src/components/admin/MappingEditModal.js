@@ -6,6 +6,10 @@ import UnifiedModal from '../common/modals/UnifiedModal';
 import { ActionButton, StatusBadge } from '../common';
 import { toPackageOption, buildCombinedPackageName, parseCombinedPackageName } from '../../utils/packagePricing';
 import {
+  formatPackageOptionFullLabel,
+  formatPackageOptionSessionsPrice
+} from '../../utils/formatPackageOptionSessionsPrice';
+import {
   validateRemainingAgainstTotal,
   validateTotalSessionsAgainstUsed
 } from '../../utils/mappingSessionCountInvariant';
@@ -15,12 +19,6 @@ import PackageSearchField from './mapping-management/PackageSearchField';
 import { filterPackagesByName } from './mapping-management/packageSearch';
 import './MappingEditModal.css';
 import { useTranslation } from 'react-i18next';
-
-const PACKAGE_META_PLACEHOLDER = '-';
-const formatSessions = (sessions) =>
-  sessions == null ? `${PACKAGE_META_PLACEHOLDER}회기` : `${sessions}회기`;
-const formatPrice = (price) =>
-  price == null ? `${PACKAGE_META_PLACEHOLDER}원` : `${Number(price).toLocaleString()}원`;
 
 /**
  * 매칭 수정 모달 컴포넌트
@@ -391,17 +389,23 @@ const MappingEditModal = ({ isOpen, onClose, mapping, onSuccess }) => {
                 {filteredPackageOptions.map(pkg => {
                   const isCurrent = currentPackageIds.includes(pkg.value);
                   const isSelected = selectedPackageIds.includes(pkg.value);
+                  const optionMeta = formatPackageOptionSessionsPrice(pkg.sessions, pkg.price);
+                  const optionFullLabel = formatPackageOptionFullLabel(
+                    pkg.label,
+                    pkg.sessions,
+                    pkg.price
+                  );
                   return (
                     <PackageOptionCard
                       key={pkg.value}
                       id={pkg.value}
                       label={pkg.label}
-                      meta={`${formatSessions(pkg.sessions)} · ${formatPrice(pkg.price)}`}
+                      meta={optionMeta}
                       isCurrent={isCurrent}
                       isSelected={isSelected}
                       badgeCurrentLabel={tAdmin('mapping.pendingPackage.modal.badgeCurrent')}
                       badgePendingChangeLabel={tAdmin('mapping.pendingPackage.modal.badgePendingChange')}
-                      ariaLabel={buildPackageAriaLabel(pkg.label, isCurrent, isSelected)}
+                      ariaLabel={buildPackageAriaLabel(optionFullLabel, isCurrent, isSelected)}
                       onClick={() => handlePackageSelect(pkg)}
                       disabled={loading}
                     />

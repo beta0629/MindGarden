@@ -79,6 +79,33 @@ describe('PackageOptionInlineLabel', () => {
     scrollWidthSpy.mockRestore();
   });
 
+  test('매핑 패키지 그리드 content 폭이 240px 미만이면 collapse 하지 않는다', () => {
+    const clientWidthSpy = jest.spyOn(HTMLElement.prototype, 'clientWidth', 'get')
+      .mockReturnValue(40);
+    const scrollWidthSpy = jest.spyOn(HTMLElement.prototype, 'scrollWidth', 'get')
+      .mockImplementation(function mockScrollWidth() {
+        if (this.classList && this.classList.contains('mg-v2-package-option-inline__meta')) {
+          return 120;
+        }
+        return 40;
+      });
+
+    render(
+      <div className="mg-v2-mapping-creation-modal__package-select">
+        <PackageOptionInlineLabel name="아주 긴 패키지 이름" meta="(5회, 300,000원)" />
+      </div>
+    );
+
+    const wrapper = document.querySelector('.mg-v2-package-option-inline');
+    expect(wrapper.classList.contains('mg-v2-package-option-inline--collapsed')).toBe(false);
+    expect(wrapper.querySelector('.mg-v2-package-option-inline__full')).toBeNull();
+    expect(wrapper.querySelector('.mg-v2-package-option-inline__name')).not.toBeNull();
+    expect(wrapper.querySelector('.mg-v2-package-option-inline__meta')).toHaveTextContent('(5회, 300,000원)');
+
+    clientWidthSpy.mockRestore();
+    scrollWidthSpy.mockRestore();
+  });
+
   test('CSS: 한 줄·min-width 0·이름 ellipsis·메타 고정', () => {
     const cssPath = path.resolve(__dirname, '../PackageOptionInlineLabel.css');
     const css = fs.readFileSync(cssPath, 'utf8');

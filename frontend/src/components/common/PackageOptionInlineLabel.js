@@ -2,6 +2,7 @@
  * PackageOptionInlineLabel — 패키지명(ellipsis) + 회기·가격 메타를 한 줄로 표시.
  * 글자 수 truncate 없이 CSS text-overflow 만 사용한다.
  * 칸이 메타보다 좁으면 전체 문구를 한 단위로 말줄임한다.
+ * 매핑 생성 모달 패키지 그리드가 두 줄 전환 폭이면 collapse를 쓰지 않는다.
  *
  * @author CoreSolution
  * @since 2026-12-28
@@ -14,6 +15,29 @@ import { toDisplayString } from '../../utils/safeDisplay';
 import './PackageOptionInlineLabel.css';
 
 const INLINE_LABEL_CLASS = 'mg-v2-package-option-inline';
+const MAPPING_PACKAGE_SELECT_SELECTOR = '.mg-v2-mapping-creation-modal__package-select';
+/** 그리드 min 트랙과 동일. 컨테이너 content 폭이 이 값 미만이면 두 줄 레이아웃. */
+const PACKAGE_GRID_STACK_CONTENT_MAX_PX = 240;
+
+/**
+ * 매핑 생성 모달 패키지 그리드가 두 줄 전환 폭이면 collapse를 끈다.
+ * @param {HTMLElement|null} wrapper
+ * @returns {boolean}
+ */
+const isStackedMappingPackageGrid = (wrapper) => {
+  if (!wrapper || typeof wrapper.closest !== 'function') {
+    return false;
+  }
+  const grid = wrapper.closest(MAPPING_PACKAGE_SELECT_SELECTOR);
+  if (!grid) {
+    return false;
+  }
+  const style = window.getComputedStyle(grid);
+  const paddingLeft = parseFloat(style.paddingLeft) || 0;
+  const paddingRight = parseFloat(style.paddingRight) || 0;
+  const contentWidth = grid.clientWidth - paddingLeft - paddingRight;
+  return contentWidth < PACKAGE_GRID_STACK_CONTENT_MAX_PX;
+};
 
 /**
  * @param {object} props
@@ -48,6 +72,10 @@ const PackageOptionInlineLabel = ({ name, meta = '', className = '' }) => {
     }
     if (!hasMetaRef.current) {
       metaWidthRef.current = 0;
+      setCollapseAll((prev) => (prev === false ? prev : false));
+      return;
+    }
+    if (isStackedMappingPackageGrid(wrapper)) {
       setCollapseAll((prev) => (prev === false ? prev : false));
       return;
     }

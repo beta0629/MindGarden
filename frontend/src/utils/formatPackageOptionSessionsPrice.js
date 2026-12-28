@@ -8,12 +8,12 @@
  */
 
 /**
- * 가격 표시. 숫자일 때만 toLocaleString.
+ * 가격 표시. toLocaleString이 있으면 사용한다. null/undefined는 그대로 둔다.
  * @param {unknown} price
  * @returns {unknown}
  */
 const formatPriceDisplay = (price) => {
-  if (typeof price === 'number') {
+  if (price != null && typeof price.toLocaleString === 'function') {
     return price.toLocaleString();
   }
   return price;

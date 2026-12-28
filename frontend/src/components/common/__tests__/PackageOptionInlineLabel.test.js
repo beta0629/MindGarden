@@ -50,6 +50,34 @@ describe('PackageOptionInlineLabel', () => {
     scrollWidthSpy.mockRestore();
   });
 
+  test('collapsed 이후 meta가 바뀌면 다시 측정해 펼칠 수 있다', () => {
+    const clientWidthSpy = jest.spyOn(HTMLElement.prototype, 'clientWidth', 'get')
+      .mockReturnValue(80);
+    const scrollWidthSpy = jest.spyOn(HTMLElement.prototype, 'scrollWidth', 'get')
+      .mockImplementation(function mockScrollWidth() {
+        if (this.classList && this.classList.contains('mg-v2-package-option-inline__meta')) {
+          return this.textContent && this.textContent.includes('300,000') ? 120 : 40;
+        }
+        return 80;
+      });
+
+    const { rerender } = render(
+      <PackageOptionInlineLabel name="패키지" meta="(5회, 300,000원)" />
+    );
+    expect(
+      document.querySelector('.mg-v2-package-option-inline')
+        .classList.contains('mg-v2-package-option-inline--collapsed')
+    ).toBe(true);
+
+    rerender(<PackageOptionInlineLabel name="패키지" meta="(1회, 1원)" />);
+    const wrapper = document.querySelector('.mg-v2-package-option-inline');
+    expect(wrapper.classList.contains('mg-v2-package-option-inline--collapsed')).toBe(false);
+    expect(wrapper.querySelector('.mg-v2-package-option-inline__meta')).not.toBeNull();
+
+    clientWidthSpy.mockRestore();
+    scrollWidthSpy.mockRestore();
+  });
+
   test('CSS: 한 줄·min-width 0·이름 ellipsis·메타 고정', () => {
     const cssPath = path.resolve(__dirname, '../PackageOptionInlineLabel.css');
     const css = fs.readFileSync(cssPath, 'utf8');

@@ -15,6 +15,14 @@ describe('formatPackageOptionSessionsPrice', () => {
     expect(formatPackageOptionSessionsPrice(5, null)).toBe('(5회, null원)');
     expect(formatPackageOptionSessionsPrice('', '')).toBe('(회, 원)');
   });
+
+  test('number가 아니어도 toLocaleString이 있으면 사용한다', () => {
+    const price = {
+      toLocaleString: () => '300,000'
+    };
+    expect(formatPackageOptionSessionsPrice(5, price)).toBe('(5회, 300,000원)');
+    expect(formatPackageOptionSessionsPrice(5, '50000')).toBe('(5회, 50000원)');
+  });
 });
 
 describe('formatPackageOptionFullLabel', () => {

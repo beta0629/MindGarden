@@ -590,35 +590,100 @@
   border-color: var(--ad-b0kla-green);
 }
 
-/* 패키지 선택 배지 그리드 정렬 */
+/* 패키지 선택 배지 그리드 정렬 — 좁은 컨테이너에서 칸이 100%로 줄어 넘침 없음 */
 .mg-v2-mapping-creation-modal__package-select.mg-v2-badge-select {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
   gap: var(--mg-spacing-sm, 8px);
   padding: var(--mg-spacing-sm, 8px);
   height: auto;
+  container-type: inline-size;
 }
 
-.mg-v2-mapping-creation-modal__package-select .mg-v2-badge-select__item {
+.mg-v2-mapping-creation-modal__package-select .mg-v2-badge-select__item,
+.mg-v2-mapping-creation-modal__package-select .mg-v2-badge-select__item.mg-button {
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   justify-content: flex-start;
   overflow: hidden;
 }
 
+.mg-v2-mapping-creation-modal__package-select .mg-button__content,
 .mg-v2-mapping-creation-modal__package-select .mg-button__text {
   display: flex;
   width: 100%;
   min-width: 0;
+  max-width: 100%;
   overflow: hidden;
 }
 
 .mg-v2-mapping-creation-modal__package-select .mg-v2-badge-select__item-label {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  display: block;
+  display: flex;
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
   text-align: left;
+}
+
+.mg-v2-mapping-creation-modal__package-select .mg-v2-package-option-inline {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/*
+ * 전환 조건: 패키지 그리드 컨테이너 content 폭이 240px 미만
+ * (@container max-width 239px). minmax(min(100%, 240px), 1fr)에서
+ * 칸이 240px 미만이 되는 경우는 컨테이너가 240px 미만(1열)일 때뿐이다.
+ * 1280·1024 다열에서는 컨테이너가 넓어 한 줄을 유지한다.
+ */
+@container (max-width: 239px) {
+  .mg-v2-mapping-creation-modal__package-select .mg-v2-badge-select__item,
+  .mg-v2-mapping-creation-modal__package-select .mg-v2-badge-select__item.mg-button,
+  .mg-v2-mapping-creation-modal__package-select .mg-v2-badge-select__item.mg-button.mg-button--medium,
+  .mg-v2-mapping-creation-modal__package-select .mg-v2-badge-select__item.mg-button.mg-v2-button.mg-button--medium {
+    height: auto !important;
+    min-height: var(--mg-v2-component-height-md);
+    max-height: none !important;
+    white-space: normal;
+    overflow: hidden;
+    align-items: stretch;
+  }
+
+  .mg-v2-mapping-creation-modal__package-select .mg-button__content,
+  .mg-v2-mapping-creation-modal__package-select .mg-button__text {
+    height: auto;
+    white-space: normal;
+    overflow: hidden;
+    min-width: 0;
+  }
+
+  .mg-v2-mapping-creation-modal__package-select .mg-v2-badge-select__item-label {
+    white-space: normal;
+    overflow: hidden;
+    min-width: 0;
+  }
+
+  .mg-v2-mapping-creation-modal__package-select .mg-v2-package-option-inline {
+    flex-direction: column;
+    align-items: stretch;
+    row-gap: var(--mg-v2-space-1);
+    column-gap: 0;
+    white-space: normal;
+    width: 100%;
+  }
+
+  .mg-v2-mapping-creation-modal__package-select .mg-v2-package-option-inline__name {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .mg-v2-mapping-creation-modal__package-select .mg-v2-package-option-inline__meta {
+    width: 100%;
+    flex: 0 0 auto;
+  }
 }
 
 .mg-v2-mapping-creation-modal__readonly {

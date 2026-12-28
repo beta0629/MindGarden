@@ -61,6 +61,7 @@ import {
   resolvePreviousPackage
 } from '../../utils/resolvePreviousPackage';
 import { buildCombinedPackageName, parseCombinedPackageName } from '../../utils/packagePricing';
+import { formatPackageOptionSessionsPrice } from '../../utils/formatPackageOptionSessionsPrice';
 import { useConfirm } from '../../hooks/useConfirm';
 
 // 다중 상품(패키지) 선택 등록 전 확인 기준 — 2개 이상 선택 시에만 확인 모달 노출.
@@ -1006,7 +1007,8 @@ const MappingCreationModal = ({ isOpen, onClose, onMappingCreated }) => {
                     onChange={handlePackageSelection}
                     options={packageOptions.filter(p => isSelectableAssignmentPackagePrice(p.price)).map(p => ({
                       value: p.value,
-                      label: `${p.label} (${p.sessions}회, ${p.price.toLocaleString()}원)`
+                      label: p.label,
+                      labelSuffix: formatPackageOptionSessionsPrice(p.sessions, p.price)
                     }))}
                     placeholder="패키지를 선택해주세요 (다중 선택 가능)"
                     className="mg-v2-mapping-creation-modal__input mg-v2-mapping-creation-modal__package-select"

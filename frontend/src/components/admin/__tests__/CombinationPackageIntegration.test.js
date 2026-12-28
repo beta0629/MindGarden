@@ -205,11 +205,15 @@ describe('조합 패키지 생성 및 배정 모달 정합성 검증 (E2E/Integr
     });
 
     // Step 3: 패키지 선택
-    await waitFor(() => expect(screen.getByText(/1회 상담 \+ 심리검사 패키지/)).toBeInTheDocument());
-    
-    // 셀렉트 박스에서 방금 만든 패키지 선택. 
+    await waitFor(() => expect(screen.getByRole('checkbox', {
+      name: '1회 상담 + 심리검사 패키지 (1회, 135,000원)'
+    })).toBeInTheDocument());
+
+    // 셀렉트 박스에서 방금 만든 패키지 선택.
     // MappingCreationModal.js 에서는 BadgeSelect를 사용하므로 해당 값을 찾아 클릭
-    const packageButton = screen.getByText('1회 상담 + 심리검사 패키지 (1회, 135,000원)');
+    const packageButton = screen.getByRole('checkbox', {
+      name: '1회 상담 + 심리검사 패키지 (1회, 135,000원)'
+    });
     fireEvent.click(packageButton);
 
     await act(async () => {

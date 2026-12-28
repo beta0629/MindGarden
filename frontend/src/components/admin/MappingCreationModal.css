@@ -590,10 +590,10 @@
   border-color: var(--ad-b0kla-green);
 }
 
-/* 패키지 선택 배지 그리드 정렬 */
+/* 패키지 선택 배지 그리드 정렬 — 좁은 컨테이너에서 칸이 100%로 줄어 넘침 없음 */
 .mg-v2-mapping-creation-modal__package-select.mg-v2-badge-select {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
   gap: var(--mg-spacing-sm, 8px);
   padding: var(--mg-spacing-sm, 8px);
   height: auto;

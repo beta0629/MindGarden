@@ -1,6 +1,7 @@
 import React from 'react';
 import { buildErpMgButtonClassName, ERP_MG_BUTTON_LOADING_TEXT } from '../erp/common/erpMgButtonProps';
 import MGButton from './MGButton';
+import PackageOptionInlineLabel from './PackageOptionInlineLabel';
 import './BadgeSelect.css';
 import { useTranslation } from 'react-i18next';
 
@@ -109,7 +110,15 @@ const BadgeSelect = ({
         if (isValid) {
           const optValue = option.value !== undefined ? String(option.value) : '';
           const label = option.label != null ? String(option.label) : optValue;
+          const labelSuffix = option.labelSuffix != null && String(option.labelSuffix).trim() !== ''
+            ? String(option.labelSuffix)
+            : '';
+          const hasLabelSuffix = Boolean(labelSuffix);
+          const fullLabel = hasLabelSuffix ? `${label} ${labelSuffix}` : label;
           const selected = isSelected(optValue);
+          const suffixA11yProps = hasLabelSuffix
+            ? { 'aria-label': fullLabel, title: fullLabel }
+            : { title: label };
 
           return (
             <MGButton
@@ -132,10 +141,14 @@ const BadgeSelect = ({
               onClick={() => handleClick(optValue)}
               onKeyDown={(e) => handleKeyDown(e, optValue)}
               preventDoubleClick={false}
-              title={label}
+              {...suffixA11yProps}
             >
               {option.icon != null && <span className="mg-v2-badge-select__item-icon" aria-hidden>{option.icon}</span>}
-              <span className="mg-v2-badge-select__item-label">{label}</span>
+              <span className="mg-v2-badge-select__item-label">
+                {hasLabelSuffix ? (
+                  <PackageOptionInlineLabel name={label} meta={labelSuffix} />
+                ) : label}
+              </span>
             </MGButton>
           );
         }

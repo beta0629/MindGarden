@@ -10,9 +10,10 @@ describe('formatPackageOptionSessionsPrice', () => {
     expect(formatPackageOptionSessionsPrice(1, 0)).toBe('(1회, 0원)');
   });
 
-  test('null/빈값은 0으로 표시한다', () => {
-    expect(formatPackageOptionSessionsPrice(null, null)).toBe('(0회, 0원)');
-    expect(formatPackageOptionSessionsPrice('', '')).toBe('(0회, 0원)');
+  test('null/빈값은 0으로 바꾸지 않는다', () => {
+    expect(formatPackageOptionSessionsPrice(null, 300000)).toBe('(null회, 300,000원)');
+    expect(formatPackageOptionSessionsPrice(5, null)).toBe('(5회, null원)');
+    expect(formatPackageOptionSessionsPrice('', '')).toBe('(회, 원)');
   });
 });
 

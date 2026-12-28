@@ -110,12 +110,15 @@ const BadgeSelect = ({
         if (isValid) {
           const optValue = option.value !== undefined ? String(option.value) : '';
           const label = option.label != null ? String(option.label) : optValue;
-          const optionName = option.name != null ? String(option.name) : label;
-          const optionMeta = option.meta != null && String(option.meta).trim() !== ''
-            ? String(option.meta)
+          const labelSuffix = option.labelSuffix != null && String(option.labelSuffix).trim() !== ''
+            ? String(option.labelSuffix)
             : '';
-          const fullLabel = optionMeta ? `${optionName} ${optionMeta}` : label;
+          const hasLabelSuffix = Boolean(labelSuffix);
+          const fullLabel = hasLabelSuffix ? `${label} ${labelSuffix}` : label;
           const selected = isSelected(optValue);
+          const suffixA11yProps = hasLabelSuffix
+            ? { 'aria-label': fullLabel, title: fullLabel }
+            : { title: label };
 
           return (
             <MGButton
@@ -126,7 +129,6 @@ const BadgeSelect = ({
               role={itemRole}
               aria-checked={selected}
               aria-disabled={disabled}
-              aria-label={fullLabel}
               tabIndex={disabled ? -1 : 0}
               disabled={disabled}
               className={buildErpMgButtonClassName({
@@ -139,12 +141,12 @@ const BadgeSelect = ({
               onClick={() => handleClick(optValue)}
               onKeyDown={(e) => handleKeyDown(e, optValue)}
               preventDoubleClick={false}
-              title={fullLabel}
+              {...suffixA11yProps}
             >
               {option.icon != null && <span className="mg-v2-badge-select__item-icon" aria-hidden>{option.icon}</span>}
               <span className="mg-v2-badge-select__item-label">
-                {optionMeta ? (
-                  <PackageOptionInlineLabel name={optionName} meta={optionMeta} />
+                {hasLabelSuffix ? (
+                  <PackageOptionInlineLabel name={label} meta={labelSuffix} />
                 ) : label}
               </span>
             </MGButton>

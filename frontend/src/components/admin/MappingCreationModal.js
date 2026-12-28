@@ -1007,9 +1007,8 @@ const MappingCreationModal = ({ isOpen, onClose, onMappingCreated }) => {
                     onChange={handlePackageSelection}
                     options={packageOptions.filter(p => isSelectableAssignmentPackagePrice(p.price)).map(p => ({
                       value: p.value,
-                      name: p.label,
                       label: p.label,
-                      meta: formatPackageOptionSessionsPrice(p.sessions, p.price)
+                      labelSuffix: formatPackageOptionSessionsPrice(p.sessions, p.price)
                     }))}
                     placeholder="패키지를 선택해주세요 (다중 선택 가능)"
                     className="mg-v2-mapping-creation-modal__input mg-v2-mapping-creation-modal__package-select"

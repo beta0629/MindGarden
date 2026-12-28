@@ -24,7 +24,33 @@ describe('PackageOptionInlineLabel', () => {
     expect(document.querySelector('.mg-v2-package-option-inline__meta')).toBeNull();
   });
 
-  test('CSS: 한 줄·min-width 0·이름 ellipsis·메타 축소', () => {
+  test('칸이 메타보다 좁으면 전체 문구를 한 span으로 표시한다', () => {
+    const clientWidthSpy = jest.spyOn(HTMLElement.prototype, 'clientWidth', 'get')
+      .mockReturnValue(40);
+    const scrollWidthSpy = jest.spyOn(HTMLElement.prototype, 'scrollWidth', 'get')
+      .mockImplementation(function mockScrollWidth() {
+        if (this.classList && this.classList.contains('mg-v2-package-option-inline__meta')) {
+          return 120;
+        }
+        return 40;
+      });
+
+    render(
+      <PackageOptionInlineLabel name="아주 긴 패키지 이름" meta="(5회, 300,000원)" />
+    );
+
+    const wrapper = document.querySelector('.mg-v2-package-option-inline');
+    expect(wrapper.classList.contains('mg-v2-package-option-inline--collapsed')).toBe(true);
+    expect(wrapper.querySelector('.mg-v2-package-option-inline__full')).not.toBeNull();
+    expect(wrapper.querySelector('.mg-v2-package-option-inline__name')).toBeNull();
+    expect(wrapper.querySelector('.mg-v2-package-option-inline__meta')).toBeNull();
+    expect(wrapper.textContent).toBe('아주 긴 패키지 이름 (5회, 300,000원)');
+
+    clientWidthSpy.mockRestore();
+    scrollWidthSpy.mockRestore();
+  });
+
+  test('CSS: 한 줄·min-width 0·이름 ellipsis·메타 고정', () => {
     const cssPath = path.resolve(__dirname, '../PackageOptionInlineLabel.css');
     const css = fs.readFileSync(cssPath, 'utf8');
 
@@ -41,7 +67,13 @@ describe('PackageOptionInlineLabel', () => {
       /\.mg-v2-package-option-inline__name\s*\{[^}]*flex:\s*0 1 auto/s
     );
     expect(css).toMatch(
-      /\.mg-v2-package-option-inline__meta\s*\{[^}]*flex:\s*0 1 auto/s
+      /\.mg-v2-package-option-inline__meta\s*\{[^}]*flex:\s*0 0 auto/s
+    );
+    expect(css).not.toMatch(
+      /\.mg-v2-package-option-inline__meta\s*\{[^}]*text-overflow:\s*ellipsis/s
+    );
+    expect(css).toMatch(
+      /\.mg-v2-package-option-inline__full\s*\{[^}]*text-overflow:\s*ellipsis/s
     );
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
   });

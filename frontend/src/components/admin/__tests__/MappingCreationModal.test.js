@@ -114,13 +114,12 @@ jest.mock('../../common/BadgeSelect', () => ({
   default: ({ value, onChange, options = [], multiple }) => (
     <div data-testid="badge-select-mock">
       {options.map((o) => {
-        const displayName = o.name || o.label;
-        const displayText = o.meta ? `${displayName} ${o.meta}` : o.label;
+        const displayText = o.labelSuffix ? `${o.label} ${o.labelSuffix}` : o.label;
         return (
         <button 
           key={o.value}
           title={displayText}
-          aria-label={displayText}
+          aria-label={o.labelSuffix ? displayText : undefined}
           onClick={() => {
             if (multiple) {
               const current = Array.isArray(value) ? value : [];

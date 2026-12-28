@@ -1,23 +1,22 @@
 /**
  * 패키지 선택 옵션 메타 포맷 SSOT.
  * MappingCreationModal 기존 표시와 동일: `회`(회기 아님), `toLocaleString()`.
+ * null/빈값을 0으로 바꾸지 않는다.
  *
  * @author CoreSolution
  * @since 2026-12-28
  */
 
-const FALLBACK_COUNT = 0;
-
 /**
- * @param {unknown} value
- * @returns {number}
+ * 가격 표시. 숫자일 때만 toLocaleString.
+ * @param {unknown} price
+ * @returns {unknown}
  */
-const toFiniteCount = (value) => {
-  if (value == null || value === '') {
-    return FALLBACK_COUNT;
+const formatPriceDisplay = (price) => {
+  if (typeof price === 'number') {
+    return price.toLocaleString();
   }
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : FALLBACK_COUNT;
+  return price;
 };
 
 /**
@@ -27,9 +26,7 @@ const toFiniteCount = (value) => {
  * @returns {string} 예: `(5회, 300,000원)`
  */
 export function formatPackageOptionSessionsPrice(sessions, price) {
-  const sessionCount = toFiniteCount(sessions);
-  const amount = toFiniteCount(price);
-  return `(${sessionCount}회, ${amount.toLocaleString()}원)`;
+  return `(${sessions}회, ${formatPriceDisplay(price)}원)`;
 }
 
 /**

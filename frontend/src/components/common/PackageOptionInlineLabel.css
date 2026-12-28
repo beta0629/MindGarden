@@ -9,6 +9,7 @@
 .mg-v2-package-option-inline {
   display: flex;
   align-items: baseline;
+  column-gap: var(--mg-v2-space-1);
   min-width: 0;
   max-width: 100%;
   overflow: hidden;

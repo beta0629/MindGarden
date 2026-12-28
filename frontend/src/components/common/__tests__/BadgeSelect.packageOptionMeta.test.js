@@ -26,7 +26,8 @@ describe('BadgeSelect — package option labelSuffix', () => {
     expect(option).toHaveAttribute('aria-label', '표준 패키지 (5회, 300,000원)');
     expect(option.querySelector('.mg-v2-package-option-inline__name')).toHaveTextContent('표준 패키지');
     expect(option.querySelector('.mg-v2-package-option-inline__meta')).toHaveTextContent('(5회, 300,000원)');
-    expect(option.textContent).toContain('표준 패키지 (5회, 300,000원)');
+    expect(option.querySelector('.mg-v2-package-option-inline__name').textContent).toBe('표준 패키지');
+    expect(option.querySelector('.mg-v2-package-option-inline__meta').textContent).toBe('(5회, 300,000원)');
   });
 
   test('labelSuffix가 없으면 기존처럼 label만 표시하고 aria-label 속성을 넣지 않는다', () => {

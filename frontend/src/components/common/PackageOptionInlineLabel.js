@@ -14,7 +14,6 @@ import { toDisplayString } from '../../utils/safeDisplay';
 import './PackageOptionInlineLabel.css';
 
 const INLINE_LABEL_CLASS = 'mg-v2-package-option-inline';
-const META_LEADING_SPACE = ' ';
 
 /**
  * @param {object} props
@@ -34,7 +33,8 @@ const PackageOptionInlineLabel = ({ name, meta = '', className = '' }) => {
   const [collapseAll, setCollapseAll] = useState(false);
   const hasMeta = meta != null && String(meta).trim() !== '';
   hasMetaRef.current = hasMeta;
-  const metaText = hasMeta ? `${META_LEADING_SPACE}${String(meta).trim()}` : '';
+  const metaText = hasMeta ? String(meta).trim() : '';
+  const nameText = toDisplayString(name);
   const wrapperClass = [
     INLINE_LABEL_CLASS,
     collapseAll ? `${INLINE_LABEL_CLASS}--collapsed` : '',
@@ -100,8 +100,7 @@ const PackageOptionInlineLabel = ({ name, meta = '', className = '' }) => {
     return (
       <span ref={wrapperRef} className={wrapperClass}>
         <span className={`${INLINE_LABEL_CLASS}__full`}>
-          {toDisplayString(name)}
-          {metaText}
+          {`${nameText} ${metaText}`}
         </span>
       </span>
     );

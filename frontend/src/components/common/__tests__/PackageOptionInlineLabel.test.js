@@ -14,8 +14,9 @@ describe('PackageOptionInlineLabel', () => {
     const metaEl = document.querySelector('.mg-v2-package-option-inline__meta');
     expect(nameEl).toHaveTextContent('표준 패키지');
     expect(metaEl).toHaveTextContent('(5회, 300,000원)');
-    expect(document.querySelector('.mg-v2-package-option-inline').textContent)
-      .toBe('표준 패키지 (5회, 300,000원)');
+    expect(nameEl.textContent).toBe('표준 패키지');
+    expect(metaEl.textContent).toBe('(5회, 300,000원)');
+    expect(metaEl.textContent.startsWith(' ')).toBe(false);
   });
 
   test('메타가 없으면 이름만 렌더한다', () => {
@@ -85,6 +86,9 @@ describe('PackageOptionInlineLabel', () => {
     expect(css).toMatch(/\.mg-v2-package-option-inline\s*\{[^}]*min-width:\s*0/s);
     expect(css).toMatch(/\.mg-v2-package-option-inline\s*\{[^}]*white-space:\s*nowrap/s);
     expect(css).toMatch(/\.mg-v2-package-option-inline\s*\{[^}]*overflow:\s*hidden/s);
+    expect(css).toMatch(
+      /\.mg-v2-package-option-inline\s*\{[^}]*(?:column-gap|gap):\s*var\(--mg-v2-space-1\)/s
+    );
     expect(css).toMatch(
       /\.mg-v2-package-option-inline__name\s*\{[^}]*text-overflow:\s*ellipsis/s
     );

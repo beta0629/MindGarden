@@ -115,7 +115,7 @@ describe('MappingCreationModal 월 정액', () => {
     apiPost.mockResolvedValue({ id: 9001, ...SERVER_PLAN });
   });
 
-  test('시작일이 있어야 다음으로 가고, 요일은 시작일 요일이 기본이며 바꿀 수 있다', async() => {
+  test('시작일이 있어야 다음으로 가고, 요일은 서버가 정한 요일이 기본이며 바꿀 수 있다', async() => {
     await openPackageStep();
     expect(screen.queryByTestId('mapping-creation-monthly-fields')).not.toBeInTheDocument();
 
@@ -123,10 +123,13 @@ describe('MappingCreationModal 월 정액', () => {
     expect(nextButton()).toBeDisabled();
     expect(StandardizedApi.post).not.toHaveBeenCalled();
 
+    StandardizedApi.post.mockResolvedValue({ ...SERVER_PLAN, consultationWeekday: 5 });
     fireEvent.change(startInput(), { target: { value: '2027-03-03' } });
-    expect(weekdaySelect()).toHaveValue('3');
-    fireEvent.change(startInput(), { target: { value: '2027-03-01' } });
-    expect(weekdaySelect()).toHaveValue('1');
+    await waitFor(() => expect(weekdaySelect()).toHaveValue('5'));
+    expect(StandardizedApi.post).toHaveBeenLastCalledWith(
+      API_ENDPOINTS.ADMIN.MAPPINGS.MONTHLY_SUBSCRIPTION_PREVIEW,
+      { packageCode: 'PACKAGE_010', usagePeriodStart: '2027-03-03', consultantId: 11, clientId: 22 }
+    );
     expect(Array.from(weekdaySelect().options).map((o) => o.text)).toEqual(['월', '화', '수', '목', '금', '토', '일']);
 
     fireEvent.change(weekdaySelect(), { target: { value: '4' } });
@@ -135,12 +138,31 @@ describe('MappingCreationModal 월 정액', () => {
     expect(nextButton()).toBeEnabled();
     await waitFor(() => expect(StandardizedApi.post).toHaveBeenLastCalledWith(
       API_ENDPOINTS.ADMIN.MAPPINGS.MONTHLY_SUBSCRIPTION_PREVIEW,
-      { packageCode: 'PACKAGE_010', usagePeriodStart: '2027-03-02', consultationWeekday: 4 }
+      {
+        packageCode: 'PACKAGE_010',
+        usagePeriodStart: '2027-03-02',
+        consultationWeekday: 4,
+        consultantId: 11,
+        clientId: 22
+      }
     ));
     await flush();
   });
 
-  test('종료일·회기 수는 서버 값만 보이고, 요청에는 회기 수 0 과 패키지 코드·시작일·요일을 보낸다', async() => {
+  test('직접 고른 요일만 등록 요청에 보낸다', async() => {
+    await openPackageStep();
+    fireEvent.click(option(MONTHLY_OPTION));
+    fireEvent.change(startInput(), { target: { value: '2027-03-01' } });
+    fireEvent.change(weekdaySelect(), { target: { value: '4' } });
+    await flush();
+    fireEvent.click(nextButton());
+    fireEvent.click(createButton());
+
+    await screen.findByTestId('mapping-creation-completion-period');
+    expect(apiPost.mock.calls[0][1]).toMatchObject({ usagePeriodStart: '2027-03-01', consultationWeekday: 4 });
+  });
+
+  test('종료일·회기 수는 서버 값만 보이고, 요청에는 회기 수 0 과 패키지 코드·시작일을 보낸다', async() => {
     const onMappingCreated = jest.fn();
     await openPackageStep({ onMappingCreated });
     fireEvent.click(option(MONTHLY_OPTION));
@@ -163,9 +185,9 @@ describe('MappingCreationModal 월 정액', () => {
       packagePrice: 320000,
       totalSessions: 0,
       remainingSessions: 0,
-      usagePeriodStart: '2027-03-01',
-      consultationWeekday: 1
+      usagePeriodStart: '2027-03-01'
     });
+    expect(apiPost.mock.calls[0][1]).not.toHaveProperty('consultationWeekday');
     expect(screen.getByRole('dialog')).not.toHaveTextContent(/MONTHLY_SUBSCRIPTION|SESSION_PASS/);
 
     fireEvent.click(screen.getByText('admin:actions.done'));

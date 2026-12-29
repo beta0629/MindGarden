@@ -82,7 +82,7 @@ import { useMonthlySubscriptionPreview } from '../../hooks/useMonthlySubscriptio
 // 다중 상품(패키지) 선택 등록 전 확인 기준 — 2개 이상 선택 시에만 확인 모달 노출.
 const MULTI_PACKAGE_CONFIRM_THRESHOLD = 2;
 
-/** 월 정액 입력값. 요일은 고르기 전까지 null 이며 그동안 시작일의 요일을 따른다. */
+/** 월 정액 입력값. 요일은 고르기 전까지 null 이며 그동안 서버가 정한 요일을 보여 준다. */
 const INITIAL_MONTHLY_INPUT = Object.freeze({ usagePeriodStart: '', pickedWeekday: null });
 
 /**
@@ -174,13 +174,17 @@ const MappingCreationModal = ({ isOpen, onClose, onMappingCreated }) => {
   const [monthlyInput, setMonthlyInput] = useState(INITIAL_MONTHLY_INPUT);
   const monthlyPackage = paymentInfo.selectedPackages.find(isMonthlySubscription) || null;
   const isMonthlyPackage = monthlyPackage != null;
-  const consultationWeekday = monthlyInput.pickedWeekday ?? isoWeekdayOf(monthlyInput.usagePeriodStart);
-  const isMonthlyInputReady = Boolean(monthlyInput.usagePeriodStart && consultationWeekday);
   const monthlyPreview = useMonthlySubscriptionPreview({
     packageCode: monthlyPackage?.value ?? null,
     usagePeriodStart: monthlyInput.usagePeriodStart,
-    consultationWeekday
+    consultationWeekday: monthlyInput.pickedWeekday,
+    consultantId: selectedConsultant?.id,
+    clientId: selectedClient?.id
   });
+  const consultationWeekday = monthlyInput.pickedWeekday
+    ?? monthlyPreview.plan?.consultationWeekday
+    ?? isoWeekdayOf(monthlyInput.usagePeriodStart);
+  const isMonthlyInputReady = Boolean(monthlyInput.usagePeriodStart && consultationWeekday);
 
   const generateReferenceNumber = (method) => generatePaymentReferenceNumber(method);
 
@@ -631,7 +635,9 @@ const MappingCreationModal = ({ isOpen, onClose, onMappingCreated }) => {
       }
       if (isMonthlyPackage) {
         mappingData.usagePeriodStart = monthlyInput.usagePeriodStart;
-        mappingData.consultationWeekday = consultationWeekday;
+        if (monthlyInput.pickedWeekday != null) {
+          mappingData.consultationWeekday = monthlyInput.pickedWeekday;
+        }
       }
       const response = await apiPost(API_ENDPOINTS.ADMIN.MAPPINGS.LIST, mappingData);
       // P1 핫픽스 2026-05-28: lastUsedPackage setItem 제거. 자동 적용 useEffect 와 한 쌍으로

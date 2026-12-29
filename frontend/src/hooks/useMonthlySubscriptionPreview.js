@@ -14,15 +14,23 @@ import StandardizedApi from '../utils/standardizedApi';
 const IDLE = Object.freeze({ plan: null, loading: false, error: '' });
 
 /**
- * @param {{ packageCode: string|null, usagePeriodStart: string, consultationWeekday: number|null }} input
- *   하나라도 비어 있으면 요청하지 않는다
+ * @param {{
+ *   packageCode: string|null,
+ *   usagePeriodStart: string,
+ *   consultationWeekday: number|null,
+ *   consultantId?: number|null,
+ *   clientId?: number|null
+ * }} input 패키지나 시작일이 비어 있으면 요청하지 않는다. 요일은 직접 고른 값만 넘긴다 — 비우면 서버가 이어지는 직전
+ *   월 정액의 요일이나 시작일의 요일을 정한다
  * @returns {{ plan: object|null, loading: boolean, error: string }}
  */
-export function useMonthlySubscriptionPreview({ packageCode, usagePeriodStart, consultationWeekday }) {
+export function useMonthlySubscriptionPreview({
+  packageCode, usagePeriodStart, consultationWeekday, consultantId, clientId
+}) {
   const [state, setState] = useState(IDLE);
 
   useEffect(() => {
-    if (!packageCode || !usagePeriodStart || !consultationWeekday) {
+    if (!packageCode || !usagePeriodStart) {
       setState(IDLE);
       return undefined;
     }
@@ -31,7 +39,8 @@ export function useMonthlySubscriptionPreview({ packageCode, usagePeriodStart, c
     StandardizedApi.post(API_ENDPOINTS.ADMIN.MAPPINGS.MONTHLY_SUBSCRIPTION_PREVIEW, {
       packageCode,
       usagePeriodStart,
-      consultationWeekday
+      ...(consultationWeekday && { consultationWeekday }),
+      ...(consultantId && clientId && { consultantId, clientId })
     }).then((response) => {
       if (!stale) {
         setState({ plan: response?.data ?? response ?? null, loading: false, error: '' });
@@ -48,7 +57,7 @@ export function useMonthlySubscriptionPreview({ packageCode, usagePeriodStart, c
     return () => {
       stale = true;
     };
-  }, [packageCode, usagePeriodStart, consultationWeekday]);
+  }, [packageCode, usagePeriodStart, consultationWeekday, consultantId, clientId]);
 
   return state;
 }

@@ -8,14 +8,21 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 
 import com.coresolution.consultation.constant.ConsultationPackageCodeConstants;
+import com.coresolution.consultation.constant.ConsultationPackageUsageType;
 import com.coresolution.consultation.constant.MonthlySubscriptionMessages;
 import com.coresolution.consultation.entity.CommonCode;
+import com.coresolution.consultation.entity.ConsultantClientMapping;
 import com.coresolution.consultation.exception.GlobalExceptionHandler;
 import com.coresolution.consultation.repository.CommonCodeRepository;
+import com.coresolution.consultation.repository.ConsultantClientMappingRepository;
 import com.coresolution.consultation.service.MonthlySubscriptionPreviewService;
+import com.coresolution.consultation.service.MonthlySubscriptionRefundPreviewService;
+import com.coresolution.consultation.service.support.ResourceOwnerAccessGuard;
 import com.coresolution.core.context.TenantContextHolder;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import org.junit.jupiter.api.AfterEach;
@@ -54,6 +61,12 @@ class AdminMonthlySubscriptionControllerMvcTest {
 
     @Mock
     private CommonCodeRepository commonCodeRepository;
+    @Mock
+    private ConsultantClientMappingRepository mappingRepository;
+    @Mock
+    private MonthlySubscriptionRefundPreviewService refundPreviewService;
+    @Mock
+    private ResourceOwnerAccessGuard resourceOwnerAccessGuard;
 
     private MockMvc mockMvc;
 
@@ -63,7 +76,8 @@ class AdminMonthlySubscriptionControllerMvcTest {
         givenPackage(MONTHLY_CODE, "{\"sessions\":0,\"price\":320000,\"usageType\":\"MONTHLY_SUBSCRIPTION\"}");
         givenPackage(PASS_CODE, "{\"sessions\":10,\"price\":700000}");
         mockMvc = MockMvcBuilders.standaloneSetup(new AdminMonthlySubscriptionController(
-                        new MonthlySubscriptionPreviewService(commonCodeRepository)))
+                        new MonthlySubscriptionPreviewService(commonCodeRepository, mappingRepository),
+                        refundPreviewService, resourceOwnerAccessGuard))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(
                         Jackson2ObjectMapperBuilder.json()
@@ -93,6 +107,26 @@ class AdminMonthlySubscriptionControllerMvcTest {
                 .andExpect(jsonPath("$.data.usagePeriodEnd").value(end))
                 .andExpect(jsonPath("$.data.consultationWeekday").value(appliedWeekday))
                 .andExpect(jsonPath("$.data.totalSessions").value(sessions));
+    }
+
+    @Test
+    @DisplayName("상담사·내담자를 보내면 이어지는 직전 기간의 기준일과 요일을 쓴다")
+    void continuingPeriodUsesPreviousAnchor() throws Exception {
+        ConsultantClientMapping previous = new ConsultantClientMapping();
+        previous.setUsagePeriodStart(LocalDate.of(2027, 1, 31));
+        previous.setUsagePeriodEnd(LocalDate.of(2027, 2, 27));
+        previous.setUsagePeriodAnchorDay(31);
+        previous.setConsultationWeekday(3);
+        when(mappingRepository.findByUsagePeriodEnd(TENANT, 11L, 22L,
+                ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION, LocalDate.of(2027, 2, 27)))
+                .thenReturn(List.of(previous));
+
+        mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content(
+                        "{\"packageCode\":\"" + MONTHLY_CODE + "\",\"usagePeriodStart\":\"2027-02-28\","
+                                + "\"consultantId\":11,\"clientId\":22}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.usagePeriodEnd").value("2027-03-30"))
+                .andExpect(jsonPath("$.data.consultationWeekday").value(3));
     }
 
     @Test

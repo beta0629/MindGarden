@@ -611,11 +611,8 @@ public final class AdminServiceUserFacingMessages {
     public static final String NOTES_PARTIAL_REFUND_LINE_FMT =
             "[부분 환불] %s - 사유: %s, 환불 회기: %d회, 환불 금액: %,d원, 남은 회기: %d회";
 
-    /** 상담사 변경으로 만든 매핑의 notes (인자: 기존 매핑 ID). 월 정액 환불이 이전 사용 회기를 찾을 때도 쓴다. */
+    /** 상담사 변경으로 만든 매핑의 notes (인자: 기존 매핑 ID). */
     public static final String NOTES_CONSULTANT_TRANSFER_FMT = "상담사 변경으로 생성된 매칭. 기존 매칭 ID: %d";
-
-    /** {@link #NOTES_CONSULTANT_TRANSFER_FMT} 의 기존 매핑 ID 추출 정규식 (group 1 = 매핑 ID) */
-    public static final String NOTES_CONSULTANT_TRANSFER_REGEX = "상담사 변경으로 생성된 매칭\\. 기존 매칭 ID: (\\d+)";
 
     /** {@link #NOTES_PARTIAL_REFUND_LINE_FMT} 한 줄 시작 표식 */
     public static final String NOTES_PARTIAL_REFUND_LINE_MARKER = "[부분 환불]";

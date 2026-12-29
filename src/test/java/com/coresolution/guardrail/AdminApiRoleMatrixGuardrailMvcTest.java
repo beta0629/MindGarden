@@ -23,6 +23,7 @@ import com.coresolution.consultation.repository.ConsultationRecordAccessLogRepos
 import com.coresolution.consultation.service.AdminService;
 import com.coresolution.consultation.service.MappingTerminationService;
 import com.coresolution.consultation.service.MonthlySubscriptionPreviewService;
+import com.coresolution.consultation.service.MonthlySubscriptionRefundPreviewService;
 import com.coresolution.consultation.service.SalaryManagementService;
 import com.coresolution.core.context.TenantContextHolder;
 import com.coresolution.integrationtest.guardrail.AdminApiRoleMatrixGuardrailMvcTestApplication;
@@ -80,6 +81,8 @@ class AdminApiRoleMatrixGuardrailMvcTest {
     private static final String MAPPING_TERMINATE = "/api/v1/admin/mappings/" + MAPPING_A + "/terminate";
     private static final String MAPPING_STATUS_CLOSE = "/api/v1/admin/mappings/" + MAPPING_A + "/status-close";
     private static final String MONTHLY_PREVIEW = "/api/v1/admin/mappings/monthly-subscription/preview";
+    private static final String MONTHLY_REFUND_PREVIEW =
+            "/api/v1/admin/mappings/monthly-subscription/" + MAPPING_A + "/refund-preview";
     private static final String MAPPING_PAYMENT_CANCEL = "/api/v1/admin/mapping/payment/cancel";
 
     @Autowired
@@ -100,12 +103,15 @@ class AdminApiRoleMatrixGuardrailMvcTest {
     @Autowired
     private MonthlySubscriptionPreviewService monthlySubscriptionPreviewService;
 
+    @Autowired
+    private MonthlySubscriptionRefundPreviewService monthlySubscriptionRefundPreviewService;
+
     @BeforeEach
     void setUp() {
         SecurityContextHolder.clearContext();
         TenantContextHolder.clear();
         reset(adminService, mappingTerminationService, accessLogRepository, salaryManagementService,
-                monthlySubscriptionPreviewService);
+                monthlySubscriptionPreviewService, monthlySubscriptionRefundPreviewService);
     }
 
     @AfterEach
@@ -213,6 +219,22 @@ class AdminApiRoleMatrixGuardrailMvcTest {
 
         mockMvc.perform(monthlyPreview(user(ADMIN_A, UserRole.ADMIN, TENANT_A))).andExpect(status().isOk());
         mockMvc.perform(monthlyPreview(user(STAFF_A, UserRole.STAFF, TENANT_A))).andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("월 정액 환불 미리보기 — 환불과 같은 관리자만 통과, 사무원·상담사·내담자·타 테넌트 403, 미인증 401")
+    void monthlySubscriptionRefundPreview_adminOnly() throws Exception {
+        for (User caller : List.of(user(STAFF_A, UserRole.STAFF, TENANT_A),
+                user(CONSULTANT_A, UserRole.CONSULTANT, TENANT_A),
+                user(CLIENT_A, UserRole.CLIENT, TENANT_A),
+                user(ADMIN_B, UserRole.ADMIN, TENANT_B))) {
+            mockMvc.perform(req(MONTHLY_REFUND_PREVIEW, caller, null)).andExpect(status().isForbidden());
+        }
+        mockMvc.perform(req(MONTHLY_REFUND_PREVIEW, null, null)).andExpect(status().isUnauthorized());
+        verifyNoInteractions(monthlySubscriptionRefundPreviewService);
+
+        mockMvc.perform(req(MONTHLY_REFUND_PREVIEW, user(ADMIN_A, UserRole.ADMIN, TENANT_A), null))
+                .andExpect(status().isOk());
     }
 
     private void assertMappingTerminationAdminOnly(

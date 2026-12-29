@@ -72,9 +72,34 @@ class TenantSingleSessionPriceResolverTest {
     }
 
     @Test
-    @DisplayName("1회기 상품이 둘 이상이면 가격이 같아도 오류")
+    @DisplayName("1회기 상담 상품이 여러 개여도 가격이 모두 같으면 그 가격을 돌려준다")
+    void returnsCommonPriceOfSeveralPackages() {
+        givenPackages("{\"sessions\":1,\"price\":83000}", "{\"sessions\":1,\"price\":\"83000\"}");
+
+        assertThat(resolver.resolveSingleSessionPrice(TENANT)).isEqualTo(83000L);
+    }
+
+    @Test
+    @DisplayName("심리검사 상품은 1회기여도 1회 상담 금액 후보가 아니다")
+    void ignoresAssessmentPackage() {
+        givenPackages("{\"sessions\":1,\"price\":83000,\"category\":\"CONSULTATION\"}",
+                "{\"sessions\":1,\"price\":250000,\"category\":\"ASSESSMENT\"}");
+
+        assertThat(resolver.resolveSingleSessionPrice(TENANT)).isEqualTo(83000L);
+    }
+
+    @Test
+    @DisplayName("1회기 상품이 심리검사뿐이면 오류")
+    void failsWhenOnlyAssessmentPackage() {
+        givenPackages("{\"sessions\":1,\"price\":250000,\"category\":\"assessment\"}");
+
+        assertFailsWith(MonthlySubscriptionMessages.MSG_SINGLE_PRICE_NOT_FOUND);
+    }
+
+    @Test
+    @DisplayName("1회기 상담 상품의 가격이 서로 다르면 오류")
     void failsWhenAmbiguous() {
-        givenPackages("{\"sessions\":1,\"price\":83000}", "{\"sessions\":1,\"price\":83000}");
+        givenPackages("{\"sessions\":1,\"price\":83000}", "{\"sessions\":1,\"price\":90000}");
 
         assertFailsWith(MonthlySubscriptionMessages.MSG_SINGLE_PRICE_AMBIGUOUS);
     }

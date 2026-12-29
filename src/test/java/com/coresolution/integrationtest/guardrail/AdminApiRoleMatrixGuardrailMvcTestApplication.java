@@ -20,6 +20,7 @@ import com.coresolution.consultation.service.AdminService;
 import com.coresolution.consultation.service.DynamicPermissionService;
 import com.coresolution.consultation.service.MappingTerminationService;
 import com.coresolution.consultation.service.MonthlySubscriptionPreviewService;
+import com.coresolution.consultation.service.MonthlySubscriptionRefundPreviewService;
 import com.coresolution.consultation.service.SalaryManagementService;
 import com.coresolution.consultation.service.support.ClientPathAccessGuard;
 import com.coresolution.consultation.service.support.ResourceOwnerAccessGuard;
@@ -170,9 +171,17 @@ public class AdminApiRoleMatrixGuardrailMvcTestApplication {
     }
 
     @Bean
+    MonthlySubscriptionRefundPreviewService monthlySubscriptionRefundPreviewService() {
+        return Mockito.mock(MonthlySubscriptionRefundPreviewService.class);
+    }
+
+    @Bean
     AdminMonthlySubscriptionController adminMonthlySubscriptionController(
-            MonthlySubscriptionPreviewService monthlySubscriptionPreviewService) {
-        return new AdminMonthlySubscriptionController(monthlySubscriptionPreviewService);
+            MonthlySubscriptionPreviewService monthlySubscriptionPreviewService,
+            MonthlySubscriptionRefundPreviewService monthlySubscriptionRefundPreviewService,
+            ResourceOwnerAccessGuard resourceOwnerAccessGuard) {
+        return new AdminMonthlySubscriptionController(monthlySubscriptionPreviewService,
+                monthlySubscriptionRefundPreviewService, resourceOwnerAccessGuard);
     }
 
     private static <T> T build(Class<T> type, Object... provided) throws Exception {

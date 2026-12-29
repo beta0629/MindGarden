@@ -19,6 +19,7 @@ import com.coresolution.consultation.constant.MonthlySubscriptionMessages;
 import com.coresolution.consultation.constant.ScheduleStatus;
 import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.dto.ConsultantTransferRequest;
+import com.coresolution.consultation.dto.MonthlySubscriptionRefundPreviewResponse;
 import com.coresolution.consultation.entity.CommonCode;
 import com.coresolution.consultation.entity.ConsultantClientMapping;
 import com.coresolution.consultation.entity.ConsultantClientMapping.MappingStatus;
@@ -34,6 +35,7 @@ import com.coresolution.consultation.repository.ScheduleRepository;
 import com.coresolution.consultation.repository.UserRepository;
 import com.coresolution.consultation.repository.erp.financial.FinancialTransactionRepository;
 import com.coresolution.consultation.service.AdminService;
+import com.coresolution.consultation.service.MonthlySubscriptionRefundPreviewService;
 import com.coresolution.consultation.service.NotificationService;
 import com.coresolution.consultation.service.RefundAutoCancelNotificationService;
 import com.coresolution.consultation.service.SalaryTaxRateLookupService;
@@ -64,6 +66,7 @@ class MonthlySubscriptionRefundIntegrationTest {
     private static final int DAYS_AFTER_COOLING_OFF = 20;
 
     @Autowired private AdminService adminService;
+    @Autowired private MonthlySubscriptionRefundPreviewService refundPreviewService;
     @Autowired private UserRepository userRepository;
     @Autowired private CommonCodeRepository commonCodeRepository;
     @Autowired private ConsultantClientMappingRepository mappingRepository;
@@ -199,16 +202,105 @@ class MonthlySubscriptionRefundIntegrationTest {
     @DisplayName("상담사를 바꾼 뒤 환불해도 이전 상담사에게 쓴 회기를 뺀다")
     void transferredSubscriptionKeepsUsedSessions() {
         ConsultantClientMapping mapping = saveMonthly(4, 2, today.minusDays(10), today.plusDays(15));
-        ConsultantTransferRequest request = new ConsultantTransferRequest();
-        request.setCurrentMappingId(mapping.getId());
-        request.setNewConsultantId(saveUser(UserRole.CONSULTANT).getId());
-        request.setTransferReason("상담사 휴직");
-        ConsultantClientMapping moved = adminService.transferConsultant(request);
+        ConsultantClientMapping moved = transfer(mapping);
         assertThat(moved.getUsedSessions()).isZero();
 
         adminService.terminateMapping(moved.getId(), "개인 사정");
 
         assertThat(expenseAmounts()).containsExactly(220_000L);
+    }
+
+    @Test
+    @DisplayName("상담사 변경 연결은 메모가 지워져도 유지되고, 이전 매핑의 예약이 남아 있으면 환불하지 않는다")
+    void transferLinkDoesNotDependOnNotes() {
+        ConsultantClientMapping mapping = saveMonthly(4, 2, today.minusDays(10), today.plusDays(15));
+        Schedule open = saveBooking(mapping, today.plusDays(2));
+        ConsultantClientMapping moved = transfer(mapping);
+        moved.setNotes(null);
+        mappingRepository.saveAndFlush(moved);
+
+        assertThatThrownBy(() -> adminService.terminateMapping(moved.getId(), "개인 사정"))
+                .hasMessage(String.format(MonthlySubscriptionMessages.MSG_REFUND_OPEN_BOOKING_EXISTS_FMT, 1));
+        open.setStatus(ScheduleStatus.COMPLETED);
+        scheduleRepository.saveAndFlush(open);
+        adminService.terminateMapping(moved.getId(), "개인 사정");
+
+        assertThat(expenseAmounts()).containsExactly(220_000L);
+    }
+
+    @Test
+    @DisplayName("상담사를 삭제하며 옮긴 월 정액도 사용 회기를 한 번만 뺀다")
+    void deletedConsultantTransferCountsUsedSessionsOnce() {
+        ConsultantClientMapping mapping = saveMonthly(4, 2, today.minusDays(10), today.plusDays(15));
+
+        ConsultantClientMapping moved = deleteConsultantAndFindMoved(mapping);
+
+        assertThat(moved.getTransferredFromMappingId()).isEqualTo(mapping.getId());
+        assertThat(moved.getTotalSessions()).isEqualTo(2);
+        assertThat(moved.getUsedSessions()).isZero();
+        assertThat(moved.getRemainingSessions()).isEqualTo(2);
+        adminService.terminateMapping(moved.getId(), "개인 사정");
+        assertThat(expenseAmounts()).containsExactly(220_000L);
+    }
+
+    @Test
+    @DisplayName("이미 환불한 월 정액을 다른 상담사로 옮긴 뒤 종료해도 다시 환불하지 않는다")
+    void refundBeforeTransferIsNotPaidTwice() {
+        ConsultantClientMapping mapping = saveMonthly(4, 2, today.minusDays(10), today.plusDays(15));
+        adminService.partialRefundMapping(mapping.getId(), 2, "개인 사정");
+
+        adminService.terminateMapping(deleteConsultantAndFindMoved(mapping).getId(), "정리");
+
+        assertThat(expenseAmounts()).containsExactly(220_000L);
+    }
+
+    @Test
+    @DisplayName("미사용 월 정액을 다른 상담사로 옮긴 뒤 종료하면 전액을 환불 전표로 남긴다")
+    void unusedTransferredSubscriptionRefundsByExpense() {
+        ConsultantClientMapping mapping = saveMonthly(4, 0, today.plusDays(5), today.plusDays(34));
+        FinancialTransaction income = saveIncome(mapping);
+
+        adminService.terminateMapping(transfer(mapping).getId(), "시작 전 취소");
+
+        assertThat(expenseAmounts()).containsExactly(PAID);
+        assertThat(financialTransactionRepository.findById(income.getId()).orElseThrow().getStatus())
+                .isEqualTo(TransactionStatus.COMPLETED);
+    }
+
+    @Test
+    @DisplayName("환불 미리보기는 실제 환불·종료 금액과 같다")
+    void previewMatchesActualRefund() {
+        ConsultantClientMapping partial = saveMonthly(4, 2, today.minusDays(10), today.plusDays(15));
+        ConsultantClientMapping whole = saveMonthly(4, 1, today.minusDays(10), today.plusDays(15));
+
+        assertThat(refundPreviewService.preview(partial.getId()))
+                .isEqualTo(new MonthlySubscriptionRefundPreviewResponse(2, 220_000L, null));
+        assertThat(refundPreviewService.preview(whole.getId()))
+                .isEqualTo(new MonthlySubscriptionRefundPreviewResponse(3, 310_000L, null));
+        assertThat(expenseAmounts()).isEmpty();
+        adminService.partialRefundMapping(partial.getId(), 2, "개인 사정");
+        adminService.terminateMapping(whole.getId(), "개인 사정");
+
+        assertThat(expenseAmounts()).containsExactlyInAnyOrder(220_000L, 310_000L);
+    }
+
+    @Test
+    @DisplayName("환불할 수 없으면 미리보기가 환불과 같은 사유를 보여 주고, 회기권은 미리보기를 거절한다")
+    void previewShowsBlockReason() {
+        ConsultantClientMapping ended = saveMonthly(4, 2, today.minusDays(30), today.minusDays(1));
+        assertThat(refundPreviewService.preview(ended.getId())).isEqualTo(
+                new MonthlySubscriptionRefundPreviewResponse(
+                        2, null, MonthlySubscriptionMessages.MSG_REFUND_PERIOD_ENDED));
+
+        savePackage("PACKAGE_002", "단회기 할인", "{\"sessions\":1,\"price\":70000}");
+        ConsultantClientMapping ambiguous = saveMonthly(4, 2, today.minusDays(10), today.plusDays(15));
+        assertThat(refundPreviewService.preview(ambiguous.getId()).blockReason())
+                .isEqualTo(MonthlySubscriptionMessages.MSG_SINGLE_PRICE_AMBIGUOUS);
+
+        ConsultantClientMapping pass = saveMapping(null, 10, 3, PAID, today.minusDays(10));
+        assertThatThrownBy(() -> refundPreviewService.preview(pass.getId()))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(MonthlySubscriptionMessages.MSG_REFUND_PREVIEW_NOT_MONTHLY);
     }
 
     @Test
@@ -224,6 +316,23 @@ class MonthlySubscriptionRefundIntegrationTest {
         assertThat(expenseAmounts()).containsExactly(PAID * 2 / 10);
         assertThat(reload(recent).getRemainingSessions()).isEqualTo(5);
         assertThat(reload(old).getRemainingSessions()).isEqualTo(7);
+    }
+
+    private ConsultantClientMapping transfer(ConsultantClientMapping mapping) {
+        ConsultantTransferRequest request = new ConsultantTransferRequest();
+        request.setCurrentMappingId(mapping.getId());
+        request.setNewConsultantId(saveUser(UserRole.CONSULTANT).getId());
+        request.setTransferReason("상담사 휴직");
+        return adminService.transferConsultant(request);
+    }
+
+    private ConsultantClientMapping deleteConsultantAndFindMoved(ConsultantClientMapping mapping) {
+        User target = saveUser(UserRole.CONSULTANT);
+        adminService.deleteConsultantWithTransfer(consultant.getId(), target.getId(), "퇴사");
+        assertThat(reload(mapping).getStatus()).isEqualTo(MappingStatus.TERMINATED);
+        return mappingRepository.findByTenantId(tenantId).stream()
+                .filter(m -> target.getId().equals(m.getConsultant().getId()))
+                .findFirst().orElseThrow();
     }
 
     private void assertUnchanged(ConsultantClientMapping mapping, int remaining) {
@@ -276,7 +385,7 @@ class MonthlySubscriptionRefundIntegrationTest {
         return mappingRepository.saveAndFlush(mapping);
     }
 
-    private void saveBooking(ConsultantClientMapping mapping, LocalDate date) {
+    private Schedule saveBooking(ConsultantClientMapping mapping, LocalDate date) {
         Schedule schedule = new Schedule();
         schedule.setTenantId(tenantId);
         schedule.setConsultantId(consultant.getId());
@@ -289,7 +398,7 @@ class MonthlySubscriptionRefundIntegrationTest {
         schedule.setScheduleType("CONSULTATION");
         schedule.setTitle("월 정액");
         schedule.setIsDeleted(false);
-        scheduleRepository.saveAndFlush(schedule);
+        return scheduleRepository.saveAndFlush(schedule);
     }
 
     private FinancialTransaction saveIncome(ConsultantClientMapping mapping) {

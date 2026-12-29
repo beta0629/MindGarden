@@ -7788,6 +7788,14 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
                 newMapping.setUsedSessions(mapping.getUsedSessions());
                 newMapping.setExpiredSessions(mapping.getExpiredSessions());
                 newMapping.copyUsagePeriodFrom(mapping);
+                newMapping.setTransferredFromMappingId(mapping.getId());
+                if (mapping.isMonthlySubscription()) {
+                    // 월 정액 사용 회기는 일정이 남은 이전 매핑에서 센다. 옮겨 적으면 환불 때 두 번 빠지고,
+                    // 매핑별 일정으로 맞추는 회기 동기화가 사용분을 되돌린다.
+                    newMapping.setTotalSessions(MappingSessionCountInvariant.nullToZero(mapping.getTotalSessions())
+                            - MappingSessionCountInvariant.nullToZero(mapping.getUsedSessions()));
+                    newMapping.setUsedSessions(0);
+                }
                 newMapping.setPackageName(mapping.getPackageName());
                 newMapping.setPackagePrice(mapping.getPackagePrice());
                 newMapping.setPaymentAmount(mapping.getPaymentAmount());
@@ -7805,14 +7813,6 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
                 log.info("✅ 새로운 매칭 생성 완료: 회기수={}", mapping.getTotalSessions());
             }
             
-                newMapping.setTransferredFromMappingId(mapping.getId());
-                if (mapping.isMonthlySubscription()) {
-                    // 월 정액 사용 회기는 일정이 남은 이전 매핑에서 센다. 옮겨 적으면 환불 때 두 번 빠지고,
-                    // 매핑별 일정으로 맞추는 회기 동기화가 사용분을 되돌린다.
-                    newMapping.setTotalSessions(MappingSessionCountInvariant.nullToZero(mapping.getTotalSessions())
-                            - MappingSessionCountInvariant.nullToZero(mapping.getUsedSessions()));
-                    newMapping.setUsedSessions(0);
-                }
             mapping.transferToNewConsultant(transferReason, "SYSTEM_AUTO_TRANSFER");
             mappingRepository.save(mapping);
             
@@ -8391,9 +8391,9 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         final boolean unusedFullVoid = preDepositVoid
                 || additionalPackageUnused
                 || (totalSessions > 0 && refundedSessions == totalSessions && alreadyPartialRefunded <= 0
-                        // 상담사를 바꾼 월 정액은 새 매핑이 미사용이어도 이전 상담사에게 쓴 회기가 있을 수 있다.
-                        && (!monthly || monthlySubscriptionRefundCalculator
-                                .usedSessionsIncludingTransfers(tenantId, mapping) == 0));
+                        // 상담사를 바꾼 월 정액은 새 매핑이 미사용이어도 이전 상담사에게 쓴 회기가 있을 수 있고,
+                        // 입금 수입도 이전 매핑에 있어 취소할 수 없으므로 환불 전표로 처리한다.
+                        && (!monthly || mapping.getTransferredFromMappingId() == null));
         // 부분 사용 종료: 병합 B 회기를 쓰지 않았으면 B 수입 취소 + 환불액에 B 가격 포함.
         // A 몫은 B 회기를 뺀 A 회기로 계산하고, 전표(EXPENSE)는 A 몫만 남긴다(B 는 INCOME 취소로 이미 빠짐).
         ConsultationDepositIncomeLedger.MergedAddonRefund addonRefund = unusedFullVoid || monthly
@@ -8406,8 +8406,7 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
                     mapping, addonRefund, refundedSessions, alreadyPartialRefunded);
             refundAmount = ledgerRefundAmount + addonRefund.addonIncomeAmount();
         } else if (monthly) {
-            ledgerRefundAmount = monthlySubscriptionRefundCalculator.calculate(
-                    tenantId, mapping, alreadyPartialRefunded);
+            ledgerRefundAmount = monthlySubscriptionRefundCalculator.calculate(tenantId, mapping);
             refundAmount = ledgerRefundAmount;
         } else {
             ledgerRefundAmount = calculateRefundableAmount(mapping.getPackagePrice(), totalSessions,
@@ -9065,7 +9064,7 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
                     addonRefund.addonMappingIds(), addonRefund.addonSessions(),
                     addonRefund.addonIncomeAmount(), ledgerRefundAmount);
         } else if (monthly) {
-            refundAmount = monthlySubscriptionRefundCalculator.calculate(tenantId, mapping, alreadyPartialRefunded);
+            refundAmount = monthlySubscriptionRefundCalculator.calculate(tenantId, mapping);
             calculationMethod = "월 정액 사용분 차감";
         } else if (lastAddedSessions > 0 && lastAddedPrice > 0 && refundSessions <= lastAddedSessions) {
             refundAmount = (lastAddedPrice * refundSessions) / lastAddedSessions;
@@ -10607,6 +10606,7 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         // 월 정액 회기 수는 요청값을 쓰지 않는다. 남은 회기와 이용 기간을 그대로 이어받는다.
         boolean monthly = currentMapping.isMonthlySubscription();
         newMapping.copyUsagePeriodFrom(currentMapping);
+        newMapping.setTransferredFromMappingId(currentMapping.getId());
         newMapping.setTotalSessions(!monthly && request.getTotalSessions() != null ? 
                 request.getTotalSessions() : currentMapping.getRemainingSessions());
         newMapping.setRemainingSessions(!monthly && request.getRemainingSessions() != null ? 
@@ -10623,7 +10623,6 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         newMapping.setNotes(String.format(
                 AdminServiceUserFacingMessages.NOTES_CONSULTANT_TRANSFER_FMT, currentMapping.getId()));
         newMapping.setSpecialConsiderations(request.getSpecialConsiderations());
-        newMapping.setTransferredFromMappingId(currentMapping.getId());
         
         ConsultantClientMapping savedMapping = mappingRepository.save(newMapping);
         

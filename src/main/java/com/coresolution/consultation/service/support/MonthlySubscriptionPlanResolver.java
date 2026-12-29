@@ -6,11 +6,9 @@ import java.util.Set;
 
 import com.coresolution.consultation.constant.ConsultationPackageUsageType;
 import com.coresolution.consultation.constant.MonthlySubscriptionMessages;
-import com.coresolution.consultation.constant.ScheduleStatus;
 import com.coresolution.consultation.entity.ConsultantClientMapping;
 import com.coresolution.consultation.entity.ConsultantClientMapping.MappingStatus;
 import com.coresolution.consultation.repository.ConsultantClientMappingRepository;
-import com.coresolution.consultation.repository.ScheduleRepository;
 import com.coresolution.consultation.util.MonthlySubscriptionPeriodCalculator;
 import com.coresolution.consultation.util.MonthlySubscriptionPlan;
 
@@ -22,7 +20,7 @@ import com.coresolution.consultation.util.MonthlySubscriptionPlan;
  */
 public final class MonthlySubscriptionPlanResolver {
 
-    /** 새 월 정액과 기간이 겹치면 안 되는 상태. 종료·취소는 제외하고, 회기 소진은 남은 예약이 있을 때만 막는다. */
+    /** 새 월 정액과 기간이 겹치면 안 되는 상태. 환불 종료(결제 REFUNDED)는 리포지토리 쿼리에서 제외된다. */
     private static final Set<MappingStatus> OVERLAP_STATUSES = Set.of(
             MappingStatus.PENDING_PAYMENT, MappingStatus.PAYMENT_CONFIRMED, MappingStatus.DEPOSIT_PENDING,
             MappingStatus.DEPOSIT_CONFIRMED, MappingStatus.ACTIVE, MappingStatus.INACTIVE, MappingStatus.SUSPENDED,
@@ -71,32 +69,44 @@ public final class MonthlySubscriptionPlanResolver {
     /**
      * 같은 상담사·내담자에게 기간이 겹치는 월 정액이 없는지 확인한다. 내담자 행을 잠근 뒤 호출해야 동시 등록도 막는다.
      *
-     * @param mappingRepository  매핑 저장소
-     * @param scheduleRepository 일정 저장소
-     * @param tenantId           테넌트 ID
-     * @param consultantId       상담사 사용자 ID
-     * @param clientId           내담자 사용자 ID
-     * @param plan               새 이용 기간
-     * @param today              기준일 (Asia/Seoul)
+     * <p>회기를 모두 쓴(SESSIONS_EXHAUSTED) 월 정액도 기간이 겹치면 거절한다. 환불로 종료된 매핑만 겹쳐도 등록·
+     * 이전을 허용한다.</p>
+     *
+     * @param mappingRepository 매핑 저장소
+     * @param tenantId          테넌트 ID
+     * @param consultantId      상담사 사용자 ID
+     * @param clientId          내담자 사용자 ID
+     * @param plan              확인할 이용 기간
      * @throws IllegalArgumentException 겹치는 월 정액이 있는 경우
      */
     public static void requireNoOverlap(
             ConsultantClientMappingRepository mappingRepository,
-            ScheduleRepository scheduleRepository,
+            String tenantId,
+            Long consultantId,
+            Long clientId,
+            MonthlySubscriptionPlan plan) {
+        requireNoOverlap(mappingRepository, tenantId, consultantId, clientId, plan, Set.of());
+    }
+
+    /**
+     * {@link #requireNoOverlap(ConsultantClientMappingRepository, String, Long, Long, MonthlySubscriptionPlan)}
+     * 와 같으나, 제외할 매핑 ID(상담사 이전 중인 원 매핑 등)를 넘길 수 있다.
+     *
+     * @param excludeMappingIds 겹침 검사에서 제외할 매핑 ID (null 이면 없음)
+     */
+    public static void requireNoOverlap(
+            ConsultantClientMappingRepository mappingRepository,
             String tenantId,
             Long consultantId,
             Long clientId,
             MonthlySubscriptionPlan plan,
-            LocalDate today) {
+            Set<Long> excludeMappingIds) {
         List<ConsultantClientMapping> overlapping = mappingRepository.findOverlappingUsagePeriodForUpdate(
                 tenantId, consultantId, clientId, ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION,
                 OVERLAP_STATUSES, plan.periodStart(), plan.periodEnd());
+        Set<Long> excluded = excludeMappingIds != null ? excludeMappingIds : Set.of();
         for (ConsultantClientMapping mapping : overlapping) {
-            // 모두 환불했거나 다 쓴 월 정액은 새로 등록할 수 있다. 예약이 남아 있으면 아직 이용 중이다.
-            if (mapping.getStatus() == MappingStatus.SESSIONS_EXHAUSTED
-                    && scheduleRepository.countByMappingIdsAndStatusesFrom(
-                            tenantId, MonthlySubscriptionTransferFamily.idsOf(mappingRepository, tenantId, mapping),
-                            ScheduleStatus.occupyingStatusesForProvisionalMapping(), today) == 0) {
+            if (mapping.getId() != null && excluded.contains(mapping.getId())) {
                 continue;
             }
             throw new IllegalArgumentException(String.format(MonthlySubscriptionMessages.MSG_PERIOD_OVERLAP_FMT,

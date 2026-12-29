@@ -19,6 +19,7 @@ import com.coresolution.consultation.constant.PaymentTimingConstants;
 import com.coresolution.consultation.constant.ScheduleStatus;
 import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.dto.ConsultantClientMappingCreateRequest;
+import com.coresolution.consultation.dto.ConsultantTransferRequest;
 import com.coresolution.consultation.dto.MonthlySubscriptionPreviewRequest;
 import com.coresolution.consultation.dto.MonthlySubscriptionPreviewResponse;
 import com.coresolution.consultation.entity.CommonCode;
@@ -176,18 +177,62 @@ class MonthlySubscriptionRegistrationIntegrationTest {
     }
 
     @Test
-    @DisplayName("회기를 모두 쓴 월 정액은 남은 예약이 있을 때만 겹치는 등록을 막는다")
-    void exhaustedMappingBlocksOnlyWithOpenBookings() {
+    @DisplayName("회기를 모두 쓴 월 정액도 같은 기간에 새로 등록할 수 없다")
+    void exhaustedMappingRejectsOverlappingRegistration() {
         ConsultantClientMapping exhausted = register(JANUARY_31, null);
         exhausted.setStatus(MappingStatus.SESSIONS_EXHAUSTED);
         mappingRepository.saveAndFlush(exhausted);
-        Schedule open = saveSchedule(exhausted, JANUARY_31.plusDays(1));
 
         assertOverlapRejected(JANUARY_31);
+    }
 
-        open.setStatus(ScheduleStatus.CANCELLED);
-        scheduleRepository.saveAndFlush(open);
-        register(JANUARY_31, null);
+    @Test
+    @DisplayName("회기 소진 월 정액과 겹치지 않는 다음 기간은 등록할 수 있다")
+    void exhaustedMappingAllowsNonOverlappingNextPeriod() {
+        ConsultantClientMapping exhausted = register(JANUARY_31, null);
+        exhausted.setStatus(MappingStatus.SESSIONS_EXHAUSTED);
+        mappingRepository.saveAndFlush(exhausted);
+
+        register(exhausted.getUsagePeriodEnd().plusDays(1), null);
+        assertThat(mappingRepository.findByTenantId(tenantId)).hasSize(2);
+    }
+
+    @Test
+    @DisplayName("대상 상담사에 겹치는 월 정액이 있으면 상담사 변경을 거절한다")
+    void transferRejectsWhenTargetHasOverlappingMonthly() {
+        ConsultantClientMapping onSource = register(JANUARY_31, null);
+        onSource.setStatus(MappingStatus.ACTIVE);
+        mappingRepository.saveAndFlush(onSource);
+        User targetConsultant = saveUser(UserRole.CONSULTANT);
+        registerOnConsultant(targetConsultant, JANUARY_31, null);
+
+        ConsultantTransferRequest request = new ConsultantTransferRequest();
+        request.setCurrentMappingId(onSource.getId());
+        request.setNewConsultantId(targetConsultant.getId());
+        request.setTransferReason("겹침 검증");
+
+        assertThatThrownBy(() -> adminService.transferConsultant(request))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining(OVERLAP_MESSAGE);
+    }
+
+    @Test
+    @DisplayName("대상 상담사에 겹치지 않으면 월 정액 상담사 변경을 허용한다")
+    void transferSucceedsWhenTargetHasNoOverlap() {
+        ConsultantClientMapping onSource = register(JANUARY_31, null);
+        onSource.setStatus(MappingStatus.ACTIVE);
+        mappingRepository.saveAndFlush(onSource);
+        User targetConsultant = saveUser(UserRole.CONSULTANT);
+
+        ConsultantTransferRequest request = new ConsultantTransferRequest();
+        request.setCurrentMappingId(onSource.getId());
+        request.setNewConsultantId(targetConsultant.getId());
+        request.setTransferReason("기간 분리");
+
+        ConsultantClientMapping moved = adminService.transferConsultant(request);
+
+        assertThat(moved.getConsultant().getId()).isEqualTo(targetConsultant.getId());
+        assertThat(moved.getUsagePeriodEnd()).isEqualTo(onSource.getUsagePeriodEnd());
     }
 
     @Test
@@ -247,6 +292,18 @@ class MonthlySubscriptionRegistrationIntegrationTest {
     }
 
     /** 등록 직전 미리보기가 실제 등록 결과와 같은지도 함께 확인한다. */
+    private ConsultantClientMapping registerOnConsultant(User targetConsultant, LocalDate start, Integer weekday) {
+        MonthlySubscriptionPreviewResponse preview = previewService.preview(new MonthlySubscriptionPreviewRequest(
+                PACKAGE_CODE, start, weekday, targetConsultant.getId(), client.getId()));
+        ConsultantClientMappingCreateRequest dto = request(start, weekday);
+        dto.setConsultantId(targetConsultant.getId());
+        ConsultantClientMapping mapping = adminService.createMapping(dto);
+        assertThat(preview).isEqualTo(new MonthlySubscriptionPreviewResponse(
+                mapping.getUsagePeriodStart(), mapping.getUsagePeriodEnd(),
+                mapping.getConsultationWeekday(), mapping.getTotalSessions()));
+        return mapping;
+    }
+
     private ConsultantClientMapping register(LocalDate start, Integer weekday) {
         MonthlySubscriptionPreviewResponse preview = previewService.preview(new MonthlySubscriptionPreviewRequest(
                 PACKAGE_CODE, start, weekday, consultant.getId(), client.getId()));

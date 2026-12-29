@@ -916,9 +916,42 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         MonthlySubscriptionPlan plan = MonthlySubscriptionPlanResolver.resolve(
                 mappingRepository, tenantId, consultant.getId(), client.getId(),
                 dto.getUsagePeriodStart(), dto.getConsultationWeekday());
-        MonthlySubscriptionPlanResolver.requireNoOverlap(mappingRepository, scheduleRepository, tenantId,
-                consultant.getId(), client.getId(), plan, LocalDate.now(ReservationSmsBusinessHours.ZONE_SEOUL));
+        MonthlySubscriptionPlanResolver.requireNoOverlap(mappingRepository, tenantId,
+                consultant.getId(), client.getId(), plan);
         return plan;
+    }
+
+    /**
+     * 상담사 이전·삭제 이전 시 대상 상담사에게 같은 내담자·이용 기간의 월 정액이 겹치지 않는지 확인한다.
+     */
+    private void requireNoMonthlyOverlapForTransfer(
+            String tenantId,
+            User targetConsultant,
+            User client,
+            ConsultantClientMapping sourceMapping) {
+        if (!sourceMapping.isMonthlySubscription()
+                || sourceMapping.getUsagePeriodStart() == null
+                || sourceMapping.getUsagePeriodEnd() == null) {
+            return;
+        }
+        userRepository.lockClientRowForMappingCreate(tenantId, client.getId());
+        int anchorDay = sourceMapping.getUsagePeriodAnchorDay() != null
+                ? sourceMapping.getUsagePeriodAnchorDay()
+                : sourceMapping.getUsagePeriodStart().getDayOfMonth();
+        int weekday = sourceMapping.getConsultationWeekday() != null
+                ? sourceMapping.getConsultationWeekday()
+                : sourceMapping.getUsagePeriodStart().getDayOfWeek().getValue();
+        MonthlySubscriptionPlan plan = new MonthlySubscriptionPlan(
+                sourceMapping.getUsagePeriodStart(),
+                sourceMapping.getUsagePeriodEnd(),
+                anchorDay,
+                java.time.DayOfWeek.of(weekday),
+                MappingSessionCountInvariant.nullToZero(sourceMapping.getTotalSessions()));
+        java.util.Set<Long> exclude = sourceMapping.getId() != null
+                ? java.util.Set.of(sourceMapping.getId())
+                : java.util.Set.of();
+        MonthlySubscriptionPlanResolver.requireNoOverlap(
+                mappingRepository, tenantId, targetConsultant.getId(), client.getId(), plan, exclude);
     }
 
     /**
@@ -7807,7 +7840,9 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
                 newMapping.setNotes("상담사 이전: " + transferReason);
                 newMapping.setAssignedAt(LocalDateTime.now());
                 newMapping.setAssignedBy("SYSTEM_AUTO_TRANSFER"); // 배정자 정보도 추가
-                
+
+                requireNoMonthlyOverlapForTransfer(tenantId, transferToConsultant, mapping.getClient(), mapping);
+
                 mappingRepository.save(newMapping);
                 
                 log.info("✅ 새로운 매칭 생성 완료: 회기수={}", mapping.getTotalSessions());
@@ -10623,7 +10658,12 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         newMapping.setNotes(String.format(
                 AdminServiceUserFacingMessages.NOTES_CONSULTANT_TRANSFER_FMT, currentMapping.getId()));
         newMapping.setSpecialConsiderations(request.getSpecialConsiderations());
-        
+
+        if (monthly) {
+            requireNoMonthlyOverlapForTransfer(
+                    tenantId, newConsultant, currentMapping.getClient(), currentMapping);
+        }
+
         ConsultantClientMapping savedMapping = mappingRepository.save(newMapping);
         
         log.info("상담사 변경 완료: 새 매칭 ID={}", 

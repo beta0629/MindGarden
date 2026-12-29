@@ -98,6 +98,9 @@ class AdminServiceImplMonthlySubscriptionMappingTest {
     @BeforeEach
     void setUp() {
         TenantContextHolder.setTenantId(TENANT);
+        when(mappingRepository.findOverlappingUsagePeriodForUpdate(
+                anyString(), anyLong(), anyLong(), any(), anyCollection(), any(), any()))
+                .thenReturn(List.of());
         consultant = user(CONSULTANT_ID, UserRole.CONSULTANT);
         client = user(CLIENT_ID, UserRole.CLIENT);
         when(mappingRepository.save(any(ConsultantClientMapping.class))).thenAnswer(inv -> {
@@ -355,6 +358,30 @@ class AdminServiceImplMonthlySubscriptionMappingTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage(MonthlySubscriptionMessages.MSG_USAGE_TYPE_CHANGE_NOT_ALLOWED);
         assertThat(pass.getPackageName()).isEqualTo(PASS_NAME);
+    }
+
+    @Test
+    @DisplayName("대상 상담사에 겹치는 월 정액이 있으면 상담사 변경을 거절한다")
+    void transferRejectsOverlappingMonthlyOnTarget() {
+        ConsultantClientMapping current = existing(42L, ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION,
+                MappingStatus.ACTIVE, 5, 2, 3);
+        ConsultantClientMapping blocking = existing(44L, ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION,
+                MappingStatus.ACTIVE, 4, 0, 4);
+        blocking.setConsultant(user(NEW_CONSULTANT_ID, UserRole.CONSULTANT));
+        givenFindById(current);
+        user(NEW_CONSULTANT_ID, UserRole.CONSULTANT);
+        when(mappingRepository.findOverlappingUsagePeriodForUpdate(
+                eq(TENANT), eq(NEW_CONSULTANT_ID), eq(CLIENT_ID), any(), anyCollection(), any(), any()))
+                .thenReturn(List.of(blocking));
+
+        ConsultantTransferRequest request = new ConsultantTransferRequest();
+        request.setCurrentMappingId(42L);
+        request.setNewConsultantId(NEW_CONSULTANT_ID);
+        request.setTransferReason("겹침");
+
+        assertThatThrownBy(() -> adminService.transferConsultant(request))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("이미 같은 기간에 이용 중인 월 정액");
     }
 
     @Test

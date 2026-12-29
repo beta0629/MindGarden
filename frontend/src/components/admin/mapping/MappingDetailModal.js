@@ -8,6 +8,12 @@ import UnifiedModal from '../../common/modals/UnifiedModal';
 import MGButton from '../../common/MGButton';
 import { StatusBadge } from '../../common';
 import { resolveMappingPackageDisplayName } from '../../../utils/packagePricing';
+import {
+  formatConsultationWeekday,
+  formatUsagePeriod,
+  isMonthlySubscription
+} from '../../../utils/monthlySubscription';
+import { MONTHLY_SUBSCRIPTION_UI, PACKAGE_USAGE_TYPE_LABELS } from '../../../constants/monthlySubscription';
 import { buildErpMgButtonClassName, ERP_MG_BUTTON_LOADING_TEXT } from '../../erp/common/erpMgButtonProps';
 import './MappingDetailModal.css';
 import { useTranslation } from 'react-i18next';
@@ -324,7 +330,29 @@ const MappingDetailModal = ({ mapping, isOpen, onClose }) => {
                                                 <div className="session-number">{mapping?.remainingSessions || 0}</div>
                                                 <div className="session-label">{t('admin:MappingDetailModal.t_e9792c10')}</div>
                                             </div>
+                                            {mapping?.expiredSessions > 0 && (
+                                                <div className="session-card" data-testid="mapping-detail-expired-sessions">
+                                                    <div className="session-number">{mapping.expiredSessions}</div>
+                                                    <div className="session-label">{MONTHLY_SUBSCRIPTION_UI.EXPIRED_LABEL}</div>
+                                                </div>
+                                            )}
                                         </div>
+                                        {isMonthlySubscription(mapping) && (
+                                            <div className="info-grid" data-testid="mapping-detail-monthly">
+                                                <div className="info-item">
+                                                    <label>{MONTHLY_SUBSCRIPTION_UI.USAGE_TYPE_LABEL}</label>
+                                                    <span>{PACKAGE_USAGE_TYPE_LABELS[mapping.usageType]}</span>
+                                                </div>
+                                                <div className="info-item">
+                                                    <label>{MONTHLY_SUBSCRIPTION_UI.PERIOD_LABEL}</label>
+                                                    <span>{formatUsagePeriod(mapping) || '-'}</span>
+                                                </div>
+                                                <div className="info-item">
+                                                    <label>{MONTHLY_SUBSCRIPTION_UI.WEEKDAY_LABEL}</label>
+                                                    <span>{formatConsultationWeekday(mapping.consultationWeekday) || '-'}</span>
+                                                </div>
+                                            </div>
+                                        )}
                                         
                                         {detailInfo && (
                                             <div className="session-details">

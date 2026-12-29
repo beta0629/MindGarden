@@ -30,6 +30,8 @@ public final class MonthlySubscriptionMessages {
     public static final String MSG_USAGE_TYPE_CHANGE_NOT_ALLOWED =
             "이용 방식이 다른 패키지로는 바꿀 수 없습니다. 새로 배정해 주세요.";
 
+    public static final String MSG_PREVIEW_PACKAGE_REQUIRED = "월 정액 패키지를 선택해 주세요.";
+
     public static final String MSG_MERGE_NOT_ALLOWED =
             "월 정액 패키지는 다른 패키지와 회기를 합칠 수 없습니다. 새로 배정해 주세요.";
     public static final String MSG_SUCCESSION_NOT_ALLOWED =

@@ -22,6 +22,7 @@ import com.coresolution.consultation.entity.User;
 import com.coresolution.consultation.repository.ConsultationRecordAccessLogRepository;
 import com.coresolution.consultation.service.AdminService;
 import com.coresolution.consultation.service.MappingTerminationService;
+import com.coresolution.consultation.service.MonthlySubscriptionPreviewService;
 import com.coresolution.consultation.service.SalaryManagementService;
 import com.coresolution.core.context.TenantContextHolder;
 import com.coresolution.integrationtest.guardrail.AdminApiRoleMatrixGuardrailMvcTestApplication;
@@ -78,6 +79,7 @@ class AdminApiRoleMatrixGuardrailMvcTest {
     private static final String SALARY_TAX = "/api/v1/admin/salary/tax/" + CALCULATION_A;
     private static final String MAPPING_TERMINATE = "/api/v1/admin/mappings/" + MAPPING_A + "/terminate";
     private static final String MAPPING_STATUS_CLOSE = "/api/v1/admin/mappings/" + MAPPING_A + "/status-close";
+    private static final String MONTHLY_PREVIEW = "/api/v1/admin/mappings/monthly-subscription/preview";
     private static final String MAPPING_PAYMENT_CANCEL = "/api/v1/admin/mapping/payment/cancel";
 
     @Autowired
@@ -95,11 +97,15 @@ class AdminApiRoleMatrixGuardrailMvcTest {
     @Autowired
     private SalaryManagementService salaryManagementService;
 
+    @Autowired
+    private MonthlySubscriptionPreviewService monthlySubscriptionPreviewService;
+
     @BeforeEach
     void setUp() {
         SecurityContextHolder.clearContext();
         TenantContextHolder.clear();
-        reset(adminService, mappingTerminationService, accessLogRepository, salaryManagementService);
+        reset(adminService, mappingTerminationService, accessLogRepository, salaryManagementService,
+                monthlySubscriptionPreviewService);
     }
 
     @AfterEach
@@ -195,6 +201,20 @@ class AdminApiRoleMatrixGuardrailMvcTest {
         verify(mappingTerminationService, never()).terminate(anyLong(), any());
     }
 
+    @Test
+    @DisplayName("월 정액 미리보기 — 상담사·내담자 403, 미인증 401(서비스 미호출), 관리자·사무원만 통과")
+    void monthlySubscriptionPreview_managersOnly() throws Exception {
+        for (User caller : List.of(user(CONSULTANT_A, UserRole.CONSULTANT, TENANT_A),
+                user(CLIENT_A, UserRole.CLIENT, TENANT_A))) {
+            mockMvc.perform(monthlyPreview(caller)).andExpect(status().isForbidden());
+        }
+        mockMvc.perform(monthlyPreview(null)).andExpect(status().isUnauthorized());
+        verifyNoInteractions(monthlySubscriptionPreviewService);
+
+        mockMvc.perform(monthlyPreview(user(ADMIN_A, UserRole.ADMIN, TENANT_A))).andExpect(status().isOk());
+        mockMvc.perform(monthlyPreview(user(STAFF_A, UserRole.STAFF, TENANT_A))).andExpect(status().isOk());
+    }
+
     private void assertMappingTerminationAdminOnly(
             BiFunction<User, String, MockHttpServletRequestBuilder> request) throws Exception {
         for (User caller : List.of(user(STAFF_A, UserRole.STAFF, TENANT_A),
@@ -213,6 +233,11 @@ class AdminApiRoleMatrixGuardrailMvcTest {
         mockMvc.perform(request.apply(null, null)).andExpect(status().isUnauthorized());
         verify(adminService, never()).terminateMapping(anyLong(), any());
         verify(mappingTerminationService, never()).terminate(anyLong(), any());
+    }
+
+    private static MockHttpServletRequestBuilder monthlyPreview(User caller) {
+        return withCaller(post(MONTHLY_PREVIEW).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"packageCode\":\"PACKAGE_010\",\"usagePeriodStart\":\"2027-01-31\"}"), caller, null);
     }
 
     private static MockHttpServletRequestBuilder terminate(User caller, String contextTenantId) {

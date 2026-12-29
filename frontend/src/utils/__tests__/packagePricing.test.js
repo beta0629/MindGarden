@@ -1,10 +1,12 @@
 import {
   EXTRA_DATA_KEYS,
   EXTRA_DATA_CATEGORY,
+  EXTRA_DATA_USAGE_TYPE,
   parseExtraData,
   buildExtraDataString,
   isPublicVisible,
   withPublicVisible,
+  resolvePackageUsageType,
   toPackageOption,
   parseCombinedPackageName,
   buildCombinedPackageName,
@@ -22,7 +24,8 @@ const EMPTY_EXTRA = {
   discountRate: 0,
   originalPrice: null,
   publicVisible: null,
-  category: null
+  category: null,
+  usageType: null
 };
 
 describe('packagePricing', () => {
@@ -43,7 +46,8 @@ describe('packagePricing', () => {
         discountRate: 0,
         originalPrice: null,
         publicVisible: null,
-        category: null
+        category: null,
+        usageType: null
       });
     });
 
@@ -56,7 +60,8 @@ describe('packagePricing', () => {
         discountRate: 0,
         originalPrice: null,
         publicVisible: null,
-        category: null
+        category: null,
+        usageType: null
       };
       expect(parseExtraData(obj)).toEqual(obj);
     });
@@ -199,6 +204,44 @@ describe('packagePricing', () => {
       expect(parsed.originalPrice).toBe(320000);
       expect(parsed.publicVisible).toBe(false);
       expect(parsed.category).toBe(EXTRA_DATA_CATEGORY.ASSESSMENT);
+    });
+  });
+
+  describe('usageType', () => {
+    const monthly = JSON.stringify({
+      sessions: 4,
+      price: 300000,
+      usageType: EXTRA_DATA_USAGE_TYPE.MONTHLY_SUBSCRIPTION
+    });
+
+    it('값이 없으면 회기권으로 본다', () => {
+      expect(resolvePackageUsageType(null)).toBe(EXTRA_DATA_USAGE_TYPE.SESSION_PASS);
+      expect(resolvePackageUsageType('{"sessions":10}')).toBe(EXTRA_DATA_USAGE_TYPE.SESSION_PASS);
+      expect(resolvePackageUsageType('{"usageType":""}')).toBe(EXTRA_DATA_USAGE_TYPE.SESSION_PASS);
+      expect(resolvePackageUsageType(monthly)).toBe(EXTRA_DATA_USAGE_TYPE.MONTHLY_SUBSCRIPTION);
+    });
+
+    it('parse → build, 공개 여부 토글을 거쳐도 월 정액이 유지된다', () => {
+      const parsed = parseExtraData(monthly);
+      const rebuilt = buildExtraDataString(
+        parsed.sessions,
+        parsed.price,
+        parsed.remark,
+        parsed.items,
+        parsed.discountRate,
+        parsed.originalPrice,
+        true,
+        parsed.category,
+        parsed.usageType
+      );
+      expect(resolvePackageUsageType(rebuilt)).toBe(EXTRA_DATA_USAGE_TYPE.MONTHLY_SUBSCRIPTION);
+      const toggled = withPublicVisible(withPublicVisible(rebuilt, false), true);
+      expect(resolvePackageUsageType(toggled)).toBe(EXTRA_DATA_USAGE_TYPE.MONTHLY_SUBSCRIPTION);
+    });
+
+    it('회기권 상품에는 usageType 키를 새로 만들지 않는다', () => {
+      const toggled = JSON.parse(withPublicVisible('{"sessions":10,"price":700000}', false));
+      expect(toggled).not.toHaveProperty(EXTRA_DATA_KEYS.USAGE_TYPE);
     });
   });
 

@@ -42,9 +42,8 @@ class TenantSingleSessionPriceResolverTest {
 
     @BeforeEach
     void setUp() {
-        ObjectMapper objectMapper = new ObjectMapper();
         resolver = new TenantSingleSessionPriceResolver(commonCodeRepository,
-                new ShopCatalogPackageOfferResolver(commonCodeRepository, objectMapper), objectMapper);
+                new ShopCatalogPackageOfferResolver(commonCodeRepository, new ObjectMapper()));
     }
 
     @Test

@@ -38,7 +38,9 @@ const INITIAL_FORM = {
   publicVisible: true,
   items: [],
   discountRate: 0,
-  originalPrice: 0
+  originalPrice: 0,
+  category: null,
+  usageType: null
 };
 
 function PackagePricingDetailPage({ isNew: isNewProp }) {
@@ -108,7 +110,9 @@ function PackagePricingDetailPage({ isNew: isNewProp }) {
           publicVisible: isPublicVisible(row.extraData),
           items: extra.items || [],
           discountRate: extra.discountRate || 0,
-          originalPrice: extra.originalPrice || 0
+          originalPrice: extra.originalPrice || 0,
+          category: extra.category,
+          usageType: extra.usageType
         });
       }
     } catch (err) {
@@ -178,7 +182,9 @@ function PackagePricingDetailPage({ isNew: isNewProp }) {
       form.items,
       form.discountRate,
       form.originalPrice,
-      publicVisible
+      publicVisible,
+      form.category,
+      form.usageType
     );
   }, [form]);
 
@@ -278,7 +284,9 @@ function PackagePricingDetailPage({ isNew: isNewProp }) {
         form.items,
         form.discountRate,
         form.originalPrice,
-        form.publicVisible !== false
+        form.publicVisible !== false,
+        form.category,
+        form.usageType
       );
 
       if (isNew) {

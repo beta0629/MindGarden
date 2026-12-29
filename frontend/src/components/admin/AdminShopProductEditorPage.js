@@ -475,7 +475,8 @@ function AdminShopProductEditorPage({ isNew }) {
       pricing.discountRate,
       pricing.originalPrice,
       form.homePublic,
-      form.catalogCategory
+      form.catalogCategory,
+      prevExtra.usageType
     );
     const name = form.name.trim();
     setSaving(true);

@@ -7,9 +7,7 @@ import com.coresolution.consultation.constant.ConsultationPackageUsageType;
 import com.coresolution.consultation.constant.MonthlySubscriptionMessages;
 import com.coresolution.consultation.entity.CommonCode;
 import com.coresolution.consultation.repository.CommonCodeRepository;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.coresolution.consultation.util.ConsultationPackageExtraData;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,7 +29,6 @@ public class TenantSingleSessionPriceResolver {
 
     private final CommonCodeRepository commonCodeRepository;
     private final ShopCatalogPackageOfferResolver packageOfferResolver;
-    private final ObjectMapper objectMapper;
 
     /**
      * 1회 상담 금액.
@@ -66,16 +63,7 @@ public class TenantSingleSessionPriceResolver {
     private boolean isSingleSessionPass(CommonCode row) {
         Integer sessions = packageOfferResolver.identityOf(row).sessionCount();
         return sessions != null && sessions == SINGLE_SESSION_COUNT
-                && readUsageType(row) == ConsultationPackageUsageType.SESSION_PASS;
-    }
-
-    private ConsultationPackageUsageType readUsageType(CommonCode row) {
-        try {
-            JsonNode value = objectMapper.readTree(row.getExtraData())
-                    .path(ConsultationPackageCodeConstants.EXTRA_USAGE_TYPE);
-            return ConsultationPackageUsageType.fromExtraValue(value.asText(null));
-        } catch (JsonProcessingException e) {
-            throw new IllegalArgumentException(MonthlySubscriptionMessages.MSG_USAGE_TYPE_INVALID, e);
-        }
+                && ConsultationPackageExtraData.usageTypeOf(row.getExtraData())
+                        == ConsultationPackageUsageType.SESSION_PASS;
     }
 }

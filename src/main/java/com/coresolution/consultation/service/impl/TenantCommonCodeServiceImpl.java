@@ -18,6 +18,7 @@ import com.coresolution.consultation.service.CommonCodeDeletionGuard;
 import com.coresolution.consultation.service.TenantCommonCodeService;
 import com.coresolution.consultation.util.CommonCodeFieldNormalizer;
 import com.coresolution.consultation.util.CommonCodeSubcategoryParents;
+import com.coresolution.consultation.util.ConsultationPackageExtraData;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -231,7 +232,8 @@ public class TenantCommonCodeServiceImpl implements TenantCommonCodeService {
             code.setIsActive(request.getIsActive());
         }
         if (request.getExtraData() != null) {
-            code.setExtraData(request.getExtraData());
+            code.setExtraData(ConsultationPackageExtraData.preserveUsageType(
+                    code.getCodeGroup(), code.getExtraData(), request.getExtraData()));
         }
         if (request.getIcon() != null) {
             code.setIcon(request.getIcon());

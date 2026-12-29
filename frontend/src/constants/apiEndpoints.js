@@ -77,6 +77,10 @@ export const API_ENDPOINTS = {
         `/api/v1/admin/mappings/${mappingId}/pending-package`,
       /** 월 정액 이용 종료일·회기 수 서버 계산 미리보기 (저장하지 않음) */
       MONTHLY_SUBSCRIPTION_PREVIEW: '/api/v1/admin/mappings/monthly-subscription/preview',
+      /** 월 정액 환불액 서버 계산 미리보기 (저장하지 않음, ADMIN 전용) */
+      MONTHLY_SUBSCRIPTION_REFUND_PREVIEW: (mappingId) =>
+        `/api/v1/admin/mappings/monthly-subscription/${mappingId}/refund-preview`,
+      DETAIL: (mappingId) => `/api/v1/admin/mappings/${mappingId}`,
       /**
        * desync-cleanup — 스케줄-only 미래 점유 일정 일괄 CANCELLED.
        * 매핑 terminate/환불과 무관. 이미 TERMINATED여도 스케줄만 취소.

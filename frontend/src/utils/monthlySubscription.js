@@ -19,6 +19,26 @@ export function isMonthlySubscription(source) {
 }
 
 /**
+ * 환불 확인 문구. 금액과 회기 수는 서버가 계산한 값이다.
+ *
+ * @param {{ clientName?: string }} mapping 매핑
+ * @param {{ refundSessions: number, refundAmount: number }} preview 서버 환불 미리보기
+ * @param {string} reason 환불 사유
+ * @returns {string}
+ */
+export function buildMonthlyRefundConfirmMessage(mapping, preview, reason) {
+  return [
+    `${mapping.clientName}님의 월 정액을 환불 처리하시겠습니까?`,
+    '',
+    `환불 회기: 남은 ${preview.refundSessions}회 전체`,
+    `환불 금액: ${preview.refundAmount.toLocaleString()}원`,
+    `환불 사유: ${reason}`,
+    '',
+    '이 작업은 되돌릴 수 없습니다.'
+  ].join('\n');
+}
+
+/**
  * 날짜의 ISO 요일. 상담 요일 기본값(시작일의 요일)에 쓴다.
  *
  * @param {string|null|undefined} isoDate YYYY-MM-DD

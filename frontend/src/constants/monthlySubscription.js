@@ -40,5 +40,9 @@ export const MONTHLY_SUBSCRIPTION_UI = Object.freeze({
   PREVIEW_LOADING: '이용 기간을 확인하고 있습니다.',
   PREVIEW_FAILED: '이용 기간을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.',
   PREVIEW_PENDING: '배정하면 확인할 수 있습니다',
-  INPUT_REQUIRED: '이용 시작일과 상담 요일을 선택해 주세요.'
+  INPUT_REQUIRED: '이용 시작일과 상담 요일을 선택해 주세요.',
+  REFUND_TITLE: '환불 금액',
+  REFUND_HINT: '월 정액은 남은 회기를 한 번에 환불합니다. 결제 금액에서 사용한 회기를 1회 상담 금액으로 빼고 계산합니다.',
+  REFUND_LOADING: '환불 금액을 확인하고 있습니다.',
+  REFUND_FAILED: '환불 금액을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.'
 });

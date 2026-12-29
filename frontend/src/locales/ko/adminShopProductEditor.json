@@ -13,5 +13,9 @@
   "noDeleteTitle": "상품 삭제",
   "noDeleteNote": "상품은 삭제할 수 없습니다. 결제 이력이 남아야 하므로, 더 팔지 않을 상품은 오른쪽 「판매 중」을 꺼서 판매를 중지합니다.",
   "sessionsHintLocked": "담은 상품의 회기를 합산한 값입니다",
-  "sessionsReadonlyAria": "회기 수(자동 계산, 읽기 전용)"
+  "sessionsReadonlyAria": "회기 수(자동 계산, 읽기 전용)",
+  "usageTypeHintSessionPass": "정한 회기 수만큼 이용하는 상품입니다",
+  "usageTypeHintMonthly": "이용 기간 동안 주 1회 이용하는 상품입니다. 상품 구성은 담지 않습니다",
+  "monthlySessionsValue": "이용 기간에 따라 계산",
+  "monthlyMallHint": "월 정액은 온라인 몰에서 판매하지 않습니다"
 }

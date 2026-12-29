@@ -27,7 +27,13 @@ import {
   resolveShopFulfillmentLines,
   SHOP_CATALOG_CATEGORY
 } from '../constants/clientShopConstants';
-import { isPublicVisible, parseExtraData } from './packagePricing';
+import {
+  EXTRA_DATA_USAGE_TYPE,
+  isPublicVisible,
+  parseExtraData,
+  resolvePackageUsageType
+} from './packagePricing';
+import { isMonthlySubscription } from './monthlySubscription';
 import { clampDiscountRate, computeMallComposition } from './packageComposition';
 import { isShopCatalogPlaceholderUrl } from './shopCatalogThumbnail';
 import { toDisplayString } from './safeDisplay';
@@ -894,6 +900,7 @@ export function emptyAdminShopProductForm(catalogCategory = SHOP_CATALOG_CATEGOR
     homePublic: true,
     mallVisible: false,
     active: true,
+    usageType: EXTRA_DATA_USAGE_TYPE.SESSION_PASS,
     catalogCategory: category,
     fieldCode: '',
     consultantId: '',
@@ -932,6 +939,7 @@ export function mapAdminShopProductToForm(product) {
     homePublic: product.homePublic === true,
     mallVisible: product.mallVisible === true,
     active: product.active !== false,
+    usageType: resolvePackageUsageType(extra),
     catalogCategory: normalizeShopCatalogCategory(fee.catalogCategory || extra.category),
     fieldCode: toDisplayString(fee.fieldCode, ''),
     consultantId: fee.consultantId != null ? String(fee.consultantId) : '',
@@ -1045,6 +1053,25 @@ export function changeAdminShopProductCategory(form, catalogCategory) {
 }
 
 /**
+ * 이용 방식 변경. 회기권으로 돌아오면 담아 둔 구성으로 회기·가격을 다시 계산한다.
+ *
+ * @param {object} form
+ * @param {string} usageType EXTRA_DATA_USAGE_TYPE
+ * @param {{ syncHomePublic?: boolean }} [options] syncHomePublic: 홈 공개를 이용 방식 기본값(월 정액이면 꺼짐)으로 맞춘다
+ * @returns {object}
+ */
+export function changeAdminShopProductUsageType(form, usageType, { syncHomePublic = false } = {}) {
+  const monthly = isMonthlySubscription({ usageType });
+  const next = { ...form, usageType };
+  if (syncHomePublic) {
+    next.homePublic = !monthly;
+  }
+  return !monthly && Array.isArray(next.items) && next.items.length > 0
+    ? applyAdminShopProductComposition(next, next.items)
+    : next;
+}
+
+/**
  * @param {string|number} value
  * @returns {number|null}
  */
@@ -1058,6 +1085,7 @@ function parseWholeNumber(value) {
 
 /**
  * 상품 폼 검증 — 필드별 오류 키만 돌려준다 (문구는 화면 상수).
+ * 월 정액은 회기 수를 서버가 계산하므로 입력값을 보지 않고 0 으로 돌려준다.
  *
  * @param {object} form
  * @returns {{ valid: boolean, errors: Record<string, boolean>, sessions: number|null, price: number|null,
@@ -1065,7 +1093,8 @@ function parseWholeNumber(value) {
  */
 export function validateAdminShopProductForm(form) {
   const errors = {};
-  const sessions = parseWholeNumber(form?.sessions);
+  const monthly = isMonthlySubscription(form);
+  const sessions = monthly ? 0 : parseWholeNumber(form?.sessions);
   const price = parseWholeNumber(form?.price);
   const validityRaw = toDisplayString(form?.validityMonths, '').trim();
   const validityMonths = validityRaw === '' ? null : parseWholeNumber(validityRaw);
@@ -1075,7 +1104,7 @@ export function validateAdminShopProductForm(form) {
   if (!toDisplayString(form?.name, '').trim()) {
     errors.name = true;
   }
-  if (sessions == null || sessions < minAdminShopProductSessions(form?.catalogCategory)) {
+  if (!monthly && (sessions == null || sessions < minAdminShopProductSessions(form?.catalogCategory))) {
     errors.sessions = true;
   }
   if (price == null) {

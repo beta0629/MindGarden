@@ -184,6 +184,16 @@ public class Schedule extends BaseEntity {
     @Column(name = "cancellation_category", length = 32)
     private ScheduleCancellationCategory cancellationCategory;
 
+    /**
+     * 월 정액 보충 예약이 대신하는 센터 사정 취소 일정 ID. 일반 예약과 회기권은 null.
+     *
+     * <p>이 일정이 취소되면 값은 남지만 점유하지 않으므로 보충 권리는 되돌아간 것으로 본다.
+     * 응답이 바뀌지 않도록 직렬화에서 제외한다.</p>
+     */
+    @JsonIgnore
+    @Column(name = "replacement_for_schedule_id")
+    private Long replacementForScheduleId;
+
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)
     private transient boolean slotSnapshotCaptured;

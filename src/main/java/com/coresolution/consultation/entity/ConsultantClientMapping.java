@@ -49,7 +49,10 @@ import com.coresolution.consultation.util.MappingSessionsExhaustedRule;
     @Index(name = "idx_mapping_tenant_client_deleted", columnList = "tenant_id, is_deleted, client_id"),
     // Flyway V20261229_001 — 월 정액 기간 만료 배치 조회
     @Index(name = "idx_mapping_tenant_usage_period_status",
-            columnList = "tenant_id, usage_type, usage_period_end, status")
+            columnList = "tenant_id, usage_type, usage_period_end, status"),
+    // Flyway V20261229_001 — 상담사 변경 뒤 이어진 매핑 조회
+    @Index(name = "idx_mapping_tenant_transferred_from",
+            columnList = "tenant_id, transferred_from_mapping_id")
 })
 @Data
 @Builder
@@ -203,6 +206,11 @@ public class ConsultantClientMapping extends BaseEntity {
     @Column(name = "expired_sessions")
     private Integer expiredSessions;
 
+    /** 상담사 변경으로 이어받은 이전 매핑 ID. 이전하지 않았거나 컬럼 추가 전에 옮긴 매핑은 null. */
+    @JsonIgnore
+    @Column(name = "transferred_from_mapping_id")
+    private Long transferredFromMappingId;
+
      /**
      * 매핑 상태 enum
      */
@@ -315,6 +323,23 @@ public class ConsultantClientMapping extends BaseEntity {
         }
         this.usedSessions--;
         this.remainingSessions = (this.remainingSessions == null ? 0 : this.remainingSessions) + 1;
+        if (this.status == MappingStatus.SESSIONS_EXHAUSTED) {
+            this.status = MappingStatus.ACTIVE;
+            this.endDate = null;
+        }
+    }
+
+    /**
+     * 상담사를 바꾸기 전 매핑의 예약이 취소돼 돌아온 회기를 이 매핑의 잔여로 받는다.
+     *
+     * @throws IllegalStateException 월 정액 매핑이 아닌 경우
+     */
+    public void receiveSessionReturnedBeforeTransfer() {
+        if (!isMonthlySubscription()) {
+            throw new IllegalStateException(MonthlySubscriptionMessages.MSG_MERGE_NOT_ALLOWED);
+        }
+        this.totalSessions = (this.totalSessions == null ? 0 : this.totalSessions) + 1;
+        this.remainingSessions = getRemainingSessions() + 1;
         if (this.status == MappingStatus.SESSIONS_EXHAUSTED) {
             this.status = MappingStatus.ACTIVE;
             this.endDate = null;

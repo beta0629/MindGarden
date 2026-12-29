@@ -7788,6 +7788,14 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
                 log.info("✅ 새로운 매칭 생성 완료: 회기수={}", mapping.getTotalSessions());
             }
             
+                newMapping.setTransferredFromMappingId(mapping.getId());
+                if (mapping.isMonthlySubscription()) {
+                    // 월 정액 사용 회기는 일정이 남은 이전 매핑에서 센다. 옮겨 적으면 환불 때 두 번 빠지고,
+                    // 매핑별 일정으로 맞추는 회기 동기화가 사용분을 되돌린다.
+                    newMapping.setTotalSessions(MappingSessionCountInvariant.nullToZero(mapping.getTotalSessions())
+                            - MappingSessionCountInvariant.nullToZero(mapping.getUsedSessions()));
+                    newMapping.setUsedSessions(0);
+                }
             mapping.transferToNewConsultant(transferReason, "SYSTEM_AUTO_TRANSFER");
             mappingRepository.save(mapping);
             
@@ -10598,6 +10606,7 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         newMapping.setNotes(String.format(
                 AdminServiceUserFacingMessages.NOTES_CONSULTANT_TRANSFER_FMT, currentMapping.getId()));
         newMapping.setSpecialConsiderations(request.getSpecialConsiderations());
+        newMapping.setTransferredFromMappingId(currentMapping.getId());
         
         ConsultantClientMapping savedMapping = mappingRepository.save(newMapping);
         

@@ -79,6 +79,67 @@ public interface ConsultantClientMappingRepository extends BaseRepository<Consul
             @Param("statuses") Collection<ConsultantClientMapping.MappingStatus> statuses,
             @Param("today") LocalDate today);
 
+    /**
+     * 상담사 변경으로 이 매핑을 이어받은 매핑.
+     *
+     * @param tenantId                 테넌트 ID (필수)
+     * @param transferredFromMappingId 이전 매핑 ID
+     * @return 이어받은 매핑, 없으면 empty
+     */
+    Optional<ConsultantClientMapping> findFirstByTenantIdAndTransferredFromMappingIdOrderByIdDesc(
+            String tenantId, Long transferredFromMappingId);
+
+    /**
+     * 주어진 날 이용 기간이 끝나는 월 정액 (이어지는 다음 기간의 직전 기간). 취소·환불한 배정은 제외한다.
+     *
+     * @param tenantId     테넌트 ID (필수)
+     * @param consultantId 상담사 사용자 ID
+     * @param clientId     내담자 사용자 ID
+     * @param usageType    이용 방식 (월 정액)
+     * @param periodEnd    이용 종료일
+     * @return 매핑 목록 (최근 배정 순)
+     */
+    @Query("SELECT m FROM ConsultantClientMapping m WHERE m.tenantId = :tenantId AND m.isDeleted = false "
+            + "AND m.consultant.id = :consultantId AND m.client.id = :clientId "
+            + "AND m.usageType = :usageType AND m.usagePeriodEnd = :periodEnd "
+            + "AND m.status <> 'CANCELLED' "
+            + "AND (m.paymentStatus IS NULL OR m.paymentStatus <> 'REFUNDED') "
+            + "ORDER BY m.id DESC")
+    List<ConsultantClientMapping> findByUsagePeriodEnd(
+            @Param("tenantId") String tenantId,
+            @Param("consultantId") Long consultantId,
+            @Param("clientId") Long clientId,
+            @Param("usageType") ConsultationPackageUsageType usageType,
+            @Param("periodEnd") LocalDate periodEnd);
+
+    /**
+     * 이용 기간이 겹치는 월 정액을 잠그고 조회한다. 호출 전에 내담자 행을 잠가 같은 내담자의 등록을 차례대로 처리한다.
+     *
+     * @param tenantId     테넌트 ID (필수)
+     * @param consultantId 상담사 사용자 ID
+     * @param clientId     내담자 사용자 ID
+     * @param usageType    이용 방식 (월 정액)
+     * @param statuses     대상 상태
+     * @param from         새 이용 시작일
+     * @param to           새 이용 종료일
+     * @return 겹치는 매핑 (시작일 순)
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT m FROM ConsultantClientMapping m WHERE m.tenantId = :tenantId AND m.isDeleted = false "
+            + "AND m.consultant.id = :consultantId AND m.client.id = :clientId "
+            + "AND m.usageType = :usageType AND m.status IN :statuses "
+            + "AND (m.paymentStatus IS NULL OR m.paymentStatus <> 'REFUNDED') "
+            + "AND m.usagePeriodStart <= :to AND m.usagePeriodEnd >= :from "
+            + "ORDER BY m.usagePeriodStart ASC, m.id ASC")
+    List<ConsultantClientMapping> findOverlappingUsagePeriodForUpdate(
+            @Param("tenantId") String tenantId,
+            @Param("consultantId") Long consultantId,
+            @Param("clientId") Long clientId,
+            @Param("usageType") ConsultationPackageUsageType usageType,
+            @Param("statuses") Collection<ConsultantClientMapping.MappingStatus> statuses,
+            @Param("from") LocalDate from,
+            @Param("to") LocalDate to);
+
     List<ConsultantClientMapping> findByTenantIdAndConsultantAndClientAndStatusIn(String tenantId, User consultant,
             User client, Collection<ConsultantClientMapping.MappingStatus> statuses);
     

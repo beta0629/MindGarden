@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Optional;
 import com.coresolution.consultation.constant.ScheduleCancellationCategory;
 import com.coresolution.consultation.constant.ScheduleStatus;
+import com.coresolution.consultation.dto.MonthlySubscriptionSlot;
 import com.coresolution.consultation.entity.Schedule;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
@@ -1687,100 +1688,83 @@ public interface ScheduleRepository extends BaseRepository<Schedule, Long> {
             @Param("statuses") Collection<ScheduleStatus> statuses);
 
     /**
-     * 매핑에 묶인 상담 일정 중 날짜 구간(양 끝 포함)에 있는 일정 ID.
+     * 월 정액 주 1회·보충 판단에 쓰는 일정: 점유 일정과 주어진 구분으로 취소된 일정.
      *
-     * @param tenantId  테넌트 ID (필수)
-     * @param mappingId 매핑 ID
-     * @param statuses  상태 목록
-     * @param from      시작일
-     * @param to        종료일
-     * @return 일정 ID 목록
+     * @param tenantId   테넌트 ID (필수)
+     * @param mappingIds 매핑 ID 목록 (상담사 변경 전 매핑 포함)
+     * @param occupying  점유 상태 목록
+     * @param category   함께 조회할 취소 구분
+     * @param from       시작일 (포함)
+     * @param to         종료일 (포함)
+     * @return 일정 목록
      */
-    @Query("SELECT s.id FROM Schedule s WHERE s.tenantId = :tenantId AND s.isDeleted = false "
+    @Query("SELECT new com.coresolution.consultation.dto.MonthlySubscriptionSlot("
+            + "s.id, s.date, s.status, s.replacementForScheduleId) "
+            + "FROM Schedule s WHERE s.tenantId = :tenantId AND s.isDeleted = false "
             + "AND (s.scheduleType = 'CONSULTATION' OR s.scheduleType IS NULL) "
-            + "AND s.mappingId = :mappingId AND s.status IN :statuses AND s.date BETWEEN :from AND :to")
-    List<Long> findIdsByMappingAndDateBetween(
+            + "AND s.mappingId IN :mappingIds AND s.date BETWEEN :from AND :to "
+            + "AND (s.status IN :occupying OR (s.cancellationCategory = :category "
+            + "AND s.status = com.coresolution.consultation.constant.ScheduleStatus.CANCELLED))")
+    List<MonthlySubscriptionSlot> findMonthlySubscriptionSlots(
             @Param("tenantId") String tenantId,
-            @Param("mappingId") Long mappingId,
-            @Param("statuses") Collection<ScheduleStatus> statuses,
+            @Param("mappingIds") Collection<Long> mappingIds,
+            @Param("occupying") Collection<ScheduleStatus> occupying,
+            @Param("category") ScheduleCancellationCategory category,
             @Param("from") LocalDate from,
             @Param("to") LocalDate to);
 
     /**
-     * {@link #findIdsByMappingAndDateBetween} 의 잠금 조회. 매핑 행을 잠근 뒤 호출한다.
+     * {@link #findMonthlySubscriptionSlots} 의 잠금 조회. 매핑 행을 잠근 뒤 호출한다.
      *
      * <p>MySQL REPEATABLE READ 에서 일반 조회는 트랜잭션 시작 시점의 스냅샷을 본다. 잠금을 기다리는 동안 다른
      * 요청이 커밋한 예약까지 보려면 잠금 조회여야 한다.</p>
      *
-     * @param tenantId  테넌트 ID (필수)
-     * @param mappingId 매핑 ID
-     * @param statuses  상태 목록
-     * @param from      시작일
-     * @param to        종료일
-     * @return 일정 ID 목록
+     * @param tenantId   테넌트 ID (필수)
+     * @param mappingIds 매핑 ID 목록
+     * @param occupying  점유 상태 목록
+     * @param category   함께 조회할 취소 구분
+     * @param from       시작일 (포함)
+     * @param to         종료일 (포함)
+     * @return 일정 목록
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT s.id FROM Schedule s WHERE s.tenantId = :tenantId AND s.isDeleted = false "
+    @Query("SELECT new com.coresolution.consultation.dto.MonthlySubscriptionSlot("
+            + "s.id, s.date, s.status, s.replacementForScheduleId) "
+            + "FROM Schedule s WHERE s.tenantId = :tenantId AND s.isDeleted = false "
             + "AND (s.scheduleType = 'CONSULTATION' OR s.scheduleType IS NULL) "
-            + "AND s.mappingId = :mappingId AND s.status IN :statuses AND s.date BETWEEN :from AND :to")
-    List<Long> findIdsByMappingAndDateBetweenForUpdate(
+            + "AND s.mappingId IN :mappingIds AND s.date BETWEEN :from AND :to "
+            + "AND (s.status IN :occupying OR (s.cancellationCategory = :category "
+            + "AND s.status = com.coresolution.consultation.constant.ScheduleStatus.CANCELLED))")
+    List<MonthlySubscriptionSlot> findMonthlySubscriptionSlotsForUpdate(
             @Param("tenantId") String tenantId,
-            @Param("mappingId") Long mappingId,
+            @Param("mappingIds") Collection<Long> mappingIds,
+            @Param("occupying") Collection<ScheduleStatus> occupying,
+            @Param("category") ScheduleCancellationCategory category,
+            @Param("from") LocalDate from,
+            @Param("to") LocalDate to);
+
+    /**
+     * 여러 매핑에 묶인 상담 일정 중 날짜 이후(포함)이고 주어진 상태인 일정 수.
+     *
+     * @param tenantId   테넌트 ID (필수)
+     * @param mappingIds 매핑 ID 목록
+     * @param statuses   상태 목록
+     * @param from       시작일 (포함)
+     * @return 일정 수
+     */
+    @Query("SELECT COUNT(s) FROM Schedule s WHERE s.tenantId = :tenantId AND s.isDeleted = false "
+            + "AND s.mappingId IN :mappingIds AND s.status IN :statuses AND s.date >= :from")
+    long countByMappingIdsAndStatusesFrom(
+            @Param("tenantId") String tenantId,
+            @Param("mappingIds") Collection<Long> mappingIds,
             @Param("statuses") Collection<ScheduleStatus> statuses,
-            @Param("from") LocalDate from,
-            @Param("to") LocalDate to);
-
-    /**
-     * 매핑에 묶인 상담 일정 중 날짜 구간(양 끝 포함)에 있고, 주어진 구분이 아닌 사유로 취소된 일정 ID.
-     * 취소 구분이 없는(null) 일정도 포함한다.
-     *
-     * @param tenantId  테넌트 ID (필수)
-     * @param mappingId 매핑 ID
-     * @param category  제외할 취소 구분
-     * @param from      시작일
-     * @param to        종료일
-     * @return 일정 ID 목록
-     */
-    @Query("SELECT s.id FROM Schedule s WHERE s.tenantId = :tenantId AND s.isDeleted = false "
-            + "AND (s.scheduleType = 'CONSULTATION' OR s.scheduleType IS NULL) "
-            + "AND s.mappingId = :mappingId AND s.date BETWEEN :from AND :to "
-            + "AND s.status = com.coresolution.consultation.constant.ScheduleStatus.CANCELLED "
-            + "AND (s.cancellationCategory IS NULL OR s.cancellationCategory <> :category)")
-    List<Long> findCancelledIdsNotInCategory(
-            @Param("tenantId") String tenantId,
-            @Param("mappingId") Long mappingId,
-            @Param("category") ScheduleCancellationCategory category,
-            @Param("from") LocalDate from,
-            @Param("to") LocalDate to);
-
-    /**
-     * {@link #findCancelledIdsNotInCategory} 의 잠금 조회. 잠금을 기다리는 동안 커밋된 취소까지 본다.
-     *
-     * @param tenantId  테넌트 ID (필수)
-     * @param mappingId 매핑 ID
-     * @param category  제외할 취소 구분
-     * @param from      시작일
-     * @param to        종료일
-     * @return 일정 ID 목록
-     */
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT s.id FROM Schedule s WHERE s.tenantId = :tenantId AND s.isDeleted = false "
-            + "AND (s.scheduleType = 'CONSULTATION' OR s.scheduleType IS NULL) "
-            + "AND s.mappingId = :mappingId AND s.date BETWEEN :from AND :to "
-            + "AND s.status = com.coresolution.consultation.constant.ScheduleStatus.CANCELLED "
-            + "AND (s.cancellationCategory IS NULL OR s.cancellationCategory <> :category)")
-    List<Long> findCancelledIdsNotInCategoryForUpdate(
-            @Param("tenantId") String tenantId,
-            @Param("mappingId") Long mappingId,
-            @Param("category") ScheduleCancellationCategory category,
-            @Param("from") LocalDate from,
-            @Param("to") LocalDate to);
+            @Param("from") LocalDate from);
 
     /**
      * 날짜 구간(양 끝 포함) 안의 매핑 상담 일정 수. mapping_id 가 없는 같은 상담사·내담자 일정도 센다.
      *
      * @param tenantId     테넌트 ID (필수)
-     * @param mappingId    매핑 ID
+     * @param mappingIds   매핑 ID 목록 (상담사 변경 전 매핑 포함)
      * @param consultantId 상담사 ID
      * @param clientId     내담자 ID
      * @param statuses     상태 목록
@@ -1791,11 +1775,11 @@ public interface ScheduleRepository extends BaseRepository<Schedule, Long> {
     @Query("SELECT COUNT(s) FROM Schedule s WHERE s.tenantId = :tenantId AND s.isDeleted = false "
             + "AND (s.scheduleType = 'CONSULTATION' OR s.scheduleType IS NULL) "
             + "AND s.status IN :statuses AND s.date BETWEEN :from AND :to "
-            + "AND (s.mappingId = :mappingId "
+            + "AND (s.mappingId IN :mappingIds "
             + "     OR (s.mappingId IS NULL AND s.consultantId = :consultantId AND s.clientId = :clientId))")
-    long countConsultationSchedulesForMappingBetween(
+    long countConsultationSchedulesForMappingsBetween(
             @Param("tenantId") String tenantId,
-            @Param("mappingId") Long mappingId,
+            @Param("mappingIds") Collection<Long> mappingIds,
             @Param("consultantId") Long consultantId,
             @Param("clientId") Long clientId,
             @Param("statuses") Collection<ScheduleStatus> statuses,

@@ -1,6 +1,7 @@
 package com.coresolution.consultation.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.DayOfWeek;
@@ -23,6 +24,7 @@ import com.coresolution.consultation.constant.PaymentTimingConstants;
 import com.coresolution.consultation.constant.ScheduleCancellationCategory;
 import com.coresolution.consultation.constant.ScheduleStatus;
 import com.coresolution.consultation.constant.UserRole;
+import com.coresolution.consultation.dto.ConsultantTransferRequest;
 import com.coresolution.consultation.dto.ScheduleReassignMappingCandidateResponse;
 import com.coresolution.consultation.entity.Consultation;
 import com.coresolution.consultation.entity.ConsultantClientMapping;
@@ -34,6 +36,7 @@ import com.coresolution.consultation.repository.ConsultantClientMappingRepositor
 import com.coresolution.consultation.repository.ConsultationRepository;
 import com.coresolution.consultation.repository.ScheduleRepository;
 import com.coresolution.consultation.repository.UserRepository;
+import com.coresolution.consultation.service.AdminService;
 import com.coresolution.consultation.service.ConsultationService;
 import com.coresolution.consultation.service.ScheduleService;
 import com.coresolution.consultation.util.ReservationSmsBusinessHours;
@@ -67,6 +70,7 @@ class MonthlySubscriptionBookingRulesIntegrationTest {
     @Autowired private ConsultantClientMappingRepository mappingRepository;
     @Autowired private ScheduleRepository scheduleRepository;
     @Autowired private ConsultationRepository consultationRepository;
+    @Autowired private AdminService adminService;
     @Autowired private ScheduleService scheduleService;
     @Autowired private ConsultationService consultationService;
 
@@ -170,32 +174,149 @@ class MonthlySubscriptionBookingRulesIntegrationTest {
     @ParameterizedTest
     @NullSource
     @EnumSource(value = ScheduleCancellationCategory.class, names = "CENTER", mode = EnumSource.Mode.EXCLUDE)
-    @DisplayName("센터 사정이 아닌 취소(구분 없음 포함)는 회기만 돌려주고 그 주에는 다시 예약·이동하지 못한다")
-    void nonCenterCancellationBlocksRebookingInWeek(ScheduleCancellationCategory category) {
+    @DisplayName("센터 사정이 아닌 취소(구분 없음 포함)로 빈 주에는 한 번 다시 예약하고, 다른 주에 더 잡을 권리는 없다")
+    void nonCenterCancellationReopensOnlyThatWeek(ScheduleCancellationCategory category) {
         Schedule first = book(monday);
+        book(monday.plusWeeks(1));
         scheduleService.cancelSchedule(first.getId(), "취소", category);
         assertThat(reload(first).getCancellationCategory()).isEqualTo(category);
-        assertSessions(0, TOTAL_SESSIONS);
-
-        assertRejected(() -> book(monday.plusDays(6)),
-                MonthlySubscriptionMessages.MSG_WEEK_CANCELLED_NOT_BY_CENTER);
-        Schedule nextWeek = book(monday.plusWeeks(1));
-        assertRejected(() -> move(nextWeek, monday.plusDays(2)),
-                MonthlySubscriptionMessages.MSG_WEEK_CANCELLED_NOT_BY_CENTER);
-        assertThat(reload(nextWeek).getDate()).isEqualTo(monday.plusWeeks(1));
         assertSessions(1, TOTAL_SESSIONS - 1);
+
+        assertRejected(() -> book(monday.plusWeeks(1).plusDays(2)),
+                MonthlySubscriptionMessages.MSG_WEEK_ALREADY_BOOKED);
+        Schedule rebooked = book(monday.plusDays(6));
+        assertThat(reload(rebooked).getReplacementForScheduleId()).isNull();
+        assertRejected(() -> book(monday.plusDays(3)), MonthlySubscriptionMessages.MSG_WEEK_ALREADY_BOOKED);
+        assertSessions(2, TOTAL_SESSIONS - 2);
     }
 
     @Test
-    @DisplayName("센터 사정으로 다시 잡은 예약을 내담자 사정으로 취소하면 그 주에는 더 예약하지 못한다")
-    void clientCancellationAfterCenterRebookingBlocksWeek() {
-        Schedule first = book(monday);
-        scheduleService.cancelSchedule(first.getId(), "상담사 병가", ScheduleCancellationCategory.CENTER);
-        Schedule rebooked = book(monday.plusDays(1));
-        scheduleService.cancelSchedule(rebooked.getId(), "내담자 요청", ScheduleCancellationCategory.CLIENT);
+    @DisplayName("센터 사정 취소는 이미 예약이 있는 다른 주에 한 번 보충하고, 같은 취소를 두 번 쓰지 못한다")
+    void centerCancellationIsReplacedOnceInBookedWeek() {
+        Schedule cancelled = book(monday);
+        book(monday.plusWeeks(1));
+        scheduleService.cancelSchedule(cancelled.getId(), "상담사 병가", ScheduleCancellationCategory.CENTER);
 
+        Schedule replacement = book(monday.plusWeeks(1).plusDays(3));
+
+        assertThat(reload(replacement).getReplacementForScheduleId()).isEqualTo(cancelled.getId());
+        assertRejected(() -> book(monday.plusWeeks(1).plusDays(5)),
+                MonthlySubscriptionMessages.MSG_WEEK_ALREADY_BOOKED);
         assertRejected(() -> book(monday.plusDays(2)),
-                MonthlySubscriptionMessages.MSG_WEEK_CANCELLED_NOT_BY_CENTER);
+                MonthlySubscriptionMessages.MSG_CENTER_CANCELLATION_ALREADY_REPLACED);
+        book(monday.plusWeeks(2));
+        assertRejected(() -> book(monday.plusWeeks(2).plusDays(1)),
+                MonthlySubscriptionMessages.MSG_WEEK_ALREADY_BOOKED);
+        assertSessions(3, TOTAL_SESSIONS - 3);
+    }
+
+    @Test
+    @DisplayName("예약이 없는 주는 그 주의 권리로 잡히고 보충 권리는 남는다")
+    void emptyWeekDoesNotSpendReplacement() {
+        Schedule cancelled = book(monday);
+        scheduleService.cancelSchedule(cancelled.getId(), "상담사 병가", ScheduleCancellationCategory.CENTER);
+
+        assertThat(reload(book(monday.plusWeeks(1))).getReplacementForScheduleId()).isNull();
+        assertThat(reload(book(monday.plusWeeks(1).plusDays(1))).getReplacementForScheduleId())
+                .isEqualTo(cancelled.getId());
+        assertSessions(2, TOTAL_SESSIONS - 2);
+    }
+
+    @Test
+    @DisplayName("센터 사정 취소가 두 건이면 두 번 보충한다")
+    void eachCenterCancellationGivesOneReplacement() {
+        Schedule first = book(monday);
+        Schedule second = book(monday.plusWeeks(1));
+        book(monday.plusWeeks(2));
+        scheduleService.cancelSchedule(first.getId(), "상담사 병가", ScheduleCancellationCategory.CENTER);
+        scheduleService.cancelSchedule(second.getId(), "상담사 병가", ScheduleCancellationCategory.CENTER);
+
+        assertThat(List.of(
+                reload(book(monday.plusWeeks(2).plusDays(1))).getReplacementForScheduleId(),
+                reload(book(monday.plusWeeks(2).plusDays(2))).getReplacementForScheduleId()))
+                .containsExactly(first.getId(), second.getId());
+        assertRejected(() -> book(monday.plusWeeks(2).plusDays(3)),
+                MonthlySubscriptionMessages.MSG_WEEK_ALREADY_BOOKED);
+        assertSessions(3, TOTAL_SESSIONS - 3);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @EnumSource(ScheduleCancellationCategory.class)
+    @DisplayName("보충 예약을 취소하면 구분과 관계없이 원래 권리 하나로 돌아가고, 권리가 늘지 않는다")
+    void cancellingReplacementReturnsTheSameRight(ScheduleCancellationCategory category) {
+        Schedule cancelled = book(monday);
+        book(monday.plusWeeks(1));
+        scheduleService.cancelSchedule(cancelled.getId(), "상담사 병가", ScheduleCancellationCategory.CENTER);
+        Schedule replacement = book(monday.plusWeeks(1).plusDays(1));
+        scheduleService.cancelSchedule(replacement.getId(), "보충 취소", category);
+        assertSessions(1, TOTAL_SESSIONS - 1);
+
+        Schedule again = book(monday.plusWeeks(1).plusDays(2));
+
+        assertThat(reload(again).getReplacementForScheduleId()).isEqualTo(cancelled.getId());
+        assertRejected(() -> book(monday.plusWeeks(1).plusDays(3)),
+                MonthlySubscriptionMessages.MSG_WEEK_ALREADY_BOOKED);
+        assertRejected(() -> book(monday.plusDays(1)),
+                MonthlySubscriptionMessages.MSG_CENTER_CANCELLATION_ALREADY_REPLACED);
+    }
+
+    @Test
+    @DisplayName("보충 예약을 빈 주로 옮기면 보충 권리가 돌아오고, 다시 예약 있는 주로 옮기면 쓴다")
+    void movingReplacementReleasesAndSpendsRight() {
+        Schedule cancelled = book(monday);
+        book(monday.plusWeeks(1));
+        scheduleService.cancelSchedule(cancelled.getId(), "상담사 병가", ScheduleCancellationCategory.CENTER);
+        Schedule replacement = book(monday.plusWeeks(1).plusDays(1));
+
+        move(replacement, monday.plusWeeks(2));
+        assertThat(reload(replacement).getReplacementForScheduleId()).isNull();
+
+        move(replacement, monday.plusWeeks(1).plusDays(4));
+        assertThat(reload(replacement).getReplacementForScheduleId()).isEqualTo(cancelled.getId());
+        assertSessions(2, TOTAL_SESSIONS - 2);
+    }
+
+    @Test
+    @DisplayName("보충에 쓰인 취소 일정은 되살릴 수 없고, 쓰지 않은 취소 일정은 되살릴 수 있다")
+    void revivingCancelledScheduleTakesBackItsRight() {
+        Schedule cancelled = book(monday);
+        book(monday.plusWeeks(1));
+        scheduleService.cancelSchedule(cancelled.getId(), "상담사 병가", ScheduleCancellationCategory.CENTER);
+        Schedule replacement = book(monday.plusWeeks(1).plusDays(1));
+        assertRejected(() -> scheduleService.requireMonthlySubscriptionBookable(reload(cancelled), monday),
+                MonthlySubscriptionMessages.MSG_CENTER_CANCELLATION_ALREADY_REPLACED);
+
+        scheduleService.cancelSchedule(replacement.getId(), "내담자 요청", ScheduleCancellationCategory.CLIENT);
+
+        assertThatCode(() -> scheduleService.requireMonthlySubscriptionBookable(reload(cancelled), monday))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("상담사를 바꿔도 이전 상담사와의 예약이 있는 주에는 더 잡지 못하고, 그 예약의 센터 취소는 보충한다")
+    void weeklyRuleFollowsConsultantTransfer() {
+        Schedule before = book(monday);
+        ConsultantTransferRequest request = new ConsultantTransferRequest();
+        request.setCurrentMappingId(mapping.getId());
+        request.setNewConsultantId(saveUser(UserRole.CONSULTANT).getId());
+        request.setTransferReason("상담사 휴직");
+        ConsultantClientMapping moved = adminService.transferConsultant(request);
+        consultant = moved.getConsultant();
+        mapping = moved;
+
+        assertRejected(() -> book(monday.plusDays(2)), MonthlySubscriptionMessages.MSG_WEEK_ALREADY_BOOKED);
+        book(monday.plusWeeks(1));
+        assertSessions(1, 2);
+
+        scheduleService.cancelSchedule(before.getId(), "상담사 휴직", ScheduleCancellationCategory.CENTER);
+        assertSessions(1, 3);
+        Schedule replacement = book(monday.plusWeeks(1).plusDays(2));
+
+        assertThat(reload(replacement).getReplacementForScheduleId()).isEqualTo(before.getId());
+        assertRejected(() -> book(monday.plusDays(2)),
+                MonthlySubscriptionMessages.MSG_CENTER_CANCELLATION_ALREADY_REPLACED);
+        assertSessions(2, 2);
     }
 
     @Test
@@ -270,22 +391,21 @@ class MonthlySubscriptionBookingRulesIntegrationTest {
     }
 
     @Test
-    @DisplayName("배정 변경 후보는 내담자 사정으로 취소된 주의 월 정액을 고를 수 없고 사유를 표시한다")
-    void reassignCandidateShowsCancelledWeekReason() {
+    @DisplayName("배정 변경으로 월 정액에 옮긴 일정도 보충 대상을 기록하고, 회기권으로 옮기면 권리를 돌려준다")
+    void reassignTracksReplacement() {
         Schedule cancelled = book(monday);
-        scheduleService.cancelSchedule(cancelled.getId(), "내담자 요청", ScheduleCancellationCategory.CLIENT);
-        Schedule onPass = scheduleOn(saveMapping(ConsultationPackageUsageType.SESSION_PASS), monday.plusDays(2));
+        book(monday.plusWeeks(1));
+        scheduleService.cancelSchedule(cancelled.getId(), "상담사 병가", ScheduleCancellationCategory.CENTER);
+        ConsultantClientMapping pass = saveMapping(ConsultationPackageUsageType.SESSION_PASS);
+        Schedule onPass = scheduleOn(pass, monday.plusWeeks(1).plusDays(2));
 
-        ScheduleReassignMappingCandidateResponse candidate = scheduleService
-                .findReassignMappingCandidates(onPass.getId()).stream()
-                .filter(c -> mapping.getId().equals(c.getMappingId())).findFirst().orElseThrow();
+        scheduleService.reassignScheduleMapping(onPass.getId(), mapping.getId(), "배정 정정", consultant.getId());
+        assertThat(reload(onPass).getReplacementForScheduleId()).isEqualTo(cancelled.getId());
+        assertSessions(2, TOTAL_SESSIONS - 2);
 
-        assertThat(candidate.isSelectable()).isFalse();
-        assertThat(candidate.getBlockReason())
-                .isEqualTo(MonthlySubscriptionMessages.MSG_WEEK_CANCELLED_NOT_BY_CENTER);
-        assertRejected(() -> scheduleService.reassignScheduleMapping(
-                        onPass.getId(), mapping.getId(), "배정 정정", consultant.getId()),
-                MonthlySubscriptionMessages.MSG_WEEK_CANCELLED_NOT_BY_CENTER);
+        scheduleService.reassignScheduleMapping(onPass.getId(), pass.getId(), "배정 정정", consultant.getId());
+        assertThat(reload(onPass).getReplacementForScheduleId()).isNull();
+        assertSessions(1, TOTAL_SESSIONS - 1);
     }
 
     @Test
@@ -318,6 +438,24 @@ class MonthlySubscriptionBookingRulesIntegrationTest {
     void concurrentBookingsInDifferentWeeks() throws Exception {
         assertThat(bookConcurrently(monday, monday.plusWeeks(1))).isEmpty();
         assertSessions(2, TOTAL_SESSIONS - 2);
+    }
+
+    @Test
+    @DisplayName("보충 권리 하나를 두 예약이 동시에 쓰려 하면 하나만 잡힌다")
+    void concurrentReplacementsSpendOneRight() throws Exception {
+        Schedule cancelled = book(monday);
+        book(monday.plusWeeks(1));
+        book(monday.plusWeeks(2));
+        scheduleService.cancelSchedule(cancelled.getId(), "상담사 병가", ScheduleCancellationCategory.CENTER);
+
+        List<Throwable> failures = bookConcurrently(
+                monday.plusWeeks(1).plusDays(1), monday.plusWeeks(2).plusDays(1));
+
+        assertThat(failures).hasSize(1);
+        assertThat(failures.get(0)).hasMessage(MonthlySubscriptionMessages.MSG_WEEK_ALREADY_BOOKED);
+        assertThat(scheduleRepository.findAllByTenantId(tenantId))
+                .filteredOn(s -> cancelled.getId().equals(s.getReplacementForScheduleId())).hasSize(1);
+        assertSessions(3, TOTAL_SESSIONS - 3);
     }
 
     private List<Throwable> bookConcurrently(LocalDate first, LocalDate second) throws Exception {

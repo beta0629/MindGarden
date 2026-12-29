@@ -43,9 +43,13 @@ public final class MonthlySubscriptionMessages {
             "선택한 날짜는 월 정액 이용 기간이 아닙니다. 이용 기간을 확인해 주세요.";
     public static final String MSG_WEEK_ALREADY_BOOKED =
             "이미 같은 주에 예약이 있어 추가로 잡을 수 없습니다.";
-    public static final String MSG_WEEK_CANCELLED_NOT_BY_CENTER =
-            "이번 주 예약은 이미 취소되어 다시 잡을 수 없습니다. "
-                    + "센터 사정 취소인 경우 센터에 문의해 주세요.";
+    public static final String MSG_CENTER_CANCELLATION_ALREADY_REPLACED =
+            "센터 사정으로 취소된 이번 주 예약은 이미 다른 날에 보충했습니다. 다른 주를 선택해 주세요.";
+    public static final String MSG_SCHEDULE_NOT_LINKABLE =
+            "이 일정에는 월 정액 회기를 쓸 수 없습니다. 상담사·내담자와 예약 상태를 확인해 주세요.";
+    /** 인자: 겹치는 월 정액의 이용 시작일, 종료일. */
+    public static final String MSG_PERIOD_OVERLAP_FMT =
+            "이미 같은 기간에 이용 중인 월 정액이 있습니다(%s ~ %s). 이용 시작일을 확인해 주세요.";
     public static final String MSG_CANCELLATION_CATEGORY_INVALID =
             "취소 구분을 확인할 수 없습니다. 센터 사정, 내담자 사정, 기타 중에서 다시 선택해 주세요.";
 
@@ -59,13 +63,15 @@ public final class MonthlySubscriptionMessages {
             "아직 끝나지 않은 예약이 %d건 있어 환불 금액을 정할 수 없습니다. "
                     + "예약을 취소하거나 완료 처리한 뒤 다시 환불해 주세요.";
 
+    public static final String MSG_REFUND_PREVIEW_NOT_MONTHLY = "월 정액 패키지만 환불 금액을 미리 확인할 수 있습니다.";
+
     public static final String MSG_EXPIRE_NOT_MONTHLY = "월 정액 패키지만 남은 회기를 소멸 처리할 수 있습니다.";
 
     public static final String MSG_SINGLE_PRICE_NOT_FOUND =
-            "1회기 상품이 없어 1회 상담 금액을 확인할 수 없습니다. 패키지 요금에서 1회기 상품을 한 개 등록해 주세요.";
+            "1회기 상담 상품이 없어 1회 상담 금액을 확인할 수 없습니다. 패키지 요금에서 1회기 상담 상품을 등록해 주세요.";
     public static final String MSG_SINGLE_PRICE_AMBIGUOUS =
-            "사용 중인 1회기 상품이 여러 개라 1회 상담 금액을 정할 수 없습니다. "
-                    + "패키지 요금에서 1회기 상품을 한 개만 사용으로 남겨 주세요.";
+            "사용 중인 1회기 상담 상품의 가격이 서로 달라 1회 상담 금액을 정할 수 없습니다. "
+                    + "패키지 요금에서 가격을 같게 맞추거나 한 개만 사용으로 남겨 주세요.";
     public static final String MSG_SINGLE_PRICE_INVALID =
             "1회기 상품의 가격이 올바르지 않습니다. 패키지 요금에서 가격을 확인해 주세요.";
 

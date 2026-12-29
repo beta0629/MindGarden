@@ -6,6 +6,7 @@ import java.time.format.DateTimeFormatter;
 import com.coresolution.consultation.constant.ConsultationPackageUsageType;
 import com.coresolution.consultation.constant.MonthlySubscriptionMessages;
 import com.coresolution.consultation.service.support.ConsultationPackageUsageTypeResolver;
+import com.coresolution.consultation.service.support.MonthlySubscriptionBookingGuard;
 import com.coresolution.consultation.util.DashboardTrendPeriodUtils;
 import com.coresolution.consultation.util.MappingZeroChargeActivation;
 import com.coresolution.consultation.util.ConsultationsByDayOfWeekUtils;
@@ -7790,8 +7791,14 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         }
         
         List<Schedule> futureSchedules = scheduleRepository.findByTenantIdAndConsultantIdAndDateGreaterThanEqual(tenantId, consultantId, LocalDate.now());
+        Map<Long, ConsultantClientMapping> transferredMappings = activeMappings.stream()
+                .collect(Collectors.toMap(ConsultantClientMapping::getId, mapping -> mapping));
         
         for (Schedule schedule : futureSchedules) {
+            if (schedule.getStatus() != null && schedule.getStatus().occupiesForConsultationScheduleHistory()) {
+                MonthlySubscriptionBookingGuard.requireWithinPeriod(
+                        transferredMappings.get(schedule.getMappingId()), schedule.getDate());
+            }
             schedule.setConsultantId(transferToConsultantId);
             schedule.setDescription((schedule.getDescription() != null ? schedule.getDescription() + "\n" : "") + 
                     "[상담사 이전] " + consultantToDelete.getName() + " -> " + transferToConsultant.getName());

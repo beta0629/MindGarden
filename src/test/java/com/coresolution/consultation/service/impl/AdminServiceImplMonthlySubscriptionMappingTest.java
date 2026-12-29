@@ -15,6 +15,7 @@ import com.coresolution.consultation.constant.ConsultationPackageCodeConstants;
 import com.coresolution.consultation.constant.ConsultationPackageUsageType;
 import com.coresolution.consultation.constant.MonthlySubscriptionMessages;
 import com.coresolution.consultation.constant.PaymentTimingConstants;
+import com.coresolution.consultation.constant.ScheduleStatus;
 import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.constant.admin.AdminServiceUserFacingMessages;
 import com.coresolution.consultation.dto.ConsultantClientMappingCreateRequest;
@@ -24,6 +25,7 @@ import com.coresolution.consultation.entity.CommonCode;
 import com.coresolution.consultation.entity.ConsultantClientMapping;
 import com.coresolution.consultation.entity.ConsultantClientMapping.MappingStatus;
 import com.coresolution.consultation.entity.ConsultantClientMapping.PaymentStatus;
+import com.coresolution.consultation.entity.Schedule;
 import com.coresolution.consultation.entity.User;
 import com.coresolution.consultation.repository.ClientRepository;
 import com.coresolution.consultation.repository.CommonCodeRepository;
@@ -373,6 +375,35 @@ class AdminServiceImplMonthlySubscriptionMappingTest {
         assertThat(moved.isMonthlySubscription()).isTrue();
         assertThat(moved.getUsagePeriodEnd()).isEqualTo(current.getUsagePeriodEnd());
         assertUntouched(moved, MappingStatus.ACTIVE, 3, 0, 3);
+    }
+
+    @Test
+    @DisplayName("상담사 삭제·이전도 이용 기간 밖 월 정액 일정은 옮기지 않고 기간 안 일정은 옮긴다")
+    void deleteWithTransferRejectsScheduleOutsidePeriod() {
+        ConsultantClientMapping current = existing(43L, ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION,
+                MappingStatus.ACTIVE, 4, 1, 3);
+        user(NEW_CONSULTANT_ID, UserRole.CONSULTANT).setIsActive(true);
+        when(mappingRepository.findByTenantId(TENANT)).thenReturn(List.of(current));
+        when(statusCodeHelper.getStatusCodeValue("MAPPING_STATUS", "TERMINATED")).thenReturn("TERMINATED");
+        when(statusCodeHelper.getStatusCodeValue("MAPPING_STATUS", "ACTIVE")).thenReturn("ACTIVE");
+        Schedule schedule = new Schedule();
+        schedule.setMappingId(43L);
+        schedule.setConsultantId(CONSULTANT_ID);
+        schedule.setStatus(ScheduleStatus.BOOKED);
+        schedule.setDate(START);
+        when(scheduleRepository.findByTenantIdAndConsultantIdAndDateGreaterThanEqual(
+                eq(TENANT), eq(CONSULTANT_ID), any())).thenReturn(List.of(schedule));
+
+        assertThatThrownBy(() -> adminService.deleteConsultantWithTransfer(
+                CONSULTANT_ID, NEW_CONSULTANT_ID, "퇴사"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage(MonthlySubscriptionMessages.MSG_DATE_OUT_OF_PERIOD);
+        assertThat(schedule.getConsultantId()).isEqualTo(CONSULTANT_ID);
+
+        current.setStatus(MappingStatus.ACTIVE);
+        schedule.setDate(START.minusDays(1));
+        adminService.deleteConsultantWithTransfer(CONSULTANT_ID, NEW_CONSULTANT_ID, "퇴사");
+        assertThat(schedule.getConsultantId()).isEqualTo(NEW_CONSULTANT_ID);
     }
 
     private ConsultantClientMapping depositAndApprove(ConsultantClientMapping mapping) {

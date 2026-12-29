@@ -19,7 +19,8 @@ import org.springframework.stereotype.Repository;
 /**
  * @Deprecated - 표준화 2025-12-07: branchCode 파라미터는 레거시 호환용
  */
-public interface ConsultantClientMappingRepository extends BaseRepository<ConsultantClientMapping, Long> {
+public interface ConsultantClientMappingRepository extends BaseRepository<ConsultantClientMapping, Long>,
+        ConsultantClientMappingLockRepository {
 
     // 테넌트별 모든 매칭 조회 (tenantId 필터링)
     List<ConsultantClientMapping> findByTenantId(String tenantId);

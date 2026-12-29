@@ -89,6 +89,26 @@ public final class MonthlySubscriptionPeriodCalculator {
         return Math.toIntExact(ChronoUnit.DAYS.between(first, periodEnd) / DAYS_PER_WEEK) + 1;
     }
 
+    /**
+     * 상담일이 든 주의 월요일. 주는 월요일부터 일요일까지다.
+     *
+     * @param date 상담일
+     * @return 그 주의 월요일
+     */
+    public static LocalDate weekStart(LocalDate date) {
+        return date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+    }
+
+    /**
+     * 상담일이 든 주의 일요일.
+     *
+     * @param date 상담일
+     * @return 그 주의 일요일
+     */
+    public static LocalDate weekEnd(LocalDate date) {
+        return date.with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY));
+    }
+
     private static LocalDate atAnchorDay(YearMonth month, int anchorDay) {
         return month.atDay(Math.min(anchorDay, month.lengthOfMonth()));
     }

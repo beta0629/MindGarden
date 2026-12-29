@@ -119,4 +119,16 @@ class MonthlySubscriptionPeriodCalculatorTest {
                 day, day.minusDays(1), DayOfWeek.MONDAY))
                 .hasMessage(MonthlySubscriptionMessages.MSG_PERIOD_RANGE_INVALID);
     }
+
+    @Test
+    @DisplayName("한 주는 월요일부터 일요일까지이고 해가 바뀌어도 이어진다")
+    void weekRunsMondayToSunday() {
+        LocalDate monday = LocalDate.of(2026, 12, 28);
+        LocalDate sunday = LocalDate.of(2027, 1, 3);
+        for (LocalDate date = monday; !date.isAfter(sunday); date = date.plusDays(1)) {
+            assertThat(MonthlySubscriptionPeriodCalculator.weekStart(date)).isEqualTo(monday);
+            assertThat(MonthlySubscriptionPeriodCalculator.weekEnd(date)).isEqualTo(sunday);
+        }
+        assertThat(MonthlySubscriptionPeriodCalculator.weekStart(sunday.plusDays(1))).isEqualTo(sunday.plusDays(1));
+    }
 }

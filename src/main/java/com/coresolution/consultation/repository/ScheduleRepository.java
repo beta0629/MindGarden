@@ -1686,6 +1686,50 @@ public interface ScheduleRepository extends BaseRepository<Schedule, Long> {
             @Param("statuses") Collection<ScheduleStatus> statuses);
 
     /**
+     * 매핑에 묶인 상담 일정 중 날짜 구간(양 끝 포함)에 있는 일정 ID.
+     *
+     * @param tenantId  테넌트 ID (필수)
+     * @param mappingId 매핑 ID
+     * @param statuses  상태 목록
+     * @param from      시작일
+     * @param to        종료일
+     * @return 일정 ID 목록
+     */
+    @Query("SELECT s.id FROM Schedule s WHERE s.tenantId = :tenantId AND s.isDeleted = false "
+            + "AND (s.scheduleType = 'CONSULTATION' OR s.scheduleType IS NULL) "
+            + "AND s.mappingId = :mappingId AND s.status IN :statuses AND s.date BETWEEN :from AND :to")
+    List<Long> findIdsByMappingAndDateBetween(
+            @Param("tenantId") String tenantId,
+            @Param("mappingId") Long mappingId,
+            @Param("statuses") Collection<ScheduleStatus> statuses,
+            @Param("from") LocalDate from,
+            @Param("to") LocalDate to);
+
+    /**
+     * {@link #findIdsByMappingAndDateBetween} 의 잠금 조회. 매핑 행을 잠근 뒤 호출한다.
+     *
+     * <p>MySQL REPEATABLE READ 에서 일반 조회는 트랜잭션 시작 시점의 스냅샷을 본다. 잠금을 기다리는 동안 다른
+     * 요청이 커밋한 예약까지 보려면 잠금 조회여야 한다.</p>
+     *
+     * @param tenantId  테넌트 ID (필수)
+     * @param mappingId 매핑 ID
+     * @param statuses  상태 목록
+     * @param from      시작일
+     * @param to        종료일
+     * @return 일정 ID 목록
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT s.id FROM Schedule s WHERE s.tenantId = :tenantId AND s.isDeleted = false "
+            + "AND (s.scheduleType = 'CONSULTATION' OR s.scheduleType IS NULL) "
+            + "AND s.mappingId = :mappingId AND s.status IN :statuses AND s.date BETWEEN :from AND :to")
+    List<Long> findIdsByMappingAndDateBetweenForUpdate(
+            @Param("tenantId") String tenantId,
+            @Param("mappingId") Long mappingId,
+            @Param("statuses") Collection<ScheduleStatus> statuses,
+            @Param("from") LocalDate from,
+            @Param("to") LocalDate to);
+
+    /**
      * 매핑 ID + 상태별 활성(미삭제) 일정 수.
      *
      * <p>회기 라이프사이클 알림(SESSION_ENDING_SOON / SESSION_RENEW_PROMPT)의 실측 잔여

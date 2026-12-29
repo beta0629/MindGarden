@@ -17,7 +17,9 @@ import java.util.stream.Collectors;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.coresolution.consultation.constant.AuditAction;
+import com.coresolution.consultation.constant.MonthlySubscriptionMessages;
 import com.coresolution.consultation.constant.ProfessionalProviderTypeConstants;
+import com.coresolution.consultation.constant.ScheduleCancellationCategory;
 import com.coresolution.consultation.constant.ScheduleServiceUserFacingMessages;
 import com.coresolution.consultation.constant.ScheduleStatus;
 import com.coresolution.consultation.constant.UserRole;
@@ -152,6 +154,9 @@ public class ScheduleController extends BaseApiController {
 
     /** 상담일지 작성 본문의 일정 ID 키 (= consultation_records.consultation_id). */
     private static final String CONSULTATION_ID_FIELD = "consultationId";
+
+    /** 일정 수정 본문의 취소 구분 키. 취소로 바꿀 때만 읽는다. */
+    private static final String CANCELLATION_CATEGORY_KEY = "cancellationCategory";
 
     private final ScheduleService scheduleService;
     private final AdminService adminService;
@@ -798,6 +803,12 @@ public class ScheduleController extends BaseApiController {
             }
         }
         
+        if (existingSchedule.getStatus() == ScheduleStatus.CANCELLED
+                && statusBeforeSlotUpdate != ScheduleStatus.CANCELLED) {
+            existingSchedule.setCancellationCategory(
+                    parseCancellationCategory(updateData.get(CANCELLATION_CATEGORY_KEY)));
+        }
+
         if (updateData.containsKey("consultationType")) {
             existingSchedule.setConsultationType((String) updateData.get("consultationType"));
         }
@@ -1606,6 +1617,24 @@ public class ScheduleController extends BaseApiController {
     }
     
     /**
+     * 취소 구분 파싱. 값이 없으면 null(미기록)이며 추정하지 않는다.
+     *
+     * @param raw 요청 값
+     * @return 취소 구분 또는 null
+     * @throws IllegalArgumentException 정해진 구분이 아닌 경우
+     */
+    private static ScheduleCancellationCategory parseCancellationCategory(Object raw) {
+        if (raw == null || raw.toString().isBlank()) {
+            return null;
+        }
+        try {
+            return ScheduleCancellationCategory.valueOf(raw.toString().trim());
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException(MonthlySubscriptionMessages.MSG_CANCELLATION_CATEGORY_INVALID);
+        }
+    }
+
+    /**
      * 요청 본문의 슬롯 값(date/startTime/endTime) 파싱. 키가 없거나 형식 오류면 null
      * (형식 오류는 이후 필드 반영 단계에서 IllegalArgumentException 으로 응답).
      */
@@ -1996,7 +2025,7 @@ public class ScheduleController extends BaseApiController {
     }
 
     /**
-     * 전문 제공자·본인 일정·status 키만 있는 페이로드인지.
+     * 전문 제공자·본인 일정·status 키만 있는 페이로드인지. 취소 구분은 상태 변경에 딸린 값이라 함께 와도 같게 본다.
      *
      * @param user 요청자
      * @param schedule 대상 일정
@@ -2015,7 +2044,7 @@ public class ScheduleController extends BaseApiController {
             return false;
         }
         for (String key : updateData.keySet()) {
-            if (!"status".equals(key)) {
+            if (!"status".equals(key) && !CANCELLATION_CATEGORY_KEY.equals(key)) {
                 return false;
             }
         }

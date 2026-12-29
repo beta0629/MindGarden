@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import com.coresolution.consultation.constant.ConsultationType;
+import com.coresolution.consultation.constant.ScheduleCancellationCategory;
 import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.dto.CumulativeConsultantCountsResponse;
 import com.coresolution.consultation.dto.CumulativeMissingConsultationLogsResponse;
@@ -151,9 +152,29 @@ public interface ScheduleService {
     Schedule bookSchedule(Long scheduleId, Long consultationId, Long clientId);
     
     /**
-     * 스케줄 취소
+     * 스케줄 취소 (취소 구분 미기록)
      */
     Schedule cancelSchedule(Long scheduleId, String reason);
+
+    /**
+     * 스케줄 취소
+     *
+     * @param scheduleId           일정 ID
+     * @param reason               취소 사유 (일정 설명에 저장)
+     * @param cancellationCategory 취소 구분. null 이면 미기록으로 남긴다
+     * @return 취소된 일정
+     */
+    Schedule cancelSchedule(Long scheduleId, String reason, ScheduleCancellationCategory cancellationCategory);
+
+    /**
+     * 일정을 해당 날짜에 예약하거나 옮겨도 되는지 월 정액 규칙(이용 기간 안, 한 주 한 번)으로 확인한다.
+     * 회기권·상담 외 일정은 확인하지 않는다. 날짜를 바꾸기 전에 호출한다.
+     *
+     * @param schedule   일정 (저장 전이면 ID 없음)
+     * @param targetDate 예약하거나 옮길 날짜
+     * @throws IllegalStateException 이용 기간 밖이거나 같은 주에 다른 예약이 있는 경우
+     */
+    void requireMonthlySubscriptionBookable(Schedule schedule, LocalDate targetDate);
     
     /**
      * 예약 확정 (관리자·사무원 또는 담당 상담사). 호출자 역할은 확정 메모 접두사에 반영된다.

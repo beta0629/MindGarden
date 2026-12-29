@@ -26,6 +26,7 @@ import com.coresolution.consultation.constant.BatchNotificationTemplateCodes;
 import com.coresolution.consultation.constant.ClientEventWriteConstants;
 import com.coresolution.consultation.constant.ConsultationType;
 import com.coresolution.consultation.constant.MappingHistoryEventType;
+import com.coresolution.consultation.constant.MonthlySubscriptionMessages;
 import com.coresolution.consultation.constant.PaymentTimingConstants;
 import com.coresolution.consultation.constant.ScheduleServiceUserFacingMessages;
 import com.coresolution.consultation.constant.ScheduleStatus;
@@ -75,6 +76,7 @@ import com.coresolution.consultation.service.ConsultantClientMappingHistoryServi
 import com.coresolution.consultation.service.ConsultationMessageService;
 import com.coresolution.consultation.service.ImmediateReservationSmsDeferralService;
 import com.coresolution.consultation.service.MobilePushDispatchService;
+import com.coresolution.consultation.service.MonthlySubscriptionMappingResolver;
 import com.coresolution.consultation.service.NotificationService;
 import com.coresolution.consultation.service.PlSqlScheduleValidationService;
 import com.coresolution.consultation.service.ScheduleChangeNotificationDebounceService;
@@ -712,7 +714,7 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         if (tentativeBeforeDeposit && hasInstitutionLinkMappingForPair(consultantId, clientId)) {
             throw new IllegalStateException(ScheduleServiceUserFacingMessages.MSG_INSTITUTION_LINK_NOT_PROVISIONAL);
         }
-        boolean effectiveTentative = resolveEffectiveTentativeBeforeDeposit(consultantId, clientId,
+        boolean effectiveTentative = resolveEffectiveTentativeBeforeDeposit(consultantId, clientId, date,
                 tentativeBeforeDeposit);
         log.info("📅 상담사 스케줄 생성: 상담사 {}, 내담자 {}, 날짜 {}, 가예약={} (요청={})", consultantId, clientId, date,
                 effectiveTentative, tentativeBeforeDeposit);
@@ -723,11 +725,11 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
 
         Long allocatedMappingId = null;
         if (effectiveTentative) {
-            assertTentativeMappingPresent(consultantId, clientId);
+            assertTentativeMappingPresent(consultantId, clientId, date);
         } else {
-            allocatedMappingId = resolveAllocatedBookingMappingId(consultantId, clientId);
+            allocatedMappingId = resolveAllocatedBookingMappingId(consultantId, clientId, date);
             if (allocatedMappingId == null) {
-                assertBookableMappingWithRemainingSessions(consultantId, clientId);
+                assertBookableMappingWithRemainingSessions(consultantId, clientId, date);
             }
         }
 
@@ -753,7 +755,7 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         // 동일 슬롯 충돌은 hasTimeConflict 가드가 유지한다.
         if (effectiveTentative) {
             ConsultantClientMapping resolvedMapping = resolveMappingForTentativeBeforeDeposit(
-                    consultantId, clientId);
+                    consultantId, clientId, date);
             if (resolvedMapping != null) {
                 schedule.setMappingId(resolvedMapping.getId());
                 applyProvisionalSessionSequenceWithoutDeduction(schedule, resolvedMapping, false);
@@ -791,20 +793,21 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
      *
      * @param consultantId 상담사 사용자 ID
      * @param clientId 내담자 사용자 ID
+     * @param date 상담일 (월 정액은 이용 기간이 맞는 매핑만 본다)
      * @param requestedTentative 요청 페이로드의 {@code tentativeBeforeDeposit} 값
      * @return 실제 적용할 가예약 여부
      */
-    private boolean resolveEffectiveTentativeBeforeDeposit(Long consultantId, Long clientId,
+    private boolean resolveEffectiveTentativeBeforeDeposit(Long consultantId, Long clientId, LocalDate date,
             boolean requestedTentative) {
         if (requestedTentative) {
             return true;
         }
-        if (hasActiveMappingWithRemainingSessions(consultantId, clientId)) {
+        if (hasActiveMappingWithRemainingSessions(consultantId, clientId, date)) {
             log.info("⚙️ ACTIVE 잔여 회기 존재 — SAME_DAY_CARD 자동 가예약 강제 분기 생략: 상담사 {}, 내담자 {}",
                     consultantId, clientId);
             return false;
         }
-        if (hasPendingPaymentSameDayCardMapping(consultantId, clientId)) {
+        if (hasPendingPaymentSameDayCardMapping(consultantId, clientId, date)) {
             log.info("⚙️ 옵션 B SAME_DAY_CARD 자동 가예약 분기 진입: 상담사 {}, 내담자 {} (요청 tentative=false)",
                     consultantId, clientId);
             return true;
@@ -829,7 +832,7 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         if (tentativeBeforeDeposit && hasInstitutionLinkMappingForPair(consultantId, clientId)) {
             throw new IllegalStateException(ScheduleServiceUserFacingMessages.MSG_INSTITUTION_LINK_NOT_PROVISIONAL);
         }
-        boolean effectiveTentative = resolveEffectiveTentativeBeforeDeposit(consultantId, clientId,
+        boolean effectiveTentative = resolveEffectiveTentativeBeforeDeposit(consultantId, clientId, date,
                 tentativeBeforeDeposit);
         log.info("📅 상담사 스케줄 생성 (상담유형 포함): 상담사 {}, 내담자 {}, 날짜 {}, 상담유형 {}, tenantId={}, 가예약={} (요청={})",
                 consultantId, clientId, date, consultationType, tenantId, effectiveTentative, tentativeBeforeDeposit);
@@ -840,11 +843,11 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
 
         Long allocatedMappingId = null;
         if (effectiveTentative) {
-            assertTentativeMappingPresent(consultantId, clientId);
+            assertTentativeMappingPresent(consultantId, clientId, date);
         } else {
-            allocatedMappingId = resolveAllocatedBookingMappingId(consultantId, clientId);
+            allocatedMappingId = resolveAllocatedBookingMappingId(consultantId, clientId, date);
             if (allocatedMappingId == null) {
-                assertBookableMappingWithRemainingSessions(consultantId, clientId);
+                assertBookableMappingWithRemainingSessions(consultantId, clientId, date);
             }
         }
 
@@ -870,7 +873,7 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         // 동일 슬롯 충돌은 hasTimeConflict 가드가 유지한다.
         if (effectiveTentative) {
             ConsultantClientMapping resolvedMapping = resolveMappingForTentativeBeforeDeposit(
-                    consultantId, clientId);
+                    consultantId, clientId, date);
             if (resolvedMapping != null) {
                 schedule.setMappingId(resolvedMapping.getId());
                 applyProvisionalSessionSequenceWithoutDeduction(schedule, resolvedMapping, false);
@@ -913,9 +916,9 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
                 consultantId, clientId, date, consultationType.getDisplayName());
         requireCreateStartNotInPast(date, startTime);
         
-        Long allocatedMappingId = resolveAllocatedBookingMappingId(consultantId, clientId);
+        Long allocatedMappingId = resolveAllocatedBookingMappingId(consultantId, clientId, date);
         if (allocatedMappingId == null) {
-            assertBookableMappingWithRemainingSessions(consultantId, clientId);
+            assertBookableMappingWithRemainingSessions(consultantId, clientId, date);
         }
         
         rejectIfTimeSlotOccupied(
@@ -1033,12 +1036,17 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         if (queried == null || queried.isEmpty()) {
             return 0;
         }
+        ConsultantClientMapping paidMapping = mappingRepository.findByTenantIdAndId(tenantId, mappingId)
+                .orElse(null);
         List<Schedule> labeled = new ArrayList<>(queried);
         labeled.sort(Comparator.comparing(Schedule::getDate).thenComparing(Schedule::getStartTime));
         int processed = 0;
         for (Schedule schedule : labeled) {
             // 다른 매핑에 묶인 라벨 일정은 건너뛴다 (동일 consultant+client 다중 매핑 방어).
             if (schedule.getMappingId() != null && !schedule.getMappingId().equals(mappingId)) {
+                continue;
+            }
+            if (isOutsideMonthlyPeriod(paidMapping, schedule)) {
                 continue;
             }
             try {
@@ -1053,6 +1061,20 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         log.info("labeled schedule remaining deduct summary: mappingId={}, candidates={}, processed={}",
                 mappingId, labeled.size(), processed);
         return processed;
+    }
+
+    /**
+     * 매핑이 월 정액이고, 이 매핑에 직접 묶이지 않은 일정의 상담일이 이용 기간 밖인지.
+     * 다음 기간을 입금 확인할 때 이전 기간 일정이 새 회기를 쓰지 않게 한다.
+     *
+     * @param mapping 매핑 (null 허용)
+     * @param schedule 일정
+     * @return 차감 대상에서 빼야 하면 true
+     */
+    private static boolean isOutsideMonthlyPeriod(ConsultantClientMapping mapping, Schedule schedule) {
+        return mapping != null
+                && !Objects.equals(mapping.getId(), schedule.getMappingId())
+                && !MonthlySubscriptionMappingResolver.isUsableOn(mapping, schedule.getDate());
     }
 
     @Override
@@ -1098,6 +1120,9 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
                 ConsultantClientMapping mappingForAssign = mappingRepository
                         .findByTenantIdAndId(tenantId, mappingId)
                         .orElse(null);
+                if (isOutsideMonthlyPeriod(mappingForAssign, s)) {
+                    continue;
+                }
                 if (applyProvisionalSessionSequenceWithoutDeduction(s, mappingForAssign, true)) {
                     recovered++;
                     log.info("session deduction recovery: scheduleId={}, mappingId={}, "
@@ -1800,7 +1825,8 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
                 return byId.get();
             }
         }
-        return resolveMappingForTentativeBeforeDeposit(schedule.getConsultantId(), schedule.getClientId());
+        return resolveMappingForTentativeBeforeDeposit(
+                schedule.getConsultantId(), schedule.getClientId(), schedule.getDate());
     }
 
     /**
@@ -2570,14 +2596,15 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
      *
      * @param consultantId 상담사 ID
      * @param clientId 내담자 ID
+     * @param date 상담일
      * @return 원 패키지 매핑 ID 또는 null
      */
-    private Long resolveAllocatedBookingMappingId(Long consultantId, Long clientId) {
+    private Long resolveAllocatedBookingMappingId(Long consultantId, Long clientId, LocalDate date) {
         if (packageSessionAllocationService == null || consultantId == null || clientId == null) {
             return null;
         }
         String tenantId = TenantContextHolder.getRequiredTenantId();
-        return packageSessionAllocationService.resolveBookingMappingId(tenantId, consultantId, clientId)
+        return packageSessionAllocationService.resolveBookingMappingId(tenantId, consultantId, clientId, date)
                 .orElse(null);
     }
 
@@ -2592,8 +2619,9 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
      *
      * @param consultantId 상담사 ID
      * @param clientId 내담자 ID
+     * @param date 상담일
      */
-    private void assertBookableMappingWithRemainingSessions(Long consultantId, Long clientId) {
+    private void assertBookableMappingWithRemainingSessions(Long consultantId, Long clientId, LocalDate date) {
         boolean hasActiveOrReopened = validateMappingForSchedule(consultantId, clientId);
         if (!hasActiveOrReopened && !hasSessionsExhaustedMappingForPair(consultantId, clientId)) {
             throw new IllegalStateException(ScheduleServiceUserFacingMessages.MSG_NO_VALID_MAPPING);
@@ -2601,6 +2629,33 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         if (!validateRemainingSessions(consultantId, clientId)) {
             throw new IllegalStateException(ScheduleServiceUserFacingMessages.MSG_NO_REMAINING_SESSIONS);
         }
+        assertMonthlySubscriptionBookableOn(consultantId, clientId, date);
+    }
+
+    /**
+     * 월 정액이 있는 쌍은 상담일에 차감할 매핑이 있어야 예약할 수 있다.
+     *
+     * <p>쌍 단위 잔여 검사만으로는 다른 기간의 월 정액 잔여 때문에 통과한 뒤 차감 없이 예약될 수 있다.
+     * 월 정액이 없는 쌍은 검사하지 않는다.</p>
+     *
+     * @param consultantId 상담사 ID
+     * @param clientId 내담자 ID
+     * @param date 상담일
+     */
+    private void assertMonthlySubscriptionBookableOn(Long consultantId, Long clientId, LocalDate date) {
+        List<ConsultantClientMapping> candidates = mappingRepository
+                .findActiveOrExhaustedListByTenantIdAndConsultantIdAndClientId(
+                        TenantContextHolder.getRequiredTenantId(), consultantId, clientId);
+        if (!MonthlySubscriptionMappingResolver.hasMonthlySubscription(candidates)) {
+            return;
+        }
+        List<ConsultantClientMapping> usable = MonthlySubscriptionMappingResolver.usableOn(candidates, date);
+        if (usable.stream().anyMatch(m -> isInstitutionLinkPaymentTiming(m) || mappingHasRemainingSessions(m))) {
+            return;
+        }
+        throw new IllegalStateException(MonthlySubscriptionMappingResolver.hasMonthlySubscription(usable)
+                ? ScheduleServiceUserFacingMessages.MSG_NO_REMAINING_SESSIONS
+                : MonthlySubscriptionMessages.MSG_DATE_OUT_OF_PERIOD);
     }
 
     /**
@@ -2608,10 +2663,18 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
      *
      * @param consultantId 상담사 ID
      * @param clientId 내담자 ID
+     * @param date 상담일
      */
-    private void assertTentativeMappingPresent(Long consultantId, Long clientId) {
+    private void assertTentativeMappingPresent(Long consultantId, Long clientId, LocalDate date) {
         if (!validateMappingForTentativeBeforeDepositSchedule(consultantId, clientId)) {
             throw new IllegalStateException(ScheduleServiceUserFacingMessages.MSG_NO_TENTATIVE_MAPPING);
+        }
+        List<ConsultantClientMapping> candidates = mappingRepository
+                .findActiveExhaustedOrPendingPaymentListByTenantIdAndConsultantIdAndClientId(
+                        TenantContextHolder.getRequiredTenantId(), consultantId, clientId);
+        if (MonthlySubscriptionMappingResolver.hasMonthlySubscription(candidates)
+                && resolveMappingForTentativeBeforeDeposit(consultantId, clientId, date) == null) {
+            throw new IllegalStateException(MonthlySubscriptionMessages.MSG_DATE_OUT_OF_PERIOD);
         }
     }
 
@@ -2762,13 +2825,14 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
      * 옵션 B SAME_DAY_CARD: 상담사·내담자 쌍에 PENDING_PAYMENT + paymentTiming=SAME_DAY_CARD 매핑이 있으면 true.
      * 일정 생성 API 진입 시 가예약 분기 자동 강제(fallback)에 사용한다.
      */
-    private boolean hasPendingPaymentSameDayCardMapping(Long consultantId, Long clientId) {
+    private boolean hasPendingPaymentSameDayCardMapping(Long consultantId, Long clientId, LocalDate date) {
         String tenantId = TenantContextHolder.getRequiredTenantId();
         List<ConsultantClientMapping> pendingPaymentMappings = mappingRepository.findByTenantIdAndStatus(tenantId,
                 MappingStatus.PENDING_PAYMENT);
         for (ConsultantClientMapping mapping : pendingPaymentMappings) {
             if (mappingMatchesConsultantClientPair(mapping, consultantId, clientId)
-                    && isSameDayCardPaymentTiming(mapping)) {
+                    && isSameDayCardPaymentTiming(mapping)
+                    && MonthlySubscriptionMappingResolver.isUsableOn(mapping, date)) {
                 return true;
             }
         }
@@ -2792,23 +2856,30 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
      *       이 ACTIVE 매핑도 통과시키므로 정합 유지)</li>
      *   <li>모든 후보 없으면 {@code null} 반환 → 일정 {@code mapping_id} = NULL 보존 (회귀 0)</li>
      * </ol>
+     * 월 정액은 상담일이 이용 기간 안인 매핑만 후보이며, 잔여 ACTIVE 중에서는 회기권보다 먼저 고른다.
      * </p>
      *
      * @param consultantId 상담사 사용자 ID
      * @param clientId 내담자 사용자 ID
+     * @param date 상담일
      * @return resolve 된 매핑, 매칭 후보 없으면 {@code null}
      */
-    private ConsultantClientMapping resolveMappingForTentativeBeforeDeposit(Long consultantId, Long clientId) {
+    private ConsultantClientMapping resolveMappingForTentativeBeforeDeposit(
+            Long consultantId, Long clientId, LocalDate date) {
         String tenantId = TenantContextHolder.getRequiredTenantId();
 
         List<ConsultantClientMapping> activeMappings = mappingRepository.findByTenantIdAndStatus(
-                tenantId, MappingStatus.ACTIVE);
-        ConsultantClientMapping activeWithRemaining = activeMappings.stream()
+                        tenantId, MappingStatus.ACTIVE).stream()
                 .filter(m -> mappingMatchesConsultantClientPair(m, consultantId, clientId))
-                .filter(this::mappingHasRemainingSessions)
-                .max(Comparator.comparing(
-                        ConsultantClientMapping::getCreatedAt,
-                        Comparator.nullsFirst(Comparator.naturalOrder())))
+                .filter(m -> MonthlySubscriptionMappingResolver.isUsableOn(m, date))
+                .toList();
+        ConsultantClientMapping activeWithRemaining = MonthlySubscriptionMappingResolver
+                .resolveForDate(activeMappings, date)
+                .or(() -> activeMappings.stream()
+                        .filter(this::mappingHasRemainingSessions)
+                        .max(Comparator.comparing(
+                                ConsultantClientMapping::getCreatedAt,
+                                Comparator.nullsFirst(Comparator.naturalOrder()))))
                 .orElse(null);
         if (activeWithRemaining != null) {
             log.debug("🔗 가예약 매핑 resolve: status=ACTIVE remaining≥1 우선, mappingId={}",
@@ -2821,6 +2892,7 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         ConsultantClientMapping sameDayCandidate = pendingPaymentMappings.stream()
                 .filter(m -> mappingMatchesConsultantClientPair(m, consultantId, clientId))
                 .filter(this::isSameDayCardPaymentTiming)
+                .filter(m -> MonthlySubscriptionMappingResolver.isUsableOn(m, date))
                 .max(Comparator.comparing(
                         ConsultantClientMapping::getCreatedAt,
                         Comparator.nullsFirst(Comparator.naturalOrder())))
@@ -2832,7 +2904,6 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         }
 
         ConsultantClientMapping activeCandidate = activeMappings.stream()
-                .filter(m -> mappingMatchesConsultantClientPair(m, consultantId, clientId))
                 .max(Comparator.comparing(
                         ConsultantClientMapping::getCreatedAt,
                         Comparator.nullsFirst(Comparator.naturalOrder())))
@@ -2852,9 +2923,10 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
      *
      * @param consultantId 상담사 사용자 ID
      * @param clientId 내담자 사용자 ID
-     * @return 잔여 ACTIVE 가 있으면 true
+     * @param date 상담일
+     * @return 상담일에 쓸 수 있는 잔여 ACTIVE 가 있으면 true
      */
-    private boolean hasActiveMappingWithRemainingSessions(Long consultantId, Long clientId) {
+    private boolean hasActiveMappingWithRemainingSessions(Long consultantId, Long clientId, LocalDate date) {
         String tenantId = TenantContextHolder.getRequiredTenantId();
         List<ConsultantClientMapping> activeMappings = mappingRepository.findByTenantIdAndStatus(
                 tenantId, MappingStatus.ACTIVE);
@@ -2863,7 +2935,8 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         }
         for (ConsultantClientMapping mapping : activeMappings) {
             if (mappingMatchesConsultantClientPair(mapping, consultantId, clientId)
-                    && mappingHasRemainingSessions(mapping)) {
+                    && mappingHasRemainingSessions(mapping)
+                    && MonthlySubscriptionMappingResolver.isUsableOn(mapping, date)) {
                 return true;
             }
         }
@@ -3678,11 +3751,10 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         if (mappings.isEmpty()) {
             return List.of();
         }
-        Integer scheduleSessionSequence = schedule.getSessionSequence();
         List<ScheduleReassignMappingCandidateResponse> candidates = new ArrayList<>();
         for (ConsultantClientMapping mapping : mappings) {
             candidates.add(toReassignCandidateResponse(
-                    mapping, originMappingId, consultantId, clientId, scheduleSessionSequence));
+                    mapping, originMappingId, schedule));
         }
         return candidates;
     }
@@ -3891,8 +3963,7 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         ConsultantClientMapping target = mappingRepository.findByTenantIdAndId(tenantId, targetMappingId)
                 .orElseThrow(() -> new IllegalArgumentException(
                         ScheduleServiceUserFacingMessages.MSG_REASSIGN_MAPPING_TARGET_NOT_FOUND));
-        if (!isEligibleReassignCandidate(
-                target, originMappingId, schedule.getConsultantId(), schedule.getClientId())) {
+        if (!isEligibleReassignCandidate(target, originMappingId, schedule)) {
             throw new IllegalArgumentException(
                     ScheduleServiceUserFacingMessages.MSG_REASSIGN_MAPPING_TARGET_INVALID);
         }
@@ -3904,18 +3975,18 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
      *
      * @param mapping 후보 매핑
      * @param originMappingId 원 매핑 ID
-     * @param consultantId 일정 상담사
-     * @param clientId 일정 내담자
+     * @param schedule 옮길 일정 (월 정액은 상담일이 이용 기간 안이어야 한다)
      * @return 적격이면 true
      */
     private static boolean isEligibleReassignCandidate(
             ConsultantClientMapping mapping,
             Long originMappingId,
-            Long consultantId,
-            Long clientId) {
+            Schedule schedule) {
         if (mapping == null || mapping.getId() == null) {
             return false;
         }
+        Long consultantId = schedule.getConsultantId();
+        Long clientId = schedule.getClientId();
         if (originMappingId != null && originMappingId.equals(mapping.getId())) {
             return false;
         }
@@ -3933,7 +4004,7 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
                 || !clientId.equals(mappingClientId)) {
             return false;
         }
-        return true;
+        return MonthlySubscriptionMappingResolver.isUsableOn(mapping, schedule.getDate());
     }
 
     /**
@@ -3963,23 +4034,18 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
      *
      * @param mapping 매핑
      * @param originMappingId 원 매핑 ID
-     * @param scheduleConsultantId 일정 상담사
-     * @param scheduleClientId 일정 내담자
-     * @param scheduleSessionSequence 현재 일정 회차
+     * @param schedule 옮길 일정
      * @return 후보 DTO
      */
     private static ScheduleReassignMappingCandidateResponse toReassignCandidateResponse(
             ConsultantClientMapping mapping,
             Long originMappingId,
-            Long scheduleConsultantId,
-            Long scheduleClientId,
-            Integer scheduleSessionSequence) {
+            Schedule schedule) {
         Long consultantId = mapping.getConsultant() != null ? mapping.getConsultant().getId() : null;
         Long clientId = mapping.getClient() != null ? mapping.getClient().getId() : null;
         boolean current = originMappingId != null && originMappingId.equals(mapping.getId());
-        boolean selectable = isEligibleReassignCandidate(
-                mapping, originMappingId, scheduleConsultantId, scheduleClientId);
-        String blockReason = selectable ? null : resolveReassignBlockReason(mapping, current);
+        boolean selectable = isEligibleReassignCandidate(mapping, originMappingId, schedule);
+        String blockReason = selectable ? null : resolveReassignBlockReason(mapping, current, schedule.getDate());
         return ScheduleReassignMappingCandidateResponse.builder()
                 .mappingId(mapping.getId())
                 .clientId(clientId)
@@ -3989,7 +4055,7 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
                 .totalSessions(mapping.getTotalSessions())
                 .usedSessions(mapping.getUsedSessions())
                 .remainingSessions(mapping.getRemainingSessions())
-                .sessionSequence(scheduleSessionSequence)
+                .sessionSequence(schedule.getSessionSequence())
                 .selectable(selectable)
                 .blockReason(blockReason)
                 .current(current)
@@ -4001,9 +4067,11 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
      *
      * @param mapping 매핑
      * @param current 원 배정 여부
+     * @param scheduleDate 상담일
      * @return 한글 사유
      */
-    private static String resolveReassignBlockReason(ConsultantClientMapping mapping, boolean current) {
+    private static String resolveReassignBlockReason(
+            ConsultantClientMapping mapping, boolean current, LocalDate scheduleDate) {
         if (current) {
             return ScheduleServiceUserFacingMessages.MSG_REASSIGN_CANDIDATE_CURRENT;
         }
@@ -4023,6 +4091,9 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
                 || status == MappingStatus.TERMINATED
                 || status == MappingStatus.INACTIVE) {
             return ScheduleServiceUserFacingMessages.MSG_REASSIGN_CANDIDATE_EXHAUSTED;
+        }
+        if (mapping != null && !MonthlySubscriptionMappingResolver.isUsableOn(mapping, scheduleDate)) {
+            return MonthlySubscriptionMessages.MSG_DATE_OUT_OF_PERIOD;
         }
         return ScheduleServiceUserFacingMessages.MSG_REASSIGN_CANDIDATE_NO_REMAINING;
     }
@@ -4840,8 +4911,8 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
             List<ConsultantClientMapping> mappingCandidates = mappingRepository
                     .findActiveOrExhaustedListByTenantIdAndConsultantIdAndClientId(
                             tenantId, consultantId, clientId);
-            mappingOpt = ScheduleMappingContextResolver
-                    .selectLatestActiveWithRemainingSessions(mappingCandidates);
+            mappingOpt = MonthlySubscriptionMappingResolver.selectForSessionUse(
+                    mappingCandidates, scheduleForSequence != null ? scheduleForSequence.getDate() : null);
         }
         if (mappingOpt.isEmpty()) {
             log.warn("회기 차감 대상 매핑 없음: consultantId={}, clientId={}", consultantId, clientId);
@@ -5224,7 +5295,8 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         }
         List<ConsultantClientMapping> candidates = mappingRepository
                 .findActiveOrExhaustedListByTenantIdAndConsultantIdAndClientId(tenantId, consultantId, clientId);
-        return ScheduleMappingContextResolver.selectLatestActiveOrExhaustedMapping(candidates);
+        return ScheduleMappingContextResolver.selectLatestActiveOrExhaustedMapping(
+                MonthlySubscriptionMappingResolver.usableOn(candidates, schedule.getDate()));
     }
 
      /**

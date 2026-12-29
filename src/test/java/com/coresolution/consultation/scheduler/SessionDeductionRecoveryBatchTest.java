@@ -6,6 +6,7 @@ import java.time.LocalTime;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
+import com.coresolution.consultation.constant.ConsultationPackageUsageType;
 import com.coresolution.consultation.constant.ScheduleStatus;
 import com.coresolution.consultation.entity.ConsultantClientMapping;
 import com.coresolution.consultation.entity.ConsultantClientMapping.MappingStatus;
@@ -138,6 +139,33 @@ class SessionDeductionRecoveryBatchTest {
         verify(alertRepository, never()).save(any(SessionRecoveryAlert.class));
         verify(alertRepository).resolveUnresolvedByTenantIdAndScheduleId(
                 eq(TENANT_A), eq(107L), any(LocalDateTime.class));
+    }
+
+    @Test
+    @DisplayName("월 정액 두 기간이 ACTIVE 면 상담일이 든 기간의 매핑에서 보정 차감한다")
+    void monthlySubscriptions_deductFromPeriodCoveringDate() {
+        Schedule schedule = buildSchedule(108L, TENANT_A, ScheduleStatus.COMPLETED);
+        ConsultantClientMapping next = buildMonthlyMapping(501L, schedule.getDate().plusDays(1));
+        ConsultantClientMapping current = buildMonthlyMapping(500L, schedule.getDate().minusDays(3));
+        when(scheduleRepository.findRecoveryCandidates(anyCollection(), any(Pageable.class)))
+                .thenReturn(List.of(schedule));
+        when(mappingRepository.findActiveListByConsultantAndClient(TENANT_A, CONSULTANT_ID, CLIENT_ID))
+                .thenReturn(List.of(next, current));
+
+        assertThat(batch.runRecovery().success()).isEqualTo(1);
+
+        verify(scheduleService).useSessionForSpecificMapping(
+                TENANT_A, 500L, CONSULTANT_ID, CLIENT_ID, schedule);
+        verify(mappingRepository, never()).findActiveByConsultantAndClient(anyString(), anyLong(), anyLong());
+    }
+
+    private ConsultantClientMapping buildMonthlyMapping(Long mappingId, LocalDate periodStart) {
+        ConsultantClientMapping m = buildMapping(
+                mappingId, TENANT_A, MappingStatus.ACTIVE, PaymentStatus.APPROVED, 4, 4, 0);
+        m.setUsageType(ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION);
+        m.setUsagePeriodStart(periodStart);
+        m.setUsagePeriodEnd(periodStart.plusMonths(1).minusDays(1));
+        return m;
     }
 
     @Test

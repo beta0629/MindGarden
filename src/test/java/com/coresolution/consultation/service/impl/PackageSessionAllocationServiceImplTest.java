@@ -1,5 +1,6 @@
 package com.coresolution.consultation.service.impl;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -47,6 +48,7 @@ import static org.mockito.Mockito.when;
 @DisplayName("PackageSessionAllocationServiceImpl — 저장 검증·테넌트·예약 바인딩")
 class PackageSessionAllocationServiceImplTest {
 
+    private static final LocalDate CONSULTATION_DATE = LocalDate.of(2026, 12, 20);
     private static final String TENANT = "tenant-alloc-a";
     private static final Long MAPPING_ID = 900L;
     private static final Long OWNER = 11L;
@@ -293,7 +295,7 @@ class PackageSessionAllocationServiceImplTest {
     void resolve_noAllocation_empty() {
         when(allocationRepository.findActiveForConsultantAndClient(eq(TENANT), eq(B), eq(CLIENT), any()))
                 .thenReturn(List.of());
-        assertThat(service.resolveBookingMappingId(TENANT, B, CLIENT)).isEmpty();
+        assertThat(service.resolveBookingMappingId(TENANT, B, CLIENT, CONSULTATION_DATE)).isEmpty();
     }
 
     @Test
@@ -305,7 +307,7 @@ class PackageSessionAllocationServiceImplTest {
                 .thenReturn(List.of(row));
         when(scheduleRepository.countAllocationUsedSchedules(eq(TENANT), eq(MAPPING_ID), eq(B), any(), any()))
                 .thenReturn(9L);
-        assertThat(service.resolveBookingMappingId(TENANT, B, CLIENT)).contains(MAPPING_ID);
+        assertThat(service.resolveBookingMappingId(TENANT, B, CLIENT, CONSULTATION_DATE)).contains(MAPPING_ID);
         ArgumentCaptor<Long> consultantCaptor = ArgumentCaptor.forClass(Long.class);
         verify(scheduleRepository, atLeastOnce()).countAllocationUsedSchedules(
                 eq(TENANT), eq(MAPPING_ID), consultantCaptor.capture(), any(), any());
@@ -323,7 +325,7 @@ class PackageSessionAllocationServiceImplTest {
                 .thenReturn(10L);
         when(mappingRepository.findActiveOrExhaustedListByTenantIdAndConsultantIdAndClientId(TENANT, B, CLIENT))
                 .thenReturn(List.of());
-        assertThatThrownBy(() -> service.resolveBookingMappingId(TENANT, B, CLIENT))
+        assertThatThrownBy(() -> service.resolveBookingMappingId(TENANT, B, CLIENT, CONSULTATION_DATE))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage(PackageSessionAllocationConstants.MSG_ALLOCATION_EXHAUSTED);
     }
@@ -340,6 +342,6 @@ class PackageSessionAllocationServiceImplTest {
                 .thenReturn(List.of(mapping, other));
         when(allocationRepository.existsByTenantIdAndMappingIdAndIsDeletedFalse(TENANT, MAPPING_ID)).thenReturn(true);
         when(allocationRepository.existsByTenantIdAndMappingIdAndIsDeletedFalse(TENANT, 901L)).thenReturn(false);
-        assertThat(service.resolveBookingMappingId(TENANT, OWNER, CLIENT)).contains(901L);
+        assertThat(service.resolveBookingMappingId(TENANT, OWNER, CLIENT, CONSULTATION_DATE)).contains(901L);
     }
 }

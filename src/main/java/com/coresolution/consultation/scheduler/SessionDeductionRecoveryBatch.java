@@ -1,5 +1,6 @@
 package com.coresolution.consultation.scheduler;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -10,6 +11,7 @@ import com.coresolution.consultation.entity.SessionRecoveryAlert;
 import com.coresolution.consultation.repository.ConsultantClientMappingRepository;
 import com.coresolution.consultation.repository.ScheduleRepository;
 import com.coresolution.consultation.repository.SessionRecoveryAlertRepository;
+import com.coresolution.consultation.service.MonthlySubscriptionMappingResolver;
 import com.coresolution.consultation.service.ScheduleService;
 import com.coresolution.core.context.TenantContextHolder;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
@@ -151,8 +153,8 @@ public class SessionDeductionRecoveryBatch {
             resolveOpenAlerts(tenantId, schedule.getId());
             return RecoveryOutcome.SKIPPED;
         }
-        Optional<ConsultantClientMapping> opt = mappingRepository
-                .findActiveByConsultantAndClient(tenantId, consultantId, clientId);
+        Optional<ConsultantClientMapping> opt = findDeductionTarget(
+                tenantId, consultantId, clientId, schedule.getDate());
         if (opt.isEmpty()) {
             if (scheduleService.assignProvisionalSessionSequenceWithoutDeduction(schedule)) {
                 scheduleService.reorderOccupyingSessionSequences(null, schedule);
@@ -192,6 +194,23 @@ public class SessionDeductionRecoveryBatch {
             return saveAlertOrAlreadyOpen(tenantId, schedule.getId(), mapping.getId(),
                     SessionRecoveryAlert.REASON_UNEXPECTED_ERROR);
         }
+    }
+
+    /**
+     * 보정 차감할 매핑. 월 정액이 있으면 상담일에 맞는 월 정액을 먼저, 없으면 회기권을 고른다.
+     */
+    private Optional<ConsultantClientMapping> findDeductionTarget(
+            String tenantId, Long consultantId, Long clientId, LocalDate consultationDate) {
+        List<ConsultantClientMapping> candidates = mappingRepository
+                .findActiveListByConsultantAndClient(tenantId, consultantId, clientId);
+        if (!MonthlySubscriptionMappingResolver.hasMonthlySubscription(candidates)) {
+            return mappingRepository.findActiveByConsultantAndClient(tenantId, consultantId, clientId);
+        }
+        List<ConsultantClientMapping> usable =
+                MonthlySubscriptionMappingResolver.usableOn(candidates, consultationDate);
+        return MonthlySubscriptionMappingResolver.resolveForDate(usable, consultationDate)
+                .or(() -> usable.stream().filter(m -> !m.isMonthlySubscription()).findFirst())
+                .or(() -> usable.stream().findFirst());
     }
 
     /**

@@ -292,6 +292,28 @@ public interface ConsultantClientMappingRepository extends BaseRepository<Consul
             @Param("clientId") Long clientId);
 
     /**
+     * 회기 차감 보정 배치용: {@link #findActiveByConsultantAndClient} 와 같은 조건의 목록 조회.
+     *
+     * <p>월 정액은 이번 기간과 다음 기간이 함께 있을 수 있어 1건 조회로는 NonUnique 가 난다.</p>
+     *
+     * @param tenantId     테넌트 ID
+     * @param consultantId 상담사 사용자 ID
+     * @param clientId     내담자 사용자 ID
+     * @return 활성·결제 승인 매핑 목록 (없으면 빈 목록)
+     */
+    @Query("SELECT m FROM ConsultantClientMapping m "
+            + "WHERE m.tenantId = :tenantId "
+            + "  AND m.consultant.id = :consultantId "
+            + "  AND m.client.id = :clientId "
+            + "  AND m.status IN ('ACTIVE', 'DEPOSIT_PENDING') "
+            + "  AND m.paymentStatus = 'APPROVED' "
+            + "ORDER BY m.updatedAt DESC, m.createdAt DESC")
+    List<ConsultantClientMapping> findActiveListByConsultantAndClient(
+            @Param("tenantId") String tenantId,
+            @Param("consultantId") Long consultantId,
+            @Param("clientId") Long clientId);
+
+    /**
      * 테넌트별 ACTIVE·SESSIONS_EXHAUSTED 매칭 일괄 조회 (스케줄 목록 N+1 방지).
      */
     @Query("SELECT m FROM ConsultantClientMapping m LEFT JOIN FETCH m.consultant LEFT JOIN FETCH m.client "

@@ -1,7 +1,8 @@
 -- =============================================================================
--- ValidateMappingIntegrity 재생성 — 소멸 회기 포함 불변식, 매핑 기준 사용 회기 집계
+-- ValidateMappingIntegrity 재생성 — 월 정액 소멸 회기 포함 불변식, 회기권 집계에서 월 정액 일정 제외
 --
 -- 원본: database/schema/procedures_standardized/ValidateMappingIntegrity_standardized.sql (구분자 외 동일)
+-- 회기권: 월 정액이 없는 상담사·내담자 쌍은 used·remaining·검증 결과가 재생성 전과 같다.
 -- 호환성: 시그니처 변경 없음(IN/OUT 그대로). 테이블 데이터·컬럼 변경 없음. 재실행 가능.
 -- 선행: V20261229_001 (usage_type, expired_sessions 컬럼)
 -- 롤백: 이전 커밋의 ValidateMappingIntegrity_standardized.sql 정의를 새 버전 파일로 다시 생성한다.
@@ -98,21 +99,31 @@ proc_main: BEGIN
           AND is_deleted = FALSE;
         
         -- 4. 실제 스케줄 수 조회 (테넌트 격리)
-        SELECT COUNT(*) INTO v_actual_used
-        FROM schedules 
-        WHERE tenant_id = p_tenant_id
-          AND is_deleted = FALSE
-          AND (
-              (IFNULL(v_usage_type, '') = 'MONTHLY_SUBSCRIPTION'
-                  AND mapping_id = p_mapping_id
-                  AND status IN ('BOOKED', 'CONFIRMED', 'IN_PROGRESS', 'COMPLETED'))
-              OR (IFNULL(v_usage_type, '') <> 'MONTHLY_SUBSCRIPTION'
-                  AND status IN ('COMPLETED', 'BOOKED')
-                  AND (mapping_id = p_mapping_id
-                      OR (mapping_id IS NULL
-                          AND consultant_id = v_consultant_id
-                          AND client_id = v_client_id)))
-          );
+        IF IFNULL(v_usage_type, '') = 'MONTHLY_SUBSCRIPTION' THEN
+            SELECT COUNT(*) INTO v_actual_used
+            FROM schedules
+            WHERE mapping_id = p_mapping_id
+              AND tenant_id = p_tenant_id
+              AND status IN ('BOOKED', 'CONFIRMED', 'IN_PROGRESS', 'COMPLETED')
+              AND is_deleted = FALSE;
+        ELSE
+            SET v_expired_sessions = 0;
+
+            SELECT COUNT(*) INTO v_actual_used
+            FROM schedules
+            WHERE consultant_id = v_consultant_id
+              AND client_id = v_client_id
+              AND tenant_id = p_tenant_id
+              AND status IN ('COMPLETED', 'BOOKED')
+              AND is_deleted = FALSE
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM consultant_client_mappings mm
+                  WHERE mm.id = schedules.mapping_id
+                    AND mm.tenant_id = p_tenant_id
+                    AND IFNULL(mm.usage_type, '') = 'MONTHLY_SUBSCRIPTION'
+              );
+        END IF;
         
         -- 5. 무결성 검증 결과 생성
         SET p_validation_results = JSON_OBJECT(
@@ -120,12 +131,14 @@ proc_main: BEGIN
             'total_sessions', v_total_sessions,
             'used_sessions', v_used_sessions,
             'remaining_sessions', v_remaining_sessions,
-            'expired_sessions', v_expired_sessions,
             'actual_schedule_count', v_actual_used,
             'sessions_match', (v_used_sessions = v_actual_used),
             'total_calculation_correct', (v_total_sessions = v_used_sessions + v_remaining_sessions + v_expired_sessions),
             'is_valid', (v_used_sessions = v_actual_used AND v_total_sessions = v_used_sessions + v_remaining_sessions + v_expired_sessions)
         );
+        IF IFNULL(v_usage_type, '') = 'MONTHLY_SUBSCRIPTION' THEN
+            SET p_validation_results = JSON_SET(p_validation_results, '$.expired_sessions', v_expired_sessions);
+        END IF;
         
         -- 6. 검증 결과 설정
         IF v_used_sessions = v_actual_used AND v_total_sessions = v_used_sessions + v_remaining_sessions + v_expired_sessions THEN

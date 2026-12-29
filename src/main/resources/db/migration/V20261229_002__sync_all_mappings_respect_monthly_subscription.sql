@@ -1,7 +1,8 @@
 -- =============================================================================
--- SyncAllMappings 재생성 — 월 정액 소멸 회기 보호, 매핑 기준 사용 회기 집계
+-- SyncAllMappings 재생성 — 월 정액 소멸 회기 보호, 회기권 집계에서 월 정액 일정 제외
 --
 -- 원본: database/schema/procedures_standardized/SyncAllMappings_standardized.sql (구분자 외 동일)
+-- 회기권: 월 정액이 없는 상담사·내담자 쌍은 used·remaining·검증 결과가 재생성 전과 같다.
 -- 호환성: 시그니처 변경 없음(IN/OUT 그대로). 테이블 데이터·컬럼 변경 없음. 재실행 가능.
 -- 선행: V20261229_001 (usage_type, expired_sessions 컬럼)
 -- 롤백: V20260424_001 의 SyncAllMappings 정의를 새 버전 파일로 다시 생성한다.
@@ -109,27 +110,39 @@ proc: BEGIN
               AND is_deleted = FALSE;
             
             -- 실제 사용된 회기 수 계산 (테넌트 격리)
-            SELECT COUNT(*) INTO v_actual_used
-            FROM schedules 
-            WHERE tenant_id = p_tenant_id
-              AND is_deleted = FALSE
-              AND (
-                  (IFNULL(v_usage_type, '') = 'MONTHLY_SUBSCRIPTION'
-                      AND mapping_id = v_mapping_id
-                      AND status IN ('BOOKED', 'CONFIRMED', 'IN_PROGRESS', 'COMPLETED'))
-                  OR (IFNULL(v_usage_type, '') <> 'MONTHLY_SUBSCRIPTION'
-                      AND status IN ('COMPLETED', 'BOOKED')
-                      AND (mapping_id = v_mapping_id
-                          OR (mapping_id IS NULL
-                              AND consultant_id = v_consultant_id
-                              AND client_id = v_client_id)))
-              );
+            IF IFNULL(v_usage_type, '') = 'MONTHLY_SUBSCRIPTION' THEN
+                SELECT COUNT(*) INTO v_actual_used
+                FROM schedules
+                WHERE mapping_id = v_mapping_id
+                  AND tenant_id = p_tenant_id
+                  AND status IN ('BOOKED', 'CONFIRMED', 'IN_PROGRESS', 'COMPLETED')
+                  AND is_deleted = FALSE;
+            ELSE
+                SELECT COUNT(*) INTO v_actual_used
+                FROM schedules
+                WHERE consultant_id = v_consultant_id
+                  AND client_id = v_client_id
+                  AND tenant_id = p_tenant_id
+                  AND status IN ('COMPLETED', 'BOOKED')
+                  AND is_deleted = FALSE
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM consultant_client_mappings mm
+                      WHERE mm.id = schedules.mapping_id
+                        AND mm.tenant_id = p_tenant_id
+                        AND IFNULL(mm.usage_type, '') = 'MONTHLY_SUBSCRIPTION'
+                  );
+            END IF;
             
             -- 매핑 정보 업데이트 (테넌트 격리)
             UPDATE consultant_client_mappings 
             SET 
                 used_sessions = v_actual_used,
-                remaining_sessions = GREATEST(0, total_sessions - v_actual_used - IFNULL(expired_sessions, 0)),
+                remaining_sessions = CASE
+                    WHEN IFNULL(v_usage_type, '') = 'MONTHLY_SUBSCRIPTION'
+                        THEN GREATEST(0, total_sessions - v_actual_used - IFNULL(expired_sessions, 0))
+                    ELSE total_sessions - v_actual_used
+                END,
                 updated_at = NOW(),
                 updated_by = p_synced_by
             WHERE id = v_mapping_id

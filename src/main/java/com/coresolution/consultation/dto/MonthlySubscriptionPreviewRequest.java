@@ -30,10 +30,16 @@ public class MonthlySubscriptionPreviewRequest {
     @NotNull(message = MonthlySubscriptionMessages.MSG_PERIOD_START_REQUIRED)
     private LocalDate usagePeriodStart;
 
-    /** 상담 요일. ISO 1=월 .. 7=일. null 이면 시작일의 요일. */
+    /** 상담 요일. ISO 1=월 .. 7=일. null 이면 이어지는 직전 월 정액의 요일, 없으면 시작일의 요일. */
     @Min(value = MonthlySubscriptionConstants.MIN_CONSULTATION_WEEKDAY,
             message = MonthlySubscriptionMessages.MSG_WEEKDAY_INVALID)
     @Max(value = MonthlySubscriptionConstants.MAX_CONSULTATION_WEEKDAY,
             message = MonthlySubscriptionMessages.MSG_WEEKDAY_INVALID)
     private Integer consultationWeekday;
+
+    /** 상담사 사용자 ID. 내담자와 함께 보내면 직전 월 정액에 이어지는 기간을 배정 생성과 같게 계산한다. */
+    private Long consultantId;
+
+    /** 내담자 사용자 ID. */
+    private Long clientId;
 }

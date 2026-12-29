@@ -107,7 +107,10 @@ public class ConsultantClientMappingCreateRequest {
      */
     private LocalDate usagePeriodStart;
 
-    /** 월 정액 상담 요일. ISO 1=월 .. 7=일 (월 정액 패키지에서만 사용). */
+    /**
+     * 월 정액 상담 요일. ISO 1=월 .. 7=일 (월 정액 패키지에서만 사용). 고르지 않으면 보내지 않는다 — 이어지는 직전
+     * 월 정액의 요일, 없으면 시작일의 요일을 쓴다.
+     */
     @Min(value = MonthlySubscriptionConstants.MIN_CONSULTATION_WEEKDAY,
             message = MonthlySubscriptionMessages.MSG_WEEKDAY_INVALID)
     @Max(value = MonthlySubscriptionConstants.MAX_CONSULTATION_WEEKDAY,

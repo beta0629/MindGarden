@@ -7,6 +7,7 @@ import com.coresolution.consultation.constant.ConsultationPackageUsageType;
 import com.coresolution.consultation.constant.MonthlySubscriptionMessages;
 import com.coresolution.consultation.service.support.ConsultationPackageUsageTypeResolver;
 import com.coresolution.consultation.service.support.MonthlySubscriptionBookingGuard;
+import com.coresolution.consultation.service.support.MonthlySubscriptionPlanResolver;
 import com.coresolution.consultation.util.DashboardTrendPeriodUtils;
 import com.coresolution.consultation.util.MappingZeroChargeActivation;
 import com.coresolution.consultation.util.ConsultationsByDayOfWeekUtils;
@@ -31,6 +32,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import com.coresolution.consultation.service.MonthlySubscriptionRefundCalculator;
 import com.coresolution.consultation.util.MonthlySubscriptionPlan;
+import com.coresolution.consultation.util.ReservationSmsBusinessHours;
 import com.coresolution.core.util.StatusCodeHelper;
 import com.coresolution.consultation.constant.ClientEngagementTypeConstants;
 import com.coresolution.consultation.constant.ClientInstitutionLinkBinder;
@@ -905,6 +907,21 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
     }
 
     /**
+     * 새 월 정액의 이용 기간을 정하고, 같은 상담사·내담자에게 기간이 겹치는 월 정액이 있으면 거절한다.
+     * 내담자 행을 먼저 잠가 같은 내담자의 동시 등록도 한 건만 통과시킨다.
+     */
+    private MonthlySubscriptionPlan resolveMonthlyPlanForNewMapping(
+            String tenantId, User consultant, User client, ConsultantClientMappingCreateRequest dto) {
+        userRepository.lockClientRowForMappingCreate(tenantId, client.getId());
+        MonthlySubscriptionPlan plan = MonthlySubscriptionPlanResolver.resolve(
+                mappingRepository, tenantId, consultant.getId(), client.getId(),
+                dto.getUsagePeriodStart(), dto.getConsultationWeekday());
+        MonthlySubscriptionPlanResolver.requireNoOverlap(mappingRepository, scheduleRepository, tenantId,
+                consultant.getId(), client.getId(), plan, LocalDate.now(ReservationSmsBusinessHours.ZONE_SEOUL));
+        return plan;
+    }
+
+    /**
      * 매칭 생성 공통 처리.
      *
      * @param dto                  매칭 생성 요청
@@ -931,7 +948,7 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         MonthlySubscriptionPlan monthlyPlan = ConsultationPackageUsageTypeResolver.resolve(
                 commonCodeRepository, tenantId, dto.getPackageCode(), dto.getPackageName())
                 == ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION
-                        ? MonthlySubscriptionPlan.of(dto.getUsagePeriodStart(), dto.getConsultationWeekday())
+                        ? resolveMonthlyPlanForNewMapping(tenantId, consultant, clientUser, dto)
                         : null;
         
         Set<ConsultantClientMapping.MappingStatus> existingLookupStatuses =

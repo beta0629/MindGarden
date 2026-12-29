@@ -38,6 +38,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.ReentrantLock;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import com.coresolution.consultation.constant.MonthlySubscriptionMessages;
 import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.constant.ClientRegistrationConstants;
 import com.coresolution.consultation.constant.PointTenantPolicyKeys;
@@ -52,6 +53,7 @@ import com.coresolution.consultation.constant.ShopOrderFulfillmentStatus;
 import com.coresolution.consultation.dto.PaymentRequest;
 import com.coresolution.consultation.dto.shop.EffectivePointTenantPolicies;
 import com.coresolution.consultation.dto.shop.ShopCartLineRequest;
+import com.coresolution.consultation.dto.shop.ShopCatalogOffer;
 import com.coresolution.consultation.dto.shop.ShopCheckoutRequest;
 import com.coresolution.consultation.dto.shop.ShopCheckoutResponse;
 import com.coresolution.consultation.dto.shop.ShopOrderResponse;
@@ -767,6 +769,38 @@ class ClientShopCheckoutServiceImplTest {
         verify(shopClientOrderLineRepository, never()).save(any());
         verify(clientPointWalletService, never()).hold(any(), any(), any(), anyLong(), any());
         verify(clientShopCatalogService, never()).isVisibleForClientMappings(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("월 정액 상품 — 주문 저장·PG 결제 생성 전에 거부")
+    void monthlySubscriptionSku_rejectedBeforeOrderAndPayment() {
+        String idemKey = "idem-monthly";
+        ShopCartLine line = consultationCartLine(30_000L);
+        line.getSku().setSourcePackageCode("PACKAGE_010");
+        stubCheckoutUpToMappings(idemKey, line);
+        when(shopCatalogPackageOfferResolver.resolveLinked(TENANT, line.getSku()))
+                .thenReturn(ShopCatalogOffer.unlinked(line.getSku()));
+        when(shopCatalogPackageOfferResolver.isMonthlySubscription(TENANT, "PACKAGE_010")).thenReturn(true);
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> service.checkout(TENANT, CLIENT_ID, ShopCheckoutRequest.builder()
+                        .idempotencyKey(idemKey).pointsToRedeemMinor(0L).build()));
+        assertEquals(MonthlySubscriptionMessages.MSG_ONLINE_PURCHASE_NOT_ALLOWED, ex.getMessage());
+        verify(shopClientOrderRepository, never()).save(any());
+
+        ShopClientOrder order = pendingOrder(0L);
+        order.setId(778L);
+        order.setStatus(ShopClientOrderStatus.CREATED);
+        when(shopClientOrderRepository.findByTenantIdAndPublicId(TENANT, ORDER_ID)).thenReturn(Optional.of(order));
+        when(shopClientOrderLineRepository.findByClientOrder_IdAndIsDeletedFalseOrderByLineNoAsc(778L))
+                .thenReturn(List.of(ShopClientOrderLine.builder()
+                        .clientOrder(order).lineNo(1).sku(line.getSku()).skuCodeSnapshot("SKU-1").quantity(1)
+                        .consultantClientMappingId(51L).build()));
+
+        ex = assertThrows(IllegalArgumentException.class,
+                () -> service.preparePayment(TENANT, CLIENT_ID, ORDER_ID, new ShopPreparePaymentRequest()));
+        assertEquals(MonthlySubscriptionMessages.MSG_ONLINE_PURCHASE_NOT_ALLOWED, ex.getMessage());
+        verify(paymentService, never()).createPayment(any());
     }
 
     @Test

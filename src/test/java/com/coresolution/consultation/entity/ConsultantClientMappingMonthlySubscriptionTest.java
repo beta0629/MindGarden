@@ -93,6 +93,23 @@ class ConsultantClientMappingMonthlySubscriptionTest {
         assertThat(mapping.getExpiredSessions()).isNull();
     }
 
+    @Test
+    @DisplayName("월 정액에는 회기를 더할 수 없고 회기권은 기존처럼 더해진다")
+    void addSessionsIsBlockedOnlyForMonthly() {
+        ConsultantClientMapping mapping = monthlyMapping(5, 3, 2);
+
+        assertThatThrownBy(() -> mapping.addSessions(1))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage(MonthlySubscriptionMessages.MSG_MERGE_NOT_ALLOWED);
+        assertThat(mapping.getTotalSessions()).isEqualTo(5);
+        assertThat(mapping.getRemainingSessions()).isEqualTo(2);
+
+        mapping.setUsageType(ConsultationPackageUsageType.SESSION_PASS);
+        mapping.addSessions(1);
+        assertThat(mapping.getTotalSessions()).isEqualTo(6);
+        assertThat(mapping.getRemainingSessions()).isEqualTo(3);
+    }
+
     private static ConsultantClientMapping monthlyMapping(int total, int used, int remaining) {
         ConsultantClientMapping mapping = new ConsultantClientMapping();
         mapping.setUsageType(ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION);

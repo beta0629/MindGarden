@@ -23,6 +23,23 @@ public final class MonthlySubscriptionMessages {
     public static final String MSG_WEEKDAY_REQUIRED = "상담 요일을 선택해 주세요.";
     public static final String MSG_WEEKDAY_INVALID = "상담 요일을 다시 선택해 주세요.";
 
+    public static final String MSG_PACKAGE_NOT_FOUND =
+            "선택한 패키지를 찾을 수 없습니다. 패키지를 다시 선택해 주세요.";
+    public static final String MSG_COMBINED_NOT_ALLOWED =
+            "월 정액 패키지는 다른 패키지와 함께 선택할 수 없습니다. 따로 배정해 주세요.";
+    public static final String MSG_USAGE_TYPE_CHANGE_NOT_ALLOWED =
+            "이용 방식이 다른 패키지로는 바꿀 수 없습니다. 새로 배정해 주세요.";
+
+    public static final String MSG_MERGE_NOT_ALLOWED =
+            "월 정액 패키지는 다른 패키지와 회기를 합칠 수 없습니다. 새로 배정해 주세요.";
+    public static final String MSG_SUCCESSION_NOT_ALLOWED =
+            "월 정액 패키지의 회기는 다른 분께 넘길 수 없습니다.";
+    public static final String MSG_ONLINE_PURCHASE_NOT_ALLOWED =
+            "월 정액 패키지는 온라인으로 구매할 수 없습니다. 센터에 문의해 주세요.";
+
+    public static final String MSG_DATE_OUT_OF_PERIOD =
+            "선택한 날짜는 월 정액 이용 기간이 아닙니다. 이용 기간을 확인해 주세요.";
+
     public static final String MSG_EXPIRE_NOT_MONTHLY = "월 정액 패키지만 남은 회기를 소멸 처리할 수 있습니다.";
 
     public static final String MSG_SINGLE_PRICE_NOT_FOUND =

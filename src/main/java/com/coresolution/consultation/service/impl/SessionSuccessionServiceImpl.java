@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import com.coresolution.consultation.constant.AuditAction;
+import com.coresolution.consultation.constant.MonthlySubscriptionMessages;
 import com.coresolution.consultation.constant.SessionSuccessionConstants;
 import com.coresolution.consultation.dto.ClientRegistrationRequest;
 import com.coresolution.consultation.dto.SessionSuccessionMappingSummary;
@@ -142,6 +143,9 @@ public class SessionSuccessionServiceImpl extends BaseTenantAwareService impleme
         if (source.getStatus() != ConsultantClientMapping.MappingStatus.ACTIVE) {
             throw new IllegalStateException(SessionSuccessionConstants.MSG_SOURCE_NOT_ACTIVE);
         }
+        if (source.isMonthlySubscription()) {
+            throw new IllegalStateException(MonthlySubscriptionMessages.MSG_SUCCESSION_NOT_ALLOWED);
+        }
         Hibernate.initialize(source.getConsultant());
         Hibernate.initialize(source.getClient());
         return source;
@@ -215,7 +219,9 @@ public class SessionSuccessionServiceImpl extends BaseTenantAwareService impleme
             SessionSuccessionRequest request) {
         List<ConsultantClientMapping> candidates =
                 mappingRepository.findActiveOrExhaustedListByTenantIdAndConsultantIdAndClientId(
-                        tenantId, targetConsultant.getId(), beneficiary.getId());
+                        tenantId, targetConsultant.getId(), beneficiary.getId()).stream()
+                        .filter(m -> !m.isMonthlySubscription())
+                        .toList();
         Optional<ConsultantClientMapping> activeOpt = candidates.stream()
                 .filter(m -> m.getStatus() == ConsultantClientMapping.MappingStatus.ACTIVE)
                 .findFirst();

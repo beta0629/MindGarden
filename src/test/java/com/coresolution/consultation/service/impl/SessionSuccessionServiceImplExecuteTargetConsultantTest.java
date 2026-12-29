@@ -1,6 +1,7 @@
 package com.coresolution.consultation.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
@@ -10,6 +11,8 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Optional;
 
+import com.coresolution.consultation.constant.ConsultationPackageUsageType;
+import com.coresolution.consultation.constant.MonthlySubscriptionMessages;
 import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.dto.SessionSuccessionRequest;
 import com.coresolution.consultation.dto.SessionSuccessionResponse;
@@ -125,6 +128,56 @@ class SessionSuccessionServiceImplExecuteTargetConsultantTest {
         // 점유 스케줄 일괄 이전 경로 없음
         verify(scheduleRepository, org.mockito.Mockito.never())
                 .save(any());
+    }
+
+    @Test
+    @DisplayName("월 정액 소스는 미리보기·실행 모두 거절하고 회기를 바꾸지 않는다")
+    void monthlySource_rejected() {
+        ConsultantClientMapping source = activeMapping(100L, consultant(10L, "소스상담"), client(20L, "이전당사자"), 5);
+        source.setUsageType(ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION);
+        when(mappingRepository.findByTenantIdAndId(TENANT, 100L)).thenReturn(Optional.of(source));
+        SessionSuccessionRequest request = SessionSuccessionRequest.builder()
+                .targetConsultantId(11L).beneficiaryClientId(21L).sessionCount(3).build();
+
+        assertThatThrownBy(() -> sessionSuccessionService.preview(100L))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage(MonthlySubscriptionMessages.MSG_SUCCESSION_NOT_ALLOWED);
+        assertThatThrownBy(() -> sessionSuccessionService.execute(100L, request, 1L, "ADMIN"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage(MonthlySubscriptionMessages.MSG_SUCCESSION_NOT_ALLOWED);
+        assertThat(source.getRemainingSessions()).isEqualTo(5);
+        verify(mappingRepository, org.mockito.Mockito.never()).save(any());
+    }
+
+    @Test
+    @DisplayName("수혜자의 ACTIVE 가 월 정액이면 합산하지 않고 회기권 매핑을 새로 만든다")
+    void monthlyTarget_createsNewSessionPass() {
+        User targetConsultant = consultant(11L, "타깃상담");
+        User beneficiary = client(21L, "수혜자");
+        ConsultantClientMapping source = activeMapping(100L, consultant(10L, "소스상담"), client(20L, "이전당사자"), 5);
+        ConsultantClientMapping monthly = activeMapping(150L, targetConsultant, beneficiary, 4);
+        monthly.setUsageType(ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION);
+        when(mappingRepository.findByTenantIdAndId(TENANT, 100L)).thenReturn(Optional.of(source));
+        when(userRepository.findByTenantIdAndId(TENANT, 21L)).thenReturn(Optional.of(beneficiary));
+        when(userRepository.findByTenantIdAndId(TENANT, 11L)).thenReturn(Optional.of(targetConsultant));
+        when(mappingRepository.findActiveOrExhaustedListByTenantIdAndConsultantIdAndClientId(TENANT, 11L, 21L))
+                .thenReturn(java.util.List.of(monthly));
+        when(mappingRepository.save(any(ConsultantClientMapping.class))).thenAnswer(inv -> {
+            ConsultantClientMapping m = inv.getArgument(0);
+            if (m.getId() == null) {
+                m.setId(200L);
+            }
+            return m;
+        });
+
+        SessionSuccessionResponse response = sessionSuccessionService.execute(100L,
+                SessionSuccessionRequest.builder()
+                        .targetConsultantId(11L).beneficiaryClientId(21L).sessionCount(3).build(),
+                1L, "ADMIN");
+
+        assertThat(response.getTargetMapping().getId()).isEqualTo(200L);
+        assertThat(monthly.getRemainingSessions()).isEqualTo(4);
+        assertThat(source.getRemainingSessions()).isEqualTo(2);
     }
 
     private static User consultant(Long id, String name) {

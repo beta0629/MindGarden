@@ -328,8 +328,12 @@ public class ConsultantClientMapping extends BaseEntity {
      *
      * @param additionalSessions 추가할 회기 수
      * @throws IllegalArgumentException 추가 회기 수가 1 미만이거나 합산 결과가 정수 범위를 초과하는 경우
+     * @throws IllegalStateException 월 정액 매핑인 경우 (기간마다 새 매핑을 만든다)
      */
     public void addSessions(Integer additionalSessions) {
+        if (isMonthlySubscription()) {
+            throw new IllegalStateException(MonthlySubscriptionMessages.MSG_MERGE_NOT_ALLOWED);
+        }
         if (additionalSessions == null || additionalSessions < 1) {
             throw new IllegalArgumentException("추가 회기 수는 1 이상이어야 합니다.");
         }
@@ -445,6 +449,19 @@ public class ConsultantClientMapping extends BaseEntity {
     @JsonIgnore
     public boolean isMonthlySubscription() {
         return this.usageType == ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION;
+    }
+
+    /**
+     * 같은 이용권을 새 매핑으로 옮길 때 이용 방식과 이용 기간을 복사한다. 회기 수는 호출측이 정한다.
+     *
+     * @param source 원 매핑
+     */
+    public void copyUsagePeriodFrom(ConsultantClientMapping source) {
+        this.usageType = source.usageType;
+        this.usagePeriodStart = source.usagePeriodStart;
+        this.usagePeriodEnd = source.usagePeriodEnd;
+        this.usagePeriodAnchorDay = source.usagePeriodAnchorDay;
+        this.consultationWeekday = source.consultationWeekday;
     }
 
     /**

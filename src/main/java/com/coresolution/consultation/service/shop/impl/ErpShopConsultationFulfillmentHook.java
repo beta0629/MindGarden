@@ -1,5 +1,6 @@
 package com.coresolution.consultation.service.shop.impl;
 
+import com.coresolution.consultation.constant.MonthlySubscriptionMessages;
 import com.coresolution.consultation.constant.ShopCheckoutConstants;
 import com.coresolution.consultation.constant.ShopSessionCountConstants;
 import com.coresolution.consultation.dto.shop.ShopConsultationFulfillmentContext;
@@ -10,6 +11,7 @@ import com.coresolution.consultation.entity.Payment;
 import com.coresolution.consultation.repository.ConsultantClientMappingRepository;
 import com.coresolution.consultation.repository.PaymentRepository;
 import com.coresolution.consultation.service.AdminService;
+import com.coresolution.consultation.service.ShopCatalogPackageOfferResolver;
 import com.coresolution.consultation.service.shop.ShopConsultationFulfillmentHook;
 import com.coresolution.core.context.TenantContextHolder;
 import org.springframework.stereotype.Component;
@@ -49,6 +51,8 @@ import lombok.extern.slf4j.Slf4j;
  * ACTIVE 이고 remaining 이 0 이며 {@code sessionsToGrant &gt; 0} 인 추가 구매, 또는
  * paymentReference 가 다른 주문인 재구매는 Path A 를 유지한다.</p>
  *
+ * <p>월 정액 매핑·월 정액 SKU 는 상태와 무관하게 거절한다(회기 합산 금지). 이행은 FAILED 로 남아 관리자가 환불한다.</p>
+ *
  * <p>{@link MappingStatus#TERMINATED} / {@link MappingStatus#CANCELLED} /
  * {@link MappingStatus#INACTIVE} 등은 fail-closed.</p>
  *
@@ -63,6 +67,7 @@ public class ErpShopConsultationFulfillmentHook implements ShopConsultationFulfi
     private final AdminService adminService;
     private final ConsultantClientMappingRepository consultantClientMappingRepository;
     private final PaymentRepository paymentRepository;
+    private final ShopCatalogPackageOfferResolver packageOfferResolver;
 
     @Override
     public void onConsultationPackagePaid(ShopConsultationFulfillmentContext context) {
@@ -112,9 +117,16 @@ public class ErpShopConsultationFulfillmentHook implements ShopConsultationFulfi
                         "매핑을 찾을 수 없습니다: mappingId=" + mappingId));
         MappingStatus status = mapping.getStatus();
 
+        // 월 정액 매핑은 '이미 부여됨' 판정에도 넣지 않는다. 참조가 없는 매핑이면 회기 없이 완료로 처리될 수 있다.
+        if (mapping.isMonthlySubscription()) {
+            throw new IllegalStateException(MonthlySubscriptionMessages.MSG_MERGE_NOT_ALLOWED);
+        }
         if (isPathBSessionsAlreadyGranted(mapping, context)) {
             resumeAfterPathBSessionsGranted(tenantId, mappingId, mapping, status);
             return;
+        }
+        if (packageOfferResolver.isMonthlySubscription(tenantId, context.getSourcePackageCode())) {
+            throw new IllegalStateException(MonthlySubscriptionMessages.MSG_ONLINE_PURCHASE_NOT_ALLOWED);
         }
 
         if (status == MappingStatus.PENDING_PAYMENT) {

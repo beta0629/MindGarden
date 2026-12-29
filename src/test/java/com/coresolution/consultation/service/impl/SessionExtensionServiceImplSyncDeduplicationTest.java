@@ -4,6 +4,8 @@ import java.math.BigDecimal;
 import java.util.Collections;
 import java.util.Optional;
 
+import com.coresolution.consultation.constant.ConsultationPackageUsageType;
+import com.coresolution.consultation.constant.MonthlySubscriptionMessages;
 import com.coresolution.consultation.entity.ConsultantClientMapping;
 import com.coresolution.consultation.entity.SessionExtensionRequest;
 import com.coresolution.consultation.entity.User;
@@ -23,6 +25,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -76,6 +79,21 @@ class SessionExtensionServiceImplSyncDeduplicationTest {
     @AfterEach
     void tearDown() {
         TenantContextHolder.clear();
+    }
+
+    @Test
+    @DisplayName("createRequest: 월 정액 매핑에는 회기 추가 요청을 만들지 않는다")
+    void createRequest_monthlyMapping_rejected() {
+        ConsultantClientMapping mapping = new ConsultantClientMapping();
+        mapping.setStatus(ConsultantClientMapping.MappingStatus.ACTIVE);
+        mapping.setUsageType(ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION);
+        when(mappingRepository.findByTenantIdAndId(TENANT_ID, MAPPING_ID)).thenReturn(Optional.of(mapping));
+
+        assertThatThrownBy(() -> sessionExtensionService.createRequest(
+                MAPPING_ID, ADMIN_ID, ADDITIONAL_SESSIONS, BigDecimal.TEN, "추가"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage(MonthlySubscriptionMessages.MSG_MERGE_NOT_ALLOWED);
+        verify(requestRepository, never()).save(any());
     }
 
     @Test

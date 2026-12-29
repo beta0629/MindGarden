@@ -1,6 +1,7 @@
 package com.coresolution.consultation.service;
 
 import com.coresolution.consultation.constant.ConsultationPackageCodeConstants;
+import com.coresolution.consultation.constant.ConsultationPackageUsageType;
 import com.coresolution.consultation.constant.ShopCatalogCategory;
 import com.coresolution.consultation.constant.ShopCatalogSkuConstants;
 import com.coresolution.consultation.constant.ShopSessionCountConstants;
@@ -9,6 +10,7 @@ import com.coresolution.consultation.dto.shop.ShopCatalogPackageIdentity;
 import com.coresolution.consultation.entity.CommonCode;
 import com.coresolution.consultation.entity.ShopCatalogSku;
 import com.coresolution.consultation.repository.CommonCodeRepository;
+import com.coresolution.consultation.util.ConsultationPackageExtraData;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
@@ -122,6 +124,28 @@ public class ShopCatalogPackageOfferResolver {
                 identity.packageName(),
                 identity.unitPriceMinor(),
                 identity.sessionCount());
+    }
+
+    /**
+     * SKU 가 월 정액 패키지에 연결됐는지. 월 정액은 이용 시작일이 필요해 온라인 몰에서 팔지 않는다.
+     *
+     * @param tenantId 테넌트 ID
+     * @param sourcePackageCode SKU 에 연결된 패키지 코드 (null 이면 연결 없음)
+     * @return 월 정액이면 true
+     * @throws IllegalArgumentException tenantId 가 없거나 이용 방식 값이 올바르지 않을 때
+     */
+    @Transactional(readOnly = true)
+    public boolean isMonthlySubscription(String tenantId, String sourcePackageCode) {
+        String tid = requireTenant(tenantId);
+        if (!StringUtils.hasText(sourcePackageCode)) {
+            return false;
+        }
+        return commonCodeRepository
+                .findByTenantIdAndCodeGroupAndCodeValue(
+                        tid, ConsultationPackageCodeConstants.CODE_GROUP, sourcePackageCode.trim())
+                .map(row -> ConsultationPackageExtraData.usageTypeOf(row.getExtraData())
+                        == ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION)
+                .orElse(false);
     }
 
     /**

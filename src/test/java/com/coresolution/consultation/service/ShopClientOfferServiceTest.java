@@ -11,6 +11,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.coresolution.consultation.constant.MonthlySubscriptionMessages;
 import com.coresolution.consultation.constant.ShopCatalogCategory;
 import com.coresolution.consultation.constant.ShopClientOfferConstants;
 import com.coresolution.consultation.constant.UserRole;
@@ -132,6 +133,23 @@ class ShopClientOfferServiceTest {
         assertEquals(ADMIN, row.getValue().getCreatedByUserId());
         assertEquals(ShopClientOfferConstants.DISCOUNT_TYPE_RATE, row.getValue().getDiscountType());
         assertEquals(20L, row.getValue().getDiscountValue());
+    }
+
+    @Test
+    @DisplayName("생성 — 월 정액 상품은 전용 SKU 로 복제하지 않고 거절한다")
+    void create_monthlySubscription_rejected() {
+        ShopCatalogSku src = source(ShopCatalogCategory.CONSULTATION);
+        src.setSourcePackageCode("PACKAGE_010");
+        stubBase(src);
+        when(packageOfferResolver.isMonthlySubscription(TENANT, "PACKAGE_010")).thenReturn(true);
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> service.create(TENANT, ADMIN, new ShopClientOfferCreateRequest(
+                        CLIENT, "SRC-1", ShopClientOfferConstants.DISCOUNT_TYPE_NONE, null)));
+
+        assertEquals(MonthlySubscriptionMessages.MSG_ONLINE_PURCHASE_NOT_ALLOWED, ex.getMessage());
+        verify(skuRepository, never()).save(any());
+        verify(offerRepository, never()).save(any());
     }
 
     @Test

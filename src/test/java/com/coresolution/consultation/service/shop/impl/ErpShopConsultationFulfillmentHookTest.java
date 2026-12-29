@@ -6,8 +6,11 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.coresolution.consultation.constant.ConsultationPackageUsageType;
+import com.coresolution.consultation.constant.MonthlySubscriptionMessages;
 import com.coresolution.consultation.constant.PaymentConstants;
 import com.coresolution.consultation.constant.PaymentMethodSsotConstants;
 import com.coresolution.consultation.constant.ShopCheckoutConstants;
@@ -18,6 +21,7 @@ import com.coresolution.consultation.entity.Payment;
 import com.coresolution.consultation.repository.ConsultantClientMappingRepository;
 import com.coresolution.consultation.repository.PaymentRepository;
 import com.coresolution.consultation.service.AdminService;
+import com.coresolution.consultation.service.ShopCatalogPackageOfferResolver;
 import java.util.Optional;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.DisplayName;
@@ -54,6 +58,9 @@ class ErpShopConsultationFulfillmentHookTest {
     @Mock
     private PaymentRepository paymentRepository;
 
+    @Mock
+    private ShopCatalogPackageOfferResolver packageOfferResolver;
+
     @InjectMocks
     private ErpShopConsultationFulfillmentHook hook;
 
@@ -88,6 +95,59 @@ class ErpShopConsultationFulfillmentHookTest {
         verify(consultantClientMappingRepository).save(captor.capture());
         Assertions.assertEquals(15, captor.getValue().getTotalSessions());
         Assertions.assertEquals(12, captor.getValue().getRemainingSessions());
+    }
+
+    @Test
+    @DisplayName("월 정액 매핑 — 상태·결제 참조와 무관하게 거절하고 회기를 더하지 않는다")
+    void onConsultationPackagePaid_monthlyMapping_rejected() {
+        for (MappingStatus status : new MappingStatus[] {
+                MappingStatus.ACTIVE, MappingStatus.SESSIONS_EXHAUSTED, MappingStatus.PENDING_PAYMENT}) {
+            ConsultantClientMapping mapping = ConsultantClientMapping.builder()
+                    .status(status)
+                    .usageType(ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION)
+                    .totalSessions(5)
+                    .remainingSessions(2)
+                    .usedSessions(3)
+                    .depositConfirmed(true)
+                    .build();
+            mapping.setId(MAPPING_ID);
+            when(consultantClientMappingRepository.findByTenantIdAndId(TENANT, MAPPING_ID))
+                    .thenReturn(Optional.of(mapping));
+
+            IllegalStateException ex = Assertions.assertThrows(IllegalStateException.class,
+                    () -> hook.onConsultationPackagePaid(baseContext().build()));
+
+            Assertions.assertEquals(MonthlySubscriptionMessages.MSG_MERGE_NOT_ALLOWED, ex.getMessage());
+            Assertions.assertEquals(5, mapping.getTotalSessions());
+            Assertions.assertEquals(2, mapping.getRemainingSessions());
+        }
+        verify(consultantClientMappingRepository, never()).save(any());
+        verifyNoInteractions(adminService);
+    }
+
+    @Test
+    @DisplayName("월 정액 SKU — 회기권 매핑에도 합산하지 않고 거절한다")
+    void onConsultationPackagePaid_monthlySku_rejected() {
+        ConsultantClientMapping mapping = ConsultantClientMapping.builder()
+                .status(MappingStatus.ACTIVE)
+                .totalSessions(5)
+                .remainingSessions(2)
+                .usedSessions(3)
+                .build();
+        mapping.setId(MAPPING_ID);
+        when(consultantClientMappingRepository.findByTenantIdAndId(TENANT, MAPPING_ID))
+                .thenReturn(Optional.of(mapping));
+        when(packageOfferResolver.isMonthlySubscription(TENANT, "PACKAGE_010")).thenReturn(true);
+
+        IllegalStateException ex = Assertions.assertThrows(IllegalStateException.class,
+                () -> hook.onConsultationPackagePaid(
+                        baseContext().sourcePackageCode("PACKAGE_010").build()));
+
+        Assertions.assertEquals(MonthlySubscriptionMessages.MSG_ONLINE_PURCHASE_NOT_ALLOWED, ex.getMessage());
+        Assertions.assertEquals(5, mapping.getTotalSessions());
+        Assertions.assertEquals(2, mapping.getRemainingSessions());
+        verify(consultantClientMappingRepository, never()).save(any());
+        verifyNoInteractions(adminService);
     }
 
     @Test

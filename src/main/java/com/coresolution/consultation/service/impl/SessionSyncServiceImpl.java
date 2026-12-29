@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import com.coresolution.consultation.constant.MonthlySubscriptionMessages;
 import com.coresolution.consultation.constant.ScheduleStatus;
 import com.coresolution.consultation.entity.ConsultantClientMapping;
 import com.coresolution.consultation.entity.SessionExtensionRequest;
@@ -52,6 +53,9 @@ public class SessionSyncServiceImpl extends BaseTenantAwareService implements Se
         log.info("🔄 회기 추가 후 동기화 시작: requestId={}, mappingId={}, sessions={}", 
                 extensionRequest.getId(), extensionRequest.getMapping().getId(), 
                 extensionRequest.getAdditionalSessions());
+        if (extensionRequest.getMapping().isMonthlySubscription()) {
+            throw new IllegalStateException(MonthlySubscriptionMessages.MSG_MERGE_NOT_ALLOWED);
+        }
         
         try {
             ConsultantClientMapping mapping = extensionRequest.getMapping();

@@ -7,6 +7,9 @@
  * @since 2026-12-28
  */
 
+import { PACKAGE_USAGE_TYPE_LABELS } from '../constants/monthlySubscription';
+import { isMonthlySubscription } from './monthlySubscription';
+
 /**
  * 가격 표시. toLocaleString이 있으면 사용한다. null/undefined는 그대로 둔다.
  * @param {unknown} price
@@ -20,13 +23,17 @@ const formatPriceDisplay = (price) => {
 };
 
 /**
- * 패키지 옵션 메타 문구.
+ * 패키지 옵션 메타 문구. 월 정액은 회기 수가 배정할 때 정해지므로 이용 방식을 보여 준다.
  * @param {unknown} sessions
  * @param {unknown} price
- * @returns {string} 예: `(5회, 300,000원)`
+ * @param {string|null} [usageType]
+ * @returns {string} 예: `(5회, 300,000원)`, `(월 정액, 320,000원)`
  */
-export function formatPackageOptionSessionsPrice(sessions, price) {
-  return `(${sessions}회, ${formatPriceDisplay(price)}원)`;
+export function formatPackageOptionSessionsPrice(sessions, price, usageType = null) {
+  const amount = isMonthlySubscription({ usageType })
+    ? PACKAGE_USAGE_TYPE_LABELS[usageType]
+    : `${sessions}회`;
+  return `(${amount}, ${formatPriceDisplay(price)}원)`;
 }
 
 /**

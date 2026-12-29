@@ -2,7 +2,10 @@ package com.coresolution.consultation.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.when;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -16,8 +19,11 @@ import java.util.concurrent.Future;
 
 import com.coresolution.consultation.constant.ConsultationPackageCodeConstants;
 import com.coresolution.consultation.constant.PaymentTimingConstants;
+import com.coresolution.consultation.constant.ConsultationPackageUsageType;
+import com.coresolution.consultation.constant.MonthlySubscriptionConstants;
 import com.coresolution.consultation.constant.ScheduleStatus;
 import com.coresolution.consultation.constant.UserRole;
+import com.coresolution.consultation.util.ReservationSmsBusinessHours;
 import com.coresolution.consultation.dto.ConsultantClientMappingCreateRequest;
 import com.coresolution.consultation.dto.ConsultantTransferRequest;
 import com.coresolution.consultation.dto.MonthlySubscriptionPreviewRequest;
@@ -34,6 +40,9 @@ import com.coresolution.consultation.repository.ScheduleRepository;
 import com.coresolution.consultation.repository.UserRepository;
 import com.coresolution.consultation.service.AdminService;
 import com.coresolution.consultation.service.MonthlySubscriptionPreviewService;
+import com.coresolution.consultation.service.NotificationService;
+import com.coresolution.consultation.service.RefundAutoCancelNotificationService;
+import com.coresolution.consultation.service.SalaryTaxRateLookupService;
 import com.coresolution.core.context.TenantContextHolder;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,6 +52,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.test.context.ActiveProfiles;
 
 /**
@@ -58,6 +68,9 @@ import org.springframework.test.context.ActiveProfiles;
 class MonthlySubscriptionRegistrationIntegrationTest {
 
     private static final String PACKAGE_CODE = "PACKAGE_010";
+    private static final String SINGLE_SESSION_PACKAGE = "PACKAGE_001";
+    private static final long MONTHLY_PAID = 400_000L;
+    private static final long SINGLE_PRICE = 90_000L;
     private static final String OVERLAP_MESSAGE = "이미 같은 기간에 이용 중인 월 정액";
     private static final LocalDate JANUARY_31 = LocalDate.of(2099, 1, 31);
     private static final int MONDAY = 1;
@@ -69,18 +82,25 @@ class MonthlySubscriptionRegistrationIntegrationTest {
     @Autowired private CommonCodeRepository commonCodeRepository;
     @Autowired private ConsultantClientMappingRepository mappingRepository;
     @Autowired private ScheduleRepository scheduleRepository;
+    @MockBean private SalaryTaxRateLookupService salaryTaxRateLookupService;
+    @MockBean private NotificationService notificationService;
+    @MockBean private RefundAutoCancelNotificationService refundAutoCancelNotificationService;
 
     private String tenantId;
+    private LocalDate today;
     private User consultant;
     private User client;
 
     @BeforeEach
     void setUp() {
+        when(salaryTaxRateLookupService.getVatRate(anyString())).thenReturn(new BigDecimal("0.10"));
         tenantId = "monthly-rg-" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
         TenantContextHolder.setTenantId(tenantId);
         consultant = saveUser(UserRole.CONSULTANT);
         client = saveUser(UserRole.CLIENT);
+        today = LocalDate.now(ReservationSmsBusinessHours.ZONE_SEOUL);
         savePackage();
+        saveSingleSessionPackage();
     }
 
     @AfterEach
@@ -174,6 +194,31 @@ class MonthlySubscriptionRegistrationIntegrationTest {
         register(JANUARY_31, null);
 
         assertThat(current.getStatus()).isEqualTo(MappingStatus.PENDING_PAYMENT);
+    }
+
+    @Test
+    @DisplayName("월 정액 잔여 전량 부분 환불 후 같은 기간에 다시 등록할 수 있다")
+    void partialRefundAllowsOverlappingReRegistration() {
+        ConsultantClientMapping refunded = savePaidMonthly(4, 2, JANUARY_31);
+        adminService.partialRefundMapping(refunded.getId(), 2, "기간 겹침 해제");
+
+        ConsultantClientMapping replacement = register(JANUARY_31, WEDNESDAY);
+        assertThat(replacement.getStatus()).isEqualTo(MappingStatus.PENDING_PAYMENT);
+        assertThat(reload(refunded).getPaymentStatus()).isEqualTo(PaymentStatus.REFUNDED);
+        assertThat(reload(refunded).getTerminationReason())
+                .isEqualTo(MonthlySubscriptionConstants.TERMINATION_REASON_REFUNDED);
+        assertThat(mappingRepository.findByTenantId(tenantId)).hasSize(2);
+    }
+
+    @Test
+    @DisplayName("환불액 0원인 월 정액 부분 환불 후에도 같은 기간에 다시 등록할 수 있다")
+    void zeroAmountPartialRefundAllowsReRegistration() {
+        ConsultantClientMapping overused = savePaidMonthly(6, 5, JANUARY_31);
+        adminService.partialRefundMapping(overused.getId(), 1, "잔여 전량");
+
+        register(JANUARY_31, WEDNESDAY);
+        assertThat(reload(overused).getStatus()).isEqualTo(MappingStatus.CANCELLED);
+        assertThat(mappingRepository.findByTenantId(tenantId)).hasSize(2);
     }
 
     @Test
@@ -343,6 +388,41 @@ class MonthlySubscriptionRegistrationIntegrationTest {
         schedule.setTitle("월 정액");
         schedule.setIsDeleted(false);
         return scheduleRepository.saveAndFlush(schedule);
+    }
+
+    private ConsultantClientMapping reload(ConsultantClientMapping mapping) {
+        return mappingRepository.findByTenantIdAndId(tenantId, mapping.getId()).orElseThrow();
+    }
+
+    private ConsultantClientMapping savePaidMonthly(int total, int used, LocalDate periodStart) {
+        ConsultantClientMapping mapping = register(periodStart, WEDNESDAY);
+        mapping.setStatus(MappingStatus.ACTIVE);
+        mapping.setPaymentStatus(PaymentStatus.APPROVED);
+        mapping.setPaymentMethod("CARD");
+        mapping.setPaymentDate(today.minusDays(10).atTime(12, 0));
+        mapping.setUsageType(ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION);
+        mapping.setTotalSessions(total);
+        mapping.setUsedSessions(used);
+        mapping.setRemainingSessions(total - used);
+        mapping.setPackagePrice(MONTHLY_PAID);
+        mapping.setPaymentAmount(MONTHLY_PAID);
+        return mappingRepository.saveAndFlush(mapping);
+    }
+
+    private void saveSingleSessionPackage() {
+        CommonCode row = CommonCode.builder()
+                .codeGroup(ConsultationPackageCodeConstants.CODE_GROUP)
+                .codeValue(SINGLE_SESSION_PACKAGE)
+                .codeLabel("단회기")
+                .koreanName("단회기")
+                .isActive(true)
+                .sortOrder(2)
+                .extraData("{\"sessions\":1,\"price\":" + SINGLE_PRICE + "}")
+                .build();
+        row.setTenantId(tenantId);
+        row.setIsDeleted(false);
+        row.setCreatedAt(LocalDateTime.now());
+        commonCodeRepository.saveAndFlush(row);
     }
 
     private void savePackage() {

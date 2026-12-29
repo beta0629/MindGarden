@@ -15,6 +15,7 @@ import java.util.UUID;
 import com.coresolution.consultation.constant.ConsultationPackageCodeConstants;
 import com.coresolution.consultation.constant.ConsultationPackageUsageType;
 import com.coresolution.consultation.constant.FinancialTransactionConstants;
+import com.coresolution.consultation.constant.MonthlySubscriptionConstants;
 import com.coresolution.consultation.constant.MonthlySubscriptionMessages;
 import com.coresolution.consultation.constant.ScheduleStatus;
 import com.coresolution.consultation.constant.UserRole;
@@ -108,7 +109,10 @@ class MonthlySubscriptionRefundIntegrationTest {
         ConsultantClientMapping refunded = reload(mapping);
         assertThat(refunded.getRemainingSessions()).isZero();
         assertThat(refunded.getUsedSessions()).isEqualTo(2);
-        assertThat(refunded.getStatus()).isEqualTo(MappingStatus.SESSIONS_EXHAUSTED);
+        assertThat(refunded.getStatus()).isEqualTo(MappingStatus.CANCELLED);
+        assertThat(refunded.getPaymentStatus()).isEqualTo(PaymentStatus.REFUNDED);
+        assertThat(refunded.getTerminationReason())
+                .isEqualTo(MonthlySubscriptionConstants.TERMINATION_REASON_REFUNDED);
         assertThatThrownBy(() -> adminService.partialRefundMapping(mapping.getId(), 1, "재요청"))
                 .isInstanceOf(RuntimeException.class);
         assertThat(expenseAmounts()).containsExactly(220_000L);
@@ -135,7 +139,12 @@ class MonthlySubscriptionRefundIntegrationTest {
         adminService.terminateMapping(whole.getId(), "개인 사정");
 
         assertThat(expenseAmounts()).isEmpty();
-        assertThat(reload(partial).getRemainingSessions()).isZero();
+        ConsultantClientMapping partialReloaded = reload(partial);
+        assertThat(partialReloaded.getRemainingSessions()).isZero();
+        assertThat(partialReloaded.getStatus()).isEqualTo(MappingStatus.CANCELLED);
+        assertThat(partialReloaded.getPaymentStatus()).isEqualTo(PaymentStatus.REFUNDED);
+        assertThat(partialReloaded.getTerminationReason())
+                .isEqualTo(MonthlySubscriptionConstants.TERMINATION_REASON_REFUNDED);
         assertThat(reload(whole).getStatus()).isEqualTo(MappingStatus.CANCELLED);
     }
 
@@ -244,13 +253,15 @@ class MonthlySubscriptionRefundIntegrationTest {
     }
 
     @Test
-    @DisplayName("이미 환불한 월 정액을 다른 상담사로 옮긴 뒤 종료해도 다시 환불하지 않는다")
+    @DisplayName("부분 환불로 종료된 월 정액은 재종료·재환불할 수 없고 전표는 한 번만 남는다")
     void refundBeforeTransferIsNotPaidTwice() {
         ConsultantClientMapping mapping = saveMonthly(4, 2, today.minusDays(10), today.plusDays(15));
         adminService.partialRefundMapping(mapping.getId(), 2, "개인 사정");
 
-        adminService.terminateMapping(deleteConsultantAndFindMoved(mapping).getId(), "정리");
-
+        assertThatThrownBy(() -> adminService.terminateMapping(mapping.getId(), "정리"))
+                .isInstanceOf(com.coresolution.consultation.exception.MappingAlreadyProcessedException.class);
+        assertThatThrownBy(() -> adminService.partialRefundMapping(mapping.getId(), 1, "재시도"))
+                .isInstanceOf(RuntimeException.class);
         assertThat(expenseAmounts()).containsExactly(220_000L);
     }
 

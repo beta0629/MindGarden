@@ -3,6 +3,9 @@ package com.coresolution.consultation.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.when;
+
+import java.math.BigDecimal;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
@@ -14,6 +17,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
+import com.coresolution.consultation.constant.ConsultationPackageCodeConstants;
 import com.coresolution.consultation.constant.ConsultationPackageUsageType;
 import com.coresolution.consultation.constant.MonthlySubscriptionConstants;
 import com.coresolution.consultation.constant.MonthlySubscriptionMessages;
@@ -21,16 +25,22 @@ import com.coresolution.consultation.constant.ScheduleCancellationCategory;
 import com.coresolution.consultation.constant.ScheduleServiceUserFacingMessages;
 import com.coresolution.consultation.constant.ScheduleStatus;
 import com.coresolution.consultation.constant.UserRole;
+import com.coresolution.consultation.entity.CommonCode;
 import com.coresolution.consultation.entity.ConsultantClientMapping;
 import com.coresolution.consultation.entity.ConsultantClientMapping.MappingStatus;
 import com.coresolution.consultation.entity.ConsultantClientMapping.PaymentStatus;
 import com.coresolution.consultation.entity.Schedule;
 import com.coresolution.consultation.entity.User;
+import com.coresolution.consultation.repository.CommonCodeRepository;
 import com.coresolution.consultation.repository.ConsultantClientMappingRepository;
 import com.coresolution.consultation.repository.ScheduleRepository;
 import com.coresolution.consultation.repository.UserRepository;
 import com.coresolution.consultation.repository.erp.financial.FinancialTransactionRepository;
+import com.coresolution.consultation.service.AdminService;
 import com.coresolution.consultation.service.MonthlySubscriptionExpiryService;
+import com.coresolution.consultation.service.NotificationService;
+import com.coresolution.consultation.service.RefundAutoCancelNotificationService;
+import com.coresolution.consultation.service.SalaryTaxRateLookupService;
 import com.coresolution.consultation.service.MonthlySubscriptionExpiryService.ExpiryResult;
 import com.coresolution.consultation.service.ScheduleService;
 import com.coresolution.consultation.service.SessionSyncService;
@@ -46,6 +56,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.boot.test.mock.mockito.SpyBean;
 import org.springframework.test.context.ActiveProfiles;
 
@@ -61,8 +72,12 @@ import org.springframework.test.context.ActiveProfiles;
 class MonthlySubscriptionExpiryIntegrationTest {
 
     private static final int TOTAL_SESSIONS = 4;
+    private static final long MONTHLY_PAID = 400_000L;
+    private static final long SINGLE_PRICE = 90_000L;
 
+    @Autowired private AdminService adminService;
     @Autowired private MonthlySubscriptionExpiryService expiryService;
+    @Autowired private CommonCodeRepository commonCodeRepository;
     @Autowired private ScheduleService scheduleService;
     @Autowired private SessionSyncService sessionSyncService;
     @Autowired private UserRepository userRepository;
@@ -71,6 +86,9 @@ class MonthlySubscriptionExpiryIntegrationTest {
     @Autowired private FinancialTransactionRepository financialTransactionRepository;
     @SpyBean private TenantService tenantService;
     @SpyBean private ClientEventWriteSupport clientEventWriteSupport;
+    @MockBean private SalaryTaxRateLookupService salaryTaxRateLookupService;
+    @MockBean private NotificationService notificationService;
+    @MockBean private RefundAutoCancelNotificationService refundAutoCancelNotificationService;
 
     private final List<String> tenantIds = new ArrayList<>();
     private String tenantId;
@@ -78,9 +96,11 @@ class MonthlySubscriptionExpiryIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        when(salaryTaxRateLookupService.getVatRate(anyString())).thenReturn(new BigDecimal("0.10"));
         tenantId = newTenant();
         TenantContextHolder.setTenantId(tenantId);
         today = LocalDate.now(ReservationSmsBusinessHours.ZONE_SEOUL);
+        saveSingleSessionPackage();
     }
 
     @AfterEach
@@ -90,6 +110,23 @@ class MonthlySubscriptionExpiryIntegrationTest {
             mappingRepository.deleteAll(mappingRepository.findByTenantId(id));
         }
         TenantContextHolder.clear();
+    }
+
+    @Test
+    @DisplayName("부분 환불로 종료된 월 정액은 기간 만료 소멸 처리를 하지 않는다")
+    void refundedByPartialRefundSkipsExpiry() {
+        ConsultantClientMapping mapping = saveRefundableMonthly(4, 2, today.plusDays(10));
+        adminService.partialRefundMapping(mapping.getId(), 2, "환불 종료");
+        mapping = reload(mapping);
+        mapping.setUsagePeriodEnd(today.minusDays(1));
+        mappingRepository.saveAndFlush(mapping);
+
+        assertThat(expiryService.expireForTenant(tenantId, today)).isEqualTo(ExpiryResult.EMPTY);
+        ConsultantClientMapping reloaded = reload(mapping);
+        assertThat(reloaded.getStatus()).isEqualTo(MappingStatus.CANCELLED);
+        assertThat(reloaded.getTerminationReason())
+                .isEqualTo(MonthlySubscriptionConstants.TERMINATION_REASON_REFUNDED);
+        assertThat(reloaded.getExpiredSessions()).isNull();
     }
 
     @Test
@@ -277,6 +314,35 @@ class MonthlySubscriptionExpiryIntegrationTest {
         String id = "monthly-ex-" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
         tenantIds.add(id);
         return id;
+    }
+
+    private ConsultantClientMapping saveRefundableMonthly(int total, int used, LocalDate periodEnd) {
+        ConsultantClientMapping mapping = saveMonthly(tenantId, used, periodEnd);
+        mapping.setTotalSessions(total);
+        mapping.setUsedSessions(used);
+        mapping.setRemainingSessions(total - used);
+        mapping.setPaymentStatus(PaymentStatus.APPROVED);
+        mapping.setPaymentMethod("CARD");
+        mapping.setPaymentDate(today.minusDays(10).atTime(12, 0));
+        mapping.setPackagePrice(MONTHLY_PAID);
+        mapping.setPaymentAmount(MONTHLY_PAID);
+        return mappingRepository.saveAndFlush(mapping);
+    }
+
+    private void saveSingleSessionPackage() {
+        CommonCode row = CommonCode.builder()
+                .codeGroup(ConsultationPackageCodeConstants.CODE_GROUP)
+                .codeValue("PACKAGE_001")
+                .codeLabel("단회기")
+                .koreanName("단회기")
+                .isActive(true)
+                .sortOrder(1)
+                .extraData("{\"sessions\":1,\"price\":" + SINGLE_PRICE + "}")
+                .build();
+        row.setTenantId(tenantId);
+        row.setIsDeleted(false);
+        row.setCreatedAt(LocalDateTime.now());
+        commonCodeRepository.saveAndFlush(row);
     }
 
     private ConsultantClientMapping saveMonthly(String ownerTenantId, int used, LocalDate periodEnd) {

@@ -557,6 +557,17 @@ describe('CardActionGroup — 회기 배분', () => {
     expect(onSessionAllocation).toHaveBeenCalledWith(allocMapping);
   });
 
+  it('월 정액 매핑이면 회기 배분 버튼을 표시하지 않는다', () => {
+    render(
+      <CardActionGroup
+        mapping={{ ...allocMapping, usageType: 'MONTHLY_SUBSCRIPTION' }}
+        onScheduleFromCard={jest.fn()}
+        onSessionAllocation={jest.fn()}
+      />
+    );
+    expect(screen.queryByTestId('mapping-session-allocation-501')).toBeNull();
+  });
+
   it('남은 회기가 0이거나 콜백이 없으면 버튼이 없다', () => {
     const { rerender } = render(
       <CardActionGroup mapping={{ ...allocMapping, remainingSessions: 0 }} onScheduleFromCard={jest.fn()} onSessionAllocation={jest.fn()} />

@@ -26,6 +26,7 @@ export const CONSULTATION_WEEKDAY_OPTIONS = Object.freeze(
 );
 
 export const MONTHLY_SUBSCRIPTION_UI = Object.freeze({
+  ALLOCATION_UNAVAILABLE: '월 정액 패키지는 회기 배분을 사용할 수 없습니다.',
   USAGE_TYPE_LABEL: '이용 방식',
   PRODUCT_HINT: '주 1회, 이용 기간의 해당 요일 수만큼 서버가 계산합니다.',
   PERIOD_START_LABEL: '이용 시작일',

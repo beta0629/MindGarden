@@ -1,12 +1,12 @@
 /**
- * ScheduleDetailModal — 예약 취소 시 취소 구분(센터 사정·내담자 사정·기타) 전달.
+ * ScheduleDetailModal — 월 정액 예약 취소 시 취소 구분(센터 사정·내담자 사정·기타) 전달. 회기권에는 보이지 않는다.
  *
  * @author CoreSolution
  * @since 2026-12-29
  */
 
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 const mockNavigate = jest.fn();
 const mockGet = jest.fn();
@@ -118,24 +118,32 @@ const buildSchedule = () => ({
   statusCode: 'BOOKED'
 });
 
+const MAPPING_URL = '/api/v1/admin/mappings/801';
+
+const mockMapping = (mappingResponse) => mockGet.mockImplementation((url) => (
+  url === MAPPING_URL ? mappingResponse() : Promise.resolve({ records: [] })
+));
+
 const openCancelDialog = async() => {
   render(
     <ScheduleDetailModal isOpen onClose={jest.fn()} scheduleData={buildSchedule()} onScheduleUpdated={jest.fn()} />
   );
   fireEvent.click(await screen.findByRole('button', { name: scheduleKo.ScheduleDetailModal.t_7f40dc74 }));
-  return screen.findByTestId('schedule-cancel-category');
 };
 
+const cancelButton = () => screen
+  .getAllByRole('button', { name: scheduleKo.ScheduleDetailModal.t_dd7bb7ae }).pop();
+
 const submitCancel = async() => {
-  const buttons = screen.getAllByRole('button', { name: scheduleKo.ScheduleDetailModal.t_dd7bb7ae });
-  fireEvent.click(buttons[buttons.length - 1]);
+  await waitFor(() => expect(cancelButton()).toBeEnabled());
+  fireEvent.click(cancelButton());
   await waitFor(() => expect(notificationManager.success).toHaveBeenCalled());
 };
 
 describe('ScheduleDetailModal 취소 구분', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockGet.mockResolvedValue({ records: [] });
+    mockMapping(() => Promise.resolve({ id: 801, usageType: 'MONTHLY_SUBSCRIPTION' }));
     mockPut.mockResolvedValue({ scheduleId: 9501 });
   });
 
@@ -144,7 +152,8 @@ describe('ScheduleDetailModal 취소 구분', () => {
     ['내담자 사정', 'CLIENT'],
     ['기타', 'OTHER']
   ])('「%s」을 고르면 cancellationCategory=%s 를 보낸다', async(label, category) => {
-    const group = await openCancelDialog();
+    await openCancelDialog();
+    const group = await screen.findByTestId('schedule-cancel-category');
     expect(group).not.toHaveTextContent(/CENTER|CLIENT|OTHER/);
     fireEvent.click(screen.getByRole('radio', { name: label }));
     await submitCancel();
@@ -157,10 +166,36 @@ describe('ScheduleDetailModal 취소 구분', () => {
 
   test('고르지 않으면 취소 구분을 보내지 않는다', async() => {
     await openCancelDialog();
+    await screen.findByTestId('schedule-cancel-category');
     await submitCancel();
 
     const [, body] = mockPut.mock.calls[0];
     expect(body.status).toBe('CANCELLED');
     expect(body).not.toHaveProperty('cancellationCategory');
+  });
+
+  test.each([
+    ['회기권', () => Promise.resolve({ data: { id: 801, usageType: 'SESSION_PASS' } })],
+    ['이용 방식이 없는 예전 회기권', () => Promise.resolve({ id: 801, usageType: null })],
+    ['매핑을 조회하지 못한 일정', () => Promise.reject(new Error('조회 실패'))]
+  ])('%s 취소에는 취소 구분을 보이지 않고 기존처럼 취소한다', async(_name, mappingResponse) => {
+    mockMapping(mappingResponse);
+    await openCancelDialog();
+    await submitCancel();
+
+    expect(screen.queryByTestId('schedule-cancel-category')).not.toBeInTheDocument();
+    const [, body] = mockPut.mock.calls[0];
+    expect(Object.keys(body).sort()).toEqual(['description', 'status']);
+  });
+
+  test('월 정액인지 확인하는 동안에는 구분 없이 취소되지 않게 버튼을 막는다', async() => {
+    let resolveMapping;
+    mockMapping(() => new Promise((resolve) => { resolveMapping = resolve; }));
+    await openCancelDialog();
+
+    expect(cancelButton()).toBeDisabled();
+    await act(async() => resolveMapping({ id: 801, usageType: 'MONTHLY_SUBSCRIPTION' }));
+    expect(cancelButton()).toBeEnabled();
+    expect(screen.getByTestId('schedule-cancel-category')).toBeInTheDocument();
   });
 });

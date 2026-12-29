@@ -37,6 +37,7 @@ import ScheduleReassignMappingPanel from './ScheduleReassignMappingPanel';
 import './ScheduleReassignMapping.css';
 import VehiclePlateQuickRegisterModal from '../admin/mapping-management/integrated-schedule/molecules/VehiclePlateQuickRegisterModal';
 import { REASSIGN_UI } from '../../constants/scheduleReassignMapping';
+import { useMonthlySubscriptionMapping } from '../../hooks/useMonthlySubscriptionMapping';
 import { SCHEDULE_CANCELLATION_CATEGORY_OPTIONS, SCHEDULE_CANCELLATION_UI } from '../../constants/scheduleCancellation';
 import { ProfileCard } from '../ui/Card/index';
 import {
@@ -316,6 +317,12 @@ const ScheduleDetailModal = ({
     const [hasConsultationRecord, setHasConsultationRecord] = useState(null);
 
     const isClient = RoleUtils.isClient(user);
+    /** 취소 구분은 월 정액 보충에만 쓰이므로 취소 창을 열 때 일정의 매핑이 월 정액인지 확인한다 */
+    const cancelMapping = useMonthlySubscriptionMapping(
+        showCancelConfirm && (RoleUtils.isAdmin(user) || RoleUtils.isStaff(user))
+            ? (localScheduleOverride ?? scheduleData)?.mappingId
+            : null
+    );
     const canOpenConsultationLog = canAccessConsultationLogBody(user);
 
     useEffect(() => {
@@ -664,6 +671,7 @@ const ScheduleDetailModal = ({
                         variant="danger"
                         onClick={handleCancelSchedule}
                         loading={loading}
+                        disabled={cancelMapping.loading}
                     >
                         {t('schedule:ScheduleDetailModal.t_dd7bb7ae')}
                     </ActionBarButton>
@@ -671,17 +679,19 @@ const ScheduleDetailModal = ({
             )}
         >
             <p>{t('schedule:ScheduleDetailModal.t_e45e3fc9')}</p>
-            <div className="mg-form-group" data-testid="schedule-cancel-category">
-                <span className="mg-v2-label">{SCHEDULE_CANCELLATION_UI.CATEGORY_LABEL}</span>
-                <BadgeSelect
-                    options={SCHEDULE_CANCELLATION_CATEGORY_OPTIONS}
-                    value={cancellationCategory}
-                    onChange={setCancellationCategory}
-                    disabled={loading}
-                    aria-label={SCHEDULE_CANCELLATION_UI.CATEGORY_LABEL}
-                />
-                <p>{SCHEDULE_CANCELLATION_UI.CATEGORY_HINT}</p>
-            </div>
+            {cancelMapping.isMonthly && (
+                <div className="mg-form-group" data-testid="schedule-cancel-category">
+                    <span className="mg-v2-label">{SCHEDULE_CANCELLATION_UI.CATEGORY_LABEL}</span>
+                    <BadgeSelect
+                        options={SCHEDULE_CANCELLATION_CATEGORY_OPTIONS}
+                        value={cancellationCategory}
+                        onChange={setCancellationCategory}
+                        disabled={loading}
+                        aria-label={SCHEDULE_CANCELLATION_UI.CATEGORY_LABEL}
+                    />
+                    <p>{SCHEDULE_CANCELLATION_UI.CATEGORY_HINT}</p>
+                </div>
+            )}
         </UnifiedModal>
     );
 

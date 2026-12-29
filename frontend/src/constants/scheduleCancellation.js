@@ -20,5 +20,5 @@ export const SCHEDULE_CANCELLATION_CATEGORY_OPTIONS = Object.freeze([
 export const SCHEDULE_CANCELLATION_UI = Object.freeze({
   CATEGORY_LABEL: '취소 구분 (선택)',
   CATEGORY_HINT:
-    '월 정액은 센터 사정으로 취소했을 때만 같은 주에 다시 예약할 수 있습니다. 취소한 뒤에는 구분을 바꿀 수 없습니다.'
+    '센터 사정이면 이용 기간 안의 다른 주에도 한 번 보충할 수 있고, 그 밖에는 같은 주에만 다시 예약할 수 있습니다. 취소한 뒤에는 구분을 바꿀 수 없습니다.'
 });

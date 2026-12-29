@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.Objects;
+import com.coresolution.consultation.constant.ScheduleCancellationCategory;
 import com.coresolution.consultation.constant.ScheduleStatus;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.Column;
@@ -172,6 +173,16 @@ public class Schedule extends BaseEntity {
     @JsonIgnore
     @Column(name = "slot_changed_at")
     private LocalDateTime slotChangedAt;
+
+    /**
+     * 취소 구분. null 은 미기록(기존 취소 포함)이며 추정하지 않는다.
+     *
+     * <p>엔티티를 그대로 반환하는 일정 조회 API 응답이 바뀌지 않도록 직렬화에서 제외한다.</p>
+     */
+    @JsonIgnore
+    @Enumerated(EnumType.STRING)
+    @Column(name = "cancellation_category", length = 32)
+    private ScheduleCancellationCategory cancellationCategory;
 
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)

@@ -1,9 +1,13 @@
 package com.coresolution.consultation.entity;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.Set;
+import com.coresolution.consultation.constant.ConsultationPackageUsageType;
+import com.coresolution.consultation.constant.MonthlySubscriptionMessages;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -42,7 +46,10 @@ import com.coresolution.consultation.util.MappingSessionsExhaustedRule;
     @Index(name = "idx_mapping_remaining_sessions", columnList = "remaining_sessions"),
     // Flyway V20260923_003 — DB source of truth; entity docs for hotspot list paging
     @Index(name = "idx_mapping_tenant_updated", columnList = "tenant_id, updated_at"),
-    @Index(name = "idx_mapping_tenant_client_deleted", columnList = "tenant_id, is_deleted, client_id")
+    @Index(name = "idx_mapping_tenant_client_deleted", columnList = "tenant_id, is_deleted, client_id"),
+    // Flyway V20261229_001 — 월 정액 기간 만료 배치 조회
+    @Index(name = "idx_mapping_tenant_usage_period_status",
+            columnList = "tenant_id, usage_type, usage_period_end, status")
 })
 @Data
 @Builder
@@ -173,6 +180,28 @@ public class ConsultantClientMapping extends BaseEntity {
     
     @Column(name = "discount_applied_at")
     private LocalDateTime discountAppliedAt; // 할인 적용일
+
+    /** 이용 방식. null 은 기존 회기권({@link ConsultationPackageUsageType#SESSION_PASS})과 동등. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "usage_type", length = 32)
+    private ConsultationPackageUsageType usageType;
+
+    @Column(name = "usage_period_start")
+    private LocalDate usagePeriodStart; // 월 정액 이용 시작일
+
+    @Column(name = "usage_period_end")
+    private LocalDate usagePeriodEnd; // 월 정액 이용 종료일(포함)
+
+    /** 최초 이용 시작일의 '일'(1~31). 말일 보정된 기간 뒤에도 원래 날짜로 돌아오도록 유지한다. */
+    @Column(name = "usage_period_anchor_day")
+    private Integer usagePeriodAnchorDay;
+
+    @Column(name = "consultation_weekday")
+    private Integer consultationWeekday; // 상담 요일 (java.time.DayOfWeek 값, 1=월 .. 7=일)
+
+    /** 기간 만료로 소멸한 회기 수. 사용 회기와 구분하며, 소멸 처리한 적이 없으면 null. */
+    @Column(name = "expired_sessions")
+    private Integer expiredSessions;
 
      /**
      * 매핑 상태 enum
@@ -406,6 +435,36 @@ public class ConsultantClientMapping extends BaseEntity {
             this.endDate = LocalDateTime.now();
         }
         return true;
+    }
+
+    /**
+     * 월 정액 매핑 여부.
+     *
+     * @return 월 정액이면 true (null 은 회기권)
+     */
+    @JsonIgnore
+    public boolean isMonthlySubscription() {
+        return this.usageType == ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION;
+    }
+
+    /**
+     * 이용 기간이 끝난 월 정액의 남은 회기를 환불 없이 소멸시킨다.
+     *
+     * <p>소멸 후에는 {@code total == used + remaining + expired} 가 된다. 결제 상태는 바꾸지 않으며, 상태 전이는
+     * 호출측이 {@link #terminate(String, String)} 로 따로 한다. 남은 회기가 없으면 0 을 기록하고, 다시 호출해도
+     * 소멸 회기가 중복으로 늘지 않는다.</p>
+     *
+     * @return 이번 호출로 소멸한 회기 수
+     * @throws IllegalStateException 월 정액 매핑이 아닌 경우
+     */
+    public int expireRemainingSessionsWithoutRefund() {
+        if (!isMonthlySubscription()) {
+            throw new IllegalStateException(MonthlySubscriptionMessages.MSG_EXPIRE_NOT_MONTHLY);
+        }
+        int expiring = getRemainingSessions();
+        this.expiredSessions = (this.expiredSessions == null ? 0 : this.expiredSessions) + expiring;
+        this.remainingSessions = 0;
+        return expiring;
     }
 
      /**

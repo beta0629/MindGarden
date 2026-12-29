@@ -1,0 +1,38 @@
+package com.coresolution.consultation.constant;
+
+/**
+ * 월 정액 패키지 사용자 안내 문구.
+ *
+ * @author CoreSolution
+ * @since 2026-12-29
+ */
+public final class MonthlySubscriptionMessages {
+
+    public static final String MSG_TENANT_REQUIRED =
+            "센터 정보를 확인할 수 없습니다. 다시 로그인해 주세요.";
+
+    public static final String MSG_USAGE_TYPE_INVALID =
+            "패키지 이용 방식을 확인할 수 없습니다. 패키지 설정을 확인해 주세요.";
+
+    public static final String MSG_PERIOD_START_REQUIRED = "이용 시작일을 입력해 주세요.";
+    public static final String MSG_PERIOD_END_REQUIRED = "이용 종료일을 입력해 주세요.";
+    public static final String MSG_PERIOD_RANGE_INVALID = "이용 종료일은 시작일보다 빠를 수 없습니다.";
+    public static final String MSG_ANCHOR_DAY_INVALID = "이용 기준일은 1일부터 31일 사이여야 합니다.";
+    public static final String MSG_START_ANCHOR_MISMATCH =
+            "이용 시작일이 이용 기준일과 맞지 않습니다. 이용 기간을 확인해 주세요.";
+    public static final String MSG_WEEKDAY_REQUIRED = "상담 요일을 선택해 주세요.";
+    public static final String MSG_WEEKDAY_INVALID = "상담 요일을 다시 선택해 주세요.";
+
+    public static final String MSG_EXPIRE_NOT_MONTHLY = "월 정액 패키지만 남은 회기를 소멸 처리할 수 있습니다.";
+
+    public static final String MSG_SINGLE_PRICE_NOT_FOUND =
+            "1회기 상품이 없어 1회 상담 금액을 확인할 수 없습니다. 패키지 요금에서 1회기 상품을 한 개 등록해 주세요.";
+    public static final String MSG_SINGLE_PRICE_AMBIGUOUS =
+            "사용 중인 1회기 상품이 여러 개라 1회 상담 금액을 정할 수 없습니다. "
+                    + "패키지 요금에서 1회기 상품을 한 개만 사용으로 남겨 주세요.";
+    public static final String MSG_SINGLE_PRICE_INVALID =
+            "1회기 상품의 가격이 올바르지 않습니다. 패키지 요금에서 가격을 확인해 주세요.";
+
+    private MonthlySubscriptionMessages() {
+    }
+}

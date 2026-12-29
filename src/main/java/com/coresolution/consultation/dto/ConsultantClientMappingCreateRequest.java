@@ -2,6 +2,9 @@ package com.coresolution.consultation.dto;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import com.coresolution.consultation.constant.MonthlySubscriptionConstants;
+import com.coresolution.consultation.constant.MonthlySubscriptionMessages;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -88,5 +91,21 @@ public class ConsultantClientMappingCreateRequest {
      * </ul>
      */
     private String paymentTiming;
+
+    /**
+     * 월 정액 이용 시작일 (월 정액 패키지에서만 사용).
+     *
+     * <p>월 정액의 회기 수·종료일은 이 값과 {@link #consultationWeekday} 로 서버가 계산하며,
+     * {@link #totalSessions}·{@link #remainingSessions} 요청값은 사용하지 않는다. 이용 방식도 요청으로 받지 않고
+     * 패키지 설정에서 읽는다.</p>
+     */
+    private LocalDate usagePeriodStart;
+
+    /** 월 정액 상담 요일. ISO 1=월 .. 7=일 (월 정액 패키지에서만 사용). */
+    @Min(value = MonthlySubscriptionConstants.MIN_CONSULTATION_WEEKDAY,
+            message = MonthlySubscriptionMessages.MSG_WEEKDAY_INVALID)
+    @Max(value = MonthlySubscriptionConstants.MAX_CONSULTATION_WEEKDAY,
+            message = MonthlySubscriptionMessages.MSG_WEEKDAY_INVALID)
+    private Integer consultationWeekday;
 }
 

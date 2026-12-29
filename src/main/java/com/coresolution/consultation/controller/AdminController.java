@@ -1480,6 +1480,11 @@ public class AdminController extends BaseApiController {
                 data.put("endDate", mapping.getEndDate());
                 // 옵션 B: 사이드바 카드 액션 분기/드래그 허용 결정에 사용 (ADVANCE / SAME_DAY_CARD / INSTITUTION_LINK).
                 data.put("paymentTiming", mapping.getPaymentTiming());
+                data.put("usageType", mapping.getUsageType() != null ? mapping.getUsageType().name() : null);
+                data.put("usagePeriodStart", mapping.getUsagePeriodStart());
+                data.put("usagePeriodEnd", mapping.getUsagePeriodEnd());
+                data.put("consultationWeekday", mapping.getConsultationWeekday());
+                data.put("expiredSessions", mapping.getExpiredSessions());
 
                 Long cid = (Long) data.get("consultantId");
                 Long clid = (Long) data.get("clientId");

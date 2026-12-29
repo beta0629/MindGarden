@@ -612,6 +612,7 @@ public class ConsultationServiceImpl extends BaseTenantEntityServiceImpl<Consult
         LocalTime previousStart = consultation.getStartTime();
         scheduleService.requireMoveTimesNotInPast(null,
                 ScheduleSlotGuard.toDateTime(previousDate, previousStart), newDateTime);
+        requireLinkedScheduleMovable(consultation, newDateTime.toLocalDate());
         LocalTime previousEnd = consultation.getEndTime();
         consultation.setConsultationDate(newDateTime.toLocalDate());
         consultation.setStartTime(newDateTime.toLocalTime());
@@ -2193,13 +2194,31 @@ public class ConsultationServiceImpl extends BaseTenantEntityServiceImpl<Consult
         }
     }
 
-    private Schedule resolveScheduleForConsultationReschedulePush(String tenantId, Consultation consultation) {
-        java.util.List<Schedule> linked = scheduleRepository.findByTenantIdAndConsultationId(
-                tenantId, consultation.getId());
-        Schedule schedule = linked.stream()
+    /**
+     * 연결된 일정의 날짜도 함께 바뀌므로 월 정액 이용 기간·주 1회 규칙을 먼저 확인한다.
+     * 날짜를 옮기는 {@link #resolveScheduleForConsultationReschedulePush} 의 예외는 알림 단계에서 무시되기 때문이다.
+     */
+    private void requireLinkedScheduleMovable(Consultation consultation, LocalDate targetDate) {
+        String tenantId = TenantContextHolder.getTenantId();
+        if (tenantId == null || tenantId.isEmpty()) {
+            tenantId = consultation.getTenantId();
+        }
+        Schedule linked = findLinkedSchedule(tenantId, consultation);
+        if (linked != null && !targetDate.equals(linked.getDate()) && linked.getStatus() != null
+                && linked.getStatus().occupiesForConsultationScheduleHistory()) {
+            scheduleService.requireMonthlySubscriptionBookable(linked, targetDate);
+        }
+    }
+
+    private Schedule findLinkedSchedule(String tenantId, Consultation consultation) {
+        return scheduleRepository.findByTenantIdAndConsultationId(tenantId, consultation.getId()).stream()
                 .filter(s -> s != null && !s.isDeleted())
                 .findFirst()
                 .orElse(null);
+    }
+
+    private Schedule resolveScheduleForConsultationReschedulePush(String tenantId, Consultation consultation) {
+        Schedule schedule = findLinkedSchedule(tenantId, consultation);
         if (schedule != null) {
             schedule.setDate(consultation.getConsultationDate());
             schedule.setStartTime(consultation.getStartTime());

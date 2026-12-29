@@ -294,6 +294,24 @@ class ShopCatalogPackageOfferResolverTest {
         assertTrue(ShopCatalogOffer.unlinked(consultationNull).sellable());
     }
 
+    @Test
+    @DisplayName("isMonthlySubscription: 연결 패키지의 usageType 만 보고, 연결·값이 없으면 false")
+    void isMonthlySubscription_readsLinkedPackage() {
+        when(commonCodeRepository.findByTenantIdAndCodeGroupAndCodeValue(
+                TENANT, ConsultationPackageCodeConstants.CODE_GROUP, "PACKAGE_010"))
+                .thenReturn(Optional.of(packageCode(true, "{\"usageType\":\"MONTHLY_SUBSCRIPTION\"}")));
+        when(commonCodeRepository.findByTenantIdAndCodeGroupAndCodeValue(
+                TENANT, ConsultationPackageCodeConstants.CODE_GROUP, "PACKAGE_001"))
+                .thenReturn(Optional.of(packageCode(true, "{\"sessions\":10}")));
+
+        ShopCatalogPackageOfferResolver resolver =
+                new ShopCatalogPackageOfferResolver(commonCodeRepository, new ObjectMapper());
+
+        assertTrue(resolver.isMonthlySubscription(TENANT, "PACKAGE_010"));
+        assertFalse(resolver.isMonthlySubscription(TENANT, "PACKAGE_001"));
+        assertFalse(resolver.isMonthlySubscription(TENANT, null));
+    }
+
     private static CommonCode packageCode(boolean active, String extraData) {
         return packageCodeWithValue("PACKAGE_001", "10회기", active, extraData);
     }

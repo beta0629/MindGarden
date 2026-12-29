@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import com.coresolution.consultation.constant.ClientRegistrationConstants;
+import com.coresolution.consultation.constant.MonthlySubscriptionMessages;
 import com.coresolution.consultation.constant.PaymentConstants;
 import com.coresolution.consultation.constant.ShopCatalogCategory;
 import com.coresolution.consultation.constant.ShopCatalogSkuConstants;
@@ -225,6 +226,7 @@ public class ClientShopCheckoutServiceImpl implements ClientShopCheckoutService 
                 : List.of();
         for (CheckoutLine cl : cartLines) {
             if (isConsultationSku(cl.sku())) {
+                requireNotMonthlySubscription(tenantId, cl.sku());
                 requireConsultationVisibleForClient(tenantId, cl.sku(), activeMappings);
             }
         }
@@ -532,6 +534,20 @@ public class ClientShopCheckoutServiceImpl implements ClientShopCheckoutService 
     }
 
     /**
+     * 월 정액 상품은 결제 후 이행 단계에서 거절되므로 주문·결제 전에 막는다.
+     *
+     * @param tenantId 테넌트 ID
+     * @param sku 상담 SKU
+     * @throws IllegalArgumentException 월 정액 패키지에 연결된 SKU 일 때
+     */
+    private void requireNotMonthlySubscription(String tenantId, ShopCatalogSku sku) {
+        if (sku != null && shopCatalogPackageOfferResolver.isMonthlySubscription(
+                tenantId, sku.getSourcePackageCode())) {
+            throw new IllegalArgumentException(MonthlySubscriptionMessages.MSG_ONLINE_PURCHASE_NOT_ALLOWED);
+        }
+    }
+
+    /**
      * 결제 준비 전 상담 라인 매핑 재확인.
      * 일반 몰과 지정 상품 모두 {@link #isConsultationSku} 로 본다.
      * 명시적 상담 카테고리와 비어 있는 카테고리가 여기에 들어간다.
@@ -540,7 +556,7 @@ public class ClientShopCheckoutServiceImpl implements ClientShopCheckoutService 
      * @param tenantId 테넌트 ID
      * @param clientUserId 내담자 ID
      * @param order 결제할 주문
-     * @throws IllegalArgumentException 상담 라인에 쓸 활성 매핑이 없을 때
+     * @throws IllegalArgumentException 상담 라인에 쓸 활성 매핑이 없거나 월 정액 상품일 때
      */
     private void requireConsultationMappingsForPayment(String tenantId, Long clientUserId, ShopClientOrder order) {
         List<ShopClientOrderLine> lines = shopClientOrderLineRepository
@@ -554,6 +570,7 @@ public class ClientShopCheckoutServiceImpl implements ClientShopCheckoutService 
         if (consultationLines.isEmpty()) {
             return;
         }
+        consultationLines.forEach(line -> requireNotMonthlySubscription(tenantId, line.getSku()));
         List<Long> activeIds = clientShopConsultantMappingService.listActiveMappings(tenantId, clientUserId)
                 .stream()
                 .map(ConsultantClientMapping::getId)

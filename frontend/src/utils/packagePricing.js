@@ -1,4 +1,5 @@
 import React from 'react';
+import { PACKAGE_USAGE_TYPE } from '../constants/monthlySubscription';
 import { toDisplayString } from './safeDisplay';
 
 /**
@@ -19,7 +20,8 @@ export const EXTRA_DATA_KEYS = Object.freeze({
   DISCOUNT_RATE: 'discountRate',
   ORIGINAL_PRICE: 'originalPrice',
   PUBLIC_VISIBLE: 'publicVisible',
-  CATEGORY: 'category'
+  CATEGORY: 'category',
+  USAGE_TYPE: 'usageType'
 });
 
 /** extraData.category 허용 값 (몰 catalogCategory 와 동일 SSOT) */
@@ -27,6 +29,9 @@ export const EXTRA_DATA_CATEGORY = Object.freeze({
   ASSESSMENT: 'ASSESSMENT',
   CONSULTATION: 'CONSULTATION'
 });
+
+/** extraData.usageType 값. 값이 없으면 회기권 */
+export const EXTRA_DATA_USAGE_TYPE = PACKAGE_USAGE_TYPE;
 
 const EMPTY_EXTRA_DATA = Object.freeze({
   sessions: null,
@@ -36,7 +41,8 @@ const EMPTY_EXTRA_DATA = Object.freeze({
   discountRate: 0,
   originalPrice: null,
   publicVisible: null,
-  category: null
+  category: null,
+  usageType: null
 });
 
 const toNumberOrNull = (value) => {
@@ -76,6 +82,18 @@ const toCategoryOrNull = (value) => {
 };
 
 /**
+ * extraData.usageType 원본 값. 모르는 값도 저장 과정에서 지워지지 않도록 그대로 둔다.
+ * @param {unknown} value
+ * @returns {string|null}
+ */
+const toUsageTypeOrNull = (value) => {
+  if (value === undefined || value === null) {
+    return null;
+  }
+  return String(value).trim() || null;
+};
+
+/**
  * 공통코드 extraData(JSON string 또는 object)를 정규화된 객체로 변환
  * @param {string|object|null|undefined} extraData
  * @returns {{
@@ -86,7 +104,8 @@ const toCategoryOrNull = (value) => {
  *   discountRate: number,
  *   originalPrice: number|null,
  *   publicVisible: boolean|null,
- *   category: 'ASSESSMENT'|'CONSULTATION'|null
+ *   category: 'ASSESSMENT'|'CONSULTATION'|null,
+ *   usageType: string|null
  * }}
  */
 export function parseExtraData(extraData) {
@@ -103,7 +122,8 @@ export function parseExtraData(extraData) {
       discountRate: toNumberOrNull(parsed?.[EXTRA_DATA_KEYS.DISCOUNT_RATE]) || 0,
       originalPrice: toNumberOrNull(parsed?.[EXTRA_DATA_KEYS.ORIGINAL_PRICE]),
       publicVisible: toPublicVisibleOrNull(parsed?.[EXTRA_DATA_KEYS.PUBLIC_VISIBLE]),
-      category: toCategoryOrNull(parsed?.[EXTRA_DATA_KEYS.CATEGORY])
+      category: toCategoryOrNull(parsed?.[EXTRA_DATA_KEYS.CATEGORY]),
+      usageType: toUsageTypeOrNull(parsed?.[EXTRA_DATA_KEYS.USAGE_TYPE])
     };
   } catch {
     return { ...EMPTY_EXTRA_DATA };
@@ -121,27 +141,40 @@ export function isPublicVisible(extraData) {
 }
 
 /**
- * extraData JSON 문자열을 생성
- * @param {number|string|null} sessions
- * @param {number|string|null} price
- * @param {string|null} remark
- * @param {array} [items]
- * @param {number} [discountRate]
- * @param {number|null} [originalPrice]
- * @param {boolean} [publicVisible=true]
- * @param {string|null} [category=null] ASSESSMENT|CONSULTATION. 없으면 키 생략
+ * 패키지 이용 방식. 값이 없으면 회기권
+ * @param {string|object|null|undefined} extraData
  * @returns {string}
  */
-export function buildExtraDataString(
+export function resolvePackageUsageType(extraData) {
+  return parseExtraData(extraData).usageType || EXTRA_DATA_USAGE_TYPE.SESSION_PASS;
+}
+
+/**
+ * extraData JSON 문자열을 생성
+ * @param {{
+ *   sessions: number|string|null,
+ *   price: number|string|null,
+ *   remark?: string|null,
+ *   items?: array,
+ *   discountRate?: number,
+ *   originalPrice?: number|null,
+ *   publicVisible?: boolean,
+ *   category?: string|null,
+ *   usageType?: string|null
+ * }} options
+ * @returns {string}
+ */
+export function buildExtraDataString({
   sessions,
   price,
-  remark,
+  remark = '',
   items = [],
   discountRate = 0,
   originalPrice = null,
   publicVisible = true,
-  category = null
-) {
+  category = null,
+  usageType = null
+}) {
   const payload = {
     [EXTRA_DATA_KEYS.SESSIONS]: sessions,
     [EXTRA_DATA_KEYS.PRICE]: price,
@@ -155,6 +188,10 @@ export function buildExtraDataString(
   if (normalizedCategory) {
     payload[EXTRA_DATA_KEYS.CATEGORY] = normalizedCategory;
   }
+  const normalizedUsageType = toUsageTypeOrNull(usageType);
+  if (normalizedUsageType) {
+    payload[EXTRA_DATA_KEYS.USAGE_TYPE] = normalizedUsageType;
+  }
   return JSON.stringify(payload);
 }
 
@@ -166,16 +203,17 @@ export function buildExtraDataString(
  */
 export function withPublicVisible(extraData, publicVisible) {
   const parsed = parseExtraData(extraData);
-  return buildExtraDataString(
-    parsed.sessions,
-    parsed.price,
-    parsed.remark,
-    parsed.items,
-    parsed.discountRate,
-    parsed.originalPrice,
+  return buildExtraDataString({
+    sessions: parsed.sessions,
+    price: parsed.price,
+    remark: parsed.remark,
+    items: parsed.items,
+    discountRate: parsed.discountRate,
+    originalPrice: parsed.originalPrice,
     publicVisible,
-    parsed.category
-  );
+    category: parsed.category,
+    usageType: parsed.usageType
+  });
 }
 
 /**
@@ -196,7 +234,8 @@ export function withPublicVisible(extraData, publicVisible) {
  *   sessions: number|null,
  *   price: number|null,
  *   remark: string,
- *   sortOrder: number|null
+ *   sortOrder: number|null,
+ *   usageType: string
  * }}
  */
 export function toPackageOption(commonCodeRow) {
@@ -210,7 +249,8 @@ export function toPackageOption(commonCodeRow) {
     sortOrder: toNumberOrNull(commonCodeRow?.sortOrder),
     items: extra.items,
     discountRate: extra.discountRate,
-    originalPrice: extra.originalPrice
+    originalPrice: extra.originalPrice,
+    usageType: extra.usageType || EXTRA_DATA_USAGE_TYPE.SESSION_PASS
   };
 }
 

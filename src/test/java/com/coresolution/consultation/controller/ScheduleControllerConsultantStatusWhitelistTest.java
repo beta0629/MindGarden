@@ -7,9 +7,12 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.coresolution.consultation.constant.MonthlySubscriptionMessages;
+import com.coresolution.consultation.constant.ScheduleCancellationCategory;
 import com.coresolution.consultation.constant.ScheduleServiceUserFacingMessages;
 import com.coresolution.consultation.constant.ScheduleStatus;
 import com.coresolution.consultation.constant.SessionConstants;
@@ -43,6 +46,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -190,6 +194,44 @@ class ScheduleControllerConsultantStatusWhitelistTest {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         verify(scheduleService).updateSchedule(eq(SCHEDULE_ID), any(Schedule.class));
         verify(dynamicPermissionService).hasPermission(any(User.class), eq("SCHEDULE_MODIFY"));
+    }
+
+    @Test
+    @DisplayName("ADMIN PUT CANCELLED — 취소 구분을 전달하고, 없으면 미기록(null)으로 둔다")
+    void adminPutCancelled_passesCancellationCategory() {
+        controller.updateSchedule(SCHEDULE_ID,
+                Map.of("status", ScheduleStatus.CANCELLED.name(), "cancellationCategory", "CENTER"),
+                sessionOf(1L, UserRole.ADMIN));
+        stubOwnedBookedSchedule();
+        controller.updateSchedule(SCHEDULE_ID,
+                Map.of("status", ScheduleStatus.CANCELLED.name(), "description", "센터 사정"),
+                sessionOf(1L, UserRole.ADMIN));
+
+        ArgumentCaptor<Schedule> saved = ArgumentCaptor.forClass(Schedule.class);
+        verify(scheduleService, times(2)).updateSchedule(eq(SCHEDULE_ID), saved.capture());
+        assertThat(saved.getAllValues()).extracting(Schedule::getCancellationCategory)
+                .containsExactly(ScheduleCancellationCategory.CENTER, null);
+    }
+
+    @Test
+    @DisplayName("정해지지 않은 취소 구분은 400 사유로 거절한다")
+    void unknownCancellationCategory_rejected() {
+        assertThatThrownBy(() -> controller.updateSchedule(SCHEDULE_ID,
+                Map.of("status", ScheduleStatus.CANCELLED.name(), "cancellationCategory", "HOLIDAY"),
+                sessionOf(1L, UserRole.ADMIN)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(MonthlySubscriptionMessages.MSG_CANCELLATION_CATEGORY_INVALID);
+        verify(scheduleService, never()).updateSchedule(anyLong(), any());
+    }
+
+    @Test
+    @DisplayName("CONSULTANT 는 취소 구분을 함께 보내도 status-only 취소 거절(403)을 피할 수 없다")
+    void consultantCancelWithCategory_forbidden() {
+        assertThatThrownBy(() -> controller.updateSchedule(SCHEDULE_ID,
+                Map.of("status", ScheduleStatus.CANCELLED.name(), "cancellationCategory", "CENTER"),
+                sessionOf(CONSULTANT_ID, UserRole.CONSULTANT)))
+                .isInstanceOf(AccessDeniedException.class);
+        verify(scheduleService, never()).updateSchedule(anyLong(), any());
     }
 
     private void stubOwnedBookedSchedule() {

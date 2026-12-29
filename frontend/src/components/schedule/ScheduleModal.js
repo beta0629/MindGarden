@@ -460,6 +460,7 @@ const ScheduleModalNew = ({
                                     onClientSelect={handleClientDrop}
                                     selectedClient={selectedClient}
                                     selectedConsultant={selectedConsultant}
+                                    selectedDate={effectiveSelectedDate}
                                 />
                             </div>
                         </div>

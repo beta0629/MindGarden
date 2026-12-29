@@ -571,6 +571,11 @@ public final class AdminServiceUserFacingMessages {
             "회기 수 불일치입니다. total=%d, used=%d, remaining=%d "
                     + "(total = used + remaining 이어야 합니다).";
 
+    /** 월 정액 회기 불변식 — total != used + remaining + expired. */
+    public static final String MSG_MAPPING_SESSION_COUNT_MISMATCH_WITH_EXPIRED_FMT =
+            "회기 수 불일치입니다. mappingId=%d, total=%d, used=%d, remaining=%d, expired=%d "
+                    + "(total = used + remaining + expired 이어야 합니다).";
+
     /** 잔여 회기 단독 정정 — remaining &lt; 0. */
     public static final String MSG_MAPPING_REMAINING_SESSIONS_NEGATIVE =
             "잔여 회기 수는 0 이상이어야 합니다.";
@@ -605,6 +610,9 @@ public final class AdminServiceUserFacingMessages {
      */
     public static final String NOTES_PARTIAL_REFUND_LINE_FMT =
             "[부분 환불] %s - 사유: %s, 환불 회기: %d회, 환불 금액: %,d원, 남은 회기: %d회";
+
+    /** 상담사 변경으로 만든 매핑의 notes (인자: 기존 매핑 ID). */
+    public static final String NOTES_CONSULTANT_TRANSFER_FMT = "상담사 변경으로 생성된 매칭. 기존 매칭 ID: %d";
 
     /** {@link #NOTES_PARTIAL_REFUND_LINE_FMT} 한 줄 시작 표식 */
     public static final String NOTES_PARTIAL_REFUND_LINE_MARKER = "[부분 환불]";

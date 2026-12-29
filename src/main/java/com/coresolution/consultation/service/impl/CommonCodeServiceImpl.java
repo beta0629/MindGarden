@@ -25,6 +25,7 @@ import com.coresolution.consultation.entity.User;
 import com.coresolution.consultation.repository.UserRepository;
 import com.coresolution.consultation.util.CommonCodeFieldNormalizer;
 import com.coresolution.consultation.util.CommonCodeSubcategoryParents;
+import com.coresolution.consultation.util.ConsultationPackageExtraData;
 import com.coresolution.core.context.TenantContextHolder;
 import org.springframework.dao.IncorrectResultSizeDataAccessException;
 import org.springframework.stereotype.Service;
@@ -223,7 +224,8 @@ public class CommonCodeServiceImpl implements CommonCodeService {
         existingCode.setIsActive(dto.getIsActive() != null ? dto.getIsActive() : existingCode.getIsActive());
         existingCode.setParentCodeGroup(dto.getParentCodeGroup());
         existingCode.setParentCodeValue(dto.getParentCodeValue());
-        existingCode.setExtraData(dto.getExtraData());
+        existingCode.setExtraData(ConsultationPackageExtraData.preserveUsageType(
+                codeGroup, existingCode.getExtraData(), dto.getExtraData()));
         existingCode.setIcon(dto.getIcon());
         existingCode.setColorCode(dto.getColorCode());
         
@@ -842,7 +844,8 @@ public class CommonCodeServiceImpl implements CommonCodeService {
             existingCode.setIsActive(request.getIsActive());
         }
         if (request.getExtraData() != null) {
-            existingCode.setExtraData(request.getExtraData());
+            existingCode.setExtraData(ConsultationPackageExtraData.preserveUsageType(
+                    existingCode.getCodeGroup(), existingCode.getExtraData(), request.getExtraData()));
         }
         if (request.getIcon() != null) {
             existingCode.setIcon(request.getIcon());

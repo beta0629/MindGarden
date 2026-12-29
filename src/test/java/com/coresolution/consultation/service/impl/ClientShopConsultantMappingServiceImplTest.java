@@ -11,6 +11,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import com.coresolution.consultation.constant.ConsultationPackageUsageType;
 import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.constant.consultation.ConsultationServiceUserFacingMessages;
 import com.coresolution.consultation.dto.shop.ShopConsultantMappingOption;
@@ -76,6 +77,22 @@ class ClientShopConsultantMappingServiceImplTest {
         assertThat(options.get(0).getLabel()).isEqualTo("10회기 패키지");
         assertThat(options.get(0).isPreselected()).isTrue();
         verify(encryptionUtil, never()).safeDecrypt(any());
+    }
+
+    @Test
+    @DisplayName("listActiveMappings — 월 정액 매핑은 온라인 구매 후보에서 뺀다")
+    void listActiveMappings_excludesMonthlySubscription() {
+        User consultant = consultantUser(7L, "enc-name");
+        ConsultantClientMapping pass = mapping(
+                101L, consultant, ConsultantClientMapping.MappingStatus.ACTIVE, "10회기 패키지");
+        ConsultantClientMapping monthly = mapping(
+                102L, consultant, ConsultantClientMapping.MappingStatus.ACTIVE, "월 정액");
+        monthly.setUsageType(ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION);
+        when(consultantClientMappingRepository.findByClientIdAndStatusNot(
+                eq(TENANT), eq(CLIENT_ID), eq(ConsultantClientMapping.MappingStatus.INACTIVE)))
+                .thenReturn(List.of(monthly, pass));
+
+        assertThat(service.listActiveMappingIds(TENANT, CLIENT_ID)).containsExactly(101L);
     }
 
     @Test

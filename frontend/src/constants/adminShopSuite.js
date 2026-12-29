@@ -729,6 +729,7 @@ export const ADMIN_SHOP_SUITE_TEST_IDS = Object.freeze({
   PRODUCT_EDITOR: 'admin-shop-product-editor',
   PRODUCT_EDITOR_SAVE: 'admin-shop-product-editor-save',
   PRODUCT_EDITOR_LOCKED_NOTICE: 'admin-shop-product-editor-locked-notice',
+  PRODUCT_EDITOR_USAGE_TYPE: 'admin-shop-product-editor-usage-type',
   PRODUCT_EDITOR_SESSIONS: 'admin-shop-product-editor-sessions',
   PRODUCT_EDITOR_SESSIONS_HINT: 'admin-shop-product-editor-sessions-hint',
   REWARD_PAGE: 'admin-shop-reward-page',

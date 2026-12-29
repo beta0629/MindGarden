@@ -3,6 +3,7 @@ import ClientCard from '../ui/Card/ClientCard';
 import { apiGet } from '../../utils/ajax';
 import notificationManager from '../../utils/notification';
 import csrfTokenManager from '../../utils/csrfTokenManager';
+import { formatLocalDateYmd } from '../../utils/erpFinanceDisplay';
 import '../../styles/main.css';
 
 // T5 표준화 2026-05-21: API 경로 리터럴 → 로컬 상수 (운영 게이트 P0)
@@ -29,6 +30,7 @@ const API_SCHEDULES_CLIENT_MAPPING_CHECK = '/api/v1/schedules/client/mapping/che
 const ClientSelector = ({ 
     clients, 
     selectedConsultant, 
+    selectedDate,
     onClientSelect, 
     selectedClient,
     hideFooterCount = false 
@@ -259,7 +261,9 @@ const ClientSelector = ({
             
             const requestBody = {
                 clientId: client.originalId || client.id,
-                consultantId: selectedConsultant?.originalId || selectedConsultant?.id
+                consultantId: selectedConsultant?.originalId || selectedConsultant?.id,
+                // 월 정액은 기간마다 매핑이 따로라 상담일이 드는 기간의 잔여를 확인해야 한다.
+                ...(selectedDate && { date: formatLocalDateYmd(selectedDate) })
             };
             
             

@@ -6,6 +6,9 @@ import com.coresolution.consultation.entity.ConsultantClientMapping;
 /**
  * 매핑 회기 수 불변식 {@code totalSessions == usedSessions + remainingSessions} SSOT.
  *
+ * <p>기간 만료로 소멸한 회기가 있는 월 정액은 {@code total == used + remaining + expired} 이다.
+ * 소멸분은 사용 회기로도 잔여 회기로도 되돌리지 않는다.</p>
+ *
  * <p>null 은 0 으로 취급한다. 위반·불가능 입력은 {@link IllegalArgumentException}(HTTP 400).</p>
  *
  * <ul>
@@ -29,6 +32,30 @@ public final class MappingSessionCountInvariant {
      */
     public static int nullToZero(Integer value) {
         return value == null ? 0 : value;
+    }
+
+    /**
+     * 불변식에 더할 소멸 회기 수. 회기권은 항상 0 이다.
+     *
+     * @param mapping 매핑 (null 허용)
+     * @return 월 정액의 소멸 회기 수, 그 외 0
+     */
+    public static int expiredSessionsOf(ConsultantClientMapping mapping) {
+        return mapping != null && mapping.isMonthlySubscription()
+                ? nullToZero(mapping.getExpiredSessions())
+                : 0;
+    }
+
+    /**
+     * 쓸 수 있는 회기 수 {@code max(0, total - used - expired)}.
+     *
+     * @param mapping 매핑
+     * @return 사용·소멸분을 뺀 회기 수 (0 이상)
+     */
+    public static int unusedSessionsOf(ConsultantClientMapping mapping) {
+        return Math.max(0, nullToZero(mapping.getTotalSessions())
+                - nullToZero(mapping.getUsedSessions())
+                - expiredSessionsOf(mapping));
     }
 
     /**
@@ -85,11 +112,23 @@ public final class MappingSessionCountInvariant {
             throw new IllegalArgumentException(String.format(
                     AdminServiceUserFacingMessages.MSG_MAPPING_SESSION_COUNT_MISMATCH_FMT, 0, 0, 0));
         }
-        assertInvariant(
-                mapping.getId(),
-                mapping.getTotalSessions(),
-                mapping.getUsedSessions(),
-                mapping.getRemainingSessions());
+        int expired = expiredSessionsOf(mapping);
+        if (expired == 0) {
+            assertInvariant(
+                    mapping.getId(),
+                    mapping.getTotalSessions(),
+                    mapping.getUsedSessions(),
+                    mapping.getRemainingSessions());
+            return;
+        }
+        int total = nullToZero(mapping.getTotalSessions());
+        int used = nullToZero(mapping.getUsedSessions());
+        int remaining = nullToZero(mapping.getRemainingSessions());
+        if (total < 0 || used < 0 || remaining < 0 || expired < 0 || total != used + remaining + expired) {
+            throw new IllegalArgumentException(String.format(
+                    AdminServiceUserFacingMessages.MSG_MAPPING_SESSION_COUNT_MISMATCH_WITH_EXPIRED_FMT,
+                    mapping.getId(), total, used, remaining, expired));
+        }
     }
 
     /**

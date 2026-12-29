@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import com.coresolution.consultation.constant.EmailConstants;
 import com.coresolution.consultation.constant.FinancialTransactionConstants;
+import com.coresolution.consultation.constant.MonthlySubscriptionMessages;
 import com.coresolution.consultation.constant.admin.AdminServiceUserFacingMessages;
 import com.coresolution.consultation.dto.EmailResponse;
 import com.coresolution.consultation.dto.FinancialTransactionRequest;
@@ -87,6 +88,9 @@ public class SessionExtensionServiceImpl implements SessionExtensionService {
 
         if (mapping.getStatus() != ConsultantClientMapping.MappingStatus.ACTIVE) {
             throw new IllegalStateException("ACTIVE 매핑에만 회기를 추가할 수 있습니다.");
+        }
+        if (mapping.isMonthlySubscription()) {
+            throw new IllegalStateException(MonthlySubscriptionMessages.MSG_MERGE_NOT_ALLOWED);
         }
         if (additionalSessions == null || additionalSessions < 1) {
             throw new IllegalArgumentException("추가 회기 수는 1 이상이어야 합니다.");

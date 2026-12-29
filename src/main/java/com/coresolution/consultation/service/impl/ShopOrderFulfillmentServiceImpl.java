@@ -1329,6 +1329,7 @@ public class ShopOrderFulfillmentServiceImpl implements ShopOrderFulfillmentServ
                         .orderPublicId(order.getPublicId())
                         .clientUserId(order.getClientId())
                         .skuCode(skuCode)
+                        .sourcePackageCode(line.getSku() != null ? line.getSku().getSourcePackageCode() : null)
                         .titleSnapshot(line.getTitleSnapshot())
                         .lineTotalMinor(line.getLineTotalMinor() != null ? line.getLineTotalMinor() : 0L)
                         .cashDueMinor(order.getCashDueMinor() != null ? order.getCashDueMinor() : 0L)
@@ -1725,6 +1726,7 @@ public class ShopOrderFulfillmentServiceImpl implements ShopOrderFulfillmentServ
                         mappingId,
                         remaining);
             } else if (status == ConsultantClientMapping.MappingStatus.ACTIVE
+                    && !mapping.isMonthlySubscription()
                     && remaining <= 0
                     && total <= used) {
                 int sessionsToGrant = resolveSessionsToGrant(line);

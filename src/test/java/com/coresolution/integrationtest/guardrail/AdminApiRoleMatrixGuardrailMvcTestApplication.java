@@ -6,6 +6,7 @@ import java.util.Comparator;
 import java.util.Optional;
 import com.coresolution.consultation.config.MethodSecurityPermissionConfig;
 import com.coresolution.consultation.controller.AdminController;
+import com.coresolution.consultation.controller.AdminMonthlySubscriptionController;
 import com.coresolution.consultation.controller.ConsultationRecordAccessLogAdminController;
 import com.coresolution.consultation.controller.SalaryManagementController;
 import com.coresolution.consultation.entity.ConsultantClientMapping;
@@ -18,6 +19,8 @@ import com.coresolution.consultation.security.CatalogPermissionEvaluator;
 import com.coresolution.consultation.service.AdminService;
 import com.coresolution.consultation.service.DynamicPermissionService;
 import com.coresolution.consultation.service.MappingTerminationService;
+import com.coresolution.consultation.service.MonthlySubscriptionPreviewService;
+import com.coresolution.consultation.service.MonthlySubscriptionRefundPreviewService;
 import com.coresolution.consultation.service.SalaryManagementService;
 import com.coresolution.consultation.service.support.ClientPathAccessGuard;
 import com.coresolution.consultation.service.support.ResourceOwnerAccessGuard;
@@ -160,6 +163,25 @@ public class AdminApiRoleMatrixGuardrailMvcTestApplication {
             ResourceOwnerAccessGuard resourceOwnerAccessGuard) throws Exception {
         return build(SalaryManagementController.class,
                 salaryManagementService, resourceOwnerAccessGuard);
+    }
+
+    @Bean
+    MonthlySubscriptionPreviewService monthlySubscriptionPreviewService() {
+        return Mockito.mock(MonthlySubscriptionPreviewService.class);
+    }
+
+    @Bean
+    MonthlySubscriptionRefundPreviewService monthlySubscriptionRefundPreviewService() {
+        return Mockito.mock(MonthlySubscriptionRefundPreviewService.class);
+    }
+
+    @Bean
+    AdminMonthlySubscriptionController adminMonthlySubscriptionController(
+            MonthlySubscriptionPreviewService monthlySubscriptionPreviewService,
+            MonthlySubscriptionRefundPreviewService monthlySubscriptionRefundPreviewService,
+            ResourceOwnerAccessGuard resourceOwnerAccessGuard) {
+        return new AdminMonthlySubscriptionController(monthlySubscriptionPreviewService,
+                monthlySubscriptionRefundPreviewService, resourceOwnerAccessGuard);
     }
 
     private static <T> T build(Class<T> type, Object... provided) throws Exception {

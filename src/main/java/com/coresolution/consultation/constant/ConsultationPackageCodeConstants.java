@@ -11,6 +11,9 @@ public final class ConsultationPackageCodeConstants {
     /** 테넌트 공통코드 그룹명. */
     public static final String CODE_GROUP = "CONSULTATION_PACKAGE";
 
+    /** extraData 이용 방식 키. 값은 {@link ConsultationPackageUsageType} 이름, 없으면 회기권. */
+    public static final String EXTRA_USAGE_TYPE = "usageType";
+
     /** 자동 발급 코드 접두사 (예: PACKAGE_001). */
     public static final String CODE_PREFIX = "PACKAGE";
 

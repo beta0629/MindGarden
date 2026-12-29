@@ -24,6 +24,7 @@ import {
 } from '../utils/mappingScheduleDesync';
 import { toDisplayString } from '../../../../../utils/safeDisplay';
 import { isActiveAssignableMapping } from '../../constants/integratedScheduleSidebarFilterConstants';
+import { isMonthlySubscription } from '../../../../../utils/monthlySubscription';
 
 const CardActionGroup = ({
   mapping,
@@ -66,8 +67,10 @@ const CardActionGroup = ({
     && !hasPendingExtension
     && onSessionSuccession
     && (Number.isFinite(remainingSessions) ? remainingSessions > 0 : true);
+  const monthlySubscription = isMonthlySubscription(mapping);
   const canOfferAllocation =
     assignable
+    && !monthlySubscription
     && onSessionAllocation
     && Number.isFinite(remainingSessions)
     && remainingSessions > 0;

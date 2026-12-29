@@ -69,7 +69,14 @@ describe('상품 폼 구성 적용·저장 바디', () => {
     expect(form.sessions).toBe('10');
     expect(form.originalPrice).toBe(500000);
     expect(form.price).toBe('400000');
-    const extra = parseExtraData(buildExtraDataString(10, 400000, '', [], form.discountRate, form.originalPrice, true));
+    const extra = parseExtraData(buildExtraDataString({
+      sessions: 10,
+      price: 400000,
+      remark: '',
+      discountRate: form.discountRate,
+      originalPrice: form.originalPrice,
+      publicVisible: true
+    }));
     expect(extra.items).toEqual([]);
     expect(extra.discountRate).toBe(20);
     expect(extra.originalPrice).toBe(500000);

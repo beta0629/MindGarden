@@ -17,6 +17,8 @@ public class ShopConsultationFulfillmentContext {
     String orderPublicId;
     Long clientUserId;
     String skuCode;
+    /** SKU 에 연결된 패키지 공통코드 (없으면 null). 월 정액 판정용. */
+    String sourcePackageCode;
     /**
      * 주문 라인 상품명 스냅샷({@code titleSnapshot}). Path B 매핑 packageName SSOT.
      */

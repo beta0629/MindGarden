@@ -47,6 +47,8 @@ public class SessionRecoveryAlert extends BaseEntity {
     public static final String REASON_MAPPING_STATUS_INVALID = "MAPPING_STATUS_INVALID";
     /** 차감 시도 중 알 수 없는 예외 발생. */
     public static final String REASON_UNEXPECTED_ERROR = "UNEXPECTED_ERROR";
+    /** 월 정액 이용 기간·주 1회·보충 규칙에 맞지 않아 차감하지 않음. */
+    public static final String REASON_MONTHLY_RULE_BLOCKED = "MONTHLY_RULE_BLOCKED";
 
     @NotNull(message = "schedule_id는 필수입니다.")
     @Column(name = "schedule_id", nullable = false)

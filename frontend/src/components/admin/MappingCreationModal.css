@@ -590,6 +590,68 @@
   border-color: var(--ad-b0kla-green);
 }
 
+/* 월 정액 — 이용 시작일·상담 요일·서버 계산 결과 */
+.mg-v2-mapping-creation-modal__monthly {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mg-v2-space-3);
+  margin-top: var(--mg-v2-space-4);
+}
+
+.mg-v2-mapping-creation-modal__monthly-hint {
+  margin: 0;
+  font-size: var(--mg-v2-font-size-body-md);
+  color: var(--mg-v2-color-text-secondary);
+}
+
+.mg-v2-mapping-creation-modal__monthly-hint--error {
+  color: var(--mg-v2-color-semantic-error-dark);
+}
+
+.mg-v2-mapping-creation-modal__monthly-label {
+  display: block;
+  margin-bottom: var(--mg-v2-space-1);
+  font-size: var(--mg-v2-font-size-caption);
+  color: var(--mg-v2-color-text-secondary);
+}
+
+.mg-v2-mapping-creation-modal__monthly-control {
+  width: 100%;
+  padding: var(--mg-v2-space-2) var(--mg-v2-space-3);
+  border: 1px solid var(--mg-v2-color-border-default);
+  border-radius: var(--mg-v2-radius-md);
+  background: var(--mg-v2-color-surface-card);
+  font-size: var(--mg-v2-font-size-body-md);
+  color: var(--mg-v2-color-text-primary);
+}
+
+.mg-v2-mapping-creation-modal__monthly-control:focus-visible {
+  outline: 2px solid var(--mg-v2-color-text-primary);
+  outline-offset: 1px;
+}
+
+.mg-v2-mapping-creation-modal__monthly-plan {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--mg-v2-space-3);
+  margin: 0;
+  padding: var(--mg-v2-space-3);
+  border: 1px solid var(--mg-v2-color-border-subtle);
+  border-radius: var(--mg-v2-radius-md);
+  background: var(--mg-v2-color-surface-stone);
+}
+
+.mg-v2-mapping-creation-modal__monthly-plan dt {
+  font-size: var(--mg-v2-font-size-caption);
+  color: var(--mg-v2-color-text-secondary);
+}
+
+.mg-v2-mapping-creation-modal__monthly-plan dd {
+  margin: 0;
+  font-size: var(--mg-v2-font-size-body-md);
+  color: var(--mg-v2-color-text-primary);
+}
+
 /* 패키지 선택 배지 그리드 정렬 — 좁은 컨테이너에서 칸이 100%로 줄어 넘침 없음 */
 .mg-v2-mapping-creation-modal__package-select.mg-v2-badge-select {
   display: grid;

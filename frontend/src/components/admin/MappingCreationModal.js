@@ -60,12 +60,30 @@ import {
   PREVIOUS_PACKAGE_STATUS,
   resolvePreviousPackage
 } from '../../utils/resolvePreviousPackage';
-import { buildCombinedPackageName, parseCombinedPackageName } from '../../utils/packagePricing';
+import {
+  buildCombinedPackageName,
+  parseCombinedPackageName,
+  resolvePackageUsageType
+} from '../../utils/packagePricing';
+import {
+  formatConsultationWeekday,
+  formatUsagePeriod,
+  isMonthlySubscription,
+  isoWeekdayOf
+} from '../../utils/monthlySubscription';
+import {
+  CONSULTATION_WEEKDAY_OPTIONS,
+  MONTHLY_SUBSCRIPTION_UI
+} from '../../constants/monthlySubscription';
 import { formatPackageOptionSessionsPrice } from '../../utils/formatPackageOptionSessionsPrice';
 import { useConfirm } from '../../hooks/useConfirm';
+import { useMonthlySubscriptionPreview } from '../../hooks/useMonthlySubscriptionPreview';
 
 // 다중 상품(패키지) 선택 등록 전 확인 기준 — 2개 이상 선택 시에만 확인 모달 노출.
 const MULTI_PACKAGE_CONFIRM_THRESHOLD = 2;
+
+/** 월 정액 입력값. 요일은 고르기 전까지 null 이며 그동안 서버가 정한 요일을 보여 준다. */
+const INITIAL_MONTHLY_INPUT = Object.freeze({ usagePeriodStart: '', pickedWeekday: null });
 
 /**
  * 매칭 생성 모달 - 플로우형 UI (상담사 → 패키지 → 내담자 → 결제)
@@ -153,6 +171,21 @@ const MappingCreationModal = ({ isOpen, onClose, onMappingCreated }) => {
     paymentTiming: PAYMENT_TIMING_ADVANCE
   });
 
+  const [monthlyInput, setMonthlyInput] = useState(INITIAL_MONTHLY_INPUT);
+  const monthlyPackage = paymentInfo.selectedPackages.find(isMonthlySubscription) || null;
+  const isMonthlyPackage = monthlyPackage != null;
+  const monthlyPreview = useMonthlySubscriptionPreview({
+    packageCode: monthlyPackage?.value ?? null,
+    usagePeriodStart: monthlyInput.usagePeriodStart,
+    consultationWeekday: monthlyInput.pickedWeekday,
+    consultantId: selectedConsultant?.id,
+    clientId: selectedClient?.id
+  });
+  const consultationWeekday = monthlyInput.pickedWeekday
+    ?? monthlyPreview.plan?.consultationWeekday
+    ?? isoWeekdayOf(monthlyInput.usagePeriodStart);
+  const isMonthlyInputReady = Boolean(monthlyInput.usagePeriodStart && consultationWeekday);
+
   const generateReferenceNumber = (method) => generatePaymentReferenceNumber(method);
 
   const loadPackageCodes = useCallback(async() => {
@@ -198,7 +231,15 @@ const MappingCreationModal = ({ isOpen, onClose, onMappingCreated }) => {
           if (code.codeValue === 'STANDARD') label = t('admin:mappingCreation.package.standard');
           if (code.codeValue === 'PREMIUM') label = t('admin:mappingCreation.package.premium');
           if (code.codeValue === 'VIP') label = t('admin:mappingCreation.package.vip');
-          return { value: code.codeValue, label, sessions, price };
+          const usageType = resolvePackageUsageType(code.extraData);
+          // 월 정액 회기 수는 배정할 때 서버가 정한다. 설정에 남은 값은 쓰지 않는다.
+          return {
+            value: code.codeValue,
+            label,
+            sessions: isMonthlySubscription({ usageType }) ? 0 : sessions,
+            price,
+            usageType
+          };
         });
         setPackageOptions(options);
       } else {
@@ -323,7 +364,12 @@ const MappingCreationModal = ({ isOpen, onClose, onMappingCreated }) => {
   const handlePackageSelection = useCallback((selectedValues) => {
     // 요청 내 동일 상품 중복 제거 — value 기준 dedupe (같은 상품이 배열에 두 번 들어오지 않게).
     const dedupedValues = Array.from(new Set(selectedValues || []));
-    const selectedPkgs = packageOptions.filter(p => dedupedValues.includes(p.value));
+    let selectedPkgs = packageOptions.filter(p => dedupedValues.includes(p.value));
+    // 월 정액은 다른 패키지와 함께 배정할 수 없으므로 마지막에 고른 쪽만 남긴다.
+    if (selectedPkgs.length > 1 && selectedPkgs.some(isMonthlySubscription)) {
+      const added = selectedPkgs.find(p => !paymentInfo.selectedPackages.some(prev => prev.value === p.value));
+      selectedPkgs = added ? [added] : selectedPkgs.filter(p => !isMonthlySubscription(p));
+    }
     const totalSessions = selectedPkgs.reduce((sum, p) => sum + (p.sessions || 0), 0);
     const packagePrice = selectedPkgs.reduce((sum, p) => sum + (p.price || 0), 0);
     const packageName = selectedPkgs.length > 0 ? buildCombinedPackageName(selectedPkgs.map(p => p.label)) : null;
@@ -337,7 +383,7 @@ const MappingCreationModal = ({ isOpen, onClose, onMappingCreated }) => {
       packagePrice,
       packageId
     }));
-  }, [packageOptions]);
+  }, [packageOptions, paymentInfo.selectedPackages]);
 
   const applyPackageOption = useCallback((pkg) => {
     if (!pkg) return;
@@ -474,6 +520,10 @@ const MappingCreationModal = ({ isOpen, onClose, onMappingCreated }) => {
       notificationManager.error(t('admin:mappingCreation.warn.missingPackage', '패키지·회기수·가격을 모두 선택해 주세요.'));
       return;
     }
+    if (isMonthlyPackage && !isMonthlyInputReady) {
+      notificationManager.error(MONTHLY_SUBSCRIPTION_UI.INPUT_REQUIRED);
+      return;
+    }
     const allowedTimings = allowedPaymentTimingsForClient(selectedClient);
     if (!allowedTimings.includes(paymentInfo.paymentTiming)) {
       notificationManager.error(institutionClient
@@ -482,14 +532,12 @@ const MappingCreationModal = ({ isOpen, onClose, onMappingCreated }) => {
       return;
     }
     // ACTIVE remaining≥1 + SAME_DAY_CARD 이중 방어 (BE createMappingInternal 가드와 정합).
-    const activeRemainingOnSubmit = Number(activeMappingForPair?.remainingSessions);
     if (paymentInfo.paymentTiming === PAYMENT_TIMING_SAME_DAY_CARD
-        && Number.isFinite(activeRemainingOnSubmit)
-        && activeRemainingOnSubmit >= 1) {
+        && hasActiveRemainingSessions) {
       await confirm({
         title: t('admin:mappingCreation.sameDayBlockedWhileActiveRemainingConfirmTitle'),
         message: t('admin:mappingCreation.sameDayBlockedWhileActiveRemainingConfirmMessage', {
-          remaining: toDisplayString(activeRemainingOnSubmit, '0')
+          remaining: toDisplayString(activeRemainingSessions, '0')
         }),
         confirmLabel: t('common:action.confirm', '확인'),
         cancelLabel: t('common:action.cancel')
@@ -582,6 +630,15 @@ const MappingCreationModal = ({ isOpen, onClose, onMappingCreated }) => {
         // 이전: 필드 누락 → Jackson null 바인딩 → DB NULL → 사이드바 SAME_DAY_CARD 분기 깨짐.
         paymentTiming: submittedPaymentTiming
       };
+      if (!isInstitutionLink && selectedPackagesForConfirm.length === 1) {
+        mappingData.packageCode = selectedPackagesForConfirm[0].value;
+      }
+      if (isMonthlyPackage) {
+        mappingData.usagePeriodStart = monthlyInput.usagePeriodStart;
+        if (monthlyInput.pickedWeekday != null) {
+          mappingData.consultationWeekday = monthlyInput.pickedWeekday;
+        }
+      }
       const response = await apiPost(API_ENDPOINTS.ADMIN.MAPPINGS.LIST, mappingData);
       // P1 핫픽스 2026-05-28: lastUsedPackage setItem 제거. 자동 적용 useEffect 와 한 쌍으로
       // 정리하여 패키지 강제 선택 (default 미사용) 동작을 100% 보장.
@@ -596,7 +653,8 @@ const MappingCreationModal = ({ isOpen, onClose, onMappingCreated }) => {
       // 옵션 B: 사후 카드 분기는 새 매핑 ID를 후속 모달에 전달하기 위해 응답에서 추출.
       // P0 핫픽스 2026-05-28: CheckoutSameDayModal 진입 가드를 위해 매핑 식별·상담사·내담자·패키지 정보를 모두 함께 전달.
       // 완료(step 5) 화면을 사용자가 확인·닫을 때까지 onMappingCreated 를 지연한다.
-      const createdMappingId = response?.data?.id ?? response?.id ?? null;
+      const createdMapping = response?.data ?? response;
+      const createdMappingId = createdMapping?.id ?? null;
       setCreatedMappingResult({
         paymentTiming: isInstitutionLink
           ? PAYMENT_TIMING_INSTITUTION_LINK
@@ -610,7 +668,13 @@ const MappingCreationModal = ({ isOpen, onClose, onMappingCreated }) => {
           ? CLIENT_ENGAGEMENT_MESSAGES.INSTITUTION_LINK_PACKAGE_NAME
           : paymentInfo.packageName,
         packagePrice: isInstitutionLink ? institutionAmount : paymentInfo.packagePrice,
-        totalSessions: isInstitutionLink ? 0 : paymentInfo.totalSessions
+        totalSessions: isMonthlyPackage
+          ? createdMapping?.totalSessions
+          : (isInstitutionLink ? 0 : paymentInfo.totalSessions),
+        ...(isMonthlyPackage && {
+          usagePeriodStart: createdMapping?.usagePeriodStart,
+          usagePeriodEnd: createdMapping?.usagePeriodEnd
+        })
       });
     } catch (apiError) {
       const msg = apiError?.response?.data?.message || apiError?.message || t('admin:mappingCreation.error.createFailed');
@@ -627,6 +691,7 @@ const MappingCreationModal = ({ isOpen, onClose, onMappingCreated }) => {
     setPreviousPackageHint(null);
     previousPackageAppliedKeyRef.current = null;
     setCreatedMappingResult(null);
+    setMonthlyInput(INITIAL_MONTHLY_INPUT);
     // P0 핫픽스 2026-05-28: default 패키지 강제 제거 — 초기 state 와 동일하게 0/null 로 초기화.
     setPaymentInfo({
       selectedPackages: [],
@@ -663,7 +728,8 @@ const MappingCreationModal = ({ isOpen, onClose, onMappingCreated }) => {
       }
       return paymentInfo.selectedPackages?.length > 0
         && (paymentInfo.totalSessions || 0) >= 0
-        && (paymentInfo.packagePrice || 0) >= 0;
+        && (paymentInfo.packagePrice || 0) >= 0
+        && (!isMonthlyPackage || isMonthlyInputReady);
     }
     if (step === 4) {
       return allowedPaymentTimingsForClient(selectedClient).includes(paymentInfo.paymentTiming);
@@ -671,22 +737,22 @@ const MappingCreationModal = ({ isOpen, onClose, onMappingCreated }) => {
     return true;
   };
 
-  const activeMappingForPair = (() => {
-    if (!selectedConsultant?.id || !selectedClient?.id) {
-      return null;
-    }
-    return mappings.find((m) => {
-      const consultantId = m.consultantId ?? m.consultant?.id;
-      const clientId = m.clientId ?? m.client?.id;
-      return consultantId === selectedConsultant.id
-        && clientId === selectedClient.id
-        && m.status === 'ACTIVE';
-    }) || null;
-  })();
+  const activeMappingsForPair = selectedConsultant?.id && selectedClient?.id
+    ? mappings.filter((m) => (m.consultantId ?? m.consultant?.id) === selectedConsultant.id
+      && (m.clientId ?? m.client?.id) === selectedClient.id
+      && m.status === 'ACTIVE')
+    : [];
+  // 월 정액은 회기를 합산하지 않고 항상 따로 배정한다 (BE createMappingInternal 과 정합).
+  const activeMappingForPair = isMonthlyPackage
+    ? null
+    : (activeMappingsForPair.find((m) => !isMonthlySubscription(m)) || null);
+  const activeMappingWithRemaining = isMonthlyPackage
+    ? null
+    : (activeMappingsForPair.find((m) => (m === activeMappingForPair || isMonthlySubscription(m))
+      && Number(m.remainingSessions) >= 1) || null);
 
-  const activeRemainingSessions = Number(activeMappingForPair?.remainingSessions);
-  const hasActiveRemainingSessions = Number.isFinite(activeRemainingSessions)
-    && activeRemainingSessions >= 1;
+  const activeRemainingSessions = Number(activeMappingWithRemaining?.remainingSessions);
+  const hasActiveRemainingSessions = activeMappingWithRemaining != null;
 
   // ACTIVE remaining≥1 이면 SAME_DAY_CARD 선택을 선납으로 되돌린다 (생성 차단과 정합).
   useEffect(() => {
@@ -774,6 +840,72 @@ const MappingCreationModal = ({ isOpen, onClose, onMappingCreated }) => {
       </div>
     );
   };
+
+  const renderMonthlyFields = () => (
+    <div className="mg-v2-mapping-creation-modal__monthly" data-testid="mapping-creation-monthly-fields">
+      <p className="mg-v2-mapping-creation-modal__monthly-hint">{MONTHLY_SUBSCRIPTION_UI.SINGLE_ONLY_HINT}</p>
+      <div className="mg-v2-mapping-creation-modal__form-row">
+        <div className="mg-v2-mapping-creation-modal__form-group">
+          <label htmlFor="mapping-creation-usage-period-start">{MONTHLY_SUBSCRIPTION_UI.PERIOD_START_LABEL}</label>
+          <input
+            id="mapping-creation-usage-period-start"
+            type="date"
+            required
+            value={monthlyInput.usagePeriodStart}
+            onChange={(e) => {
+              const usagePeriodStart = e.target.value;
+              setMonthlyInput((prev) => ({ ...prev, usagePeriodStart }));
+            }}
+            className="mg-v2-mapping-creation-modal__monthly-control"
+          />
+        </div>
+        <div className="mg-v2-mapping-creation-modal__form-group">
+          <label htmlFor="mapping-creation-consultation-weekday">{MONTHLY_SUBSCRIPTION_UI.WEEKDAY_LABEL}</label>
+          <select
+            id="mapping-creation-consultation-weekday"
+            value={consultationWeekday ?? ''}
+            onChange={(e) => {
+              const pickedWeekday = Number(e.target.value);
+              setMonthlyInput((prev) => ({ ...prev, pickedWeekday }));
+            }}
+            className="mg-v2-mapping-creation-modal__monthly-control"
+          >
+            {consultationWeekday == null && (
+              <option value="" disabled>{MONTHLY_SUBSCRIPTION_UI.WEEKDAY_PLACEHOLDER}</option>
+            )}
+            {CONSULTATION_WEEKDAY_OPTIONS.map(({ value, label }) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
+          </select>
+        </div>
+      </div>
+      <div aria-live="polite" data-testid="mapping-creation-monthly-preview">
+        {monthlyPreview.plan ? (
+          <dl className="mg-v2-mapping-creation-modal__monthly-plan">
+            <div>
+              <dt>{MONTHLY_SUBSCRIPTION_UI.PERIOD_LABEL}</dt>
+              <dd>{formatUsagePeriod(monthlyPreview.plan)}</dd>
+            </div>
+            <div>
+              <dt>{MONTHLY_SUBSCRIPTION_UI.SESSIONS_LABEL}</dt>
+              <dd>{monthlyPreview.plan.totalSessions}회</dd>
+            </div>
+          </dl>
+        ) : (
+          <p className={`mg-v2-mapping-creation-modal__monthly-hint${monthlyPreview.error ? ' mg-v2-mapping-creation-modal__monthly-hint--error' : ''}`}>
+            {monthlyPreview.error
+              || (monthlyPreview.loading
+                ? MONTHLY_SUBSCRIPTION_UI.PREVIEW_LOADING
+                : MONTHLY_SUBSCRIPTION_UI.PREVIEW_GUIDE)}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+
+  const monthlySessionsText = monthlyPreview.plan
+    ? `${monthlyPreview.plan.totalSessions}회`
+    : MONTHLY_SUBSCRIPTION_UI.PREVIEW_PENDING;
 
   const renderActions = () => (
     <ActionBar align="end" gap="md" className="mg-v2-mapping-creation-modal__actions">
@@ -1008,7 +1140,7 @@ const MappingCreationModal = ({ isOpen, onClose, onMappingCreated }) => {
                     options={packageOptions.filter(p => isSelectableAssignmentPackagePrice(p.price)).map(p => ({
                       value: p.value,
                       label: p.label,
-                      labelSuffix: formatPackageOptionSessionsPrice(p.sessions, p.price)
+                      labelSuffix: formatPackageOptionSessionsPrice(p.sessions, p.price, p.usageType)
                     }))}
                     placeholder="패키지를 선택해주세요 (다중 선택 가능)"
                     className="mg-v2-mapping-creation-modal__input mg-v2-mapping-creation-modal__package-select"
@@ -1017,6 +1149,7 @@ const MappingCreationModal = ({ isOpen, onClose, onMappingCreated }) => {
                     패키지 구성 및 할인은 [패키지 요금 관리] 메뉴에서 설정할 수 있습니다.
                   </span>
                 </div>
+                {isMonthlyPackage && renderMonthlyFields()}
               </>
             )}
           </section>
@@ -1213,7 +1346,7 @@ const MappingCreationModal = ({ isOpen, onClose, onMappingCreated }) => {
                       </span>
                     ))}
                   </span>
-                ) : 'N/A'} · {paymentInfo.totalSessions}회
+                ) : 'N/A'} · {isMonthlyPackage ? monthlySessionsText : `${paymentInfo.totalSessions}회`}
               </span>
               <span className="mg-v2-mapping-creation-modal__summary-segment mg-v2-mapping-creation-modal__summary-segment--amount">
                 {paymentInfo.packagePrice != null ? `${Number(paymentInfo.packagePrice).toLocaleString()}원` : 'N/A'}
@@ -1223,13 +1356,33 @@ const MappingCreationModal = ({ isOpen, onClose, onMappingCreated }) => {
               <div className="mg-v2-mapping-creation-modal__form-row">
                 <div className="mg-v2-mapping-creation-modal__form-group">
                   <label>{t('admin:mappingCreation.totalSessions')}</label>
-                  <div className="mg-v2-mapping-creation-modal__readonly">{t('admin:mappingCreation.sessionUnit', { count: paymentInfo.totalSessions })}</div>
+                  <div className="mg-v2-mapping-creation-modal__readonly">
+                    {isMonthlyPackage
+                      ? monthlySessionsText
+                      : t('admin:mappingCreation.sessionUnit', { count: paymentInfo.totalSessions })}
+                  </div>
                 </div>
                 <div className="mg-v2-mapping-creation-modal__form-group">
                   <label>{t('admin:mappingCreation.packagePrice')}</label>
                   <div className="mg-v2-mapping-creation-modal__readonly">{paymentInfo.packagePrice?.toLocaleString()}{t('admin:mappingCreation.currency')}</div>
                 </div>
               </div>
+              {isMonthlyPackage && (
+                <div className="mg-v2-mapping-creation-modal__form-row" data-testid="mapping-creation-monthly-summary">
+                  <div className="mg-v2-mapping-creation-modal__form-group">
+                    <span className="mg-v2-mapping-creation-modal__monthly-label">{MONTHLY_SUBSCRIPTION_UI.PERIOD_LABEL}</span>
+                    <div className="mg-v2-mapping-creation-modal__readonly">
+                      {formatUsagePeriod(monthlyPreview.plan) || MONTHLY_SUBSCRIPTION_UI.PREVIEW_PENDING}
+                    </div>
+                  </div>
+                  <div className="mg-v2-mapping-creation-modal__form-group">
+                    <span className="mg-v2-mapping-creation-modal__monthly-label">{MONTHLY_SUBSCRIPTION_UI.WEEKDAY_LABEL}</span>
+                    <div className="mg-v2-mapping-creation-modal__readonly">
+                      {formatConsultationWeekday(consultationWeekday)}
+                    </div>
+                  </div>
+                </div>
+              )}
               <div className="mg-v2-mapping-creation-modal__form-group">
                 <label>{t('admin:labels.paymentMethod')}</label>
                 <BadgeSelect
@@ -1321,7 +1474,12 @@ const MappingCreationModal = ({ isOpen, onClose, onMappingCreated }) => {
                   </div>
                 ) : 'N/A'}
               </div>
-              <p><strong>{t('admin:mappingCreation.sessionPrice')}:</strong> {paymentInfo.totalSessions}{t('admin:mappingCreation.sessionUnitShort')} · {paymentInfo.packagePrice?.toLocaleString()}{t('admin:mappingCreation.currency')}</p>
+              {isMonthlyPackage && (
+                <p data-testid="mapping-creation-completion-period">
+                  <strong>{MONTHLY_SUBSCRIPTION_UI.PERIOD_LABEL}:</strong> {formatUsagePeriod(createdMappingResult)}
+                </p>
+              )}
+              <p><strong>{t('admin:mappingCreation.sessionPrice')}:</strong> {isMonthlyPackage ? createdMappingResult?.totalSessions : paymentInfo.totalSessions}{t('admin:mappingCreation.sessionUnitShort')} · {paymentInfo.packagePrice?.toLocaleString()}{t('admin:mappingCreation.currency')}</p>
             </div>
             {paymentInfo.paymentTiming === PAYMENT_TIMING_SAME_DAY_CARD && (
               <p className="mg-v2-mapping-creation-modal__completion-notice">

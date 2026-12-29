@@ -1,5 +1,6 @@
 package com.coresolution.consultation.service;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -36,12 +37,6 @@ public interface PackageSessionAllocationService {
     List<ConsultantPackageAllocationResponse> getAllocationsForConsultant(Long consultantId);
 
     /**
-     * 일정 등록 시 묶을 원 패키지 매핑 ID.
-     *
-     * @return 배분이 없으면 empty (기존 경로 그대로)
-     * @throws IllegalStateException 배분은 있으나 이 상담사 몫이 0일 때
-     */
-    /**
      * 테넌트의 진행 중(ACTIVE·SESSIONS_EXHAUSTED) 패키지 중 배분이 저장된 패키지들의 배분 요약.
      * 통합스케줄 카드에 배분 상태를 한 번의 호출로 보여 주기 위한 읽기 전용 조회.
      *
@@ -49,5 +44,16 @@ public interface PackageSessionAllocationService {
      */
     List<PackageSessionAllocationResponse> getActiveAllocationSummaries();
 
-    Optional<Long> resolveBookingMappingId(String tenantId, Long consultantId, Long clientId);
+    /**
+     * 일정 등록 시 묶을 원 패키지 매핑 ID. 월 정액은 상담일이 이용 기간 안인 매핑만 본다.
+     *
+     * @param tenantId 테넌트 ID
+     * @param consultantId 상담사 ID
+     * @param clientId 내담자 ID
+     * @param consultationDate 상담일
+     * @return 배분이 없으면 empty (기존 경로 그대로)
+     * @throws IllegalStateException 배분은 있으나 이 상담사 몫이 0일 때
+     */
+    Optional<Long> resolveBookingMappingId(
+            String tenantId, Long consultantId, Long clientId, LocalDate consultationDate);
 }

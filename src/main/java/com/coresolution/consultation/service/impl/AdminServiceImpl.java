@@ -3,6 +3,12 @@ package com.coresolution.consultation.service.impl;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import com.coresolution.consultation.constant.ConsultationPackageUsageType;
+import com.coresolution.consultation.constant.MonthlySubscriptionConstants;
+import com.coresolution.consultation.constant.MonthlySubscriptionMessages;
+import com.coresolution.consultation.service.support.ConsultationPackageUsageTypeResolver;
+import com.coresolution.consultation.service.support.MonthlySubscriptionBookingGuard;
+import com.coresolution.consultation.service.support.MonthlySubscriptionPlanResolver;
 import com.coresolution.consultation.util.DashboardTrendPeriodUtils;
 import com.coresolution.consultation.util.MappingZeroChargeActivation;
 import com.coresolution.consultation.util.ConsultationsByDayOfWeekUtils;
@@ -25,6 +31,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import com.coresolution.consultation.service.MonthlySubscriptionRefundCalculator;
+import com.coresolution.consultation.util.MonthlySubscriptionPlan;
+import com.coresolution.consultation.util.ReservationSmsBusinessHours;
 import com.coresolution.core.util.StatusCodeHelper;
 import com.coresolution.consultation.constant.ClientEngagementTypeConstants;
 import com.coresolution.consultation.constant.ClientInstitutionLinkBinder;
@@ -242,6 +251,10 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
      */
     @Autowired(required = false)
     private ClientEventWriteSupport clientEventWriteSupport;
+
+    /** 월 정액 환불액 계산. 생성자 DI 호환 유지용 필드 주입. */
+    @Autowired
+    private MonthlySubscriptionRefundCalculator monthlySubscriptionRefundCalculator;
 
     private final UserRepository userRepository;
     private final ConsultantRepository consultantRepository;
@@ -895,6 +908,54 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
     }
 
     /**
+     * 새 월 정액의 이용 기간을 정하고, 같은 상담사·내담자에게 기간이 겹치는 월 정액이 있으면 거절한다.
+     * 내담자 행을 먼저 잠가 같은 내담자의 동시 등록도 한 건만 통과시킨다.
+     */
+    private MonthlySubscriptionPlan resolveMonthlyPlanForNewMapping(
+            String tenantId, User consultant, User client, ConsultantClientMappingCreateRequest dto) {
+        userRepository.lockClientRowForMappingCreate(tenantId, client.getId());
+        MonthlySubscriptionPlan plan = MonthlySubscriptionPlanResolver.resolve(
+                mappingRepository, tenantId, consultant.getId(), client.getId(),
+                dto.getUsagePeriodStart(), dto.getConsultationWeekday());
+        MonthlySubscriptionPlanResolver.requireNoOverlap(mappingRepository, tenantId,
+                consultant.getId(), client.getId(), plan);
+        return plan;
+    }
+
+    /**
+     * 상담사 이전·삭제 이전 시 대상 상담사에게 같은 내담자·이용 기간의 월 정액이 겹치지 않는지 확인한다.
+     */
+    private void requireNoMonthlyOverlapForTransfer(
+            String tenantId,
+            User targetConsultant,
+            User client,
+            ConsultantClientMapping sourceMapping) {
+        if (!sourceMapping.isMonthlySubscription()
+                || sourceMapping.getUsagePeriodStart() == null
+                || sourceMapping.getUsagePeriodEnd() == null) {
+            return;
+        }
+        userRepository.lockClientRowForMappingCreate(tenantId, client.getId());
+        int anchorDay = sourceMapping.getUsagePeriodAnchorDay() != null
+                ? sourceMapping.getUsagePeriodAnchorDay()
+                : sourceMapping.getUsagePeriodStart().getDayOfMonth();
+        int weekday = sourceMapping.getConsultationWeekday() != null
+                ? sourceMapping.getConsultationWeekday()
+                : sourceMapping.getUsagePeriodStart().getDayOfWeek().getValue();
+        MonthlySubscriptionPlan plan = new MonthlySubscriptionPlan(
+                sourceMapping.getUsagePeriodStart(),
+                sourceMapping.getUsagePeriodEnd(),
+                anchorDay,
+                java.time.DayOfWeek.of(weekday),
+                MappingSessionCountInvariant.nullToZero(sourceMapping.getTotalSessions()));
+        java.util.Set<Long> exclude = sourceMapping.getId() != null
+                ? java.util.Set.of(sourceMapping.getId())
+                : java.util.Set.of();
+        MonthlySubscriptionPlanResolver.requireNoOverlap(
+                mappingRepository, tenantId, targetConsultant.getId(), client.getId(), plan, exclude);
+    }
+
+    /**
      * 매칭 생성 공통 처리.
      *
      * @param dto                  매칭 생성 요청
@@ -917,6 +978,12 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
 
         // 표준화 2025-12-06: 브랜치 코드 사용 금지 - branchCode는 null로 설정
         String branchCode = null;
+
+        MonthlySubscriptionPlan monthlyPlan = ConsultationPackageUsageTypeResolver.resolve(
+                commonCodeRepository, tenantId, dto.getPackageCode(), dto.getPackageName())
+                == ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION
+                        ? resolveMonthlyPlanForNewMapping(tenantId, consultant, clientUser, dto)
+                        : null;
         
         Set<ConsultantClientMapping.MappingStatus> existingLookupStatuses =
                 EnumSet.copyOf(ConsultantClientMapping.MappingStatus.AUTO_TERMINATE_ON_NEW_MAPPING);
@@ -926,8 +993,12 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
 
         // ACTIVE가 있으면 결제용 PENDING 행을 추가 패키지로 생성하고, 확정(approve) 시 기존 ACTIVE에 회기 합산.
         // 기존 ACTIVE는 TERMINATED/회기 소진하지 않는다 (이중 ACTIVE 금지).
-        ConsultantClientMapping activeExisting = existingMappings.stream()
+        // 월 정액은 어느 쪽이든 합산하지 않고 항상 따로 배정한다 (다음 기간·회기권과 함께 ACTIVE 가능).
+        List<ConsultantClientMapping> activeMappings = existingMappings.stream()
                 .filter(m -> m.getStatus() == ConsultantClientMapping.MappingStatus.ACTIVE)
+                .collect(Collectors.toList());
+        ConsultantClientMapping activeExisting = monthlyPlan != null ? null : activeMappings.stream()
+                .filter(m -> !m.isMonthlySubscription())
                 .findFirst()
                 .orElse(null);
         final boolean isAdditionalPackageAgainstActive = activeExisting != null;
@@ -938,12 +1009,14 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
 
         // ACTIVE remaining≥1 이면 SAME_DAY_CARD 신규 생성 차단 (박혜선 케이스 재발 방지).
         // paymentTiming 은 상품명/회기수 하드코딩이 아니라 resolve 결과(공통코드·engagement)로 판별.
+        // 월 정액은 이번 기간 회기가 남아 있어도 다음 기간을 등록할 수 있어야 하므로 제외한다.
         String resolvedPaymentTimingEarly = resolvePaymentTimingForNewMapping(
                 tenantId, clientUser.getId(), dto.getPaymentTiming());
-        if (PaymentTimingConstants.isSameDayCard(resolvedPaymentTimingEarly)
-                && activeExisting != null
-                && activeExisting.getRemainingSessions() != null
-                && activeExisting.getRemainingSessions() >= 1) {
+        if (monthlyPlan == null
+                && PaymentTimingConstants.isSameDayCard(resolvedPaymentTimingEarly)
+                && activeMappings.stream()
+                        .filter(m -> m == activeExisting || m.isMonthlySubscription())
+                        .anyMatch(m -> m.getRemainingSessions() != null && m.getRemainingSessions() >= 1)) {
             throw new IllegalArgumentException(
                     AdminServiceUserFacingMessages.MSG_MAPPING_CREATE_SAME_DAY_WHILE_ACTIVE_REMAINING);
         }
@@ -957,6 +1030,10 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
             for (ConsultantClientMapping existingMapping : existingMappings) {
                 if (!ConsultantClientMapping.MappingStatus.AUTO_TERMINATE_ON_NEW_MAPPING
                         .contains(existingMapping.getStatus())) {
+                    continue;
+                }
+                if (monthlyPlan != null || existingMapping.isMonthlySubscription()) {
+                    // 월 정액은 서로 대체하는 배정이 아니다. 결제한 회기를 소진 처리하지 않고 둘 다 유지한다.
                     continue;
                 }
                 try {
@@ -1015,6 +1092,10 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         }
         int totalSessionsValue = dto.getTotalSessions() != null ? dto.getTotalSessions() : 10;
         mapping.setTotalSessions(totalSessionsValue);
+        mapping.setUsageType(ConsultationPackageUsageType.SESSION_PASS);
+        if (monthlyPlan != null) {
+            monthlyPlan.applyTo(mapping);
+        }
         // 신규 매칭: 입금 확인 전까지 사용 가능 회기는 0 (입금 확인 시 confirmDeposit에서 채움)
         mapping.setRemainingSessions(0);
         mapping.setUsedSessions(0);
@@ -1074,11 +1155,11 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         // total_sessions == 1 인 신규 매핑은 환영 메시지(CLIENT_WELCOME_FIRST) 를 모든 채널(SMS/알림톡/인앱/푸시) 차단한다.
         // 단회기 빈도가 높아 매번 환영 메시지를 발송하면 스팸이 되므로 호출자 가드(옵션 A)로 dispatch 호출 자체를 skip.
         // null(컬럼 NULL) 은 안전하게 단회기 아님으로 간주하여 정상 발송한다.
-        // 추가 패키지 합산 건은 이미 ACTIVE 관계가 있으므로 CLIENT_WELCOME_FIRST 를 skip.
+        // 추가 패키지 합산 건·월 정액 다음 기간은 이미 ACTIVE 관계가 있으므로 CLIENT_WELCOME_FIRST 를 skip.
         Integer totalSessions = savedMapping.getTotalSessions();
-        if (isAdditionalPackageAgainstActive) {
+        if (!activeMappings.isEmpty()) {
             log.info("📭 추가 패키지 매핑 — CLIENT_WELCOME_FIRST skip: mappingId={}, activeMappingId={}",
-                    savedMapping.getId(), activeExisting.getId());
+                    savedMapping.getId(), activeMappings.get(0).getId());
         } else if (totalSessions != null && totalSessions == 1) {
             log.info("📭 단회기 매핑(total_sessions=1) — CLIENT_WELCOME_FIRST 모든 채널 차단: mappingId={}, clientId={}",
                 savedMapping.getId(),
@@ -1118,7 +1199,7 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         }
         mapping.setNotes(appendMappingNoteLine(
                 mapping.getNotes(), AdminServiceUserFacingMessages.NOTES_ZERO_CHARGE_ACTIVATED));
-        if (isAdditionalPackageMappingNotes(mapping.getNotes())) {
+        if (isAdditionalPackageMapping(mapping)) {
             mapping.setPaymentStatus(ConsultantClientMapping.PaymentStatus.APPROVED);
             mapping.setStatus(ConsultantClientMapping.MappingStatus.DEPOSIT_PENDING);
             mapping = mappingRepository.save(mapping);
@@ -4593,7 +4674,7 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
 
         mapping.confirmDeposit(depositReference);
 
-        boolean isAdditionalMapping = isAdditionalPackageMappingNotes(mapping.getNotes());
+        boolean isAdditionalMapping = isAdditionalPackageMapping(mapping);
         boolean institutionLinkTiming = isInstitutionLinkPaymentTiming(mapping);
 
         // 입금 확인 시 회기 채우기: remaining 이 null 이면 0 으로 본다.
@@ -4603,12 +4684,11 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         Integer total = mapping.getTotalSessions();
         Integer remaining = mapping.getRemainingSessions();
         int remainingVal = remaining == null ? 0 : remaining;
-        int used = mapping.getUsedSessions() != null ? mapping.getUsedSessions() : 0;
         if (!institutionLinkTiming
                 && !isAdditionalMapping
                 && total != null && total > 0
                 && remainingVal == 0) {
-            mapping.setRemainingSessions(Math.max(0, total - used));
+            mapping.setRemainingSessions(MappingSessionCountInvariant.unusedSessionsOf(mapping));
         } else if (institutionLinkTiming) {
             log.info("타기관 연계 입금 확인 — remainingSessions 충전 스킵: MappingID={}, remaining={}, total={}",
                     mappingId, remaining, total);
@@ -4756,7 +4836,7 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
                 .orElseThrow(() -> new RuntimeException(AdminServiceUserFacingMessages.MSG_MAPPING_NOT_FOUND));
 
         // 추가 패키지: ACTIVE로 올리지 않고 타깃 ACTIVE에 회기 합산 후 본 행 TERMINATED.
-        if (isAdditionalPackageMappingNotes(mapping.getNotes())) {
+        if (isAdditionalPackageMapping(mapping)) {
             ConsultantClientMapping merged = mergeAdditionalPackageIntoActiveAndTerminate(mapping, adminName);
             Hibernate.initialize(merged.getConsultant());
             Hibernate.initialize(merged.getClient());
@@ -5267,7 +5347,8 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
             int usedSessions = mappingRepository.findByTenantId(tenantId).stream()
                     .mapToInt(mapping -> {
                         if (mapping.getTotalSessions() != null && mapping.getRemainingSessions() != null) {
-                            return mapping.getTotalSessions() - mapping.getRemainingSessions();
+                            return mapping.getTotalSessions() - mapping.getRemainingSessions()
+                                    - MappingSessionCountInvariant.expiredSessionsOf(mapping);
                         }
                         return 0;
                     })
@@ -7211,8 +7292,9 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         }
         boolean priceChanged = dto.getPackagePrice() != null
                 && !dto.getPackagePrice().equals(mapping.getPackagePrice());
-        boolean sessionsChanged = dto.getTotalSessions() != null
-                && !dto.getTotalSessions().equals(mapping.getTotalSessions());
+        Integer requestedTotal = editableSessions(mapping, dto.getTotalSessions());
+        boolean sessionsChanged = requestedTotal != null
+                && !requestedTotal.equals(mapping.getTotalSessions());
         ConsultantClientMapping.PaymentStatus paymentStatus = mapping.getPaymentStatus();
         boolean depositIncomePosted = paymentStatus == ConsultantClientMapping.PaymentStatus.APPROVED
                 || paymentStatus == ConsultantClientMapping.PaymentStatus.DEP;
@@ -7220,12 +7302,12 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
             return Optional.empty();
         }
         if (isShopOrderLinkedMapping(mapping) || isInstitutionLinkPaymentTiming(mapping)
-                || isAdditionalPackageMappingNotes(mapping.getNotes())) {
+                || isAdditionalPackageMapping(mapping)) {
             throw MappingErpSyncFailedException.unsupported(id);
         }
         String name = dto.getPackageName() != null ? dto.getPackageName() : mapping.getPackageName();
         Long price = dto.getPackagePrice() != null ? dto.getPackagePrice() : mapping.getPackagePrice();
-        Integer total = dto.getTotalSessions() != null ? dto.getTotalSessions() : mapping.getTotalSessions();
+        Integer total = requestedTotal != null ? requestedTotal : mapping.getTotalSessions();
         String actor = updatedBy != null && !updatedBy.isEmpty()
                 ? updatedBy
                 : AdminServiceUserFacingMessages.ERP_MAPPING_PROCEDURE_ACTOR_FALLBACK;
@@ -7260,7 +7342,9 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
      */
     private void assertMappingSessionUpdateDryRun(Long mappingId, ConsultantClientMapping mapping,
             ConsultantClientMappingCreateRequest dto) {
-        if (dto.getTotalSessions() == null && dto.getRemainingSessions() == null) {
+        requireSameUsageTypeOnPackageChange(mapping, dto.getPackageCode(), dto.getPackageName());
+        if (mapping.isMonthlySubscription()
+                || (dto.getTotalSessions() == null && dto.getRemainingSessions() == null)) {
             return;
         }
         Integer total = mapping.getTotalSessions();
@@ -7291,6 +7375,38 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         return applyMappingUpdate(id, dto, updatedBy);
     }
 
+    /**
+     * 수정 요청의 회기 수 중 실제로 반영할 값. 월 정액은 서버가 계산한 회기 수만 쓰므로 항상 null 이다.
+     *
+     * @param mapping   수정할 매핑
+     * @param requested 요청 회기 수
+     * @return 반영할 회기 수, 반영하지 않으면 null
+     */
+    private static Integer editableSessions(ConsultantClientMapping mapping, Integer requested) {
+        return mapping.isMonthlySubscription() ? null : requested;
+    }
+
+    /**
+     * 패키지를 바꿀 때 회기권↔월 정액 전환을 막는다. 이용 기간·회기 산식이 달라 이름만 바꿀 수 없다.
+     *
+     * @param mapping        수정할 매핑
+     * @param newPackageCode 새 패키지 코드 (null 허용)
+     * @param newPackageName 새 패키지 이름 (null 이면 변경 없음)
+     * @throws IllegalArgumentException 이용 방식이 다른 패키지로 바꾸는 경우
+     */
+    private void requireSameUsageTypeOnPackageChange(
+            ConsultantClientMapping mapping, String newPackageCode, String newPackageName) {
+        if (newPackageName == null || newPackageName.trim().equals(mapping.getPackageName())) {
+            return;
+        }
+        boolean monthly = ConsultationPackageUsageTypeResolver.resolve(
+                commonCodeRepository, getTenantId(), newPackageCode, newPackageName)
+                == ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION;
+        if (monthly != mapping.isMonthlySubscription()) {
+            throw new IllegalArgumentException(MonthlySubscriptionMessages.MSG_USAGE_TYPE_CHANGE_NOT_ALLOWED);
+        }
+    }
+
     private ConsultantClientMappingResponse applyMappingUpdate(Long id, ConsultantClientMappingCreateRequest dto,
             String updatedBy) {
         ConsultantClientMapping mapping = mappingRepository.findByTenantIdAndId(getTenantId(), id)
@@ -7300,16 +7416,20 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         log.info("🔄 매핑 정보 수정: id={}, packageName={}, packagePrice={}, totalSessions={}, consultantId={}", 
                 id, dto.getPackageName(), dto.getPackagePrice(), dto.getTotalSessions(), dto.getConsultantId());
         
+        requireSameUsageTypeOnPackageChange(mapping, dto.getPackageCode(), dto.getPackageName());
+        Integer requestedTotal = editableSessions(mapping, dto.getTotalSessions());
+        Integer requestedRemaining = editableSessions(mapping, dto.getRemainingSessions());
+
         String oldPackageName = mapping.getPackageName();
         Long oldPackagePrice = mapping.getPackagePrice();
         Integer oldTotalSessions = mapping.getTotalSessions();
         Integer remBefore = mapping.getRemainingSessions();
         Integer usedBefore = mapping.getUsedSessions();
         String sessionBeforeJson = null;
-        boolean totalSessionsChanging = dto.getTotalSessions() != null
-                && (oldTotalSessions == null || !dto.getTotalSessions().equals(oldTotalSessions));
-        boolean remainingSessionsChanging = dto.getRemainingSessions() != null
-                && (remBefore == null || !dto.getRemainingSessions().equals(remBefore));
+        boolean totalSessionsChanging = requestedTotal != null
+                && (oldTotalSessions == null || !requestedTotal.equals(oldTotalSessions));
+        boolean remainingSessionsChanging = requestedRemaining != null
+                && (remBefore == null || !requestedRemaining.equals(remBefore));
         boolean sessionAdjusting = totalSessionsChanging || remainingSessionsChanging;
         if (sessionAdjusting && clientEventWriteSupport != null) {
             sessionBeforeJson = clientEventWriteSupport.toMappingSessionJson(mapping);
@@ -7325,22 +7445,25 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
             mapping.setPackagePrice(dto.getPackagePrice());
         }
         
-        if (dto.getTotalSessions() != null) {
-            mapping.setTotalSessions(dto.getTotalSessions());
+        if (requestedTotal != null) {
+            mapping.setTotalSessions(requestedTotal);
             // 모든 paymentTiming(타기관 연계 포함): used 고정 → remaining = total - used
             mapping.setRemainingSessions(MappingSessionCountInvariant.deriveRemainingFromTotalAndUsed(
-                    dto.getTotalSessions(), mapping.getUsedSessions()));
+                    requestedTotal, mapping.getUsedSessions()));
         }
         // remainingSessions 단독 정정(또는 total 변경 후 명시 remaining 덮어쓰기): remaining SSOT → used 동기화
-        if (dto.getRemainingSessions() != null
+        if (requestedRemaining != null
                 && (mapping.getRemainingSessions() == null
-                        || !dto.getRemainingSessions().equals(mapping.getRemainingSessions()))) {
+                        || !requestedRemaining.equals(mapping.getRemainingSessions()))) {
             int syncedUsed = MappingSessionCountInvariant.deriveUsedFromTotalAndRemaining(
-                    mapping.getTotalSessions(), dto.getRemainingSessions());
-            mapping.setRemainingSessions(dto.getRemainingSessions());
+                    mapping.getTotalSessions(), requestedRemaining);
+            mapping.setRemainingSessions(requestedRemaining);
             mapping.setUsedSessions(syncedUsed);
         }
-        MappingSessionCountInvariant.assertInvariant(mapping);
+        // 월 정액은 회기 수를 바꾸지 않는다. 결제 전(잔여 0)에도 다른 항목은 수정할 수 있어야 한다.
+        if (!mapping.isMonthlySubscription()) {
+            MappingSessionCountInvariant.assertInvariant(mapping);
+        }
 
         String previousStatusName = mapping.getStatus() != null ? mapping.getStatus().name() : null;
         boolean statusChanging = false;
@@ -7367,9 +7490,9 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         boolean packageChanged = (dto.getPackageName() != null && oldPackageName != null && !dto.getPackageName().equals(oldPackageName)) ||
                                 (dto.getPackageName() != null && oldPackageName == null) ||
                                 (dto.getPackagePrice() != null && oldPackagePrice != null && !dto.getPackagePrice().equals(oldPackagePrice)) ||
-                                (dto.getTotalSessions() != null && oldTotalSessions != null && !dto.getTotalSessions().equals(oldTotalSessions)) ||
+                                (requestedTotal != null && oldTotalSessions != null && !requestedTotal.equals(oldTotalSessions)) ||
                                 (dto.getPackagePrice() != null && oldPackagePrice == null) ||
-                                (dto.getTotalSessions() != null && oldTotalSessions == null);
+                                (requestedTotal != null && oldTotalSessions == null);
         
         try {
             if (savedMapping.getConsultant() != null && savedMapping.getClient() != null) {
@@ -7499,6 +7622,8 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
                     AdminServiceUserFacingMessages.MSG_PENDING_PACKAGE_PAYMENT_STATUS_NOT_ALLOWED);
         }
 
+        requireSameUsageTypeOnPackageChange(mapping, null, request.getPackageName());
+
         Integer preservedRemaining = mapping.getRemainingSessions();
         Integer preservedUsed = mapping.getUsedSessions();
 
@@ -7513,7 +7638,9 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
 
         mapping.setPackageName(request.getPackageName().trim());
         mapping.setPackagePrice(request.getPackagePrice());
-        mapping.setTotalSessions(request.getTotalSessions());
+        if (!mapping.isMonthlySubscription()) {
+            mapping.setTotalSessions(request.getTotalSessions());
+        }
         // remaining=total-used 재계산 금지 — 가계약은 remaining/used 모두 0 유지
         mapping.setRemainingSessions(preservedRemaining);
         mapping.setUsedSessions(preservedUsed);
@@ -7640,6 +7767,7 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
             String activeStatus = getMappingStatusCode("ACTIVE");
             Optional<ConsultantClientMapping> existingActiveMapping = existingTransferMappings.stream()
                 .filter(m -> m.getStatus().name().equals(activeStatus))
+                .filter(m -> !m.isMonthlySubscription() && !mapping.isMonthlySubscription())
                 .findFirst();
             
             if (existingActiveMapping.isPresent()) {
@@ -7692,6 +7820,16 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
                 newMapping.setTotalSessions(mapping.getTotalSessions());
                 newMapping.setRemainingSessions(mapping.getRemainingSessions());
                 newMapping.setUsedSessions(mapping.getUsedSessions());
+                newMapping.setExpiredSessions(mapping.getExpiredSessions());
+                newMapping.copyUsagePeriodFrom(mapping);
+                newMapping.setTransferredFromMappingId(mapping.getId());
+                if (mapping.isMonthlySubscription()) {
+                    // 월 정액 사용 회기는 일정이 남은 이전 매핑에서 센다. 옮겨 적으면 환불 때 두 번 빠지고,
+                    // 매핑별 일정으로 맞추는 회기 동기화가 사용분을 되돌린다.
+                    newMapping.setTotalSessions(MappingSessionCountInvariant.nullToZero(mapping.getTotalSessions())
+                            - MappingSessionCountInvariant.nullToZero(mapping.getUsedSessions()));
+                    newMapping.setUsedSessions(0);
+                }
                 newMapping.setPackageName(mapping.getPackageName());
                 newMapping.setPackagePrice(mapping.getPackagePrice());
                 newMapping.setPaymentAmount(mapping.getPaymentAmount());
@@ -7703,7 +7841,9 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
                 newMapping.setNotes("상담사 이전: " + transferReason);
                 newMapping.setAssignedAt(LocalDateTime.now());
                 newMapping.setAssignedBy("SYSTEM_AUTO_TRANSFER"); // 배정자 정보도 추가
-                
+
+                requireNoMonthlyOverlapForTransfer(tenantId, transferToConsultant, mapping.getClient(), mapping);
+
                 mappingRepository.save(newMapping);
                 
                 log.info("✅ 새로운 매칭 생성 완료: 회기수={}", mapping.getTotalSessions());
@@ -7717,8 +7857,14 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         }
         
         List<Schedule> futureSchedules = scheduleRepository.findByTenantIdAndConsultantIdAndDateGreaterThanEqual(tenantId, consultantId, LocalDate.now());
+        Map<Long, ConsultantClientMapping> transferredMappings = activeMappings.stream()
+                .collect(Collectors.toMap(ConsultantClientMapping::getId, mapping -> mapping));
         
         for (Schedule schedule : futureSchedules) {
+            if (schedule.getStatus() != null && schedule.getStatus().occupiesForConsultationScheduleHistory()) {
+                MonthlySubscriptionBookingGuard.requireWithinPeriod(
+                        transferredMappings.get(schedule.getMappingId()), schedule.getDate());
+            }
             schedule.setConsultantId(transferToConsultantId);
             schedule.setDescription((schedule.getDescription() != null ? schedule.getDescription() + "\n" : "") + 
                     "[상담사 이전] " + consultantToDelete.getName() + " -> " + transferToConsultant.getName());
@@ -8266,19 +8412,27 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
                 && alreadyPartialRefunded <= 0;
         // 추가 패키지 행은 입금 확인 후에도 회기를 자기 remaining 에 채우지 않는다.
         // 사용 회기 0 이면 수입을 유지할 소진이 아니므로 전액 무효다.
-        final boolean additionalPackageUnused = isAdditionalPackageMappingNotes(mapping.getNotes())
+        final boolean additionalPackageUnused = isAdditionalPackageMapping(mapping)
                 && usedSessions == 0
                 && alreadyPartialRefunded <= 0;
+        final boolean monthly = mapping.isMonthlySubscription() && !preDepositVoid
+                && !PaymentConstants.isZeroCharge(mapping.getPackagePrice(), mapping.getPaymentAmount());
+        if (monthly) {
+            monthlySubscriptionRefundCalculator.requireRefundable(tenantId, mapping);
+        }
         // 미사용 전액 무효(remaining==total, 입금 전, 미사용 추가 패키지): INCOME 취소 + EXPENSE 환불 스킵
         // 부분 환불(0<remaining<total): 원본 INCOME 유지 + EXPENSE 환불 경로
         // remaining==0 이고 추가 패키지가 아님: 이미 소진된 수입은 유지(정상 종료)
         // 기존 부분환불 EXPENSE 가 있으면 INCOME 취소 시 부분환불분이 이중 차감되므로 EXPENSE 경로로 처리한다.
         final boolean unusedFullVoid = preDepositVoid
                 || additionalPackageUnused
-                || (totalSessions > 0 && refundedSessions == totalSessions && alreadyPartialRefunded <= 0);
+                || (totalSessions > 0 && refundedSessions == totalSessions && alreadyPartialRefunded <= 0
+                        // 상담사를 바꾼 월 정액은 새 매핑이 미사용이어도 이전 상담사에게 쓴 회기가 있을 수 있고,
+                        // 입금 수입도 이전 매핑에 있어 취소할 수 없으므로 환불 전표로 처리한다.
+                        && (!monthly || mapping.getTransferredFromMappingId() == null));
         // 부분 사용 종료: 병합 B 회기를 쓰지 않았으면 B 수입 취소 + 환불액에 B 가격 포함.
         // A 몫은 B 회기를 뺀 A 회기로 계산하고, 전표(EXPENSE)는 A 몫만 남긴다(B 는 INCOME 취소로 이미 빠짐).
-        ConsultationDepositIncomeLedger.MergedAddonRefund addonRefund = unusedFullVoid
+        ConsultationDepositIncomeLedger.MergedAddonRefund addonRefund = unusedFullVoid || monthly
                 ? ConsultationDepositIncomeLedger.MergedAddonRefund.none()
                 : resolveMergedAddonRefund(tenantId, mapping);
         long ledgerRefundAmount;
@@ -8287,6 +8441,9 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
             ledgerRefundAmount = calculateTargetOnlyRefundableAmount(
                     mapping, addonRefund, refundedSessions, alreadyPartialRefunded);
             refundAmount = ledgerRefundAmount + addonRefund.addonIncomeAmount();
+        } else if (monthly) {
+            ledgerRefundAmount = monthlySubscriptionRefundCalculator.calculate(tenantId, mapping);
+            refundAmount = ledgerRefundAmount;
         } else {
             ledgerRefundAmount = calculateRefundableAmount(mapping.getPackagePrice(), totalSessions,
                     resolveRefundBasisOriginalTotalSessions(mapping, addonRefund), refundedSessions,
@@ -8860,6 +9017,10 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         if (isClosedMappingStatus(mapping.getStatus(), terminatedStatus, cancelledStatus)) {
             throw new RuntimeException(AdminServiceUserFacingMessages.MSG_MAPPING_ALREADY_TERMINATED);
         }
+        if (mapping.isMonthlySubscription()
+                && mapping.getPaymentStatus() == ConsultantClientMapping.PaymentStatus.REFUNDED) {
+            throw new RuntimeException(AdminServiceUserFacingMessages.MSG_MAPPING_ALREADY_TERMINATED);
+        }
         
         Map<String, Object> lastAddedPackage = getLastAddedPackageInfo(mapping);
         int lastAddedSessions = (Integer) lastAddedPackage.getOrDefault("sessions", 0);
@@ -8879,7 +9040,16 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
                     refundSessions, mapping.getRemainingSessions()));
         }
         
-        if (mapping.getPaymentDate() != null) {
+        final boolean monthly = mapping.isMonthlySubscription();
+        if (monthly) {
+            // 환불액이 사용 회기로만 정해지므로 일부 회기만 환불하면 남은 회기를 무료로 쓰게 된다.
+            if (refundSessions != mapping.getRemainingSessions()) {
+                throw new IllegalArgumentException(String.format(
+                        MonthlySubscriptionMessages.MSG_REFUND_ALL_REMAINING_ONLY_FMT,
+                        mapping.getRemainingSessions()));
+            }
+            monthlySubscriptionRefundCalculator.requireRefundable(tenantId, mapping);
+        } else if (mapping.getPaymentDate() != null) {
             LocalDateTime paymentDate = mapping.getPaymentDate();
             LocalDateTime now = LocalDateTime.now();
             long daysSincePayment = java.time.Duration.between(paymentDate, now).toDays();
@@ -8906,7 +9076,7 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         long refundAmount = 0;
         String calculationMethod = "";
         long alreadyPartialRefunded = sumActivePartialRefundAmount(tenantId, id);
-        if (mapping.getPackagePrice() != null && mapping.getPackagePrice() > 0
+        if (!monthly && mapping.getPackagePrice() != null && mapping.getPackagePrice() > 0
                 && alreadyPartialRefunded >= mapping.getPackagePrice()) {
             throw new RuntimeException(String.format(AdminServiceUserFacingMessages.MSG_REFUND_AMOUNT_EXHAUSTED_FMT,
                     mapping.getPackagePrice(), alreadyPartialRefunded));
@@ -8914,7 +9084,9 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         
         // 병합 B 회기가 전부 남아 있고 이번 환불이 B 회기를 모두 덮으면 B 수입 취소 + 환불액에 B 가격 포함.
         // 덮지 못하면(환불 회기 < B 회기) B 를 쪼갤 수 없으므로 현행 계산을 유지한다.
-        ConsultationDepositIncomeLedger.MergedAddonRefund resolvedAddon = resolveMergedAddonRefund(tenantId, mapping);
+        ConsultationDepositIncomeLedger.MergedAddonRefund resolvedAddon = monthly
+                ? ConsultationDepositIncomeLedger.MergedAddonRefund.none()
+                : resolveMergedAddonRefund(tenantId, mapping);
         ConsultationDepositIncomeLedger.MergedAddonRefund addonRefund =
                 resolvedAddon.reversible() && refundSessions >= resolvedAddon.addonSessions()
                         ? resolvedAddon
@@ -8931,6 +9103,9 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
             log.info("💰 병합 추가 패키지 미사용 환불: addonIds={}, addon회기={}, addon금액={}, A몫={}",
                     addonRefund.addonMappingIds(), addonRefund.addonSessions(),
                     addonRefund.addonIncomeAmount(), ledgerRefundAmount);
+        } else if (monthly) {
+            refundAmount = monthlySubscriptionRefundCalculator.calculate(tenantId, mapping);
+            calculationMethod = "월 정액 사용분 차감";
         } else if (lastAddedSessions > 0 && lastAddedPrice > 0 && refundSessions <= lastAddedSessions) {
             refundAmount = (lastAddedPrice * refundSessions) / lastAddedSessions;
             calculationMethod = "최근 추가 패키지 기준";
@@ -8948,7 +9123,7 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
             throw new RuntimeException(AdminServiceUserFacingMessages.MSG_REFUND_AMOUNT_CALCULATION_IMPOSSIBLE);
         }
         if (!addonRefund.reversible()) {
-            if (mapping.getPackagePrice() != null && mapping.getPackagePrice() > 0) {
+            if (!monthly && mapping.getPackagePrice() != null && mapping.getPackagePrice() > 0) {
                 // 누적 환불(기환불 + 이번 환불)은 결제액을 넘지 않는다 — 계산 방식과 무관한 최종 상한
                 refundAmount = Math.min(refundAmount, mapping.getPackagePrice() - alreadyPartialRefunded);
             }
@@ -8961,24 +9136,28 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         // 부분환불: ERP 페이로드 전송 + 부분 환불 전표(단일 write + 멱등)를 매칭 변경과 같은 트랜잭션에서 기록한다.
         // 전표를 기록하지 못하면 회기 차감까지 롤백(fail-closed). 전액 CONSULTATION_REFUND FT 는 생성하지 않음.
         // 병합 B 를 되돌리면 B INCOME 을 같은 트랜잭션에서 취소하고 EXPENSE 는 A 몫만 남긴다.
-        try {
-            if (!sendRefundPayloadToErp(mapping, refundSessions, refundAmount, reason, false)) {
-                throw new IllegalStateException("ERP 부분 환불 페이로드 전송 실패");
+        if (monthly && refundAmount <= 0L) {
+            log.info("환불할 금액 없음 — 환불 전표 생략: MappingID={}, usedSessions={}", id, mapping.getUsedSessions());
+        } else {
+            try {
+                if (!sendRefundPayloadToErp(mapping, refundSessions, refundAmount, reason, false)) {
+                    throw new IllegalStateException("ERP 부분 환불 페이로드 전송 실패");
+                }
+                int addonCancelled = ConsultationDepositIncomeLedger.cancelMergedAddonIncome(
+                        financialTransactionService, addonRefund);
+                if (addonCancelled > 0) {
+                    log.info("🛑 부분 환불 — 병합 추가 패키지 INCOME 취소: MappingID={}, addonIds={}, CANCELLED={}건",
+                            id, addonRefund.addonMappingIds(), addonCancelled);
+                }
+                createPartialConsultationRefundTransaction(mapping, refundSessions, ledgerRefundAmount, reason);
+            } catch (RuntimeException e) {
+                log.error("❌ 부분 환불 전표 기록 실패(매칭 변경 롤백): MappingID={}, cause={}",
+                        id, e.getClass().getSimpleName(), e);
+                throw RefundLedgerNotRecordedException.of(id, e);
             }
-            int addonCancelled = ConsultationDepositIncomeLedger.cancelMergedAddonIncome(
-                    financialTransactionService, addonRefund);
-            if (addonCancelled > 0) {
-                log.info("🛑 부분 환불 — 병합 추가 패키지 INCOME 취소: MappingID={}, addonIds={}, CANCELLED={}건",
-                        id, addonRefund.addonMappingIds(), addonCancelled);
-            }
-            createPartialConsultationRefundTransaction(mapping, refundSessions, ledgerRefundAmount, reason);
-        } catch (RuntimeException e) {
-            log.error("❌ 부분 환불 전표 기록 실패(매칭 변경 롤백): MappingID={}, cause={}",
-                    id, e.getClass().getSimpleName(), e);
-            throw RefundLedgerNotRecordedException.of(id, e);
+            log.info("💚 부분 환불 거래 자동 생성 완료: MappingID={}, RefundSessions={}, RefundAmount={}",
+                    id, refundSessions, refundAmount);
         }
-        log.info("💚 부분 환불 거래 자동 생성 완료: MappingID={}, RefundSessions={}, RefundAmount={}",
-                id, refundSessions, refundAmount);
         
         mapping.setRemainingSessions(mapping.getRemainingSessions() - refundSessions);
         mapping.setTotalSessions(mapping.getTotalSessions() - refundSessions);
@@ -8995,11 +9174,22 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         mapping.setNotes(updatedNotes);
         
         boolean sessionsExhaustedAfterRefund = mapping.getRemainingSessions() <= 0;
+        LocalDateTime refundClosedAt = LocalDateTime.now();
         if (sessionsExhaustedAfterRefund) {
-            String sessionsExhaustedStatus = getMappingStatusCode("SESSIONS_EXHAUSTED");
-            mapping.setStatus(ConsultantClientMapping.MappingStatus.valueOf(sessionsExhaustedStatus));
-            mapping.setEndDate(LocalDateTime.now());
-            log.info("🎯 부분 환불 후 회기 소진: 남은 회기가 0이 되어 상태를 SESSIONS_EXHAUSTED로 변경");
+            if (monthly) {
+                mapping.setStatus(ConsultantClientMapping.MappingStatus.valueOf(cancelledStatus));
+                String refundedPaymentStatus = getPaymentStatusCode(MappingStatusConstants.REFUNDED);
+                mapping.setPaymentStatus(ConsultantClientMapping.PaymentStatus.valueOf(refundedPaymentStatus));
+                mapping.setTerminatedAt(refundClosedAt);
+                mapping.setTerminationReason(MonthlySubscriptionConstants.TERMINATION_REASON_REFUNDED);
+                mapping.setEndDate(refundClosedAt);
+                log.info("🎯 월 정액 잔여 전량 부분 환불 종료: CANCELLED + REFUNDED");
+            } else {
+                String sessionsExhaustedStatus = getMappingStatusCode("SESSIONS_EXHAUSTED");
+                mapping.setStatus(ConsultantClientMapping.MappingStatus.valueOf(sessionsExhaustedStatus));
+                mapping.setEndDate(refundClosedAt);
+                log.info("🎯 부분 환불 후 회기 소진: 남은 회기가 0이 되어 상태를 SESSIONS_EXHAUSTED로 변경");
+            }
         }
         
         mappingRepository.save(mapping);
@@ -9070,6 +9260,8 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
                 .filter(mapping -> mapping.getTerminatedAt() != null)
                 .filter(mapping -> mapping.getTerminatedAt().isAfter(startDate) && mapping.getTerminatedAt().isBefore(endDate))
                 .filter(mapping -> mapping.getNotes() != null && mapping.getNotes().contains("강제 종료"))
+                .filter(mapping -> !MonthlySubscriptionConstants.TERMINATION_REASON_REFUNDED
+                        .equals(mapping.getTerminationReason()))
                 .collect(Collectors.toList());
         
         // 표준화 2025-12-06: 브랜치 코드 필터링 제거 - tenantId만 사용
@@ -10464,9 +10656,13 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         newMapping.setStatus(ConsultantClientMapping.MappingStatus.ACTIVE);
         // ⚠️ 표준화 2025-12-05: 하드코딩된 상태값을 공통코드에서 동적 조회하세요. CommonCodeService 사용
         newMapping.setPaymentStatus(ConsultantClientMapping.PaymentStatus.APPROVED); // 이전 매칭에서 승인된 상태 유지
-        newMapping.setTotalSessions(request.getTotalSessions() != null ? 
+        // 월 정액 회기 수는 요청값을 쓰지 않는다. 남은 회기와 이용 기간을 그대로 이어받는다.
+        boolean monthly = currentMapping.isMonthlySubscription();
+        newMapping.copyUsagePeriodFrom(currentMapping);
+        newMapping.setTransferredFromMappingId(currentMapping.getId());
+        newMapping.setTotalSessions(!monthly && request.getTotalSessions() != null ? 
                 request.getTotalSessions() : currentMapping.getRemainingSessions());
-        newMapping.setRemainingSessions(request.getRemainingSessions() != null ? 
+        newMapping.setRemainingSessions(!monthly && request.getRemainingSessions() != null ? 
                 request.getRemainingSessions() : currentMapping.getRemainingSessions());
         newMapping.setUsedSessions(0); // 새 매칭이므로 사용된 회기수는 0
         newMapping.setPackageName(request.getPackageName() != null ? 
@@ -10477,9 +10673,15 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         newMapping.setPaymentMethod(currentMapping.getPaymentMethod());
         newMapping.setPaymentReference(currentMapping.getPaymentReference());
         newMapping.setAssignedAt(LocalDateTime.now());
-        newMapping.setNotes(String.format("상담사 변경으로 생성된 매칭. 기존 매칭 ID: %d", currentMapping.getId()));
+        newMapping.setNotes(String.format(
+                AdminServiceUserFacingMessages.NOTES_CONSULTANT_TRANSFER_FMT, currentMapping.getId()));
         newMapping.setSpecialConsiderations(request.getSpecialConsiderations());
-        
+
+        if (monthly) {
+            requireNoMonthlyOverlapForTransfer(
+                    tenantId, newConsultant, currentMapping.getClient(), currentMapping);
+        }
+
         ConsultantClientMapping savedMapping = mappingRepository.save(newMapping);
         
         log.info("상담사 변경 완료: 새 매칭 ID={}", 
@@ -11963,7 +12165,9 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
                 // ⚠️ 표준화 2025-12-05: 하드코딩된 상태값을 공통코드에서 동적 조회하세요. CommonCodeService 사용
                 .findByTenantIdAndStatus(tenantId, ConsultantClientMapping.MappingStatus.ACTIVE);
             
+            // 월 정액은 기간별로 여러 개가 정상이므로 중복으로 보지 않는다.
             Map<String, List<ConsultantClientMapping>> groupedMappings = allMappings.stream()
+                .filter(mapping -> !mapping.isMonthlySubscription())
                 .collect(Collectors.groupingBy(mapping -> 
                     mapping.getConsultant().getId() + "-" + mapping.getClient().getId()));
             
@@ -12040,7 +12244,9 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
                 // ⚠️ 표준화 2025-12-05: 하드코딩된 상태값을 공통코드에서 동적 조회하세요. CommonCodeService 사용
                 .findByTenantIdAndStatus(tenantId, ConsultantClientMapping.MappingStatus.ACTIVE);
             
+            // 월 정액은 기간별로 여러 개가 정상이므로 중복으로 보지 않는다.
             Map<String, List<ConsultantClientMapping>> groupedMappings = allMappings.stream()
+                .filter(mapping -> !mapping.isMonthlySubscription())
                 .collect(Collectors.groupingBy(mapping -> 
                     mapping.getConsultant().getId() + "-" + mapping.getClient().getId()));
             
@@ -12857,6 +13063,16 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
     }
 
     /**
+     * 기존 ACTIVE 에 회기를 합산할 추가 패키지 행인지. 월 정액은 notes 와 무관하게 항상 따로 활성화한다.
+     *
+     * @param mapping 매핑
+     * @return 추가 패키지 행이면 true
+     */
+    private boolean isAdditionalPackageMapping(ConsultantClientMapping mapping) {
+        return !mapping.isMonthlySubscription() && isAdditionalPackageMappingNotes(mapping.getNotes());
+    }
+
+    /**
      * notes에 한 줄을 append한다.
      *
      * @param existing 기존 notes (nullable)
@@ -12942,6 +13158,10 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
                 || !additionalClientId.equals(targetClientId)) {
             throw new IllegalStateException(
                     AdminServiceUserFacingMessages.MSG_ADDITIONAL_MAPPING_TARGET_PAIR_MISMATCH);
+        }
+
+        if (additionalMapping.isMonthlySubscription() || targetActive.isMonthlySubscription()) {
+            throw new IllegalStateException(MonthlySubscriptionMessages.MSG_MERGE_NOT_ALLOWED);
         }
 
         int sessionsToAdd = additionalMapping.getTotalSessions() != null

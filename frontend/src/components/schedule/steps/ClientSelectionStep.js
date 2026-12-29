@@ -38,7 +38,8 @@ import './ClientSelectionStep.css';
 const ClientSelectionStep = ({ 
     onClientSelect, 
     selectedClient,
-    selectedConsultant 
+    selectedConsultant,
+    selectedDate
 }) => {
     const [clients, setClients] = useState([]);
     const [loading, setLoading] = useState(false);
@@ -300,6 +301,7 @@ const ClientSelectionStep = ({
                     <ClientSelector
                         clients={clients}
                         selectedConsultant={selectedConsultant}
+                        selectedDate={selectedDate}
                         onClientSelect={handleClientSelect}
                         selectedClient={selectedClient}
                         hideFooterCount

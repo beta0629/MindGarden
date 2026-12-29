@@ -7,11 +7,15 @@ import UnifiedModal from '../../common/modals/UnifiedModal';
 import MGButton from '../../common/MGButton';
 import SafeText from '../../common/SafeText';
 import { buildErpMgButtonClassName, ERP_MG_BUTTON_LOADING_TEXT } from '../../erp/common/erpMgButtonProps';
+import { MONTHLY_SUBSCRIPTION_UI } from '../../../constants/monthlySubscription';
+import { useMonthlyRefundPreview } from '../../../hooks/useMonthlyRefundPreview';
+import { buildMonthlyRefundConfirmMessage, isMonthlySubscription } from '../../../utils/monthlySubscription';
+import { toErrorMessage } from '../../../utils/safeDisplay';
 import { useTranslation } from 'react-i18next';
 
 /**
  * 부분 환불 모달 컴포넌트
- * 지정된 회기수만 환불 처리
+ * 회기권은 지정된 회기수만, 월 정액은 서버가 계산한 금액으로 남은 회기 전체를 환불 처리
  */
 const PartialRefundModal = ({ mapping, isOpen, onClose, onSuccess }) => {
   const { t } = useTranslation();
@@ -19,6 +23,10 @@ const PartialRefundModal = ({ mapping, isOpen, onClose, onSuccess }) => {
   const [refundSessions, setRefundSessions] = useState(1);
   const [reason, setReason] = useState('');
   const [loading, setLoading] = useState(false);
+  const isMonthly = isMonthlySubscription(mapping);
+  const { preview: monthlyRefund, error: monthlyRefundError } = useMonthlyRefundPreview(
+    isOpen && isMonthly ? mapping.id : null
+  );
 
   // 최근 추가된 패키지 정보 추정
   const getLastAddedPackageInfo = () => {
@@ -58,8 +66,23 @@ const PartialRefundModal = ({ mapping, isOpen, onClose, onSuccess }) => {
   const lastAddedPackage = getLastAddedPackageInfo();
   
   // 환불 금액 계산 (최근 추가 패키지 기준)
-  const refundAmount = lastAddedPackage.sessions > 0 ? 
+  const passRefundAmount = lastAddedPackage.sessions > 0 ? 
     Math.round((lastAddedPackage.price * refundSessions) / lastAddedPackage.sessions) : 0;
+  const refundAmount = isMonthly ? monthlyRefund?.refundAmount : passRefundAmount;
+  const sessionsToRefund = isMonthly ? monthlyRefund?.refundSessions : refundSessions;
+
+  const buildPassConfirmMessage = () => t('admin:mapping.refund.confirmMessage',
+    {
+      clientName: mapping.clientName,
+      sessions: refundSessions,
+      packageName: lastAddedPackage.packageName,
+      packageSessions: lastAddedPackage.sessions,
+      amount: refundAmount.toLocaleString(),
+      perSession: Math.round(lastAddedPackage.price / lastAddedPackage.sessions).toLocaleString(),
+      remainingAfter: mapping.remainingSessions - refundSessions,
+      reason: reason.trim()
+    }
+  );
 
   const handleSubmit = async(e) => {
     e.preventDefault();
@@ -76,7 +99,7 @@ const PartialRefundModal = ({ mapping, isOpen, onClose, onSuccess }) => {
 
     const maxRefundSessions = Math.min(mapping.remainingSessions, lastAddedPackage.sessions);
 
-    if (refundSessions <= 0 || refundSessions > maxRefundSessions) {
+    if (!isMonthly && (refundSessions <= 0 || refundSessions > maxRefundSessions)) {
       showNotification(
         t('admin:mapping.refund.msgRefundSessionsRange', { max: maxRefundSessions }),
         'warning'
@@ -84,18 +107,13 @@ const PartialRefundModal = ({ mapping, isOpen, onClose, onSuccess }) => {
       return;
     }
 
-    const confirmMessage = t('admin:mapping.refund.confirmMessage',
-      {
-        clientName: mapping.clientName,
-        sessions: refundSessions,
-        packageName: lastAddedPackage.packageName,
-        packageSessions: lastAddedPackage.sessions,
-        amount: refundAmount.toLocaleString(),
-        perSession: Math.round(lastAddedPackage.price / lastAddedPackage.sessions).toLocaleString(),
-        remainingAfter: mapping.remainingSessions - refundSessions,
-        reason: reason.trim()
-      }
-    );
+    if (isMonthly && !monthlyRefund) {
+      return;
+    }
+
+    const confirmMessage = isMonthly
+      ? buildMonthlyRefundConfirmMessage(mapping, monthlyRefund, reason.trim())
+      : buildPassConfirmMessage();
 
     const confirmed = await confirm({ message: confirmMessage, variant: 'danger' });
     if (!confirmed) {
@@ -107,13 +125,13 @@ const PartialRefundModal = ({ mapping, isOpen, onClose, onSuccess }) => {
 
       // 표준화 2025-12-08: /api/v1/admin 경로로 통일
       const response = await apiPost(`/api/v1/admin/mappings/${mapping.id}/partial-refund`, {
-        refundSessions: refundSessions,
+        refundSessions: sessionsToRefund,
         reason: reason.trim()
       });
 
       if (response.success) {
         showNotification(
-          t('admin:mapping.refund.msgRefundSuccess', { sessions: refundSessions }),
+          t('admin:mapping.refund.msgRefundSuccess', { sessions: sessionsToRefund }),
           'success'
         );
         onSuccess?.();
@@ -125,9 +143,9 @@ const PartialRefundModal = ({ mapping, isOpen, onClose, onSuccess }) => {
             mappingId: mapping.id,
             clientName: mapping.clientName,
             consultantName: mapping.consultantName,
-            refundSessions: refundSessions,
+            refundSessions: sessionsToRefund,
             refundAmount: refundAmount,
-            remainingSessions: mapping.remainingSessions - refundSessions,
+            remainingSessions: mapping.remainingSessions - sessionsToRefund,
             reason: reason.trim()
           }
         }));
@@ -137,7 +155,8 @@ const PartialRefundModal = ({ mapping, isOpen, onClose, onSuccess }) => {
 
     } catch (error) {
       console.error('부분 환불 처리 실패:', error);
-      showNotification(t('admin:mapping.refund.msgRefundError'), 'error');
+      const fallbackMessage = t('admin:mapping.refund.msgRefundError');
+      showNotification(isMonthly ? toErrorMessage(error, fallbackMessage) : fallbackMessage, 'error');
     } finally {
       setLoading(false);
     }
@@ -177,6 +196,8 @@ const PartialRefundModal = ({ mapping, isOpen, onClose, onSuccess }) => {
   };
 
   const withdrawalCheck = checkWithdrawalPeriod();
+  // 월 정액은 결제 후 15일 제한 없이 이용 기간 안이면 환불할 수 있다.
+  const isSpecialRefund = !isMonthly && !withdrawalCheck.isValid;
 
   return (
     <>
@@ -206,22 +227,24 @@ const PartialRefundModal = ({ mapping, isOpen, onClose, onSuccess }) => {
           <MGButton
             type="submit"
             form="partial-refund-form"
-            variant={!withdrawalCheck.isValid ? 'danger' : 'primary'}
+            variant={isSpecialRefund ? 'danger' : 'primary'}
             size="medium"
             className={buildErpMgButtonClassName({
-              variant: !withdrawalCheck.isValid ? 'danger' : 'primary',
+              variant: isSpecialRefund ? 'danger' : 'primary',
               size: 'md',
               loading
             })}
-            disabled={loading || !reason.trim() || reason.trim().length < 5}
+            disabled={loading || !reason.trim() || reason.trim().length < 5 || (isMonthly && !monthlyRefund)}
             loading={loading}
             loadingText={ERP_MG_BUTTON_LOADING_TEXT}
-            title={!withdrawalCheck.isValid ? t('admin:mapping.refund.tooltipExpired') : ''}
+            title={isSpecialRefund ? t('admin:mapping.refund.tooltipExpired') : ''}
             preventDoubleClick={false}
           >
-            {!withdrawalCheck.isValid
+            {isSpecialRefund
               ? t('admin:mapping.refund.actionSpecialRefund', { sessions: refundSessions })
-              : t('admin:mapping.refund.actionRefund', { sessions: refundSessions })}
+              : t('admin:mapping.refund.actionRefund', {
+                sessions: sessionsToRefund ?? mapping.remainingSessions
+              })}
           </MGButton>
         </>
       }
@@ -244,78 +267,97 @@ const PartialRefundModal = ({ mapping, isOpen, onClose, onSuccess }) => {
             </div>
           </div>
 
-          {/* 최근 추가 패키지 정보 */}
-          <div className="mg-v2-ad-b0kla__card mg-v2-refund-target-box">
-            <h4 className="mg-v2-refund-target-title">
-              <Package size={20} className="mg-v2-section-title-icon" />
-              {t('admin:mapping.refund.lastPackageTitle')}
-            </h4>
-            <div className="mg-v2-refund-package-grid">
-              <div><strong>{t('admin:mapping.refund.packageName')}</strong> <SafeText>{lastAddedPackage.packageName}</SafeText></div>
-              <div><strong>{t('admin:mapping.refund.packageSessions')}</strong> {lastAddedPackage.sessions}{t('admin:mapping.page.modal.sessionUnit')}</div>
-              <div><strong>{t('admin:mapping.refund.packagePrice')}</strong> {t('admin:mapping.refund.refundAmount', { amount: (lastAddedPackage.price ?? 0).toLocaleString() })}</div>
-              <div><strong>{t('admin:mapping.refund.perSessionPrice')}</strong> {t('admin:mapping.refund.refundAmount', { amount: lastAddedPackage.sessions > 0 ? Math.round(lastAddedPackage.price / lastAddedPackage.sessions).toLocaleString() : 0 })}</div>
-            </div>
-            <div className="mg-v2-refund-target-warning">
-              {t('admin:mapping.refund.warningRecent')}
-            </div>
-          </div>
-
-          {/* 청약 철회 기간 확인 */}
-          <div className={`mg-v2-ad-b0kla__card mg-v2-withdrawal-period-box mg-v2-withdrawal-period-box--${withdrawalCheck.isValid ? 'valid' : 'invalid'}`}>
-            <h4 className={`mg-v2-withdrawal-period-title mg-v2-withdrawal-period-title--${withdrawalCheck.isValid ? 'valid' : 'invalid'}`}>
-              <Clock size={20} className="mg-v2-section-title-icon" />
-              {t('admin:mapping.refund.withdrawalPeriodTitle')}
-            </h4>
-            <div className={`mg-v2-withdrawal-period-message mg-v2-withdrawal-period-message--${withdrawalCheck.isValid ? 'valid' : 'invalid'}`}>
-              <SafeText>{withdrawalCheck.message}</SafeText>
-            </div>
-            {mapping.paymentDate && (
-              <div className={`mg-v2-withdrawal-period-date mg-v2-withdrawal-period-date--${withdrawalCheck.isValid ? 'valid' : 'invalid'}`}>
-                {t('admin:mapping.refund.paymentDateLabel', { date: new Date(mapping.paymentDate).toLocaleDateString('ko-KR') })}
+          {isMonthly ? (
+            <div className="mg-v2-refund-preview" aria-live="polite" data-testid="monthly-refund-preview">
+              <div className="mg-v2-refund-preview-title">
+                <DollarSign size={20} className="mg-v2-icon-inline" />
+                {MONTHLY_SUBSCRIPTION_UI.REFUND_TITLE}
               </div>
-            )}
-            {!withdrawalCheck.isValid && (
-              <div className="mg-v2-withdrawal-period-warning">
-                <AlertTriangle size={16} className="mg-v2-icon-inline" />
-                {t('admin:mapping.refund.warningOver15Days')}
+              {monthlyRefund ? (
+                <div className="mg-v2-refund-preview-amount">
+                  {t('admin:mapping.refund.refundAmount', { amount: refundAmount.toLocaleString() })}
+                </div>
+              ) : (
+                <SafeText>{monthlyRefundError || MONTHLY_SUBSCRIPTION_UI.REFUND_LOADING}</SafeText>
+              )}
+              <small className="mg-v2-refund-preview-detail">{MONTHLY_SUBSCRIPTION_UI.REFUND_HINT}</small>
+            </div>
+          ) : (
+            <>
+              {/* 최근 추가 패키지 정보 */}
+              <div className="mg-v2-ad-b0kla__card mg-v2-refund-target-box">
+                <h4 className="mg-v2-refund-target-title">
+                  <Package size={20} className="mg-v2-section-title-icon" />
+                  {t('admin:mapping.refund.lastPackageTitle')}
+                </h4>
+                <div className="mg-v2-refund-package-grid">
+                  <div><strong>{t('admin:mapping.refund.packageName')}</strong> <SafeText>{lastAddedPackage.packageName}</SafeText></div>
+                  <div><strong>{t('admin:mapping.refund.packageSessions')}</strong> {lastAddedPackage.sessions}{t('admin:mapping.page.modal.sessionUnit')}</div>
+                  <div><strong>{t('admin:mapping.refund.packagePrice')}</strong> {t('admin:mapping.refund.refundAmount', { amount: (lastAddedPackage.price ?? 0).toLocaleString() })}</div>
+                  <div><strong>{t('admin:mapping.refund.perSessionPrice')}</strong> {t('admin:mapping.refund.refundAmount', { amount: lastAddedPackage.sessions > 0 ? Math.round(lastAddedPackage.price / lastAddedPackage.sessions).toLocaleString() : 0 })}</div>
+                </div>
+                <div className="mg-v2-refund-target-warning">
+                  {t('admin:mapping.refund.warningRecent')}
+                </div>
               </div>
-            )}
-          </div>
 
-          {/* 환불 회기수 입력 */}
-          <div className="mg-v2-form-group">
-            <label className="mg-v2-form-label">
-              <CreditCard size={16} className="mg-v2-form-label-icon" />
-              {t('admin:mapping.refund.refundSessionsLabel')}
-            </label>
-            <input
-              type="number"
-              min="1"
-              max={Math.min(mapping.remainingSessions, lastAddedPackage.sessions)}
-              value={refundSessions}
-              onChange={(e) => setRefundSessions(parseInt(e.target.value) || 1)}
-              disabled={loading}
-              className="mg-v2-form-input"
-            />
-            <small className="mg-v2-form-help">
-              {t('admin:mapping.refund.refundSessionsHelp', { max: Math.min(mapping.remainingSessions, lastAddedPackage.sessions) })}
-            </small>
-          </div>
+              {/* 청약 철회 기간 확인 */}
+              <div className={`mg-v2-ad-b0kla__card mg-v2-withdrawal-period-box mg-v2-withdrawal-period-box--${withdrawalCheck.isValid ? 'valid' : 'invalid'}`}>
+                <h4 className={`mg-v2-withdrawal-period-title mg-v2-withdrawal-period-title--${withdrawalCheck.isValid ? 'valid' : 'invalid'}`}>
+                  <Clock size={20} className="mg-v2-section-title-icon" />
+                  {t('admin:mapping.refund.withdrawalPeriodTitle')}
+                </h4>
+                <div className={`mg-v2-withdrawal-period-message mg-v2-withdrawal-period-message--${withdrawalCheck.isValid ? 'valid' : 'invalid'}`}>
+                  <SafeText>{withdrawalCheck.message}</SafeText>
+                </div>
+                {mapping.paymentDate && (
+                  <div className={`mg-v2-withdrawal-period-date mg-v2-withdrawal-period-date--${withdrawalCheck.isValid ? 'valid' : 'invalid'}`}>
+                    {t('admin:mapping.refund.paymentDateLabel', { date: new Date(mapping.paymentDate).toLocaleDateString('ko-KR') })}
+                  </div>
+                )}
+                {!withdrawalCheck.isValid && (
+                  <div className="mg-v2-withdrawal-period-warning">
+                    <AlertTriangle size={16} className="mg-v2-icon-inline" />
+                    {t('admin:mapping.refund.warningOver15Days')}
+                  </div>
+                )}
+              </div>
 
-          {/* 환불 금액 미리보기 */}
-          <div className="mg-v2-refund-preview">
-            <div className="mg-v2-refund-preview-title">
-              <DollarSign size={20} className="mg-v2-icon-inline" />
-              {t('admin:mapping.refund.expectedRefundLabel')}
-            </div>
-            <div className="mg-v2-refund-preview-amount">
-              {t('admin:mapping.refund.refundAmount', { amount: refundAmount.toLocaleString() })}
-            </div>
-            <small className="mg-v2-refund-preview-detail">
-              {t('admin:mapping.refund.refundAfter', { count: mapping.remainingSessions - refundSessions })}
-            </small>
-          </div>
+              {/* 환불 회기수 입력 */}
+              <div className="mg-v2-form-group">
+                <label className="mg-v2-form-label">
+                  <CreditCard size={16} className="mg-v2-form-label-icon" />
+                  {t('admin:mapping.refund.refundSessionsLabel')}
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  max={Math.min(mapping.remainingSessions, lastAddedPackage.sessions)}
+                  value={refundSessions}
+                  onChange={(e) => setRefundSessions(parseInt(e.target.value) || 1)}
+                  disabled={loading}
+                  className="mg-v2-form-input"
+                />
+                <small className="mg-v2-form-help">
+                  {t('admin:mapping.refund.refundSessionsHelp', { max: Math.min(mapping.remainingSessions, lastAddedPackage.sessions) })}
+                </small>
+              </div>
+
+              {/* 환불 금액 미리보기 */}
+              <div className="mg-v2-refund-preview">
+                <div className="mg-v2-refund-preview-title">
+                  <DollarSign size={20} className="mg-v2-icon-inline" />
+                  {t('admin:mapping.refund.expectedRefundLabel')}
+                </div>
+                <div className="mg-v2-refund-preview-amount">
+                  {t('admin:mapping.refund.refundAmount', { amount: refundAmount.toLocaleString() })}
+                </div>
+                <small className="mg-v2-refund-preview-detail">
+                  {t('admin:mapping.refund.refundAfter', { count: mapping.remainingSessions - refundSessions })}
+                </small>
+              </div>
+            </>
+          )}
 
           {/* 환불 사유 입력 */}
           <div className="mg-v2-refund-reason-section">

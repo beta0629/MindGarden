@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import com.coresolution.consultation.constant.ConsultationType;
+import com.coresolution.consultation.constant.ScheduleCancellationCategory;
 import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.dto.CumulativeConsultantCountsResponse;
 import com.coresolution.consultation.dto.CumulativeMissingConsultationLogsResponse;
@@ -151,9 +152,41 @@ public interface ScheduleService {
     Schedule bookSchedule(Long scheduleId, Long consultationId, Long clientId);
     
     /**
-     * 스케줄 취소
+     * 스케줄 취소 (취소 구분 미기록)
      */
     Schedule cancelSchedule(Long scheduleId, String reason);
+
+    /**
+     * 스케줄 취소
+     *
+     * @param scheduleId           일정 ID
+     * @param reason               취소 사유 (일정 설명에 저장)
+     * @param cancellationCategory 취소 구분. null 이면 미기록으로 남긴다
+     * @return 취소된 일정
+     */
+    Schedule cancelSchedule(Long scheduleId, String reason, ScheduleCancellationCategory cancellationCategory);
+
+    /**
+     * 일정을 해당 날짜에 예약하거나 옮겨도 되는지 월 정액 규칙(이용 기간 안, 한 주 한 번, 센터 사정 취소 보충)으로
+     * 확인하고, 보충 예약이면 일정에 보충 대상을 기록한다. 회기권·상담 외 일정은 확인하지 않는다. 날짜를 바꾸기
+     * 전에 호출한다.
+     *
+     * @param schedule   일정 (저장 전이면 ID 없음)
+     * @param targetDate 예약하거나 옮길 날짜
+     * @throws IllegalStateException 이용 기간 밖이거나 그 주에 쓸 수 있는 예약 권리가 없는 경우
+     */
+    void requireMonthlySubscriptionBookable(Schedule schedule, LocalDate targetDate);
+
+    /**
+     * 이미 있는 일정에 월 정액 회기를 쓰기 전에 매핑에 묶는다. 예약 때와 같은 규칙을 적용하며, 맞지 않으면 일정을
+     * 바꾸지 않고 사유를 돌려준다. 트랜잭션 안에서 호출한다.
+     *
+     * @param tenantId 테넌트 ID
+     * @param mapping  회기를 쓸 매핑 (회기권이면 아무것도 하지 않음)
+     * @param schedule 일정
+     * @return 쓸 수 없는 사유 (사용자 안내 문구). 쓸 수 있거나 회기권이면 null
+     */
+    String linkToMonthlySubscription(String tenantId, ConsultantClientMapping mapping, Schedule schedule);
     
     /**
      * 예약 확정 (관리자·사무원 또는 담당 상담사). 호출자 역할은 확정 메모 접두사에 반영된다.

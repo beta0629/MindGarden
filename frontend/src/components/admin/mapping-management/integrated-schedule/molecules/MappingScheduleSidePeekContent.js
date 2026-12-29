@@ -17,6 +17,8 @@ import { useTranslation } from 'react-i18next';
 import { toDisplayString, toErrorMessage } from '../../../../../utils/safeDisplay';
 import { getMappingStatusKoreanNameSync } from '../../../../../utils/codeHelper';
 import { parseCombinedPackageName } from '../../../../../utils/packagePricing';
+import { formatUsagePeriod, isMonthlySubscription } from '../../../../../utils/monthlySubscription';
+import { MONTHLY_SUBSCRIPTION_UI } from '../../../../../constants/monthlySubscription';
 import ActionButton from '../../../../common/ActionButton';
 import CustomSelect from '../../../../common/CustomSelect';
 import SafeText from '../../../../common/SafeText';
@@ -448,10 +450,12 @@ const MappingScheduleSidePeekContent = ({
             </div>
           </dd>
         </div>
-        <PackageSessionAllocationFact
-          mappingId={mapping.id}
-          refreshKey={`${mapping.remainingSessions ?? ''}:${allocationRefreshKey}`}
-        />
+        {mapping.expiredSessions == null ? (
+          <PackageSessionAllocationFact
+            mappingId={mapping.id}
+            refreshKey={`${mapping.remainingSessions ?? ''}:${allocationRefreshKey}`}
+          />
+        ) : null}
         <div className="integrated-schedule-side-peek-stub__fact">
           <dt>{t('admin:integratedSchedule.sidePeek.statusLabel')}</dt>
           <dd data-testid="side-peek-status-fact">
@@ -478,6 +482,22 @@ const MappingScheduleSidePeekContent = ({
           <dt>{sessionsFactLabel}</dt>
           <dd data-testid="side-peek-sessions-fact"><SafeText>{remainingSessions}</SafeText></dd>
         </div>
+        {mapping.expiredSessions > 0 ? (
+          <div className="integrated-schedule-side-peek-stub__fact">
+            <dt>{MONTHLY_SUBSCRIPTION_UI.EXPIRED_LABEL}</dt>
+            <dd data-testid="side-peek-expired-sessions">
+              <SafeText>{`${mapping.expiredSessions}${MONTHLY_SUBSCRIPTION_UI.EXPIRED_SUFFIX}`}</SafeText>
+            </dd>
+          </div>
+        ) : null}
+        {isMonthlySubscription(mapping) ? (
+          <div className="integrated-schedule-side-peek-stub__fact">
+            <dt>{MONTHLY_SUBSCRIPTION_UI.PERIOD_LABEL}</dt>
+            <dd data-testid="side-peek-usage-period">
+              <SafeText>{formatUsagePeriod(mapping) || '—'}</SafeText>
+            </dd>
+          </div>
+        ) : null}
         <div className="integrated-schedule-side-peek-stub__fact">
           <dt>{t('admin:integratedSchedule.sidePeek.firstConsultationDateLabel')}</dt>
           <dd data-testid="side-peek-first-consultation-date">

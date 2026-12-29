@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import com.coresolution.consultation.constant.MonthlySubscriptionMessages;
 import com.coresolution.consultation.constant.ScheduleStatus;
 import com.coresolution.consultation.entity.ConsultantClientMapping;
 import com.coresolution.consultation.entity.SessionExtensionRequest;
@@ -52,6 +53,9 @@ public class SessionSyncServiceImpl extends BaseTenantAwareService implements Se
         log.info("🔄 회기 추가 후 동기화 시작: requestId={}, mappingId={}, sessions={}", 
                 extensionRequest.getId(), extensionRequest.getMapping().getId(), 
                 extensionRequest.getAdditionalSessions());
+        if (extensionRequest.getMapping().isMonthlySubscription()) {
+            throw new IllegalStateException(MonthlySubscriptionMessages.MSG_MERGE_NOT_ALLOWED);
+        }
         
         try {
             ConsultantClientMapping mapping = extensionRequest.getMapping();
@@ -199,6 +203,11 @@ public class SessionSyncServiceImpl extends BaseTenantAwareService implements Se
             
             for (ConsultantClientMapping mapping : allMappings) {
                 try {
+                    if (mapping.isExpirySettled()) {
+                        // 소멸이 끝난 월 정액은 자동 보정하면 소멸분이 사용·잔여로 되살아나므로 검증만 한다.
+                        validateSessionCounts(mapping);
+                        continue;
+                    }
                     boolean changed = reconcileMappingSessionsFromSchedules(tenantId, mapping);
                     if (mapping.getTotalSessions() != (mapping.getUsedSessions() + mapping.getRemainingSessions())) {
                         log.warn("⚠️ 회기 수 합계 불일치: mappingId={}, total={}, used={}, remaining={}",
@@ -232,10 +241,12 @@ public class SessionSyncServiceImpl extends BaseTenantAwareService implements Se
     /**
      * 점유 중 상담 일정 수와 used_sessions 정합. 불일치 시 used/remaining 재계산.
      *
+     * <p>소멸 처리가 끝난 월 정액은 이용이 끝난 기록이므로 바꾸지 않는다.</p>
+     *
      * @return 매핑 필드가 변경되었으면 true
      */
     boolean reconcileMappingSessionsFromSchedules(String tenantId, ConsultantClientMapping mapping) {
-        if (mapping == null || mapping.getId() == null) {
+        if (mapping == null || mapping.getId() == null || mapping.isExpirySettled()) {
             return false;
         }
         Long consultantId = mapping.getConsultant() != null ? mapping.getConsultant().getId() : null;
@@ -339,7 +350,7 @@ public class SessionSyncServiceImpl extends BaseTenantAwareService implements Se
         log.info("🔍 회기 사용 후 검증: mappingId={}, total={}, used={}, remaining={}",
                 mapping.getId(), total, used, remaining);
 
-        MappingSessionCountInvariant.assertInvariant(mapping.getId(), total, used, remaining);
+        MappingSessionCountInvariant.assertInvariant(mapping);
 
         if (total == 1 && used == 1 && remaining == 0) {
             log.info("✅ 단회기 패키지 정상 완료: mappingId={}", mapping.getId());

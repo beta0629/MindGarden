@@ -44,6 +44,16 @@ public final class MonthlySubscriptionMessages {
     public static final String MSG_CANCELLATION_CATEGORY_INVALID =
             "취소 구분을 확인할 수 없습니다. 센터 사정, 내담자 사정, 기타 중에서 다시 선택해 주세요.";
 
+    public static final String MSG_REFUND_PERIOD_ENDED =
+            "이용 기간이 끝난 월 정액 패키지는 환불할 수 없습니다.";
+    /** 인자: 남은 회기 수. */
+    public static final String MSG_REFUND_ALL_REMAINING_ONLY_FMT =
+            "월 정액 패키지는 남은 회기(%d회)를 한 번에 환불해야 합니다. 환불 회기를 다시 입력해 주세요.";
+    /** 인자: 예정된 예약 수. */
+    public static final String MSG_REFUND_OPEN_BOOKING_EXISTS_FMT =
+            "아직 끝나지 않은 예약이 %d건 있어 환불 금액을 정할 수 없습니다. "
+                    + "예약을 취소하거나 완료 처리한 뒤 다시 환불해 주세요.";
+
     public static final String MSG_EXPIRE_NOT_MONTHLY = "월 정액 패키지만 남은 회기를 소멸 처리할 수 있습니다.";
 
     public static final String MSG_SINGLE_PRICE_NOT_FOUND =

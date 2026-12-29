@@ -29,6 +29,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import com.coresolution.consultation.service.MonthlySubscriptionRefundCalculator;
 import com.coresolution.consultation.util.MonthlySubscriptionPlan;
 import com.coresolution.core.util.StatusCodeHelper;
 import com.coresolution.consultation.constant.ClientEngagementTypeConstants;
@@ -247,6 +248,10 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
      */
     @Autowired(required = false)
     private ClientEventWriteSupport clientEventWriteSupport;
+
+    /** 월 정액 환불액 계산. 생성자 DI 호환 유지용 필드 주입. */
+    @Autowired
+    private MonthlySubscriptionRefundCalculator monthlySubscriptionRefundCalculator;
 
     private final UserRepository userRepository;
     private final ConsultantRepository consultantRepository;
@@ -8349,16 +8354,24 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         final boolean additionalPackageUnused = isAdditionalPackageMapping(mapping)
                 && usedSessions == 0
                 && alreadyPartialRefunded <= 0;
+        final boolean monthly = mapping.isMonthlySubscription() && !preDepositVoid
+                && !PaymentConstants.isZeroCharge(mapping.getPackagePrice(), mapping.getPaymentAmount());
+        if (monthly) {
+            monthlySubscriptionRefundCalculator.requireRefundable(tenantId, mapping);
+        }
         // 미사용 전액 무효(remaining==total, 입금 전, 미사용 추가 패키지): INCOME 취소 + EXPENSE 환불 스킵
         // 부분 환불(0<remaining<total): 원본 INCOME 유지 + EXPENSE 환불 경로
         // remaining==0 이고 추가 패키지가 아님: 이미 소진된 수입은 유지(정상 종료)
         // 기존 부분환불 EXPENSE 가 있으면 INCOME 취소 시 부분환불분이 이중 차감되므로 EXPENSE 경로로 처리한다.
         final boolean unusedFullVoid = preDepositVoid
                 || additionalPackageUnused
-                || (totalSessions > 0 && refundedSessions == totalSessions && alreadyPartialRefunded <= 0);
+                || (totalSessions > 0 && refundedSessions == totalSessions && alreadyPartialRefunded <= 0
+                        // 상담사를 바꾼 월 정액은 새 매핑이 미사용이어도 이전 상담사에게 쓴 회기가 있을 수 있다.
+                        && (!monthly || monthlySubscriptionRefundCalculator
+                                .usedSessionsIncludingTransfers(tenantId, mapping) == 0));
         // 부분 사용 종료: 병합 B 회기를 쓰지 않았으면 B 수입 취소 + 환불액에 B 가격 포함.
         // A 몫은 B 회기를 뺀 A 회기로 계산하고, 전표(EXPENSE)는 A 몫만 남긴다(B 는 INCOME 취소로 이미 빠짐).
-        ConsultationDepositIncomeLedger.MergedAddonRefund addonRefund = unusedFullVoid
+        ConsultationDepositIncomeLedger.MergedAddonRefund addonRefund = unusedFullVoid || monthly
                 ? ConsultationDepositIncomeLedger.MergedAddonRefund.none()
                 : resolveMergedAddonRefund(tenantId, mapping);
         long ledgerRefundAmount;
@@ -8367,6 +8380,10 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
             ledgerRefundAmount = calculateTargetOnlyRefundableAmount(
                     mapping, addonRefund, refundedSessions, alreadyPartialRefunded);
             refundAmount = ledgerRefundAmount + addonRefund.addonIncomeAmount();
+        } else if (monthly) {
+            ledgerRefundAmount = monthlySubscriptionRefundCalculator.calculate(
+                    tenantId, mapping, alreadyPartialRefunded);
+            refundAmount = ledgerRefundAmount;
         } else {
             ledgerRefundAmount = calculateRefundableAmount(mapping.getPackagePrice(), totalSessions,
                     resolveRefundBasisOriginalTotalSessions(mapping, addonRefund), refundedSessions,
@@ -8959,7 +8976,16 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
                     refundSessions, mapping.getRemainingSessions()));
         }
         
-        if (mapping.getPaymentDate() != null) {
+        final boolean monthly = mapping.isMonthlySubscription();
+        if (monthly) {
+            // 환불액이 사용 회기로만 정해지므로 일부 회기만 환불하면 남은 회기를 무료로 쓰게 된다.
+            if (refundSessions != mapping.getRemainingSessions()) {
+                throw new IllegalArgumentException(String.format(
+                        MonthlySubscriptionMessages.MSG_REFUND_ALL_REMAINING_ONLY_FMT,
+                        mapping.getRemainingSessions()));
+            }
+            monthlySubscriptionRefundCalculator.requireRefundable(tenantId, mapping);
+        } else if (mapping.getPaymentDate() != null) {
             LocalDateTime paymentDate = mapping.getPaymentDate();
             LocalDateTime now = LocalDateTime.now();
             long daysSincePayment = java.time.Duration.between(paymentDate, now).toDays();
@@ -8986,7 +9012,7 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         long refundAmount = 0;
         String calculationMethod = "";
         long alreadyPartialRefunded = sumActivePartialRefundAmount(tenantId, id);
-        if (mapping.getPackagePrice() != null && mapping.getPackagePrice() > 0
+        if (!monthly && mapping.getPackagePrice() != null && mapping.getPackagePrice() > 0
                 && alreadyPartialRefunded >= mapping.getPackagePrice()) {
             throw new RuntimeException(String.format(AdminServiceUserFacingMessages.MSG_REFUND_AMOUNT_EXHAUSTED_FMT,
                     mapping.getPackagePrice(), alreadyPartialRefunded));
@@ -8994,7 +9020,9 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         
         // 병합 B 회기가 전부 남아 있고 이번 환불이 B 회기를 모두 덮으면 B 수입 취소 + 환불액에 B 가격 포함.
         // 덮지 못하면(환불 회기 < B 회기) B 를 쪼갤 수 없으므로 현행 계산을 유지한다.
-        ConsultationDepositIncomeLedger.MergedAddonRefund resolvedAddon = resolveMergedAddonRefund(tenantId, mapping);
+        ConsultationDepositIncomeLedger.MergedAddonRefund resolvedAddon = monthly
+                ? ConsultationDepositIncomeLedger.MergedAddonRefund.none()
+                : resolveMergedAddonRefund(tenantId, mapping);
         ConsultationDepositIncomeLedger.MergedAddonRefund addonRefund =
                 resolvedAddon.reversible() && refundSessions >= resolvedAddon.addonSessions()
                         ? resolvedAddon
@@ -9011,6 +9039,9 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
             log.info("💰 병합 추가 패키지 미사용 환불: addonIds={}, addon회기={}, addon금액={}, A몫={}",
                     addonRefund.addonMappingIds(), addonRefund.addonSessions(),
                     addonRefund.addonIncomeAmount(), ledgerRefundAmount);
+        } else if (monthly) {
+            refundAmount = monthlySubscriptionRefundCalculator.calculate(tenantId, mapping, alreadyPartialRefunded);
+            calculationMethod = "월 정액 사용분 차감";
         } else if (lastAddedSessions > 0 && lastAddedPrice > 0 && refundSessions <= lastAddedSessions) {
             refundAmount = (lastAddedPrice * refundSessions) / lastAddedSessions;
             calculationMethod = "최근 추가 패키지 기준";
@@ -9028,7 +9059,7 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
             throw new RuntimeException(AdminServiceUserFacingMessages.MSG_REFUND_AMOUNT_CALCULATION_IMPOSSIBLE);
         }
         if (!addonRefund.reversible()) {
-            if (mapping.getPackagePrice() != null && mapping.getPackagePrice() > 0) {
+            if (!monthly && mapping.getPackagePrice() != null && mapping.getPackagePrice() > 0) {
                 // 누적 환불(기환불 + 이번 환불)은 결제액을 넘지 않는다 — 계산 방식과 무관한 최종 상한
                 refundAmount = Math.min(refundAmount, mapping.getPackagePrice() - alreadyPartialRefunded);
             }
@@ -9041,24 +9072,28 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         // 부분환불: ERP 페이로드 전송 + 부분 환불 전표(단일 write + 멱등)를 매칭 변경과 같은 트랜잭션에서 기록한다.
         // 전표를 기록하지 못하면 회기 차감까지 롤백(fail-closed). 전액 CONSULTATION_REFUND FT 는 생성하지 않음.
         // 병합 B 를 되돌리면 B INCOME 을 같은 트랜잭션에서 취소하고 EXPENSE 는 A 몫만 남긴다.
-        try {
-            if (!sendRefundPayloadToErp(mapping, refundSessions, refundAmount, reason, false)) {
-                throw new IllegalStateException("ERP 부분 환불 페이로드 전송 실패");
+        if (monthly && refundAmount <= 0L) {
+            log.info("환불할 금액 없음 — 환불 전표 생략: MappingID={}, usedSessions={}", id, mapping.getUsedSessions());
+        } else {
+            try {
+                if (!sendRefundPayloadToErp(mapping, refundSessions, refundAmount, reason, false)) {
+                    throw new IllegalStateException("ERP 부분 환불 페이로드 전송 실패");
+                }
+                int addonCancelled = ConsultationDepositIncomeLedger.cancelMergedAddonIncome(
+                        financialTransactionService, addonRefund);
+                if (addonCancelled > 0) {
+                    log.info("🛑 부분 환불 — 병합 추가 패키지 INCOME 취소: MappingID={}, addonIds={}, CANCELLED={}건",
+                            id, addonRefund.addonMappingIds(), addonCancelled);
+                }
+                createPartialConsultationRefundTransaction(mapping, refundSessions, ledgerRefundAmount, reason);
+            } catch (RuntimeException e) {
+                log.error("❌ 부분 환불 전표 기록 실패(매칭 변경 롤백): MappingID={}, cause={}",
+                        id, e.getClass().getSimpleName(), e);
+                throw RefundLedgerNotRecordedException.of(id, e);
             }
-            int addonCancelled = ConsultationDepositIncomeLedger.cancelMergedAddonIncome(
-                    financialTransactionService, addonRefund);
-            if (addonCancelled > 0) {
-                log.info("🛑 부분 환불 — 병합 추가 패키지 INCOME 취소: MappingID={}, addonIds={}, CANCELLED={}건",
-                        id, addonRefund.addonMappingIds(), addonCancelled);
-            }
-            createPartialConsultationRefundTransaction(mapping, refundSessions, ledgerRefundAmount, reason);
-        } catch (RuntimeException e) {
-            log.error("❌ 부분 환불 전표 기록 실패(매칭 변경 롤백): MappingID={}, cause={}",
-                    id, e.getClass().getSimpleName(), e);
-            throw RefundLedgerNotRecordedException.of(id, e);
+            log.info("💚 부분 환불 거래 자동 생성 완료: MappingID={}, RefundSessions={}, RefundAmount={}",
+                    id, refundSessions, refundAmount);
         }
-        log.info("💚 부분 환불 거래 자동 생성 완료: MappingID={}, RefundSessions={}, RefundAmount={}",
-                id, refundSessions, refundAmount);
         
         mapping.setRemainingSessions(mapping.getRemainingSessions() - refundSessions);
         mapping.setTotalSessions(mapping.getTotalSessions() - refundSessions);
@@ -10560,7 +10595,8 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         newMapping.setPaymentMethod(currentMapping.getPaymentMethod());
         newMapping.setPaymentReference(currentMapping.getPaymentReference());
         newMapping.setAssignedAt(LocalDateTime.now());
-        newMapping.setNotes(String.format("상담사 변경으로 생성된 매칭. 기존 매칭 ID: %d", currentMapping.getId()));
+        newMapping.setNotes(String.format(
+                AdminServiceUserFacingMessages.NOTES_CONSULTANT_TRANSFER_FMT, currentMapping.getId()));
         newMapping.setSpecialConsiderations(request.getSpecialConsiderations());
         
         ConsultantClientMapping savedMapping = mappingRepository.save(newMapping);

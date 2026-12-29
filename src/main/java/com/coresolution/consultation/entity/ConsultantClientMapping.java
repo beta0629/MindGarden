@@ -307,10 +307,10 @@ public class ConsultantClientMapping extends BaseEntity {
     }
 
      /**
-     * 회기 복원 (예약 취소 시 1회 복원)
+     * 회기 복원 (예약 취소 시 1회 복원). 소멸 처리가 끝난 월 정액은 되살리지 않는다.
      */
     public void restoreSession() {
-        if (this.usedSessions == null || this.usedSessions <= 0) {
+        if (isExpirySettled() || this.usedSessions == null || this.usedSessions <= 0) {
             return;
         }
         this.usedSessions--;
@@ -449,6 +449,16 @@ public class ConsultantClientMapping extends BaseEntity {
     @JsonIgnore
     public boolean isMonthlySubscription() {
         return this.usageType == ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION;
+    }
+
+    /**
+     * 기간 만료 소멸 처리가 끝난 월 정액인지. 소멸할 회기가 없었던 경우(0회)도 포함한다.
+     *
+     * @return 소멸 처리가 끝났으면 true
+     */
+    @JsonIgnore
+    public boolean isExpirySettled() {
+        return isMonthlySubscription() && this.expiredSessions != null;
     }
 
     /**

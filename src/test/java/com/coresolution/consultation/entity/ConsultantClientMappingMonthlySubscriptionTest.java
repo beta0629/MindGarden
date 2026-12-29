@@ -81,6 +81,21 @@ class ConsultantClientMappingMonthlySubscriptionTest {
     }
 
     @Test
+    @DisplayName("소멸 처리가 끝나면 회기 복원이 아무것도 바꾸지 않고, 그 전에는 복원된다")
+    void restoreSessionDoesNotReviveExpired() {
+        ConsultantClientMapping mapping = monthlyMapping(5, 3, 2);
+        mapping.restoreSession();
+        assertThat(mapping.getRemainingSessions()).isEqualTo(3);
+        mapping.expireRemainingSessionsWithoutRefund();
+
+        mapping.restoreSession();
+
+        assertThat(mapping.getUsedSessions()).isEqualTo(2);
+        assertThat(mapping.getRemainingSessions()).isZero();
+        assertThat(mapping.getExpiredSessions()).isEqualTo(3);
+    }
+
+    @Test
     @DisplayName("회기권은 소멸 처리할 수 없고 회기 수도 바뀌지 않는다")
     void sessionPassCannotExpire() {
         ConsultantClientMapping mapping = monthlyMapping(10, 3, 7);

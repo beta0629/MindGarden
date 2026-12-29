@@ -14,6 +14,9 @@ public final class MonthlySubscriptionConstants {
      */
     public static final String TERMINATION_REASON_PERIOD_EXPIRED = "MONTHLY_PERIOD_EXPIRED";
 
+    /** 이용 기간 만료 배치가 종료한 매핑의 {@code terminated_by}. */
+    public static final String TERMINATED_BY_EXPIRY_BATCH = "SYSTEM_MONTHLY_EXPIRY";
+
     public static final int MIN_ANCHOR_DAY = 1;
     public static final int MAX_ANCHOR_DAY = 31;
 

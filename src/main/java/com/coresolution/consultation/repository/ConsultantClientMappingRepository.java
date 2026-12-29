@@ -1,9 +1,11 @@
 package com.coresolution.consultation.repository;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import com.coresolution.consultation.constant.ConsultationPackageUsageType;
 import com.coresolution.consultation.constant.MappingStatusConstants;
 import com.coresolution.consultation.entity.ConsultantClientMapping;
 import com.coresolution.consultation.entity.User;
@@ -58,6 +60,24 @@ public interface ConsultantClientMappingRepository extends BaseRepository<Consul
     @Query("SELECT m FROM ConsultantClientMapping m WHERE m.tenantId = :tenantId AND m.id = :id")
     Optional<ConsultantClientMapping> findByTenantIdAndIdForUpdate(@Param("tenantId") String tenantId,
             @Param("id") Long id);
+
+    /**
+     * 이용 기간이 끝난 월 정액 매핑 ID (기간 만료 배치 대상).
+     *
+     * @param tenantId  테넌트 ID (필수)
+     * @param usageType 이용 방식 (월 정액)
+     * @param statuses  대상 상태
+     * @param today     기준일. 종료일이 이 날짜보다 빠른 매핑만 조회한다
+     * @return 매핑 ID (종료일이 빠른 순)
+     */
+    @Query("SELECT m.id FROM ConsultantClientMapping m WHERE m.tenantId = :tenantId AND m.isDeleted = false "
+            + "AND m.usageType = :usageType AND m.usagePeriodEnd < :today AND m.status IN :statuses "
+            + "ORDER BY m.usagePeriodEnd ASC, m.id ASC")
+    List<Long> findIdsWithEndedUsagePeriod(
+            @Param("tenantId") String tenantId,
+            @Param("usageType") ConsultationPackageUsageType usageType,
+            @Param("statuses") Collection<ConsultantClientMapping.MappingStatus> statuses,
+            @Param("today") LocalDate today);
 
     List<ConsultantClientMapping> findByTenantIdAndConsultantAndClientAndStatusIn(String tenantId, User consultant,
             User client, Collection<ConsultantClientMapping.MappingStatus> statuses);

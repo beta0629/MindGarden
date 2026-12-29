@@ -1730,6 +1730,32 @@ public interface ScheduleRepository extends BaseRepository<Schedule, Long> {
             @Param("to") LocalDate to);
 
     /**
+     * 날짜 구간(양 끝 포함) 안의 매핑 상담 일정 수. mapping_id 가 없는 같은 상담사·내담자 일정도 센다.
+     *
+     * @param tenantId     테넌트 ID (필수)
+     * @param mappingId    매핑 ID
+     * @param consultantId 상담사 ID
+     * @param clientId     내담자 ID
+     * @param statuses     상태 목록
+     * @param from         시작일
+     * @param to           종료일
+     * @return 일정 수
+     */
+    @Query("SELECT COUNT(s) FROM Schedule s WHERE s.tenantId = :tenantId AND s.isDeleted = false "
+            + "AND (s.scheduleType = 'CONSULTATION' OR s.scheduleType IS NULL) "
+            + "AND s.status IN :statuses AND s.date BETWEEN :from AND :to "
+            + "AND (s.mappingId = :mappingId "
+            + "     OR (s.mappingId IS NULL AND s.consultantId = :consultantId AND s.clientId = :clientId))")
+    long countConsultationSchedulesForMappingBetween(
+            @Param("tenantId") String tenantId,
+            @Param("mappingId") Long mappingId,
+            @Param("consultantId") Long consultantId,
+            @Param("clientId") Long clientId,
+            @Param("statuses") Collection<ScheduleStatus> statuses,
+            @Param("from") LocalDate from,
+            @Param("to") LocalDate to);
+
+    /**
      * 매핑 ID + 상태별 활성(미삭제) 일정 수.
      *
      * <p>회기 라이프사이클 알림(SESSION_ENDING_SOON / SESSION_RENEW_PROMPT)의 실측 잔여

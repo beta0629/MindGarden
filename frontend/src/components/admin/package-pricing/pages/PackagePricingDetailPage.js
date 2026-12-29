@@ -207,17 +207,17 @@ function PackagePricingDetailPage({ isNew: isNewProp }) {
       ? publicVisibleOverride !== false
       : form.publicVisible !== false;
     const price = Number.isNaN(priceNum) ? 0 : priceNum;
-    return buildExtraDataString(
-      isMonthly || Number.isNaN(sessionsNum) ? 0 : sessionsNum,
+    return buildExtraDataString({
+      sessions: isMonthly || Number.isNaN(sessionsNum) ? 0 : sessionsNum,
       price,
-      form.remark.trim(),
-      isMonthly ? [] : form.items,
-      isMonthly ? 0 : form.discountRate,
-      isMonthly ? price : form.originalPrice,
+      remark: form.remark.trim(),
+      items: isMonthly ? [] : form.items,
+      discountRate: isMonthly ? 0 : form.discountRate,
+      originalPrice: isMonthly ? price : form.originalPrice,
       publicVisible,
-      form.category,
-      form.usageType
-    );
+      category: form.category,
+      usageType: form.usageType
+    });
   }, [form, isMonthly]);
 
   const handleIsActiveChange = async(next) => {

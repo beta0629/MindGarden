@@ -110,7 +110,7 @@ describe('packagePricing', () => {
 
   describe('buildExtraDataString', () => {
     it('지정한 키 순서대로 JSON 문자열을 생성한다 (publicVisible 기본 true, category 생략)', () => {
-      const str = buildExtraDataString(20, 200000, '기본');
+      const str = buildExtraDataString({ sessions: 20, price: 200000, remark: '기본' });
       expect(JSON.parse(str)).toEqual({
         [EXTRA_DATA_KEYS.SESSIONS]: 20,
         [EXTRA_DATA_KEYS.PRICE]: 200000,
@@ -124,7 +124,7 @@ describe('packagePricing', () => {
     });
 
     it('remark 가 falsy 면 빈 문자열로 직렬화된다', () => {
-      expect(JSON.parse(buildExtraDataString(1, 30000, null))).toEqual({
+      expect(JSON.parse(buildExtraDataString({ sessions: 1, price: 30000, remark: null }))).toEqual({
         sessions: 1,
         price: 30000,
         remark: '',
@@ -136,64 +136,73 @@ describe('packagePricing', () => {
     });
 
     it('publicVisible false 를 직렬화한다', () => {
-      const str = buildExtraDataString(5, 100000, '내부', [], 0, null, false);
+      const str = buildExtraDataString({
+        sessions: 5, price: 100000, remark: '내부', publicVisible: false
+      });
       expect(JSON.parse(str).publicVisible).toBe(false);
     });
 
     it('category 를 정규화해 직렬화하고 parse → build roundtrip 으로 보존한다', () => {
-      const original = buildExtraDataString(
-        10,
-        200000,
-        '메모',
-        [{ value: 'A' }],
-        10,
-        220000,
-        false,
-        'assessment'
-      );
+      const original = buildExtraDataString({
+        sessions: 10,
+        price: 200000,
+        remark: '메모',
+        items: [{ value: 'A' }],
+        discountRate: 10,
+        originalPrice: 220000,
+        publicVisible: false,
+        category: 'assessment'
+      });
       expect(JSON.parse(original).category).toBe(EXTRA_DATA_CATEGORY.ASSESSMENT);
       const parsed = parseExtraData(original);
-      const rebuilt = buildExtraDataString(
-        parsed.sessions,
-        parsed.price,
-        parsed.remark,
-        parsed.items,
-        parsed.discountRate,
-        parsed.originalPrice,
-        parsed.publicVisible,
-        parsed.category
-      );
+      const rebuilt = buildExtraDataString({
+        sessions: parsed.sessions,
+        price: parsed.price,
+        remark: parsed.remark,
+        items: parsed.items,
+        discountRate: parsed.discountRate,
+        originalPrice: parsed.originalPrice,
+        publicVisible: parsed.publicVisible,
+        category: parsed.category
+      });
       expect(JSON.parse(rebuilt)).toEqual(JSON.parse(original));
     });
 
     it('parse → build roundtrip 으로 publicVisible 을 보존한다', () => {
-      const original = buildExtraDataString(10, 200000, '메모', [{ value: 'A' }], 10, 220000, false);
+      const original = buildExtraDataString({
+        sessions: 10,
+        price: 200000,
+        remark: '메모',
+        items: [{ value: 'A' }],
+        discountRate: 10,
+        originalPrice: 220000,
+        publicVisible: false
+      });
       const parsed = parseExtraData(original);
-      const rebuilt = buildExtraDataString(
-        parsed.sessions,
-        parsed.price,
-        parsed.remark,
-        parsed.items,
-        parsed.discountRate,
-        parsed.originalPrice,
-        parsed.publicVisible
-      );
+      const rebuilt = buildExtraDataString({
+        sessions: parsed.sessions,
+        price: parsed.price,
+        remark: parsed.remark,
+        items: parsed.items,
+        discountRate: parsed.discountRate,
+        originalPrice: parsed.originalPrice,
+        publicVisible: parsed.publicVisible
+      });
       expect(JSON.parse(rebuilt)).toEqual(JSON.parse(original));
     });
   });
 
   describe('withPublicVisible', () => {
     it('기존 sessions/price/remark/items/category 를 유지한 채 publicVisible 만 갱신한다', () => {
-      const base = buildExtraDataString(
-        10,
-        300000,
-        '인기',
-        [{ value: 'X' }],
-        5,
-        320000,
-        true,
-        EXTRA_DATA_CATEGORY.ASSESSMENT
-      );
+      const base = buildExtraDataString({
+        sessions: 10,
+        price: 300000,
+        remark: '인기',
+        items: [{ value: 'X' }],
+        discountRate: 5,
+        originalPrice: 320000,
+        category: EXTRA_DATA_CATEGORY.ASSESSMENT
+      });
       const next = withPublicVisible(base, false);
       const parsed = JSON.parse(next);
       expect(parsed.sessions).toBe(10);
@@ -223,17 +232,17 @@ describe('packagePricing', () => {
 
     it('parse → build, 공개 여부 토글을 거쳐도 월 정액이 유지된다', () => {
       const parsed = parseExtraData(monthly);
-      const rebuilt = buildExtraDataString(
-        parsed.sessions,
-        parsed.price,
-        parsed.remark,
-        parsed.items,
-        parsed.discountRate,
-        parsed.originalPrice,
-        true,
-        parsed.category,
-        parsed.usageType
-      );
+      const rebuilt = buildExtraDataString({
+        sessions: parsed.sessions,
+        price: parsed.price,
+        remark: parsed.remark,
+        items: parsed.items,
+        discountRate: parsed.discountRate,
+        originalPrice: parsed.originalPrice,
+        publicVisible: true,
+        category: parsed.category,
+        usageType: parsed.usageType
+      });
       expect(resolvePackageUsageType(rebuilt)).toBe(EXTRA_DATA_USAGE_TYPE.MONTHLY_SUBSCRIPTION);
       const toggled = withPublicVisible(withPublicVisible(rebuilt, false), true);
       expect(resolvePackageUsageType(toggled)).toBe(EXTRA_DATA_USAGE_TYPE.MONTHLY_SUBSCRIPTION);

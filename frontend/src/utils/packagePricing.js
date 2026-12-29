@@ -151,28 +151,30 @@ export function resolvePackageUsageType(extraData) {
 
 /**
  * extraData JSON 문자열을 생성
- * @param {number|string|null} sessions
- * @param {number|string|null} price
- * @param {string|null} remark
- * @param {array} [items]
- * @param {number} [discountRate]
- * @param {number|null} [originalPrice]
- * @param {boolean} [publicVisible=true]
- * @param {string|null} [category=null] ASSESSMENT|CONSULTATION. 없으면 키 생략
- * @param {string|null} [usageType=null] 이용 방식. 없으면 키 생략(회기권)
+ * @param {{
+ *   sessions: number|string|null,
+ *   price: number|string|null,
+ *   remark?: string|null,
+ *   items?: array,
+ *   discountRate?: number,
+ *   originalPrice?: number|null,
+ *   publicVisible?: boolean,
+ *   category?: string|null,
+ *   usageType?: string|null
+ * }} options
  * @returns {string}
  */
-export function buildExtraDataString(
+export function buildExtraDataString({
   sessions,
   price,
-  remark,
+  remark = '',
   items = [],
   discountRate = 0,
   originalPrice = null,
   publicVisible = true,
   category = null,
   usageType = null
-) {
+}) {
   const payload = {
     [EXTRA_DATA_KEYS.SESSIONS]: sessions,
     [EXTRA_DATA_KEYS.PRICE]: price,
@@ -201,17 +203,17 @@ export function buildExtraDataString(
  */
 export function withPublicVisible(extraData, publicVisible) {
   const parsed = parseExtraData(extraData);
-  return buildExtraDataString(
-    parsed.sessions,
-    parsed.price,
-    parsed.remark,
-    parsed.items,
-    parsed.discountRate,
-    parsed.originalPrice,
+  return buildExtraDataString({
+    sessions: parsed.sessions,
+    price: parsed.price,
+    remark: parsed.remark,
+    items: parsed.items,
+    discountRate: parsed.discountRate,
+    originalPrice: parsed.originalPrice,
     publicVisible,
-    parsed.category,
-    parsed.usageType
-  );
+    category: parsed.category,
+    usageType: parsed.usageType
+  });
 }
 
 /**

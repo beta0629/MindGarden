@@ -497,17 +497,17 @@ function AdminShopProductEditorPage({ isNew }) {
     const pricing = isMonthly
       ? { originalPrice: validation.price, discountRate: 0 }
       : resolveCompositionPricingForSave(form, prevExtra, validation.price);
-    const extraData = buildExtraDataString(
-      validation.sessions,
-      validation.price,
-      form.remark.trim(),
-      [],
-      pricing.discountRate,
-      pricing.originalPrice,
-      form.homePublic,
-      form.catalogCategory,
-      form.usageType
-    );
+    const extraData = buildExtraDataString({
+      sessions: validation.sessions,
+      price: validation.price,
+      remark: form.remark.trim(),
+      items: [],
+      discountRate: pricing.discountRate,
+      originalPrice: pricing.originalPrice,
+      publicVisible: form.homePublic,
+      category: form.catalogCategory,
+      usageType: form.usageType
+    });
     const name = form.name.trim();
     setSaving(true);
     try {

@@ -1,6 +1,7 @@
 package com.coresolution.consultation.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doReturn;
@@ -15,7 +16,9 @@ import java.util.UUID;
 
 import com.coresolution.consultation.constant.ConsultationPackageUsageType;
 import com.coresolution.consultation.constant.MonthlySubscriptionConstants;
+import com.coresolution.consultation.constant.MonthlySubscriptionMessages;
 import com.coresolution.consultation.constant.ScheduleCancellationCategory;
+import com.coresolution.consultation.constant.ScheduleServiceUserFacingMessages;
 import com.coresolution.consultation.constant.ScheduleStatus;
 import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.entity.ConsultantClientMapping;
@@ -153,6 +156,59 @@ class MonthlySubscriptionExpiryIntegrationTest {
     }
 
     @Test
+    @DisplayName("회기를 모두 쓴 매핑의 지난 예약을 기간이 끝난 뒤 취소하면, 돌아온 회기를 소멸 기록하고 다시 예약하지 못한다")
+    void exhaustedMappingExpiresSessionReturnedAfterPeriod() {
+        ConsultantClientMapping mapping = saveExhausted(today.minusDays(1));
+        Schedule unfinished = saveSchedule(mapping, today.minusDays(2), ScheduleStatus.BOOKED, TOTAL_SESSIONS);
+        assertThat(expiryService.expireForTenant(tenantId, today)).isEqualTo(new ExpiryResult(0, 0, 1, 0));
+
+        scheduleService.cancelSchedule(unfinished.getId(), "뒤늦은 취소", ScheduleCancellationCategory.CENTER);
+        assertThat(reload(mapping).getRemainingSessions()).isEqualTo(1);
+        assertCannotBook(mapping, MonthlySubscriptionMessages.MSG_DATE_OUT_OF_PERIOD);
+
+        assertThat(expiryService.expireForTenant(tenantId, today)).isEqualTo(new ExpiryResult(1, 1, 0, 0));
+        assertExpired(reload(mapping), TOTAL_SESSIONS - 1, 1);
+        assertCannotBook(mapping, ScheduleServiceUserFacingMessages.MSG_NO_VALID_MAPPING);
+    }
+
+    @Test
+    @DisplayName("회기를 모두 쓴 매핑도 기간이 끝나면 소멸 0회로 종료하고, 그 뒤 취소해도 회기가 되살아나지 않는다")
+    void exhaustedMappingIsSettledSoLateCancelCannotRevive() {
+        ConsultantClientMapping mapping = saveExhausted(today.minusDays(1));
+        Schedule completed = saveSchedule(mapping, today.minusDays(2), ScheduleStatus.COMPLETED, TOTAL_SESSIONS);
+
+        assertThat(expiryService.expireForTenant(tenantId, today)).isEqualTo(new ExpiryResult(1, 0, 0, 0));
+        assertExpired(reload(mapping), TOTAL_SESSIONS, 0);
+        scheduleService.cancelSchedule(completed.getId(), "뒤늦은 취소", ScheduleCancellationCategory.CENTER);
+
+        assertExpired(reload(mapping), TOTAL_SESSIONS, 0);
+        assertThat(expiryService.expireForTenant(tenantId, today)).isEqualTo(ExpiryResult.EMPTY);
+    }
+
+    @Test
+    @DisplayName("상담사를 바꾸기 전 매핑에 끝나지 않은 상담이 있으면 소멸을 미루고, 취소하면 돌아온 회기까지 소멸한다")
+    void unfinishedConsultationBeforeTransferPostponesExpiry() {
+        ConsultantClientMapping before = saveMonthly(tenantId, 1, today.minusDays(1));
+        before.setStatus(MappingStatus.TERMINATED);
+        mappingRepository.saveAndFlush(before);
+        ConsultantClientMapping current = saveMonthly(tenantId, 0, today.minusDays(1));
+        current.setClient(before.getClient());
+        current.setTotalSessions(TOTAL_SESSIONS - 1);
+        current.setRemainingSessions(TOTAL_SESSIONS - 1);
+        current.setTransferredFromMappingId(before.getId());
+        mappingRepository.saveAndFlush(current);
+        Schedule unfinished = saveSchedule(before, today.minusDays(2), ScheduleStatus.CONFIRMED, 1);
+
+        assertThat(expiryService.expireForTenant(tenantId, today)).isEqualTo(new ExpiryResult(0, 0, 1, 0));
+
+        scheduleService.cancelSchedule(unfinished.getId(), "불참", ScheduleCancellationCategory.CLIENT);
+        assertThat(expiryService.expireForTenant(tenantId, today))
+                .isEqualTo(new ExpiryResult(1, TOTAL_SESSIONS, 0, 0));
+        assertExpired(reload(current), 0, TOTAL_SESSIONS);
+        assertThat(reload(before).getUsedSessions()).isZero();
+    }
+
+    @Test
     @DisplayName("소멸한 뒤 회기 보정과 일정 취소를 해도 회기가 되살아나지 않는다")
     void expiredSessionsAreNotRevived() {
         ConsultantClientMapping mapping = saveMonthly(tenantId, 3, today.minusDays(1));
@@ -188,6 +244,20 @@ class MonthlySubscriptionExpiryIntegrationTest {
                 .getExpiredSessions()).isEqualTo(2);
         assertThat(reload(broken).getStatus()).isEqualTo(MappingStatus.ACTIVE);
         assertThat(TenantContextHolder.getTenantId()).isEqualTo(tenantId);
+    }
+
+    private void assertCannotBook(ConsultantClientMapping mapping, String message) {
+        assertThatThrownBy(() -> scheduleService.createConsultantSchedule(
+                mapping.getConsultant().getId(), mapping.getClient().getId(), today.plusDays(1),
+                LocalTime.of(10, 0), LocalTime.of(10, 50), "월 정액", "", "INDIVIDUAL", null, false))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage(message);
+    }
+
+    private ConsultantClientMapping saveExhausted(LocalDate periodEnd) {
+        ConsultantClientMapping mapping = saveMonthly(tenantId, TOTAL_SESSIONS, periodEnd);
+        mapping.setStatus(MappingStatus.SESSIONS_EXHAUSTED);
+        return mappingRepository.saveAndFlush(mapping);
     }
 
     private void assertExpired(ConsultantClientMapping mapping, int used, int expired) {

@@ -14,6 +14,7 @@ import com.coresolution.consultation.repository.ConsultantClientMappingRepositor
 import com.coresolution.consultation.repository.ScheduleRepository;
 import com.coresolution.consultation.service.MonthlySubscriptionExpiryService;
 import com.coresolution.consultation.service.support.ClientEventWriteSupport;
+import com.coresolution.consultation.service.support.MonthlySubscriptionTransferFamily;
 import com.coresolution.core.context.TenantContextHolder;
 import com.coresolution.core.service.TenantService;
 import lombok.extern.slf4j.Slf4j;
@@ -36,9 +37,13 @@ import org.springframework.util.StringUtils;
 @Service
 public class MonthlySubscriptionExpiryServiceImpl implements MonthlySubscriptionExpiryService {
 
-    /** 회기를 쓸 수 있거나 잠시 멈춘 상태. 결제·승인 대기와 이미 종료·소진된 매핑은 제외한다. */
-    private static final Set<MappingStatus> EXPIRABLE_STATUSES =
-            Set.of(MappingStatus.ACTIVE, MappingStatus.INACTIVE, MappingStatus.SUSPENDED);
+    /**
+     * 회기를 쓸 수 있거나 잠시 멈췄거나 모두 쓴 상태. 결제·승인 대기와 이미 종료된 매핑은 제외한다.
+     *
+     * <p>모두 쓴 매핑도 지난 상담이 뒤늦게 취소되면 회기가 돌아오므로, 기간이 끝나면 함께 종료해 되살아나지 않게 한다.</p>
+     */
+    private static final Set<MappingStatus> EXPIRABLE_STATUSES = Set.of(
+            MappingStatus.ACTIVE, MappingStatus.INACTIVE, MappingStatus.SUSPENDED, MappingStatus.SESSIONS_EXHAUSTED);
 
     private final ConsultantClientMappingRepository mappingRepository;
     private final ScheduleRepository scheduleRepository;
@@ -117,8 +122,9 @@ public class MonthlySubscriptionExpiryServiceImpl implements MonthlySubscription
                 || !mapping.getUsagePeriodEnd().isBefore(today)) {
             return ExpiryResult.EMPTY;
         }
-        long unfinished = scheduleRepository.countConsultationSchedulesForMappingBetween(
-                tenantId, mappingId, mapping.getConsultant().getId(), mapping.getClient().getId(),
+        long unfinished = scheduleRepository.countConsultationSchedulesForMappingsBetween(
+                tenantId, MonthlySubscriptionTransferFamily.idsOf(mappingRepository, tenantId, mapping),
+                mapping.getConsultant().getId(), mapping.getClient().getId(),
                 ScheduleStatus.occupyingStatusesForProvisionalMapping(),
                 mapping.getUsagePeriodStart(), mapping.getUsagePeriodEnd());
         if (unfinished > 0) {

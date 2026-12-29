@@ -35,12 +35,32 @@ class ConsultationPackageExtraDataTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"{broken", "{\"usageType\":\"WEEKLY\"}"})
-    @DisplayName("깨진 JSON·모르는 이용 방식은 추측하지 않고 오류로 알린다")
+    @ValueSource(strings = {"{\"usageType\":\"MONTHLY_SUBSCRIPTION\"", "{\"usageType\":\"WEEKLY\"}"})
+    @DisplayName("깨진 월 정액 JSON·모르는 이용 방식은 추측하지 않고 오류로 알린다")
     void invalidValueIsRejected(String extraData) {
         assertThatThrownBy(() -> ConsultationPackageExtraData.usageTypeOf(extraData))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage(MonthlySubscriptionMessages.MSG_USAGE_TYPE_INVALID);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{broken", "10회기", "sessions=10,price=700000", "[]", "\"텍스트\"", "null"})
+    @DisplayName("JSON 객체가 아닌 예전 값은 회기권으로 보고, 저장도 새 값대로 한다")
+    void legacyTextIsSessionPass(String stored) {
+        assertThat(ConsultationPackageExtraData.usageTypeOf(stored))
+                .isEqualTo(ConsultationPackageUsageType.SESSION_PASS);
+        assertThat(ConsultationPackageExtraData.preserveUsageType(GROUP, stored, "{\"price\":1}"))
+                .isEqualTo("{\"price\":1}");
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "  "})
+    @DisplayName("패키지의 extraData 를 비워 보내면 저장된 값을 그대로 두고, 다른 코드 그룹은 비운다")
+    void blankIncomingKeepsStored(String incoming) {
+        assertThat(ConsultationPackageExtraData.preserveUsageType(GROUP, MONTHLY, incoming)).isEqualTo(MONTHLY);
+        assertThat(ConsultationPackageExtraData.preserveUsageType("PAYMENT_METHOD", MONTHLY, incoming))
+                .isEqualTo(incoming);
     }
 
     @Test
@@ -67,7 +87,6 @@ class ConsultationPackageExtraDataTest {
         assertThat(ConsultationPackageExtraData.preserveUsageType("PAYMENT_METHOD", MONTHLY, "{}")).isEqualTo("{}");
         assertThat(ConsultationPackageExtraData.preserveUsageType(GROUP, "{}", "{ }")).isEqualTo("{ }");
         assertThat(ConsultationPackageExtraData.preserveUsageType(GROUP, null, "{}")).isEqualTo("{}");
-        assertThat(ConsultationPackageExtraData.preserveUsageType(GROUP, MONTHLY, null)).isNull();
         assertThat(ConsultationPackageExtraData.preserveUsageType(GROUP, MONTHLY, "{broken")).isEqualTo("{broken");
     }
 }

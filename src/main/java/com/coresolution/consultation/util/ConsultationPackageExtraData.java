@@ -25,9 +25,12 @@ public final class ConsultationPackageExtraData {
     /**
      * extraData 의 이용 방식. extraData 나 값이 없으면 회기권이다.
      *
+     * <p>JSON 이 아닌 예전 값도 회기권으로 본다. 다만 월 정액 표시가 남아 있으면 회기권으로 잘못 처리하지 않도록
+     * 오류로 알린다.</p>
+     *
      * @param extraData 공통코드 extraData JSON (null 허용)
      * @return 이용 방식
-     * @throws IllegalArgumentException JSON 이 깨졌거나 정의되지 않은 이용 방식인 경우
+     * @throws IllegalArgumentException 정의되지 않은 이용 방식이거나, 월 정액으로 보이는데 JSON 이 깨진 경우
      */
     public static ConsultationPackageUsageType usageTypeOf(String extraData) {
         if (!StringUtils.hasText(extraData)) {
@@ -37,7 +40,10 @@ public final class ConsultationPackageExtraData {
             JsonNode value = MAPPER.readTree(extraData).path(ConsultationPackageCodeConstants.EXTRA_USAGE_TYPE);
             return ConsultationPackageUsageType.fromExtraValue(value.asText(null));
         } catch (JsonProcessingException e) {
-            throw new IllegalArgumentException(MonthlySubscriptionMessages.MSG_USAGE_TYPE_INVALID, e);
+            if (extraData.contains(ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION.name())) {
+                throw new IllegalArgumentException(MonthlySubscriptionMessages.MSG_USAGE_TYPE_INVALID, e);
+            }
+            return ConsultationPackageUsageType.SESSION_PASS;
         }
     }
 
@@ -45,7 +51,8 @@ public final class ConsultationPackageExtraData {
      * 저장할 extraData 에 이용 방식 키가 빠졌으면 저장돼 있던 값을 옮긴다.
      *
      * <p>이용 방식을 모르는 화면이 가격·공개 여부만 고쳐 저장해도 월 정액이 회기권으로 바뀌지 않게 한다.
-     * 키를 명시해 보내면 그 값을 따른다. 패키지가 아닌 코드 그룹과 JSON 객체가 아닌 값은 그대로 돌려준다.</p>
+     * 키를 명시해 보내면 그 값을 따른다. 패키지의 extraData 를 비워 보내면 저장돼 있던 값을 그대로 둔다. 패키지가
+     * 아닌 코드 그룹과 JSON 객체가 아닌 값은 그대로 돌려준다.</p>
      *
      * @param codeGroup 공통코드 그룹
      * @param stored    저장돼 있던 extraData
@@ -53,9 +60,11 @@ public final class ConsultationPackageExtraData {
      * @return 저장할 extraData
      */
     public static String preserveUsageType(String codeGroup, String stored, String incoming) {
-        if (!ConsultationPackageCodeConstants.CODE_GROUP.equals(codeGroup)
-                || !StringUtils.hasText(stored) || !StringUtils.hasText(incoming)) {
+        if (!ConsultationPackageCodeConstants.CODE_GROUP.equals(codeGroup) || !StringUtils.hasText(stored)) {
             return incoming;
+        }
+        if (!StringUtils.hasText(incoming)) {
+            return stored;
         }
         try {
             JsonNode storedValue = MAPPER.readTree(stored).get(ConsultationPackageCodeConstants.EXTRA_USAGE_TYPE);

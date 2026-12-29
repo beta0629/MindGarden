@@ -405,4 +405,29 @@ class SessionDeductionRecoveryBatchTest {
         verify(scheduleService, never()).useSessionForSpecificMapping(
                 anyString(), anyLong(), anyLong(), anyLong(), any(Schedule.class));
     }
+
+    @Test
+    @DisplayName("월 정액 규칙에 맞지 않으면 예외 없이 알림만 남기고 차감하지 않는다")
+    void monthlyRuleBlocked_savesAlertWithoutDeduction() {
+        Schedule schedule = buildSchedule(701L, TENANT_A, ScheduleStatus.BOOKED);
+        ConsultantClientMapping monthly = buildMapping(
+                MAPPING_ID, TENANT_A, MappingStatus.ACTIVE, PaymentStatus.APPROVED, 4, 3, 1);
+        monthly.setUsageType(ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION);
+        monthly.setUsagePeriodStart(schedule.getDate());
+        monthly.setUsagePeriodEnd(schedule.getDate().plusDays(27));
+        when(scheduleRepository.findRecoveryCandidates(anyCollection(), any(Pageable.class)))
+                .thenReturn(List.of(schedule));
+        when(mappingRepository.findActiveListByConsultantAndClient(TENANT_A, CONSULTANT_ID, CLIENT_ID))
+                .thenReturn(List.of(monthly));
+        when(scheduleService.linkToMonthlySubscription(TENANT_A, monthly, schedule)).thenReturn("같은 주 예약");
+
+        RecoveryResult result = batch.runRecovery();
+
+        assertThat(result.alerted()).isEqualTo(1);
+        ArgumentCaptor<SessionRecoveryAlert> captor = ArgumentCaptor.forClass(SessionRecoveryAlert.class);
+        verify(alertRepository).save(captor.capture());
+        assertThat(captor.getValue().getReason()).isEqualTo(SessionRecoveryAlert.REASON_MONTHLY_RULE_BLOCKED);
+        verify(scheduleService, never()).useSessionForSpecificMapping(
+                anyString(), anyLong(), anyLong(), anyLong(), any(Schedule.class));
+    }
 }

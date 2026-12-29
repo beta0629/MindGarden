@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
+import com.coresolution.consultation.constant.ConsultationPackageUsageType;
 import com.coresolution.consultation.constant.PackageSessionAllocationConstants;
 import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.dto.PackageSessionAllocationResponse;
@@ -137,6 +138,16 @@ class PackageSessionAllocationServiceImplTest {
         assertThat(res.getAllocations()).hasSize(1);
         assertThat(res.getAllocations().get(0).getConsultantId()).isEqualTo(OWNER);
         assertThat(res.getAllocations().get(0).getAssignedSessions()).isEqualTo(30);
+    }
+
+    @Test
+    @DisplayName("월 정액 패키지는 회기 배분 저장을 거절한다")
+    void save_monthlySubscription_rejected() {
+        mapping.setUsageType(ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION);
+        assertThatThrownBy(() -> service.saveAllocations(MAPPING_ID, request(OWNER, 20, B, 10)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(PackageSessionAllocationConstants.MSG_MONTHLY_SUBSCRIPTION_NOT_ALLOCATABLE);
+        verify(allocationRepository, never()).save(any());
     }
 
     @Test
@@ -328,6 +339,23 @@ class PackageSessionAllocationServiceImplTest {
         assertThatThrownBy(() -> service.resolveBookingMappingId(TENANT, B, CLIENT, CONSULTATION_DATE))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage(PackageSessionAllocationConstants.MSG_ALLOCATION_EXHAUSTED);
+    }
+
+    @Test
+    @DisplayName("예약 바인딩: 월 정액 배분 행은 무시하고 본인 회기권으로 fallback")
+    void resolve_ignoresMonthlyAllocationRows() {
+        ConsultantClientMapping monthly = mapping(902L, OWNER, 4);
+        monthly.setUsageType(ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION);
+        PackageSessionAllocation monthlyRow = PackageSessionAllocation.builder().tenantId(TENANT).mappingId(902L)
+                .consultantId(B).assignedSessions(4).updatedAt(LocalDateTime.now()).isDeleted(false).build();
+        ConsultantClientMapping sessionPass = mapping(903L, B, 10);
+        when(allocationRepository.findActiveForConsultantAndClient(eq(TENANT), eq(B), eq(CLIENT), any()))
+                .thenReturn(List.of(monthlyRow));
+        when(mappingRepository.findByTenantIdAndId(TENANT, 902L)).thenReturn(Optional.of(monthly));
+        when(mappingRepository.findActiveOrExhaustedListByTenantIdAndConsultantIdAndClientId(TENANT, B, CLIENT))
+                .thenReturn(List.of(sessionPass));
+        when(allocationRepository.existsByTenantIdAndMappingIdAndIsDeletedFalse(TENANT, 903L)).thenReturn(false);
+        assertThat(service.resolveBookingMappingId(TENANT, B, CLIENT, CONSULTATION_DATE)).contains(903L);
     }
 
     @Test

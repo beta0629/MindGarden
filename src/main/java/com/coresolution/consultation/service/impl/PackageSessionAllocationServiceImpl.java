@@ -69,6 +69,10 @@ public class PackageSessionAllocationServiceImpl extends BaseTenantAwareService
             Long mappingId, PackageSessionAllocationSaveRequest request) {
         String tenantId = getTenantId();
         ConsultantClientMapping mapping = requireMapping(tenantId, mappingId);
+        if (mapping.isMonthlySubscription()) {
+            throw new IllegalArgumentException(
+                    PackageSessionAllocationConstants.MSG_MONTHLY_SUBSCRIPTION_NOT_ALLOCATABLE);
+        }
         if (mapping.getStatus() != ConsultantClientMapping.MappingStatus.ACTIVE) {
             throw new IllegalStateException(PackageSessionAllocationConstants.MSG_MAPPING_NOT_ACTIVE);
         }
@@ -252,6 +256,9 @@ public class PackageSessionAllocationServiceImpl extends BaseTenantAwareService
                 continue;
             }
             ConsultantClientMapping mapping = mappingOpt.get();
+            if (mapping.isMonthlySubscription()) {
+                continue;
+            }
             if (mapping.getStatus() != ConsultantClientMapping.MappingStatus.ACTIVE
                     || safe(mapping.getRemainingSessions()) <= 0
                     || !MonthlySubscriptionMappingResolver.isUsableOn(mapping, consultationDate)) {

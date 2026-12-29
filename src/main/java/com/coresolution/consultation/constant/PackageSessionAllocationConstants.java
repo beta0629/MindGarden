@@ -42,6 +42,8 @@ public final class PackageSessionAllocationConstants {
     /** %1$d 합계, %2$d 남은 회기 */
     public static final String MSG_SUM_MISMATCH_FORMAT = "배분 합계(%1$d회)가 남은 회기(%2$d회)와 같아야 합니다.";
     public static final String MSG_ALLOCATION_EXHAUSTED = "이 상담사에게 배분된 회기가 남아 있지 않습니다.";
+    public static final String MSG_MONTHLY_SUBSCRIPTION_NOT_ALLOCATABLE =
+            "월 정액 패키지는 회기 배분을 사용할 수 없습니다.";
     public static final String MSG_SAVED = "회기 배분을 저장했습니다.";
     public static final String MSG_CLEARED = "회기 배분을 해제했습니다.";
 }

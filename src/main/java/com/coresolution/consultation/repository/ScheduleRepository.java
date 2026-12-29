@@ -5,6 +5,7 @@ import java.time.LocalTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import com.coresolution.consultation.constant.ScheduleCancellationCategory;
 import com.coresolution.consultation.constant.ScheduleStatus;
 import com.coresolution.consultation.entity.Schedule;
 import jakarta.persistence.LockModeType;
@@ -1726,6 +1727,52 @@ public interface ScheduleRepository extends BaseRepository<Schedule, Long> {
             @Param("tenantId") String tenantId,
             @Param("mappingId") Long mappingId,
             @Param("statuses") Collection<ScheduleStatus> statuses,
+            @Param("from") LocalDate from,
+            @Param("to") LocalDate to);
+
+    /**
+     * 매핑에 묶인 상담 일정 중 날짜 구간(양 끝 포함)에 있고, 주어진 구분이 아닌 사유로 취소된 일정 ID.
+     * 취소 구분이 없는(null) 일정도 포함한다.
+     *
+     * @param tenantId  테넌트 ID (필수)
+     * @param mappingId 매핑 ID
+     * @param category  제외할 취소 구분
+     * @param from      시작일
+     * @param to        종료일
+     * @return 일정 ID 목록
+     */
+    @Query("SELECT s.id FROM Schedule s WHERE s.tenantId = :tenantId AND s.isDeleted = false "
+            + "AND (s.scheduleType = 'CONSULTATION' OR s.scheduleType IS NULL) "
+            + "AND s.mappingId = :mappingId AND s.date BETWEEN :from AND :to "
+            + "AND s.status = com.coresolution.consultation.constant.ScheduleStatus.CANCELLED "
+            + "AND (s.cancellationCategory IS NULL OR s.cancellationCategory <> :category)")
+    List<Long> findCancelledIdsNotInCategory(
+            @Param("tenantId") String tenantId,
+            @Param("mappingId") Long mappingId,
+            @Param("category") ScheduleCancellationCategory category,
+            @Param("from") LocalDate from,
+            @Param("to") LocalDate to);
+
+    /**
+     * {@link #findCancelledIdsNotInCategory} 의 잠금 조회. 잠금을 기다리는 동안 커밋된 취소까지 본다.
+     *
+     * @param tenantId  테넌트 ID (필수)
+     * @param mappingId 매핑 ID
+     * @param category  제외할 취소 구분
+     * @param from      시작일
+     * @param to        종료일
+     * @return 일정 ID 목록
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT s.id FROM Schedule s WHERE s.tenantId = :tenantId AND s.isDeleted = false "
+            + "AND (s.scheduleType = 'CONSULTATION' OR s.scheduleType IS NULL) "
+            + "AND s.mappingId = :mappingId AND s.date BETWEEN :from AND :to "
+            + "AND s.status = com.coresolution.consultation.constant.ScheduleStatus.CANCELLED "
+            + "AND (s.cancellationCategory IS NULL OR s.cancellationCategory <> :category)")
+    List<Long> findCancelledIdsNotInCategoryForUpdate(
+            @Param("tenantId") String tenantId,
+            @Param("mappingId") Long mappingId,
+            @Param("category") ScheduleCancellationCategory category,
             @Param("from") LocalDate from,
             @Param("to") LocalDate to);
 

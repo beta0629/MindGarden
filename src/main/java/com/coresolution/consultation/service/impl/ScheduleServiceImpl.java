@@ -3854,7 +3854,7 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         List<ScheduleReassignMappingCandidateResponse> candidates = new ArrayList<>();
         for (ConsultantClientMapping mapping : mappings) {
             candidates.add(toReassignCandidateResponse(mapping, originMappingId, schedule,
-                    MonthlySubscriptionBookingGuard.isWeekBooked(
+                    MonthlySubscriptionBookingGuard.findWeekBlockReason(
                             scheduleRepository, tenantId, mapping, schedule.getDate(), scheduleId)));
         }
         return candidates;
@@ -3928,9 +3928,10 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         ConsultantClientMapping origin = loadOriginMappingForReassign(tenantId, schedule, originMappingId);
         ConsultantClientMapping target = requireEligibleReassignTarget(
                 tenantId, schedule, originMappingId, targetMappingId);
-        if (MonthlySubscriptionBookingGuard.isWeekBooked(
-                scheduleRepository, tenantId, target, schedule.getDate(), scheduleId)) {
-            throw new IllegalStateException(MonthlySubscriptionMessages.MSG_WEEK_ALREADY_BOOKED);
+        String weekBlockReason = MonthlySubscriptionBookingGuard.findWeekBlockReason(
+                scheduleRepository, tenantId, target, schedule.getDate(), scheduleId);
+        if (weekBlockReason != null) {
+            throw new IllegalStateException(weekBlockReason);
         }
 
         boolean wouldRestore = origin != null && scheduleConsumedSessionOnMapping(origin, schedule);
@@ -4140,25 +4141,21 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
      * @param mapping 매핑
      * @param originMappingId 원 매핑 ID
      * @param schedule 옮길 일정
-     * @param weekBooked 월 정액이고 같은 주에 다른 예약이 있는지
+     * @param weekBlockReason 월 정액이고 같은 주에 예약할 수 없으면 그 사유, 아니면 null
      * @return 후보 DTO
      */
     private static ScheduleReassignMappingCandidateResponse toReassignCandidateResponse(
             ConsultantClientMapping mapping,
             Long originMappingId,
             Schedule schedule,
-            boolean weekBooked) {
+            String weekBlockReason) {
         Long consultantId = mapping.getConsultant() != null ? mapping.getConsultant().getId() : null;
         Long clientId = mapping.getClient() != null ? mapping.getClient().getId() : null;
         boolean current = originMappingId != null && originMappingId.equals(mapping.getId());
         boolean eligible = isEligibleReassignCandidate(mapping, originMappingId, schedule);
-        boolean selectable = eligible && !weekBooked;
-        String blockReason = null;
-        if (!eligible) {
-            blockReason = resolveReassignBlockReason(mapping, current, schedule.getDate());
-        } else if (weekBooked) {
-            blockReason = MonthlySubscriptionMessages.MSG_WEEK_ALREADY_BOOKED;
-        }
+        boolean selectable = eligible && weekBlockReason == null;
+        String blockReason = eligible
+                ? weekBlockReason : resolveReassignBlockReason(mapping, current, schedule.getDate());
         return ScheduleReassignMappingCandidateResponse.builder()
                 .mappingId(mapping.getId())
                 .clientId(clientId)

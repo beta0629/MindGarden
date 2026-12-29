@@ -41,6 +41,9 @@ public final class MonthlySubscriptionMessages {
             "선택한 날짜는 월 정액 이용 기간이 아닙니다. 이용 기간을 확인해 주세요.";
     public static final String MSG_WEEK_ALREADY_BOOKED =
             "이미 같은 주에 예약이 있어 추가로 잡을 수 없습니다.";
+    public static final String MSG_WEEK_CANCELLED_NOT_BY_CENTER =
+            "이번 주 예약은 이미 취소되어 다시 잡을 수 없습니다. "
+                    + "센터 사정 취소인 경우 센터에 문의해 주세요.";
     public static final String MSG_CANCELLATION_CATEGORY_INVALID =
             "취소 구분을 확인할 수 없습니다. 센터 사정, 내담자 사정, 기타 중에서 다시 선택해 주세요.";
 

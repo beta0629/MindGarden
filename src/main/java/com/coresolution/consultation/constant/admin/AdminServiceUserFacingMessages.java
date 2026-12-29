@@ -571,6 +571,11 @@ public final class AdminServiceUserFacingMessages {
             "회기 수 불일치입니다. total=%d, used=%d, remaining=%d "
                     + "(total = used + remaining 이어야 합니다).";
 
+    /** 월 정액 회기 불변식 — total != used + remaining + expired. */
+    public static final String MSG_MAPPING_SESSION_COUNT_MISMATCH_WITH_EXPIRED_FMT =
+            "회기 수 불일치입니다. mappingId=%d, total=%d, used=%d, remaining=%d, expired=%d "
+                    + "(total = used + remaining + expired 이어야 합니다).";
+
     /** 잔여 회기 단독 정정 — remaining &lt; 0. */
     public static final String MSG_MAPPING_REMAINING_SESSIONS_NEGATIVE =
             "잔여 회기 수는 0 이상이어야 합니다.";

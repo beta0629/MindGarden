@@ -4603,12 +4603,11 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         Integer total = mapping.getTotalSessions();
         Integer remaining = mapping.getRemainingSessions();
         int remainingVal = remaining == null ? 0 : remaining;
-        int used = mapping.getUsedSessions() != null ? mapping.getUsedSessions() : 0;
         if (!institutionLinkTiming
                 && !isAdditionalMapping
                 && total != null && total > 0
                 && remainingVal == 0) {
-            mapping.setRemainingSessions(Math.max(0, total - used));
+            mapping.setRemainingSessions(MappingSessionCountInvariant.unusedSessionsOf(mapping));
         } else if (institutionLinkTiming) {
             log.info("타기관 연계 입금 확인 — remainingSessions 충전 스킵: MappingID={}, remaining={}, total={}",
                     mappingId, remaining, total);
@@ -5267,7 +5266,8 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
             int usedSessions = mappingRepository.findByTenantId(tenantId).stream()
                     .mapToInt(mapping -> {
                         if (mapping.getTotalSessions() != null && mapping.getRemainingSessions() != null) {
-                            return mapping.getTotalSessions() - mapping.getRemainingSessions();
+                            return mapping.getTotalSessions() - mapping.getRemainingSessions()
+                                    - MappingSessionCountInvariant.expiredSessionsOf(mapping);
                         }
                         return 0;
                     })

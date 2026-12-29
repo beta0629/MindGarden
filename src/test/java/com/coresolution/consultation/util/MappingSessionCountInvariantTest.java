@@ -1,8 +1,10 @@
 package com.coresolution.consultation.util;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.coresolution.consultation.constant.ConsultationPackageUsageType;
 import com.coresolution.consultation.constant.admin.AdminServiceUserFacingMessages;
 import com.coresolution.consultation.entity.ConsultantClientMapping;
 import org.junit.jupiter.api.DisplayName;
@@ -108,5 +110,41 @@ class MappingSessionCountInvariantTest {
         assertThatThrownBy(() -> MappingSessionCountInvariant.deriveRemainingFromTotalAndUsed(-1, 0))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage(AdminServiceUserFacingMessages.MSG_MAPPING_TOTAL_SESSIONS_NEGATIVE);
+    }
+
+    @Test
+    @DisplayName("소멸이 있는 월 정액은 total == used + remaining + expired 를 검증한다")
+    void assertInvariant_monthlyWithExpired() {
+        ConsultantClientMapping mapping = mapping(ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION, 5, 3, 0, 2);
+
+        assertThatCode(() -> MappingSessionCountInvariant.assertInvariant(mapping)).doesNotThrowAnyException();
+        assertThat(MappingSessionCountInvariant.unusedSessionsOf(mapping)).isZero();
+
+        mapping.setRemainingSessions(2);
+        assertThatThrownBy(() -> MappingSessionCountInvariant.assertInvariant(mapping))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("expired=2");
+    }
+
+    @Test
+    @DisplayName("회기권은 expiredSessions 값이 있어도 기존 불변식을 그대로 쓴다")
+    void assertInvariant_sessionPassIgnoresExpired() {
+        ConsultantClientMapping mapping = mapping(null, 5, 3, 0, 2);
+
+        assertThat(MappingSessionCountInvariant.expiredSessionsOf(mapping)).isZero();
+        assertThat(MappingSessionCountInvariant.unusedSessionsOf(mapping)).isEqualTo(2);
+        assertThatThrownBy(() -> MappingSessionCountInvariant.assertInvariant(mapping))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    private static ConsultantClientMapping mapping(
+            ConsultationPackageUsageType usageType, int total, int used, int remaining, int expired) {
+        ConsultantClientMapping mapping = new ConsultantClientMapping();
+        mapping.setUsageType(usageType);
+        mapping.setTotalSessions(total);
+        mapping.setUsedSessions(used);
+        mapping.setRemainingSessions(remaining);
+        mapping.setExpiredSessions(expired);
+        return mapping;
     }
 }

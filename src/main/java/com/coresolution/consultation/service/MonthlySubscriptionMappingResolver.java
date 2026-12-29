@@ -69,6 +69,20 @@ public final class MonthlySubscriptionMappingResolver {
     }
 
     /**
+     * 이용 기간에 상담일이 드는 월 정액. 회기가 남았는지는 보지 않는다.
+     *
+     * @param candidates       후보 (null 허용)
+     * @param consultationDate 상담일
+     * @return 해당 월 정액, 없으면 empty
+     */
+    public static Optional<ConsultantClientMapping> coveringDate(
+            List<ConsultantClientMapping> candidates, LocalDate consultationDate) {
+        return usableOn(candidates, consultationDate).stream()
+                .filter(ConsultantClientMapping::isMonthlySubscription)
+                .min(EARLIEST_EXPIRY_FIRST);
+    }
+
+    /**
      * 이용 기간에 상담일이 들고 회기가 남은 월 정액.
      *
      * @param candidates       회기를 쓸 수 있는 상태의 후보 (null 허용)

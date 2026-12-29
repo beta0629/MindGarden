@@ -46,6 +46,7 @@ import com.coresolution.consultation.entity.User;
 import com.coresolution.consultation.service.AdminService;
 import com.coresolution.consultation.service.AuditLogService;
 import com.coresolution.consultation.service.CommonCodeService;
+import com.coresolution.consultation.service.MonthlySubscriptionMappingResolver;
 import com.coresolution.consultation.service.RoleCommonCodeAuthorizationService;
 import com.coresolution.consultation.service.ConsultantAvailabilityService;
 import com.coresolution.consultation.service.ConsultationRecordDraftService;
@@ -68,6 +69,7 @@ import com.coresolution.consultation.service.support.DeferredExternalCalls;
 import com.coresolution.consultation.service.support.ResourceOwnerAccessGuard;
 import com.coresolution.consultation.service.ScheduleService;
 import com.coresolution.consultation.util.PermissionCheckUtils;
+import com.coresolution.consultation.util.ReservationSmsBusinessHours;
 import com.coresolution.consultation.util.ScheduleSlotGuard;
 import com.coresolution.consultation.util.ScheduleSlotTimes;
 import com.coresolution.consultation.util.ScheduleStatusTransitionPolicy;
@@ -1221,12 +1223,14 @@ public class ScheduleController extends BaseApiController {
         try {
             List<ConsultantClientMapping> mappings = adminService.getMappingsByClient(clientId);
             
-            Optional<ConsultantClientMapping> activeMapping = mappings.stream()
+            List<ConsultantClientMapping> activeMappings = mappings.stream()
                 .filter(mapping -> mapping.getConsultant() != null && 
                         mapping.getConsultant().getId().equals(consultantId) &&
                         // ⚠️ 표준화 2025-12-05: 하드코딩된 상태값을 공통코드에서 동적 조회하세요. CommonCodeService 사용
                         mapping.getStatus() == ConsultantClientMapping.MappingStatus.ACTIVE)
-                .findFirst();
+                .toList();
+            Optional<ConsultantClientMapping> activeMapping =
+                    selectMappingForCheck(activeMappings, request.get("date"));
             
             if (activeMapping.isPresent()) {
                 ConsultantClientMapping mapping = activeMapping.get();
@@ -1616,6 +1620,26 @@ public class ScheduleController extends BaseApiController {
         return "해당 시간대에 상담사가 휴무 상태입니다. 다른 시간을 선택해주세요.";
     }
     
+    /**
+     * 매칭 확인에 보여 줄 매핑. 월 정액이 있으면 상담일(없으면 오늘)에 회기를 쓸 매핑, 그 날짜에 쓸 매핑이 없으면
+     * 첫 매핑이다. 월 정액이 없으면 첫 매핑이다.
+     *
+     * @param activeMappings ACTIVE 매핑
+     * @param rawDate 요청의 상담일 (YYYY-MM-DD, 없으면 오늘)
+     * @return 매핑, 없으면 empty
+     */
+    private static Optional<ConsultantClientMapping> selectMappingForCheck(
+            List<ConsultantClientMapping> activeMappings, Object rawDate) {
+        Optional<ConsultantClientMapping> first = activeMappings.stream().findFirst();
+        if (!MonthlySubscriptionMappingResolver.hasMonthlySubscription(activeMappings)) {
+            return first;
+        }
+        LocalDate date = rawDate == null || rawDate.toString().isBlank()
+                ? LocalDate.now(ReservationSmsBusinessHours.ZONE_SEOUL)
+                : LocalDate.parse(rawDate.toString().trim());
+        return MonthlySubscriptionMappingResolver.selectForSessionUse(activeMappings, date).or(() -> first);
+    }
+
     /**
      * 취소 구분 파싱. 값이 없으면 null(미기록)이며 추정하지 않는다.
      *

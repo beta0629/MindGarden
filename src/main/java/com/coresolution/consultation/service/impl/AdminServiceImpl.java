@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import com.coresolution.consultation.constant.ConsultationPackageUsageType;
+import com.coresolution.consultation.constant.MonthlySubscriptionConstants;
 import com.coresolution.consultation.constant.MonthlySubscriptionMessages;
 import com.coresolution.consultation.service.support.ConsultationPackageUsageTypeResolver;
 import com.coresolution.consultation.service.support.MonthlySubscriptionBookingGuard;
@@ -9016,6 +9017,10 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         if (isClosedMappingStatus(mapping.getStatus(), terminatedStatus, cancelledStatus)) {
             throw new RuntimeException(AdminServiceUserFacingMessages.MSG_MAPPING_ALREADY_TERMINATED);
         }
+        if (mapping.isMonthlySubscription()
+                && mapping.getPaymentStatus() == ConsultantClientMapping.PaymentStatus.REFUNDED) {
+            throw new RuntimeException(AdminServiceUserFacingMessages.MSG_MAPPING_ALREADY_TERMINATED);
+        }
         
         Map<String, Object> lastAddedPackage = getLastAddedPackageInfo(mapping);
         int lastAddedSessions = (Integer) lastAddedPackage.getOrDefault("sessions", 0);
@@ -9169,11 +9174,22 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         mapping.setNotes(updatedNotes);
         
         boolean sessionsExhaustedAfterRefund = mapping.getRemainingSessions() <= 0;
+        LocalDateTime refundClosedAt = LocalDateTime.now();
         if (sessionsExhaustedAfterRefund) {
-            String sessionsExhaustedStatus = getMappingStatusCode("SESSIONS_EXHAUSTED");
-            mapping.setStatus(ConsultantClientMapping.MappingStatus.valueOf(sessionsExhaustedStatus));
-            mapping.setEndDate(LocalDateTime.now());
-            log.info("🎯 부분 환불 후 회기 소진: 남은 회기가 0이 되어 상태를 SESSIONS_EXHAUSTED로 변경");
+            if (monthly) {
+                mapping.setStatus(ConsultantClientMapping.MappingStatus.valueOf(cancelledStatus));
+                String refundedPaymentStatus = getPaymentStatusCode(MappingStatusConstants.REFUNDED);
+                mapping.setPaymentStatus(ConsultantClientMapping.PaymentStatus.valueOf(refundedPaymentStatus));
+                mapping.setTerminatedAt(refundClosedAt);
+                mapping.setTerminationReason(MonthlySubscriptionConstants.TERMINATION_REASON_REFUNDED);
+                mapping.setEndDate(refundClosedAt);
+                log.info("🎯 월 정액 잔여 전량 부분 환불 종료: CANCELLED + REFUNDED");
+            } else {
+                String sessionsExhaustedStatus = getMappingStatusCode("SESSIONS_EXHAUSTED");
+                mapping.setStatus(ConsultantClientMapping.MappingStatus.valueOf(sessionsExhaustedStatus));
+                mapping.setEndDate(refundClosedAt);
+                log.info("🎯 부분 환불 후 회기 소진: 남은 회기가 0이 되어 상태를 SESSIONS_EXHAUSTED로 변경");
+            }
         }
         
         mappingRepository.save(mapping);
@@ -9244,6 +9260,8 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
                 .filter(mapping -> mapping.getTerminatedAt() != null)
                 .filter(mapping -> mapping.getTerminatedAt().isAfter(startDate) && mapping.getTerminatedAt().isBefore(endDate))
                 .filter(mapping -> mapping.getNotes() != null && mapping.getNotes().contains("강제 종료"))
+                .filter(mapping -> !MonthlySubscriptionConstants.TERMINATION_REASON_REFUNDED
+                        .equals(mapping.getTerminationReason()))
                 .collect(Collectors.toList());
         
         // 표준화 2025-12-06: 브랜치 코드 필터링 제거 - tenantId만 사용

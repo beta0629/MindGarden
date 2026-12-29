@@ -118,6 +118,8 @@ public class MonthlySubscriptionExpiryServiceImpl implements MonthlySubscription
                 mappingRepository.findByTenantIdAndIdForUpdate(tenantId, mappingId).orElse(null);
         // 목록을 읽은 뒤 환불·종료·기간 변경이 먼저 반영됐을 수 있어 잠근 값으로 다시 확인한다.
         if (mapping == null || !mapping.isMonthlySubscription() || mapping.isExpirySettled()
+                || mapping.getPaymentStatus() == ConsultantClientMapping.PaymentStatus.REFUNDED
+                || MonthlySubscriptionConstants.TERMINATION_REASON_REFUNDED.equals(mapping.getTerminationReason())
                 || !EXPIRABLE_STATUSES.contains(mapping.getStatus())
                 || !mapping.getUsagePeriodEnd().isBefore(today)) {
             return ExpiryResult.EMPTY;

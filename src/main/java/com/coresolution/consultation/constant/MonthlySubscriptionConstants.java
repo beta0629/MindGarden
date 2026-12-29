@@ -14,6 +14,11 @@ public final class MonthlySubscriptionConstants {
      */
     public static final String TERMINATION_REASON_PERIOD_EXPIRED = "MONTHLY_PERIOD_EXPIRED";
 
+    /**
+     * 월 정액 잔여 전량 부분 환불로 종료된 매핑의 {@code termination_reason}. 화면 노출·notes 파싱에 쓰지 않는다.
+     */
+    public static final String TERMINATION_REASON_REFUNDED = "MONTHLY_REFUNDED";
+
     /** 이용 기간 만료 배치가 종료한 매핑의 {@code terminated_by}. */
     public static final String TERMINATED_BY_EXPIRY_BATCH = "SYSTEM_MONTHLY_EXPIRY";
 

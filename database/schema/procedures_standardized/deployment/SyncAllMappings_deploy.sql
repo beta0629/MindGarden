@@ -1,5 +1,7 @@
 -- =====================================================
 -- 전체 매핑 동기화 프로시저 (표준화 버전)
+-- 사용 회기 집계 기준은 ValidateMappingIntegrity 와 같아야 한다(그 파일의 설명 참고).
+-- 기간 만료로 종료된 월 정액(TERMINATED / MONTHLY_PERIOD_EXPIRED)은 소멸 기록을 지키기 위해 수정하지 않는다.
 -- =====================================================
 DELIMITER //
 
@@ -26,13 +28,17 @@ proc: BEGIN
     DECLARE v_val_json JSON;
     DECLARE v_consultant_id BIGINT;
     DECLARE v_client_id BIGINT;
+    DECLARE v_usage_type VARCHAR(32);
     DECLARE v_actual_used INT DEFAULT 0;
     
     DECLARE mapping_cursor CURSOR FOR 
         SELECT id FROM consultant_client_mappings 
         WHERE tenant_id = p_tenant_id
           AND status IN ('ACTIVE', 'COMPLETED')
-          AND is_deleted = FALSE;
+          AND is_deleted = FALSE
+          AND NOT (IFNULL(usage_type, '') = 'MONTHLY_SUBSCRIPTION'
+              AND status = 'TERMINATED'
+              AND IFNULL(termination_reason, '') = 'MONTHLY_PERIOD_EXPIRED');
     
     DECLARE CONTINUE HANDLER FOR NOT FOUND SET done = TRUE;
     
@@ -62,7 +68,10 @@ proc: BEGIN
     FROM consultant_client_mappings 
     WHERE tenant_id = p_tenant_id
       AND status IN ('ACTIVE', 'COMPLETED')
-      AND is_deleted = FALSE;
+      AND is_deleted = FALSE
+      AND NOT (IFNULL(usage_type, '') = 'MONTHLY_SUBSCRIPTION'
+          AND status = 'TERMINATED'
+          AND IFNULL(termination_reason, '') = 'MONTHLY_PERIOD_EXPIRED');
     
     -- 3. 각 매핑별 무결성 검증 및 수정
     OPEN mapping_cursor;
@@ -88,8 +97,8 @@ proc: BEGIN
             SET v_invalid_mappings = v_invalid_mappings + 1;
             
             -- 자동 수정 시도 (테넌트 격리)
-            SELECT consultant_id, client_id
-            INTO v_consultant_id, v_client_id
+            SELECT consultant_id, client_id, usage_type
+            INTO v_consultant_id, v_client_id, v_usage_type
             FROM consultant_client_mappings
             WHERE id = v_mapping_id
               AND tenant_id = p_tenant_id
@@ -98,22 +107,33 @@ proc: BEGIN
             -- 실제 사용된 회기 수 계산 (테넌트 격리)
             SELECT COUNT(*) INTO v_actual_used
             FROM schedules 
-            WHERE consultant_id = v_consultant_id
-              AND client_id = v_client_id
-              AND tenant_id = p_tenant_id
-              AND status IN ('COMPLETED', 'BOOKED')
-              AND is_deleted = FALSE;
+            WHERE tenant_id = p_tenant_id
+              AND is_deleted = FALSE
+              AND (
+                  (IFNULL(v_usage_type, '') = 'MONTHLY_SUBSCRIPTION'
+                      AND mapping_id = v_mapping_id
+                      AND status IN ('BOOKED', 'CONFIRMED', 'IN_PROGRESS', 'COMPLETED'))
+                  OR (IFNULL(v_usage_type, '') <> 'MONTHLY_SUBSCRIPTION'
+                      AND status IN ('COMPLETED', 'BOOKED')
+                      AND (mapping_id = v_mapping_id
+                          OR (mapping_id IS NULL
+                              AND consultant_id = v_consultant_id
+                              AND client_id = v_client_id)))
+              );
             
             -- 매핑 정보 업데이트 (테넌트 격리)
             UPDATE consultant_client_mappings 
             SET 
                 used_sessions = v_actual_used,
-                remaining_sessions = total_sessions - v_actual_used,
+                remaining_sessions = GREATEST(0, total_sessions - v_actual_used - IFNULL(expired_sessions, 0)),
                 updated_at = NOW(),
                 updated_by = p_synced_by
             WHERE id = v_mapping_id
               AND tenant_id = p_tenant_id
-              AND is_deleted = FALSE;
+              AND is_deleted = FALSE
+              AND NOT (IFNULL(usage_type, '') = 'MONTHLY_SUBSCRIPTION'
+                  AND status = 'TERMINATED'
+                  AND IFNULL(termination_reason, '') = 'MONTHLY_PERIOD_EXPIRED');
             
             SET v_fixed_mappings = v_fixed_mappings + 1;
         END IF;

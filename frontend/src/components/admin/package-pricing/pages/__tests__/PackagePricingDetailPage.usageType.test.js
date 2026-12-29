@@ -1,11 +1,12 @@
 /**
- * PackagePricingDetailPage — 편집 저장 시 월 정액(usageType) 보존 회귀 가드.
+ * PackagePricingDetailPage — 이용 방식(회기권·월 정액) 선택·저장·보존.
  */
 
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { LABELS } from '../../../../../constants/packagePricingConstants';
-import { EXTRA_DATA_USAGE_TYPE, resolvePackageUsageType } from '../../../../../utils/packagePricing';
+import { MONTHLY_SUBSCRIPTION_UI } from '../../../../../constants/monthlySubscription';
+import { EXTRA_DATA_USAGE_TYPE, parseExtraData } from '../../../../../utils/packagePricing';
 
 const mockNavigate = jest.fn();
 
@@ -49,29 +50,111 @@ jest.mock('../../PackagePricingPage.css', () => ({}), { virtual: true });
 import PackagePricingDetailPage from '../PackagePricingDetailPage';
 import StandardizedApi from '../../../../../utils/standardizedApi';
 
-describe('PackagePricingDetailPage 편집 저장', () => {
-  test('월 정액 패키지를 저장해도 usageType 이 남는다', async() => {
+const MONTHLY = EXTRA_DATA_USAGE_TYPE.MONTHLY_SUBSCRIPTION;
+const PASS = EXTRA_DATA_USAGE_TYPE.SESSION_PASS;
+
+const packageRow = (overrides = {}) => ({
+  id: 7,
+  codeValue: 'PACKAGE_007',
+  codeLabel: '패키지',
+  koreanName: '패키지',
+  isActive: true,
+  ...overrides
+});
+
+const usageTypeSelect = () => screen.findByLabelText(MONTHLY_SUBSCRIPTION_UI.USAGE_TYPE_LABEL);
+const publicSwitch = () => screen.getByRole('switch', { name: LABELS.LABEL_PUBLIC_VISIBLE });
+const savedExtraData = (method) => parseExtraData(StandardizedApi[method].mock.calls[0][1].extraData);
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  StandardizedApi.get.mockResolvedValue({ codes: [] });
+  StandardizedApi.put.mockResolvedValue({});
+  StandardizedApi.post.mockResolvedValue({});
+});
+
+describe('PackagePricingDetailPage 편집', () => {
+  test('월 정액 패키지를 불러오고 저장해도 usageType 이 남는다', async() => {
     StandardizedApi.get.mockResolvedValue({
-      codes: [{
-        id: 7,
-        codeValue: 'PACKAGE_007',
-        codeLabel: '월 정액',
-        koreanName: '월 정액',
-        isActive: true,
-        extraData: JSON.stringify({
-          sessions: 4,
-          price: 300000,
-          usageType: EXTRA_DATA_USAGE_TYPE.MONTHLY_SUBSCRIPTION
-        })
-      }]
+      codes: [packageRow({ extraData: JSON.stringify({ sessions: 4, price: 300000, usageType: MONTHLY }) })]
     });
-    StandardizedApi.put.mockResolvedValue({});
 
     render(<PackagePricingDetailPage />);
-    fireEvent.click(await screen.findByRole('button', { name: LABELS.SAVE }));
+    expect(await usageTypeSelect()).toHaveValue(MONTHLY);
+    fireEvent.click(screen.getByRole('button', { name: LABELS.SAVE }));
+
+    await waitFor(() => expect(StandardizedApi.put).toHaveBeenCalled());
+    expect(savedExtraData('put').usageType).toBe(MONTHLY);
+  });
+
+  test('이용 방식 값이 없으면 회기권이고 회기 수를 그대로 저장한다', async() => {
+    StandardizedApi.get.mockResolvedValue({
+      codes: [packageRow({ extraData: JSON.stringify({ sessions: 10, price: 700000 }) })]
+    });
+
+    render(<PackagePricingDetailPage />);
+    expect(await usageTypeSelect()).toHaveValue(PASS);
+    expect(screen.getByPlaceholderText('예: 20')).toHaveValue(10);
+    fireEvent.click(screen.getByRole('button', { name: LABELS.SAVE }));
+
+    await waitFor(() => expect(StandardizedApi.put).toHaveBeenCalled());
+    expect(savedExtraData('put')).toMatchObject({ sessions: 10, price: 700000, publicVisible: true });
+  });
+
+  test('월 정액을 회기권으로 바꾸면 회기권을 명시해 저장한다(키를 빼면 서버가 월 정액을 되살린다)', async() => {
+    StandardizedApi.get.mockResolvedValue({
+      codes: [packageRow({ extraData: JSON.stringify({ sessions: 0, price: 300000, usageType: MONTHLY }) })]
+    });
+
+    render(<PackagePricingDetailPage />);
+    fireEvent.change(await usageTypeSelect(), { target: { value: PASS } });
+    fireEvent.change(screen.getByPlaceholderText('예: 20'), { target: { value: '8' } });
+    fireEvent.click(screen.getByRole('button', { name: LABELS.SAVE }));
 
     await waitFor(() => expect(StandardizedApi.put).toHaveBeenCalled());
     const [, payload] = StandardizedApi.put.mock.calls[0];
-    expect(resolvePackageUsageType(payload.extraData)).toBe(EXTRA_DATA_USAGE_TYPE.MONTHLY_SUBSCRIPTION);
+    expect(JSON.parse(payload.extraData)).toMatchObject({ usageType: PASS, sessions: 8 });
+  });
+});
+
+describe('PackagePricingDetailPage 신규 월 정액', () => {
+  test('회기 수 입력·구성 빌더를 숨기고 안내를 보이며 공개는 꺼진 채 저장한다', async() => {
+    render(<PackagePricingDetailPage isNew />);
+    const select = await usageTypeSelect();
+    expect(Array.from(select.options).map((o) => o.text)).toEqual(['회기권', '월 정액']);
+    expect(publicSwitch()).toBeChecked();
+
+    fireEvent.change(select, { target: { value: MONTHLY } });
+
+    expect(screen.queryByPlaceholderText('예: 20')).not.toBeInTheDocument();
+    expect(screen.queryByText('상품 구성 빌더')).not.toBeInTheDocument();
+    expect(screen.getByText('주 1회, 이용 기간의 해당 요일 수만큼 서버가 계산합니다.')).toBeInTheDocument();
+    expect(publicSwitch()).not.toBeChecked();
+
+    fireEvent.change(screen.getByPlaceholderText('패키지 한글명'), { target: { value: '월 정액 주 1회' } });
+    fireEvent.change(screen.getByPlaceholderText('예: 400000'), { target: { value: '320000' } });
+    fireEvent.click(screen.getByRole('button', { name: LABELS.SAVE }));
+
+    await waitFor(() => expect(StandardizedApi.post).toHaveBeenCalled());
+    expect(savedExtraData('post')).toMatchObject({
+      usageType: MONTHLY,
+      sessions: 0,
+      price: 320000,
+      originalPrice: 320000,
+      publicVisible: false
+    });
+  });
+
+  test('공개를 직접 켠 뒤에는 이용 방식을 바꿔도 그 선택을 지킨다', async() => {
+    render(<PackagePricingDetailPage isNew />);
+    const select = await usageTypeSelect();
+    fireEvent.change(select, { target: { value: MONTHLY } });
+    fireEvent.click(publicSwitch());
+    expect(publicSwitch()).toBeChecked();
+
+    fireEvent.change(select, { target: { value: PASS } });
+    fireEvent.change(select, { target: { value: MONTHLY } });
+
+    expect(publicSwitch()).toBeChecked();
   });
 });

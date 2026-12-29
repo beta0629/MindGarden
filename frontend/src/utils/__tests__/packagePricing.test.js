@@ -264,7 +264,8 @@ describe('packagePricing', () => {
         sortOrder: 5,
         items: [],
         discountRate: 0,
-        originalPrice: null
+        originalPrice: null,
+        usageType: 'SESSION_PASS'
       });
     });
 

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import PropTypes from 'prop-types';
 import { useNavigate, useParams } from 'react-router-dom';
 import AdminCommonLayout from '../../../layout/AdminCommonLayout';
@@ -17,7 +17,18 @@ import {
   API,
   LABELS
 } from '../../../../constants/packagePricingConstants';
-import { parseExtraData, buildExtraDataString, isPublicVisible } from '../../../../utils/packagePricing';
+import {
+  MONTHLY_SUBSCRIPTION_UI,
+  PACKAGE_USAGE_TYPE_OPTIONS
+} from '../../../../constants/monthlySubscription';
+import {
+  parseExtraData,
+  buildExtraDataString,
+  isPublicVisible,
+  resolvePackageUsageType,
+  EXTRA_DATA_USAGE_TYPE
+} from '../../../../utils/packagePricing';
+import { isMonthlySubscription } from '../../../../utils/monthlySubscription';
 import {
   calculateComposition,
   clampDiscountRate,
@@ -40,7 +51,7 @@ const INITIAL_FORM = {
   discountRate: 0,
   originalPrice: 0,
   category: null,
-  usageType: null
+  usageType: EXTRA_DATA_USAGE_TYPE.SESSION_PASS
 };
 
 function PackagePricingDetailPage({ isNew: isNewProp }) {
@@ -55,6 +66,8 @@ function PackagePricingDetailPage({ isNew: isNewProp }) {
   const [listLength, setListLength] = useState(0);
   const [availableItems, setAvailableItems] = useState([]);
   const [codeIssueMode, setCodeIssueMode] = useState(CODE_ISSUE_MODE.AUTO);
+  const publicVisibleTouchedRef = useRef(false);
+  const isMonthly = isMonthlySubscription(form);
 
   const recalculatePricing = useCallback((newItems, discountRate, prevForm) => {
     if (!newItems || newItems.length === 0) {
@@ -88,7 +101,9 @@ function PackagePricingDetailPage({ isNew: isNewProp }) {
       const codes = data?.codes ?? (Array.isArray(data) ? data : []);
       setListLength(codes.length);
 
-      const parsedItems = mapPackageCodesToCompositionOptions(codes);
+      const parsedItems = mapPackageCodesToCompositionOptions(
+        codes.filter((row) => resolvePackageUsageType(row?.extraData) !== EXTRA_DATA_USAGE_TYPE.MONTHLY_SUBSCRIPTION)
+      );
       setAvailableItems(parsedItems);
 
       if (!isNew) {
@@ -112,7 +127,7 @@ function PackagePricingDetailPage({ isNew: isNewProp }) {
           discountRate: extra.discountRate || 0,
           originalPrice: extra.originalPrice || 0,
           category: extra.category,
-          usageType: extra.usageType
+          usageType: resolvePackageUsageType(extra)
         });
       }
     } catch (err) {
@@ -128,6 +143,7 @@ function PackagePricingDetailPage({ isNew: isNewProp }) {
       setForm(INITIAL_FORM);
       setFormErrors({});
       setCodeIssueMode(CODE_ISSUE_MODE.AUTO);
+      publicVisibleTouchedRef.current = false;
     }
     loadData();
   }, [isNew, loadData]);
@@ -143,6 +159,21 @@ function PackagePricingDetailPage({ isNew: isNewProp }) {
     if (nextMode === CODE_ISSUE_MODE.AUTO) {
       setForm((f) => ({ ...f, codeValue: '' }));
     }
+  };
+
+  const handleUsageTypeChange = (e) => {
+    const usageType = e.target.value;
+    const monthly = isMonthlySubscription({ usageType });
+    setForm((prev) => {
+      const next = { ...prev, usageType };
+      if (isNew && !publicVisibleTouchedRef.current) {
+        next.publicVisible = !monthly;
+      }
+      return !monthly && next.items.length > 0
+        ? recalculatePricing(next.items, next.discountRate, next)
+        : next;
+    });
+    setFormErrors(({ sessions: _sessions, ...rest }) => rest);
   };
 
   const handleAddItem = (e) => {
@@ -175,18 +206,19 @@ function PackagePricingDetailPage({ isNew: isNewProp }) {
     const publicVisible = publicVisibleOverride !== undefined
       ? publicVisibleOverride !== false
       : form.publicVisible !== false;
+    const price = Number.isNaN(priceNum) ? 0 : priceNum;
     return buildExtraDataString(
-      Number.isNaN(sessionsNum) ? 0 : sessionsNum,
-      Number.isNaN(priceNum) ? 0 : priceNum,
+      isMonthly || Number.isNaN(sessionsNum) ? 0 : sessionsNum,
+      price,
       form.remark.trim(),
-      form.items,
-      form.discountRate,
-      form.originalPrice,
+      isMonthly ? [] : form.items,
+      isMonthly ? 0 : form.discountRate,
+      isMonthly ? price : form.originalPrice,
       publicVisible,
       form.category,
       form.usageType
     );
-  }, [form]);
+  }, [form, isMonthly]);
 
   const handleIsActiveChange = async(next) => {
     if (isNew) {
@@ -221,6 +253,7 @@ function PackagePricingDetailPage({ isNew: isNewProp }) {
 
   const handlePublicVisibleChange = async(next) => {
     if (isNew) {
+      publicVisibleTouchedRef.current = true;
       setForm((f) => ({ ...f, publicVisible: next }));
       return;
     }
@@ -259,7 +292,7 @@ function PackagePricingDetailPage({ isNew: isNewProp }) {
       if (!String(form.koreanName).trim()) err.koreanName = '패키지명을 입력하세요.';
     }
     const sessionsNum = Number.parseInt(form.sessions, 10);
-    if (form.sessions === '' || Number.isNaN(sessionsNum) || sessionsNum < 0) {
+    if (!isMonthly && (form.sessions === '' || Number.isNaN(sessionsNum) || sessionsNum < 0)) {
       err.sessions = '회기 수는 0 이상의 숫자를 입력하세요.';
     }
     const priceNum = Number.parseInt(form.price, 10);
@@ -274,20 +307,7 @@ function PackagePricingDetailPage({ isNew: isNewProp }) {
     if (!validateForm()) return;
     setSubmitLoading(true);
     try {
-      const sessionsNum = Number.parseInt(form.sessions, 10);
-      const priceNum = Number.parseInt(form.price, 10);
-
-      const extraDataStr = buildExtraDataString(
-        sessionsNum,
-        priceNum,
-        form.remark.trim(),
-        form.items,
-        form.discountRate,
-        form.originalPrice,
-        form.publicVisible !== false,
-        form.category,
-        form.usageType
-      );
+      const extraDataStr = buildCurrentExtraDataString();
 
       if (isNew) {
         const payload = {
@@ -328,7 +348,7 @@ function PackagePricingDetailPage({ isNew: isNewProp }) {
   const goToList = () => navigate('/admin/package-pricing');
 
   const pageTitle = isNew ? LABELS.NEW_PAGE_TITLE : LABELS.DETAIL_PAGE_TITLE;
-  const isBuilderActive = form.items && form.items.length > 0;
+  const isBuilderActive = !isMonthly && form.items && form.items.length > 0;
   const codeValueDisplay = toDisplayString(form.codeValue, '—');
 
   return (
@@ -436,6 +456,24 @@ function PackagePricingDetailPage({ isNew: isNewProp }) {
                   )}
                 </div>
                 <div>
+                  <label
+                    className="mg-v2-form-label mg-v2-package-pricing__form-label"
+                    htmlFor="package-pricing-usage-type"
+                  >
+                    {MONTHLY_SUBSCRIPTION_UI.USAGE_TYPE_LABEL}
+                  </label>
+                  <select
+                    id="package-pricing-usage-type"
+                    className="mg-v2-form-input mg-v2-package-pricing__form-control mg-v2-package-pricing__form-control--select"
+                    value={form.usageType}
+                    onChange={handleUsageTypeChange}
+                  >
+                    {PACKAGE_USAGE_TYPE_OPTIONS.map(({ value, label }) => (
+                      <option key={value} value={value}>{label}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
                   <label className="mg-v2-form-label mg-v2-package-pricing__form-label">
                     {LABELS.LABEL_REMARK}
                   </label>
@@ -474,6 +512,7 @@ function PackagePricingDetailPage({ isNew: isNewProp }) {
               </div>
             </section>
 
+            {!isMonthly && (
             <section className="mg-v2-ad-b0kla__card mg-v2-package-pricing__form-card mg-v2-package-pricing__form-card--builder">
               <h3 className="mg-v2-ad-b0kla__section-title">상품 구성 빌더</h3>
               <p className="mg-v2-package-pricing__code-hint">
@@ -520,6 +559,7 @@ function PackagePricingDetailPage({ isNew: isNewProp }) {
                 </div>
               )}
             </section>
+            )}
 
             <section className="mg-v2-ad-b0kla__card mg-v2-package-pricing__form-card">
               <h3 className="mg-v2-ad-b0kla__section-title">요금 및 할인 설정</h3>
@@ -550,6 +590,16 @@ function PackagePricingDetailPage({ isNew: isNewProp }) {
                   </div>
                 )}
 
+                {isMonthly ? (
+                  <div>
+                    <span className="mg-v2-form-label mg-v2-package-pricing__form-label">
+                      {LABELS.LABEL_SESSIONS}
+                    </span>
+                    <p className="mg-v2-package-pricing__code-hint">
+                      <SafeText>{MONTHLY_SUBSCRIPTION_UI.PRODUCT_HINT}</SafeText>
+                    </p>
+                  </div>
+                ) : (
                 <div>
                   <label className="mg-v2-form-label mg-v2-package-pricing__form-label">
                     {LABELS.LABEL_SESSIONS} {isBuilderActive && '(자동 계산됨)'}
@@ -569,6 +619,7 @@ function PackagePricingDetailPage({ isNew: isNewProp }) {
                     </span>
                   )}
                 </div>
+                )}
                 <div>
                   <label className="mg-v2-form-label mg-v2-package-pricing__form-label">
                     {isBuilderActive ? '최종 패키지 판매가' : LABELS.LABEL_PRICE}

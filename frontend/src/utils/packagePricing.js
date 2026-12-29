@@ -1,4 +1,5 @@
 import React from 'react';
+import { PACKAGE_USAGE_TYPE } from '../constants/monthlySubscription';
 import { toDisplayString } from './safeDisplay';
 
 /**
@@ -29,11 +30,8 @@ export const EXTRA_DATA_CATEGORY = Object.freeze({
   CONSULTATION: 'CONSULTATION'
 });
 
-/** extraData.usageType 값 (BE ConsultationPackageUsageType 과 동일). 값이 없으면 회기권 */
-export const EXTRA_DATA_USAGE_TYPE = Object.freeze({
-  SESSION_PASS: 'SESSION_PASS',
-  MONTHLY_SUBSCRIPTION: 'MONTHLY_SUBSCRIPTION'
-});
+/** extraData.usageType 값. 값이 없으면 회기권 */
+export const EXTRA_DATA_USAGE_TYPE = PACKAGE_USAGE_TYPE;
 
 const EMPTY_EXTRA_DATA = Object.freeze({
   sessions: null,
@@ -234,7 +232,8 @@ export function withPublicVisible(extraData, publicVisible) {
  *   sessions: number|null,
  *   price: number|null,
  *   remark: string,
- *   sortOrder: number|null
+ *   sortOrder: number|null,
+ *   usageType: string
  * }}
  */
 export function toPackageOption(commonCodeRow) {
@@ -248,7 +247,8 @@ export function toPackageOption(commonCodeRow) {
     sortOrder: toNumberOrNull(commonCodeRow?.sortOrder),
     items: extra.items,
     discountRate: extra.discountRate,
-    originalPrice: extra.originalPrice
+    originalPrice: extra.originalPrice,
+    usageType: extra.usageType || EXTRA_DATA_USAGE_TYPE.SESSION_PASS
   };
 }
 

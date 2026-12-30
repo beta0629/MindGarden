@@ -433,7 +433,8 @@ class MonthlySubscriptionRegistrationIntegrationTest {
                 .koreanName("월 정액 상담")
                 .isActive(true)
                 .sortOrder(1)
-                .extraData("{\"sessions\":4,\"price\":1000,\"usageType\":\"MONTHLY_SUBSCRIPTION\"}")
+                .extraData("{\"sessions\":4,\"price\":1000,\"usageType\":\"MONTHLY_SUBSCRIPTION\","
+                        + "\"refundSingleSessionCode\":\"" + SINGLE_SESSION_PACKAGE + "\"}")
                 .build();
         row.setTenantId(tenantId);
         row.setIsDeleted(false);

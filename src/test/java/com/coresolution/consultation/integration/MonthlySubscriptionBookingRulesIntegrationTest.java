@@ -51,6 +51,7 @@ import org.junit.jupiter.params.provider.NullSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 월 정액 예약 규칙 — 이용 기간, 한 주 한 번, 센터 사정 취소, 동시 예약. 요청마다 트랜잭션이 끝나는 운영과 같은
@@ -66,6 +67,7 @@ class MonthlySubscriptionBookingRulesIntegrationTest {
 
     private static final int TOTAL_SESSIONS = 4;
 
+    @Autowired private TransactionTemplate transactionTemplate;
     @Autowired private UserRepository userRepository;
     @Autowired private ConsultantClientMappingRepository mappingRepository;
     @Autowired private ScheduleRepository scheduleRepository;
@@ -496,8 +498,9 @@ class MonthlySubscriptionBookingRulesIntegrationTest {
     }
 
     private Schedule book(LocalDate date) {
-        return scheduleService.createConsultantSchedule(consultant.getId(), client.getId(), date,
-                LocalTime.of(10, 0), LocalTime.of(10, 50), "월 정액", "", "INDIVIDUAL", null, false);
+        return transactionTemplate.execute(status -> scheduleService.createConsultantSchedule(
+                consultant.getId(), client.getId(), date,
+                LocalTime.of(10, 0), LocalTime.of(10, 50), "월 정액", "", "INDIVIDUAL", null, false));
     }
 
     private void move(Schedule schedule, LocalDate date) {

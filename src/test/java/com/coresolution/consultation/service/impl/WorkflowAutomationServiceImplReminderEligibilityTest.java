@@ -270,6 +270,50 @@ class WorkflowAutomationServiceImplReminderEligibilityTest {
     }
 
     @Nested
+    @DisplayName("허용창 자정 래핑 — CI 실패 재현(23:58)")
+    class ToleranceWindowCrossesMidnight {
+
+        private static final LocalDate RUN_DATE = LocalDate.of(2026, 12, 30);
+        private static final LocalDate APPOINTMENT_DATE = LocalDate.of(2026, 12, 31);
+
+        @BeforeEach
+        void pinCiFailureInstant() {
+            // LocalTime upperBound(23:58+5→00:03) 래핑으로 누락되던 시각
+            pinClock(RUN_DATE.atTime(23, 58));
+        }
+
+        @Test
+        @DisplayName("30분 전 — 다음날 00:28 예약이면 푸시를 한 번 보낸다")
+        void t30_nextDay0028_dispatchesReminderOnce() {
+            Schedule listed = listedSchedule(APPOINTMENT_DATE, LocalTime.of(0, 28));
+            stubList(listed);
+            when(scheduleRepository.findByTenantIdAndId(TENANT_ID, SCHEDULE_ID)).thenReturn(Optional.of(listed));
+
+            service.sendScheduleReminders();
+
+            verify(scheduleRepository).findByTenantIdAndDateAndStatusIn(
+                    eq(TENANT_ID), eq(APPOINTMENT_DATE), anyList());
+            verify(mobilePushDispatchService, times(1)).dispatchBookingReminder(
+                    eq(TENANT_ID), eq(listed), any(String.class), eq("T30"));
+        }
+
+        @Test
+        @DisplayName("1시간 전 — 다음날 00:58 예약이면 푸시를 한 번 보낸다")
+        void t60_nextDay0058_dispatchesReminderOnce() {
+            Schedule listed = listedSchedule(APPOINTMENT_DATE, LocalTime.of(0, 58));
+            stubList(listed);
+            when(scheduleRepository.findByTenantIdAndId(TENANT_ID, SCHEDULE_ID)).thenReturn(Optional.of(listed));
+
+            service.sendScheduleReminders();
+
+            verify(scheduleRepository).findByTenantIdAndDateAndStatusIn(
+                    eq(TENANT_ID), eq(APPOINTMENT_DATE), anyList());
+            verify(mobilePushDispatchService, times(1)).dispatchBookingReminder(
+                    eq(TENANT_ID), eq(listed), any(String.class), eq("T60"));
+        }
+    }
+
+    @Nested
     @DisplayName("자정 직후(00:10) — 같은 날 새벽 일정")
     class JustAfterMidnight {
 

@@ -17,7 +17,9 @@ import java.util.stream.Collectors;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.coresolution.consultation.constant.AuditAction;
+import com.coresolution.consultation.constant.ConsultationPackageUsageType;
 import com.coresolution.consultation.constant.MonthlySubscriptionMessages;
+import com.coresolution.consultation.constant.PaymentTimingConstants;
 import com.coresolution.consultation.constant.ProfessionalProviderTypeConstants;
 import com.coresolution.consultation.constant.ScheduleCancellationCategory;
 import com.coresolution.consultation.constant.ScheduleServiceUserFacingMessages;
@@ -1233,9 +1235,14 @@ public class ScheduleController extends BaseApiController {
             Optional<ConsultantClientMapping> activeMapping =
                     selectMappingForCheck(activeMappings, request.get("date"));
             
+            mappingData.put("candidates", buildBookingMappingCandidates(activeMappings, request.get("date")));
             if (activeMapping.isPresent()) {
                 ConsultantClientMapping mapping = activeMapping.get();
                 mappingData.put("hasMapping", true);
+                mappingData.put("mappingId", mapping.getId());
+                mappingData.put("usageType", mapping.getUsageType() != null
+                        ? mapping.getUsageType().name()
+                        : ConsultationPackageUsageType.SESSION_PASS.name());
                 mappingData.put("remainingSessions", mapping.getRemainingSessions());
                 String checkTenantId = mapping.getTenantId() != null
                         ? mapping.getTenantId()
@@ -1253,6 +1260,8 @@ public class ScheduleController extends BaseApiController {
                 mappingData.put("paymentStatus", mapping.getPaymentStatus() != null ? 
                     mapping.getPaymentStatus().toString() : "UNKNOWN");
             } else {
+                mappingData.put("mappingId", null);
+                mappingData.put("usageType", null);
                 mappingData.put("hasMapping", false);
                 mappingData.put("remainingSessions", 0);
                 mappingData.put("packageName", null);
@@ -1639,6 +1648,39 @@ public class ScheduleController extends BaseApiController {
                 ? LocalDate.now(ReservationSmsBusinessHours.ZONE_SEOUL)
                 : LocalDate.parse(rawDate.toString().trim());
         return MonthlySubscriptionMappingResolver.selectForSessionUse(activeMappings, date).or(() -> first);
+    }
+
+    /**
+     * 예약 가능한 매핑 후보. 월 정액·회기권 공존 시 화면에서 고르게 한다. ScheduleResponse 필드는 바꾸지 않는다.
+     *
+     * @param activeMappings ACTIVE 매핑
+     * @param rawDate 상담일
+     * @return 후보 목록
+     */
+    private static List<Map<String, Object>> buildBookingMappingCandidates(
+            List<ConsultantClientMapping> activeMappings, Object rawDate) {
+        LocalDate date = rawDate == null || rawDate.toString().isBlank()
+                ? LocalDate.now(ReservationSmsBusinessHours.ZONE_SEOUL)
+                : LocalDate.parse(rawDate.toString().trim());
+        List<Map<String, Object>> candidates = new ArrayList<>();
+        for (ConsultantClientMapping mapping : MonthlySubscriptionMappingResolver.usableOn(activeMappings, date)) {
+            boolean institution = PaymentTimingConstants.isInstitutionLink(mapping.getPaymentTiming());
+            Integer remaining = mapping.getRemainingSessions();
+            boolean remainingOk = remaining != null && remaining >= 1;
+            if (!institution && !remainingOk) {
+                continue;
+            }
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("mappingId", mapping.getId());
+            row.put("packageName", mapping.getPackageName());
+            row.put("usageType", mapping.getUsageType() != null
+                    ? mapping.getUsageType().name()
+                    : ConsultationPackageUsageType.SESSION_PASS.name());
+            row.put("remainingSessions", remaining);
+            row.put("paymentTiming", mapping.getPaymentTiming());
+            candidates.add(row);
+        }
+        return candidates;
     }
 
     /**

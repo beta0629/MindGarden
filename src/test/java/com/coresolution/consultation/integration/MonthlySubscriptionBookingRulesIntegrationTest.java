@@ -156,6 +156,30 @@ class MonthlySubscriptionBookingRulesIntegrationTest {
     }
 
     @Test
+    @DisplayName("월 정액과 회기권이 함께 있으면 고른 매핑만 차감하고, 취소하면 같은 쪽만 복원한다")
+    void chosenMappingOnlyIsDeductedAndRestored() {
+        ConsultantClientMapping pass = saveMapping(ConsultationPackageUsageType.SESSION_PASS);
+        pass.setRemainingSessions(10);
+        pass.setTotalSessions(10);
+        mappingRepository.saveAndFlush(pass);
+
+        Schedule booked = transactionTemplate.execute(status -> scheduleService.createConsultantSchedule(
+                consultant.getId(), client.getId(), monday,
+                LocalTime.of(11, 0), LocalTime.of(11, 50), "회기권", "", "INDIVIDUAL", null, false,
+                pass.getId()));
+
+        assertThat(reload(booked).getMappingId()).isEqualTo(pass.getId());
+        assertThat(mappingRepository.findByTenantIdAndId(tenantId, pass.getId()).orElseThrow()
+                .getRemainingSessions()).isEqualTo(9);
+        assertSessions(0, TOTAL_SESSIONS);
+
+        scheduleService.cancelSchedule(booked.getId(), "취소", ScheduleCancellationCategory.CLIENT);
+        assertThat(mappingRepository.findByTenantIdAndId(tenantId, pass.getId()).orElseThrow()
+                .getRemainingSessions()).isEqualTo(10);
+        assertSessions(0, TOTAL_SESSIONS);
+    }
+
+    @Test
     @DisplayName("센터 사정으로 취소된 주는 기간 안에서 한 번만 다시 예약되고, 기간 밖은 거절한다")
     void centerCancellationAllowsOneRebooking() {
         Schedule original = book(monday.plusWeeks(3));

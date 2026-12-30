@@ -774,8 +774,8 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         // 제품 정책: SAME_DAY_CARD/가예약은 사용한 일정을 모아 월말 결제하므로 점유 일정 유무로 추가 등록을 막지 않음.
         // 동일 슬롯 충돌은 hasTimeConflict 가드가 유지한다.
         if (effectiveTentative) {
-            ConsultantClientMapping resolvedMapping = resolveMappingForTentativeBeforeDeposit(
-                    consultantId, clientId, date);
+            ConsultantClientMapping resolvedMapping = resolveTentativeMappingForCreate(
+                    bookingMappingId, consultantId, clientId, date);
             if (resolvedMapping != null) {
                 replacementForScheduleId = MonthlySubscriptionBookingGuard.requireBookable(
                         mappingRepository, scheduleRepository,
@@ -900,8 +900,8 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         // 제품 정책: SAME_DAY_CARD/가예약은 사용한 일정을 모아 월말 결제하므로 점유 일정 유무로 추가 등록을 막지 않음.
         // 동일 슬롯 충돌은 hasTimeConflict 가드가 유지한다.
         if (effectiveTentative) {
-            ConsultantClientMapping resolvedMapping = resolveMappingForTentativeBeforeDeposit(
-                    consultantId, clientId, date);
+            ConsultantClientMapping resolvedMapping = resolveTentativeMappingForCreate(
+                    bookingMappingId, consultantId, clientId, date);
             if (resolvedMapping != null) {
                 replacementForScheduleId = MonthlySubscriptionBookingGuard.requireBookable(
                         mappingRepository, scheduleRepository,
@@ -2670,20 +2670,32 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
      */
     private Long resolveBookingMappingIdForCreate(
             Long explicitMappingId, Long consultantId, Long clientId, LocalDate date) {
-        Long allocated = resolveAllocatedBookingMappingId(consultantId, clientId, date);
-        if (allocated != null) {
-            if (explicitMappingId != null && !explicitMappingId.equals(allocated)) {
-                requireValidatedBookingMapping(explicitMappingId, consultantId, clientId, date);
-                return explicitMappingId;
-            }
-            return allocated;
-        }
         if (explicitMappingId != null) {
             requireValidatedBookingMapping(explicitMappingId, consultantId, clientId, date);
+            if (packageSessionAllocationService != null) {
+                packageSessionAllocationService.requireExplicitMappingShareAvailable(
+                        TenantContextHolder.getRequiredTenantId(), consultantId, explicitMappingId);
+            }
             return explicitMappingId;
         }
         assertNoAmbiguousMonthlyAndSessionPassChoice(consultantId, clientId, date);
+        Long allocated = resolveAllocatedBookingMappingId(consultantId, clientId, date);
+        if (allocated != null) {
+            return allocated;
+        }
         return null;
+    }
+
+    private ConsultantClientMapping resolveTentativeMappingForCreate(
+            Long explicitMappingId, Long consultantId, Long clientId, LocalDate date) {
+        if (explicitMappingId != null) {
+            requireValidatedBookingMapping(explicitMappingId, consultantId, clientId, date);
+            return mappingRepository.findByTenantIdAndId(
+                    TenantContextHolder.getRequiredTenantId(), explicitMappingId)
+                    .orElseThrow(() -> new IllegalStateException(
+                            ScheduleServiceUserFacingMessages.MSG_NO_VALID_MAPPING));
+        }
+        return resolveMappingForTentativeBeforeDeposit(consultantId, clientId, date);
     }
 
     private void requireValidatedBookingMapping(
@@ -2697,10 +2709,18 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
             throw new IllegalStateException(ScheduleServiceUserFacingMessages.MSG_NO_VALID_MAPPING);
         }
         MappingStatus status = mapping.getStatus();
-        if (status != MappingStatus.ACTIVE && status != MappingStatus.SESSIONS_EXHAUSTED) {
+        if (status == MappingStatus.CANCELLED
+                && ScheduleCancelLinkedMappingReopen.reopenIfLeftover(mapping)) {
+            mappingRepository.save(mapping);
+            status = mapping.getStatus();
+        }
+        boolean sameDayPending = status == MappingStatus.PENDING_PAYMENT && isSameDayCardPaymentTiming(mapping);
+        if (status != MappingStatus.ACTIVE && status != MappingStatus.SESSIONS_EXHAUSTED && !sameDayPending) {
             throw new IllegalStateException(ScheduleServiceUserFacingMessages.MSG_NO_VALID_MAPPING);
         }
-        if (!mappingHasRemainingSessions(mapping)) {
+        if (!sameDayPending
+                && !isInstitutionLinkPaymentTiming(mapping)
+                && !mappingHasRemainingSessions(mapping)) {
             throw new IllegalStateException(ScheduleServiceUserFacingMessages.MSG_NO_REMAINING_SESSIONS);
         }
         if (mapping.isMonthlySubscription() && !MonthlySubscriptionMappingResolver.isUsableOn(mapping, date)) {
@@ -2718,7 +2738,8 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         boolean hasMonthly = usable.stream()
                 .anyMatch(m -> m.isMonthlySubscription() && mappingHasRemainingSessions(m));
         boolean hasSessionPass = usable.stream()
-                .anyMatch(m -> !m.isMonthlySubscription() && mappingHasRemainingSessions(m));
+                .anyMatch(m -> !m.isMonthlySubscription()
+                        && (isInstitutionLinkPaymentTiming(m) || mappingHasRemainingSessions(m)));
         if (hasMonthly && hasSessionPass) {
             throw new IllegalStateException(MonthlySubscriptionMessages.MSG_MAPPING_BOOKING_CHOICE_REQUIRED);
         }

@@ -256,6 +256,9 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
     @Autowired
     private MonthlySubscriptionRefundCalculator monthlySubscriptionRefundCalculator;
 
+    @Autowired
+    private com.coresolution.consultation.service.MonthlySubscriptionRefundBasisService monthlySubscriptionRefundBasisService;
+
     private final UserRepository userRepository;
     private final ConsultantRepository consultantRepository;
     private final ClientRepository clientRepository;
@@ -911,6 +914,17 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
      * 새 월 정액의 이용 기간을 정하고, 같은 상담사·내담자에게 기간이 겹치는 월 정액이 있으면 거절한다.
      * 내담자 행을 먼저 잠가 같은 내담자의 동시 등록도 한 건만 통과시킨다.
      */
+    private void applyMonthlyRefundBasisSnapshot(
+            String tenantId, ConsultantClientMappingCreateRequest dto, ConsultantClientMapping mapping) {
+        String monthlyCode = monthlySubscriptionRefundBasisService.resolveMonthlyPackageCode(
+                tenantId, dto.getPackageCode(), dto.getPackageName());
+        String basisCode = monthlySubscriptionRefundBasisService.requireRefundBasisCodeFromMonthlyPackage(
+                tenantId, monthlyCode);
+        long basisPrice = monthlySubscriptionRefundBasisService.resolveActiveRefundBasisPrice(tenantId, basisCode);
+        mapping.setRefundSingleSessionCode(basisCode);
+        mapping.setRefundSingleSessionPrice(basisPrice);
+    }
+
     private MonthlySubscriptionPlan resolveMonthlyPlanForNewMapping(
             String tenantId, User consultant, User client, ConsultantClientMappingCreateRequest dto) {
         userRepository.lockClientRowForMappingCreate(tenantId, client.getId());
@@ -1095,6 +1109,7 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         mapping.setUsageType(ConsultationPackageUsageType.SESSION_PASS);
         if (monthlyPlan != null) {
             monthlyPlan.applyTo(mapping);
+            applyMonthlyRefundBasisSnapshot(tenantId, dto, mapping);
         }
         // 신규 매칭: 입금 확인 전까지 사용 가능 회기는 0 (입금 확인 시 confirmDeposit에서 채움)
         mapping.setRemainingSessions(0);
@@ -5184,6 +5199,9 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         
         ConsultantClientMapping mapping = mappingRepository.findByTenantIdAndId(getTenantId(), mappingId)
                 .orElseThrow(() -> new RuntimeException(AdminServiceUserFacingMessages.MSG_MAPPING_NOT_FOUND));
+        if (mapping.isMonthlySubscription()) {
+            throw new IllegalStateException(MonthlySubscriptionMessages.MSG_MERGE_NOT_ALLOWED);
+        }
 
         Integer remBefore = mapping.getRemainingSessions();
         Integer usedBefore = mapping.getUsedSessions();

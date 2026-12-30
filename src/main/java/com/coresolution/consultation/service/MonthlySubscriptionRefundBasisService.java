@@ -1,0 +1,206 @@
+package com.coresolution.consultation.service;
+
+import java.util.List;
+
+import com.coresolution.consultation.constant.ConsultationPackageCodeConstants;
+import com.coresolution.consultation.constant.ConsultationPackageUsageType;
+import com.coresolution.consultation.constant.MonthlySubscriptionMessages;
+import com.coresolution.consultation.constant.ShopCatalogCategory;
+import com.coresolution.consultation.dto.shop.ShopCatalogPackageIdentity;
+import com.coresolution.consultation.entity.CommonCode;
+import com.coresolution.consultation.entity.ConsultantClientMapping;
+import com.coresolution.consultation.repository.CommonCodeRepository;
+import com.coresolution.consultation.util.ConsultationPackageExtraData;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
+
+/**
+ * 월 정액 환불 산정용 1회기 기준 상품 검증·가격 조회.
+ *
+ * @author CoreSolution
+ * @since 2026-12-30
+ */
+@Service
+@RequiredArgsConstructor
+public class MonthlySubscriptionRefundBasisService {
+
+    private static final int SINGLE_SESSION_COUNT = 1;
+
+    private final CommonCodeRepository commonCodeRepository;
+    private final ShopCatalogPackageOfferResolver packageOfferResolver;
+
+    /**
+     * 월 정액 extraData 저장 전 환불 기준 코드 검증.
+     *
+     * @param tenantId    테넌트 ID
+     * @param extraData   저장할 extraData JSON
+     * @throws IllegalArgumentException 월 정액인데 기준 코드가 없거나 후보 조건을 만족하지 않을 때
+     */
+    @Transactional(readOnly = true)
+    public void requireValidMonthlyPackageExtra(String tenantId, String extraData) {
+        if (ConsultationPackageExtraData.usageTypeOf(extraData) != ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION) {
+            return;
+        }
+        String code = ConsultationPackageExtraData.refundSingleSessionCodeOf(extraData);
+        if (!StringUtils.hasText(code)) {
+            throw new IllegalArgumentException(MonthlySubscriptionMessages.MSG_REFUND_BASIS_CODE_REQUIRED);
+        }
+        resolveActiveRefundBasisPrice(tenantId, code.trim());
+    }
+
+    /**
+     * 배정 시점 기준 상품 가격.
+     *
+     * @param tenantId          테넌트 ID
+     * @param refundPackageCode 환불 기준 패키지 코드
+     * @return 금액(원)
+     */
+    @Transactional(readOnly = true)
+    public long resolveActiveRefundBasisPrice(String tenantId, String refundPackageCode) {
+        CommonCode row = requireRefundBasisRow(tenantId, refundPackageCode);
+        Long price = packageOfferResolver.identityOf(row).unitPriceMinor();
+        if (price == null || price <= 0) {
+            throw new IllegalArgumentException(MonthlySubscriptionMessages.MSG_REFUND_BASIS_CODE_INVALID);
+        }
+        return price;
+    }
+
+    /**
+     * 월 정액 패키지 코드에서 환불 기준 코드를 읽는다.
+     *
+     * @param tenantId        테넌트 ID
+     * @param monthlyPackageCode 월 정액 패키지 코드
+     * @return 기준 코드
+     */
+    /**
+     * 월 정액 패키지 코드를 코드 값 또는 이름으로 찾는다.
+     *
+     * @param tenantId     테넌트 ID
+     * @param packageCode  패키지 코드 (우선)
+     * @param packageName  패키지 이름 (보조)
+     * @return codeValue
+     */
+    @Transactional(readOnly = true)
+    public String resolveMonthlyPackageCode(String tenantId, String packageCode, String packageName) {
+        if (StringUtils.hasText(packageCode)) {
+            return packageCode.trim();
+        }
+        if (!StringUtils.hasText(packageName)) {
+            throw new IllegalArgumentException(MonthlySubscriptionMessages.MSG_PACKAGE_NOT_FOUND);
+        }
+        String target = packageName.trim();
+        List<CommonCode> matches = commonCodeRepository
+                .findTenantCodesByGroupIncludingInactive(tenantId, ConsultationPackageCodeConstants.CODE_GROUP)
+                .stream()
+                .filter(row -> !Boolean.TRUE.equals(row.getIsDeleted()))
+                .filter(row -> target.equals(trimOrNull(row.getCodeValue()))
+                        || target.equals(trimOrNull(row.getKoreanName()))
+                        || target.equals(trimOrNull(row.getCodeLabel())))
+                .toList();
+        if (matches.size() != 1) {
+            throw new IllegalArgumentException(MonthlySubscriptionMessages.MSG_PACKAGE_NOT_FOUND);
+        }
+        return matches.get(0).getCodeValue().trim();
+    }
+
+    private static String trimOrNull(String value) {
+        return value != null ? value.trim() : null;
+    }
+
+    @Transactional(readOnly = true)
+    public String requireRefundBasisCodeFromMonthlyPackage(String tenantId, String monthlyPackageCode) {
+        if (!StringUtils.hasText(monthlyPackageCode)) {
+            throw new IllegalArgumentException(MonthlySubscriptionMessages.MSG_REFUND_BASIS_SNAPSHOT_MISSING);
+        }
+        CommonCode monthly = commonCodeRepository
+                .findByTenantIdAndCodeGroupAndCodeValue(
+                        tenantId.trim(),
+                        ConsultationPackageCodeConstants.CODE_GROUP,
+                        monthlyPackageCode.trim())
+                .filter(row -> !Boolean.TRUE.equals(row.getIsDeleted()))
+                .orElseThrow(() -> new IllegalArgumentException(MonthlySubscriptionMessages.MSG_PACKAGE_NOT_FOUND));
+        if (ConsultationPackageExtraData.usageTypeOf(monthly.getExtraData())
+                != ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION) {
+            throw new IllegalArgumentException(MonthlySubscriptionMessages.MSG_REFUND_PREVIEW_NOT_MONTHLY);
+        }
+        String basisCode = ConsultationPackageExtraData.refundSingleSessionCodeOf(monthly.getExtraData());
+        if (!StringUtils.hasText(basisCode)) {
+            throw new IllegalArgumentException(MonthlySubscriptionMessages.MSG_REFUND_BASIS_SNAPSHOT_MISSING);
+        }
+        return basisCode.trim();
+    }
+
+    /**
+     * 매핑에 저장된 스냅샷 가격으로 1회 상담 금액.
+     *
+     * @param mapping 월 정액 매핑
+     * @return 금액(원)
+     * @throws IllegalArgumentException 스냅샷이 없을 때
+     */
+    public long requireRefundSingleSessionPriceFromMapping(ConsultantClientMapping mapping) {
+        Long snapshot = mapping.getRefundSingleSessionPrice();
+        if (snapshot == null || snapshot <= 0) {
+            throw new IllegalArgumentException(MonthlySubscriptionMessages.MSG_REFUND_BASIS_SNAPSHOT_ON_MAPPING_MISSING);
+        }
+        return snapshot;
+    }
+
+    private CommonCode requireRefundBasisRow(String tenantId, String refundPackageCode) {
+        if (!StringUtils.hasText(tenantId) || !StringUtils.hasText(refundPackageCode)) {
+            throw new IllegalArgumentException(MonthlySubscriptionMessages.MSG_REFUND_BASIS_CODE_INVALID);
+        }
+        CommonCode row = commonCodeRepository
+                .findByTenantIdAndCodeGroupAndCodeValue(
+                        tenantId.trim(),
+                        ConsultationPackageCodeConstants.CODE_GROUP,
+                        refundPackageCode.trim())
+                .filter(code -> !Boolean.TRUE.equals(code.getIsDeleted()))
+                .filter(CommonCode::getIsActive)
+                .orElseThrow(() -> new IllegalArgumentException(MonthlySubscriptionMessages.MSG_REFUND_BASIS_CODE_INVALID));
+        if (!isRefundBasisCandidate(row)) {
+            throw new IllegalArgumentException(MonthlySubscriptionMessages.MSG_REFUND_BASIS_CODE_INVALID);
+        }
+        return row;
+    }
+
+    /**
+     * 환불 기준 단회 상품 후보인지.
+     *
+     * @param row 패키지 공통코드
+     * @return 후보면 true
+     */
+    public boolean isRefundBasisCandidate(CommonCode row) {
+        if (row == null || Boolean.TRUE.equals(row.getIsDeleted()) || !Boolean.TRUE.equals(row.getIsActive())) {
+            return false;
+        }
+        ShopCatalogPackageIdentity identity = packageOfferResolver.identityOf(row);
+        if (identity.sessionCount() == null || identity.sessionCount() != SINGLE_SESSION_COUNT) {
+            return false;
+        }
+        if (ShopCatalogCategory.ASSESSMENT.equals(identity.catalogCategory())) {
+            return false;
+        }
+        Long price = identity.unitPriceMinor();
+        if (price == null || price <= 0) {
+            return false;
+        }
+        ConsultationPackageUsageType usageType = ConsultationPackageExtraData.usageTypeOf(row.getExtraData());
+        return usageType == ConsultationPackageUsageType.SESSION_PASS;
+    }
+
+    /**
+     * 테넌트의 환불 기준 단회 후보 목록.
+     *
+     * @param tenantId 테넌트 ID
+     * @return 후보 공통코드
+     */
+    @Transactional(readOnly = true)
+    public List<CommonCode> listRefundBasisCandidates(String tenantId) {
+        return commonCodeRepository.findTenantCodesByGroup(tenantId, ConsultationPackageCodeConstants.CODE_GROUP)
+                .stream()
+                .filter(this::isRefundBasisCandidate)
+                .toList();
+    }
+}

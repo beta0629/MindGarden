@@ -196,13 +196,26 @@ class MonthlySubscriptionRefundIntegrationTest {
     }
 
     @Test
-    @DisplayName("1회 상담 금액을 하나로 정할 수 없으면 환불하지 않고 안내한다")
-    void rejectsWhenSinglePriceIsAmbiguous() {
+    @DisplayName("매핑 스냅샷이 있으면 테넌트에 다른 1회기 가격이 있어도 같은 환불액이다")
+    void refundUsesMappingSnapshotDespiteOtherSinglePackages() {
         savePackage("PACKAGE_002", "단회기 할인", "{\"sessions\":1,\"price\":70000}");
         ConsultantClientMapping mapping = saveMonthly(4, 2, today.minusDays(10), today.plusDays(15));
 
+        adminService.partialRefundMapping(mapping.getId(), 2, "개인 사정");
+
+        assertThat(expenseAmounts()).containsExactly(220_000L);
+    }
+
+    @Test
+    @DisplayName("매핑에 환불 기준 가격 스냅샷이 없으면 환불하지 않고 안내한다")
+    void rejectsWhenRefundSnapshotMissing() {
+        ConsultantClientMapping mapping = saveMonthly(4, 2, today.minusDays(10), today.plusDays(15));
+        mapping.setRefundSingleSessionPrice(null);
+        mapping.setRefundSingleSessionCode(null);
+        mappingRepository.saveAndFlush(mapping);
+
         assertThatThrownBy(() -> adminService.partialRefundMapping(mapping.getId(), 2, "개인 사정"))
-                .hasMessage(MonthlySubscriptionMessages.MSG_SINGLE_PRICE_AMBIGUOUS);
+                .hasMessage(MonthlySubscriptionMessages.MSG_REFUND_BASIS_SNAPSHOT_ON_MAPPING_MISSING);
 
         assertUnchanged(mapping, 2);
     }
@@ -304,9 +317,15 @@ class MonthlySubscriptionRefundIntegrationTest {
                         2, null, MonthlySubscriptionMessages.MSG_REFUND_PERIOD_ENDED));
 
         savePackage("PACKAGE_002", "단회기 할인", "{\"sessions\":1,\"price\":70000}");
-        ConsultantClientMapping ambiguous = saveMonthly(4, 2, today.minusDays(10), today.plusDays(15));
-        assertThat(refundPreviewService.preview(ambiguous.getId()).blockReason())
-                .isEqualTo(MonthlySubscriptionMessages.MSG_SINGLE_PRICE_AMBIGUOUS);
+        ConsultantClientMapping withSnapshot = saveMonthly(4, 2, today.minusDays(10), today.plusDays(15));
+        assertThat(refundPreviewService.preview(withSnapshot.getId()))
+                .isEqualTo(new MonthlySubscriptionRefundPreviewResponse(2, 220_000L, null));
+        ConsultantClientMapping missingSnapshot = saveMonthly(4, 2, today.minusDays(10), today.plusDays(15));
+        missingSnapshot.setRefundSingleSessionPrice(null);
+        missingSnapshot.setRefundSingleSessionCode(null);
+        mappingRepository.saveAndFlush(missingSnapshot);
+        assertThat(refundPreviewService.preview(missingSnapshot.getId()).blockReason())
+                .isEqualTo(MonthlySubscriptionMessages.MSG_REFUND_BASIS_SNAPSHOT_ON_MAPPING_MISSING);
 
         ConsultantClientMapping pass = saveMapping(null, 10, 3, PAID, today.minusDays(10));
         assertThatThrownBy(() -> refundPreviewService.preview(pass.getId()))
@@ -371,6 +390,8 @@ class MonthlySubscriptionRefundIntegrationTest {
                 today.minusDays(DAYS_AFTER_COOLING_OFF));
         mapping.setUsagePeriodStart(start);
         mapping.setUsagePeriodEnd(end);
+        mapping.setRefundSingleSessionCode("PACKAGE_001");
+        mapping.setRefundSingleSessionPrice(SINGLE_PRICE);
         return mappingRepository.saveAndFlush(mapping);
     }
 

@@ -76,6 +76,9 @@ class TenantCommonCodeServiceImplTest {
     @Mock
     private CommonCodeDeletionGuard commonCodeDeletionGuard;
 
+    @Mock
+    private com.coresolution.consultation.service.MonthlySubscriptionRefundBasisService monthlySubscriptionRefundBasisService;
+
     @InjectMocks
     private TenantCommonCodeServiceImpl tenantCommonCodeService;
 

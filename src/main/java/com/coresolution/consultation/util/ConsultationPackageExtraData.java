@@ -32,6 +32,26 @@ public final class ConsultationPackageExtraData {
      * @return 이용 방식
      * @throws IllegalArgumentException 정의되지 않은 이용 방식이거나, 월 정액으로 보이는데 JSON 이 깨진 경우
      */
+    /**
+     * extraData 의 환불 기준 단회 패키지 코드.
+     *
+     * @param extraData 공통코드 extraData JSON (null 허용)
+     * @return 코드 또는 null
+     */
+    public static String refundSingleSessionCodeOf(String extraData) {
+        if (!StringUtils.hasText(extraData)) {
+            return null;
+        }
+        try {
+            JsonNode value = MAPPER.readTree(extraData)
+                    .path(ConsultationPackageCodeConstants.EXTRA_REFUND_SINGLE_SESSION_CODE);
+            String text = value.asText(null);
+            return StringUtils.hasText(text) ? text.trim() : null;
+        } catch (JsonProcessingException e) {
+            return null;
+        }
+    }
+
     public static ConsultationPackageUsageType usageTypeOf(String extraData) {
         if (!StringUtils.hasText(extraData)) {
             return ConsultationPackageUsageType.SESSION_PASS;
@@ -67,16 +87,28 @@ public final class ConsultationPackageExtraData {
             return stored;
         }
         try {
-            JsonNode storedValue = MAPPER.readTree(stored).get(ConsultationPackageCodeConstants.EXTRA_USAGE_TYPE);
-            JsonNode next = MAPPER.readTree(incoming);
-            if (storedValue == null || storedValue.isNull() || !(next instanceof ObjectNode nextObject)
-                    || nextObject.has(ConsultationPackageCodeConstants.EXTRA_USAGE_TYPE)) {
+            ObjectNode storedObject = asObjectNode(MAPPER.readTree(stored));
+            ObjectNode nextObject = asObjectNode(MAPPER.readTree(incoming));
+            if (storedObject == null || nextObject == null) {
                 return incoming;
             }
-            nextObject.set(ConsultationPackageCodeConstants.EXTRA_USAGE_TYPE, storedValue);
+            copyMissingKey(storedObject, nextObject, ConsultationPackageCodeConstants.EXTRA_USAGE_TYPE);
+            copyMissingKey(storedObject, nextObject, ConsultationPackageCodeConstants.EXTRA_REFUND_SINGLE_SESSION_CODE);
             return MAPPER.writeValueAsString(nextObject);
         } catch (JsonProcessingException e) {
             return incoming;
         }
+    }
+
+    private static void copyMissingKey(ObjectNode stored, ObjectNode next, String key) {
+        JsonNode storedValue = stored.get(key);
+        if (storedValue == null || storedValue.isNull() || next.has(key)) {
+            return;
+        }
+        next.set(key, storedValue);
+    }
+
+    private static ObjectNode asObjectNode(JsonNode node) {
+        return node instanceof ObjectNode objectNode ? objectNode : null;
     }
 }

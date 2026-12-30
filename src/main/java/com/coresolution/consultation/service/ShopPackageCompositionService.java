@@ -16,6 +16,7 @@ import com.coresolution.consultation.entity.ShopPackageCompositionItem;
 import com.coresolution.consultation.repository.CommonCodeRepository;
 import com.coresolution.consultation.repository.ShopCatalogSkuRepository;
 import com.coresolution.consultation.repository.ShopPackageCompositionItemRepository;
+import com.coresolution.consultation.util.ConsultationPackageExtraData;
 import com.coresolution.consultation.util.ShopPackageCompositionPricing;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -375,7 +376,11 @@ public class ShopPackageCompositionService {
             extra.put(ShopPackageCompositionConstants.EXTRA_SESSIONS_KEY, totals.sessions());
             extra.put(ShopPackageCompositionConstants.EXTRA_DISCOUNT_RATE_KEY, discountRateToStore);
             try {
-                row.setExtraData(objectMapper.writeValueAsString(extra));
+                String merged = ConsultationPackageExtraData.preserveUsageType(
+                        ConsultationPackageCodeConstants.CODE_GROUP,
+                        row.getExtraData(),
+                        objectMapper.writeValueAsString(extra));
+                row.setExtraData(merged);
             } catch (Exception ex) {
                 throw new IllegalStateException(ShopPackageCompositionConstants.MSG_EXTRA_SYNC_FAILED, ex);
             }

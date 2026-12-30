@@ -3,8 +3,10 @@ import { formatPackageOptionSessionsPrice } from '../formatPackageOptionSessions
 import {
   formatConsultationWeekday,
   formatUsagePeriod,
+  isMappingRefundCompleted,
   isMonthlySubscription,
-  isoWeekdayOf
+  isoWeekdayOf,
+  resolveStoredRefundAmount
 } from '../monthlySubscription';
 
 describe('monthlySubscription 표시 헬퍼', () => {
@@ -40,5 +42,18 @@ describe('monthlySubscription 표시 헬퍼', () => {
     expect(formatPackageOptionSessionsPrice(monthly.sessions, monthly.price, monthly.usageType))
       .toBe('(월 정액, 320,000원)');
     expect(formatPackageOptionSessionsPrice(pass.sessions, pass.price, pass.usageType)).toBe('(10회, 700,000원)');
+  });
+
+  test('환불 완료는 paymentStatus REFUNDED 로만 본다', () => {
+    expect(isMappingRefundCompleted({ paymentStatus: 'REFUNDED' })).toBe(true);
+    expect(isMappingRefundCompleted({ paymentStatus: 'APPROVED' })).toBe(false);
+    expect(isMappingRefundCompleted(null)).toBe(false);
+  });
+
+  test('amount-info 저장 환불액만 읽고 notes 는 쓰지 않는다', () => {
+    expect(resolveStoredRefundAmount({ refundedAmount: 180000 })).toBe(180000);
+    expect(resolveStoredRefundAmount({ refundedAmount: 0 })).toBeNull();
+    expect(resolveStoredRefundAmount({})).toBeNull();
+    expect(resolveStoredRefundAmount(null)).toBeNull();
   });
 });

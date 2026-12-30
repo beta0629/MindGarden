@@ -1,8 +1,12 @@
 package com.coresolution.consultation.util;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import com.coresolution.consultation.constant.ConsultationPackageCodeConstants;
 import com.coresolution.consultation.constant.ConsultationPackageUsageType;
 import com.coresolution.consultation.constant.MonthlySubscriptionMessages;
+import com.coresolution.consultation.constant.ShopPackageCompositionConstants;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -65,6 +69,55 @@ public final class ConsultationPackageExtraData {
             }
             return ConsultationPackageUsageType.SESSION_PASS;
         }
+    }
+
+    /**
+     * 레거시 구성 항목(extraData.items). 저장된 항목은 보통 패키지 코드만 갖고 분류는 없다.
+     *
+     * @param packageCode 항목이 가리키는 패키지 코드 (없으면 null)
+     * @param category    항목에 직접 적힌 분류 (대문자, 없으면 null)
+     */
+    public record LegacyCompositionItem(String packageCode, String category) {
+    }
+
+    /**
+     * extraData.items 의 레거시 구성 항목. 없거나 JSON 이 아니면 빈 목록.
+     *
+     * @param extraData 공통코드 extraData JSON (null 허용)
+     * @return 구성 항목 목록
+     */
+    public static List<LegacyCompositionItem> legacyCompositionItemsOf(String extraData) {
+        if (!StringUtils.hasText(extraData)) {
+            return List.of();
+        }
+        try {
+            JsonNode items = MAPPER.readTree(extraData).path(ShopPackageCompositionConstants.LEGACY_EXTRA_ITEMS_KEY);
+            if (!items.isArray()) {
+                return List.of();
+            }
+            List<LegacyCompositionItem> result = new ArrayList<>();
+            for (JsonNode item : items) {
+                if (!item.isObject()) {
+                    continue;
+                }
+                String category = textOrNull(item.path(ShopPackageCompositionConstants.LEGACY_EXTRA_ITEM_CATEGORY_KEY));
+                if (category == null) {
+                    category = textOrNull(
+                            item.path(ShopPackageCompositionConstants.LEGACY_EXTRA_ITEM_CATALOG_CATEGORY_KEY));
+                }
+                result.add(new LegacyCompositionItem(
+                        textOrNull(item.path(ShopPackageCompositionConstants.LEGACY_EXTRA_ITEM_CODE_KEY)),
+                        category != null ? category.toUpperCase() : null));
+            }
+            return result;
+        } catch (JsonProcessingException e) {
+            return List.of();
+        }
+    }
+
+    private static String textOrNull(JsonNode node) {
+        String text = node.isValueNode() ? node.asText(null) : null;
+        return StringUtils.hasText(text) ? text.trim() : null;
     }
 
     /**

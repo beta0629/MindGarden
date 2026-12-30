@@ -68,8 +68,10 @@ const resolveListDatePresentation = (mapping) => {
 };
 
 const formatAmount = (amount) => {
-  if (!amount) return 'N/A';
-  return `${Number(amount).toLocaleString()}원`;
+  if (amount == null || amount === '') return 'N/A';
+  const value = Number(amount);
+  if (!Number.isFinite(value)) return 'N/A';
+  return `${value.toLocaleString()}원`;
 };
 
 const MappingListRow = ({
@@ -164,7 +166,7 @@ const MappingListRow = ({
             )}
           </div>
           <div className="mg-v2-mapping-list-row__amount">
-            {formatAmount(mapping.packagePrice || mapping.paymentAmount)}
+            {formatAmount(mapping.packagePrice ?? mapping.paymentAmount)}
           </div>
           <div className="mg-v2-mapping-list-row__sessions">
             <SessionProgressIndicator 

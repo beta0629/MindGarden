@@ -1,0 +1,17 @@
+/*
+ * 환불 모달 전용 높이 보정.
+ * 전역 오버레이는 top(헤더 높이)에 height: 100%·min-height: 100vh 가 함께 걸려 화면 아래로 넘친다.
+ * 이 모달의 오버레이만 화면 안에 맞추고, 본체는 오버레이 안쪽 높이를 넘지 않게 한다.
+ */
+.mg-modal-overlay.partial-refund-modal-scope {
+  height: auto;
+  min-height: 0;
+  box-sizing: border-box;
+  padding-top: var(--mg-v2-space-6);
+  padding-bottom: calc(var(--mg-v2-space-6) + env(safe-area-inset-bottom));
+}
+
+/* 전역 .mg-modal.mg-modal--auto 의 max-height: 90vh !important 보다 높은 명시도 */
+.mg-modal.mg-modal--auto.partial-refund-modal-scope {
+  max-height: min(90vh, 100%) !important;
+}

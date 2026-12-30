@@ -268,9 +268,10 @@ export function withPublicVisible(extraData, publicVisible) {
  * }}
  */
 /**
- * 환불 기준 단회 상품 후보(활성 1회기·가격 있음·검사·월 정액 제외).
+ * 환불 기준 단회 상품 후보. 후보 여부(심리검사 제외 포함)는 서버 판정(refundBasisCandidate)만 따른다.
+ * 판정이 없는 행은 후보로 보이지 않는다.
  *
- * @param {Array<object>} codeRows CONSULTATION_PACKAGE 공통코드
+ * @param {Array<object>} codeRows includeRefundBasis 로 조회한 CONSULTATION_PACKAGE 공통코드
  * @returns {Array<{ value: string, label: string, price: number|null }>}
  */
 export function listRefundBasisPackageOptions(codeRows) {
@@ -278,21 +279,15 @@ export function listRefundBasisPackageOptions(codeRows) {
     return [];
   }
   return codeRows
-    .filter((row) => row && row.isActive !== false && !row.isDeleted)
+    .filter((row) => row && row.refundBasisCandidate === true)
     .map((row) => {
-      const extra = parseExtraData(row.extraData);
-      const usageType = extra.usageType || EXTRA_DATA_USAGE_TYPE.SESSION_PASS;
-      return { row, extra, usageType };
-    })
-    .filter(({ extra, usageType }) => usageType === EXTRA_DATA_USAGE_TYPE.SESSION_PASS)
-    .filter(({ extra }) => extra.category !== EXTRA_DATA_CATEGORY.ASSESSMENT)
-    .filter(({ extra }) => extra.sessions === 1)
-    .filter(({ extra }) => extra.price != null && extra.price > 0)
-    .map(({ row, extra }) => ({
-      value: row.codeValue,
-      label: `${row.koreanName || row.codeLabel || row.codeValue} (${Number(extra.price).toLocaleString('ko-KR')}원)`,
-      price: extra.price
-    }));
+      const { price } = parseExtraData(row.extraData);
+      return {
+        value: row.codeValue,
+        label: `${row.koreanName || row.codeLabel || row.codeValue} (${Number(price).toLocaleString('ko-KR')}원)`,
+        price
+      };
+    });
 }
 
 /**

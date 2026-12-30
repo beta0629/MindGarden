@@ -81,4 +81,48 @@ describe('MappingDetailModal 월 정액', () => {
     expect(screen.queryByTestId('mapping-detail-monthly')).not.toBeInTheDocument();
     expect(screen.queryByTestId('mapping-detail-expired-sessions')).not.toBeInTheDocument();
   });
+
+  test('환불 완료 배정은 결제 탭에 amount-info 저장 환불액을 보인다', async() => {
+    const PAYMENT_TAB_KEY = 'admin:MappingDetailModal.t_cc4993c8';
+    mockApiGet.mockResolvedValue({ mappingId: 501, refundedAmount: 270000, isConsistent: true });
+    render(
+      <MappingDetailModal
+        isOpen
+        onClose={jest.fn()}
+        mapping={{
+          id: 501,
+          packageName: '월정액',
+          usageType: 'MONTHLY_SUBSCRIPTION',
+          paymentStatus: 'REFUNDED',
+          notes: '[부분 환불] 2026-12-30 10:00 - 사유: 요청, 환불 회기: 2회, 환불 금액: 180,000원, 남은 회기: 0회',
+          packagePrice: 400000,
+          paymentAmount: 400000
+        }}
+      />
+    );
+    fireEvent.click(await screen.findByText(PAYMENT_TAB_KEY));
+    expect(await screen.findByTestId('mapping-detail-stored-refund-amount')).toHaveTextContent('270,000원');
+  });
+
+  test('환불 완료여도 amount-info 환불액이 없으면 금액을 숨긴다(notes 미사용)', async() => {
+    const PAYMENT_TAB_KEY = 'admin:MappingDetailModal.t_cc4993c8';
+    mockApiGet.mockResolvedValue({ mappingId: 502, isConsistent: true });
+    render(
+      <MappingDetailModal
+        isOpen
+        onClose={jest.fn()}
+        mapping={{
+          id: 502,
+          packageName: '월정액',
+          usageType: 'MONTHLY_SUBSCRIPTION',
+          paymentStatus: 'REFUNDED',
+          notes: '[부분 환불] 환불 금액: 180,000원',
+          packagePrice: 400000,
+          paymentAmount: 400000
+        }}
+      />
+    );
+    fireEvent.click(await screen.findByText(PAYMENT_TAB_KEY));
+    expect(screen.queryByTestId('mapping-detail-stored-refund-amount')).not.toBeInTheDocument();
+  });
 });

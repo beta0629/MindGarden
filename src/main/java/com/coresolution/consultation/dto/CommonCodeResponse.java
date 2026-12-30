@@ -2,6 +2,7 @@ package com.coresolution.consultation.dto;
 
 import com.coresolution.consultation.entity.CommonCode;
 import com.coresolution.consultation.util.CommonCodeFieldNormalizer;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -38,6 +39,9 @@ public class CommonCodeResponse {
     private String colorCode;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+    /** 월 정액 환불 기준 후보 여부(서버 판정). 요청한 경우에만 채운다. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Boolean refundBasisCandidate;
     
     /**
      * CommonCode 엔티티를 Response DTO로 변환.

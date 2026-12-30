@@ -63,7 +63,7 @@ const packageRow = (overrides = {}) => ({
 });
 
 const usageTypeSelect = () => screen.findByLabelText(MONTHLY_SUBSCRIPTION_UI.USAGE_TYPE_LABEL);
-const refundBasisSelect = () => screen.findByLabelText(MONTHLY_SUBSCRIPTION_UI.REFUND_BASIS_LABEL);
+const refundBasisSelect = () => screen.findByRole('combobox', { name: MONTHLY_SUBSCRIPTION_UI.REFUND_BASIS_LABEL });
 const publicSwitch = () => screen.getByRole('switch', { name: LABELS.LABEL_PUBLIC_VISIBLE });
 
 const singleSessionCandidate = {
@@ -72,6 +72,7 @@ const singleSessionCandidate = {
   codeLabel: '1회기',
   koreanName: '1회기',
   isActive: true,
+  refundBasisCandidate: true,
   extraData: JSON.stringify({ sessions: 1, price: 90000 })
 };
 const savedExtraData = (method) => parseExtraData(StandardizedApi[method].mock.calls[0][1].extraData);
@@ -121,6 +122,23 @@ describe('PackagePricingDetailPage 편집', () => {
     expect(savedExtraData('put')).toMatchObject({ sessions: 10, price: 700000, publicVisible: true });
   });
 
+  test('판매 중지 상품도 편집 대상으로 열리고, 구성 후보에는 판매 중인 상품만 나온다', async() => {
+    StandardizedApi.get.mockResolvedValue({
+      codes: [
+        packageRow({ isActive: false, extraData: JSON.stringify({ sessions: 10, price: 700000 }) }),
+        packageRow({ id: 88, codeValue: 'PACKAGE_088', koreanName: '중지상품', isActive: false }),
+        packageRow({ id: 89, codeValue: 'PACKAGE_089', koreanName: '활성구성', isActive: true })
+      ]
+    });
+
+    render(<PackagePricingDetailPage />);
+    expect(await usageTypeSelect()).toHaveValue(PASS);
+    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(screen.getByRole('switch', { name: LABELS.LABEL_ACTIVE })).not.toBeChecked();
+    expect(screen.getByRole('option', { name: /활성구성/ })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /중지상품/ })).not.toBeInTheDocument();
+  });
+
   test('월 정액을 회기권으로 바꾸면 회기권을 명시해 저장한다(키를 빼면 서버가 월 정액을 되살린다)', async() => {
     StandardizedApi.get.mockResolvedValue({
       codes: [
@@ -148,6 +166,24 @@ describe('PackagePricingDetailPage 편집', () => {
 });
 
 describe('PackagePricingDetailPage 신규 월 정액', () => {
+  test('환불 기준 후보는 서버 판정을 요청해 그대로 따른다', async() => {
+    StandardizedApi.get.mockResolvedValue({
+      codes: [
+        singleSessionCandidate,
+        { ...singleSessionCandidate, id: 98, codeValue: 'PACKAGE_098', refundBasisCandidate: false }
+      ]
+    });
+    render(<PackagePricingDetailPage isNew />);
+    fireEvent.change(await usageTypeSelect(), { target: { value: MONTHLY } });
+
+    const select = await refundBasisSelect();
+    expect(Array.from(select.options).map((o) => o.value)).toEqual(['', 'PACKAGE_SINGLE']);
+    expect(StandardizedApi.get).toHaveBeenCalledWith(
+      '/api/v1/common-codes/tenant',
+      expect.objectContaining({ includeRefundBasis: true })
+    );
+  });
+
   test('회기 수 입력·구성 빌더를 숨기고 안내를 보이며 공개는 꺼진 채 저장한다', async() => {
     StandardizedApi.get.mockResolvedValue({ codes: [singleSessionCandidate] });
     render(<PackagePricingDetailPage isNew />);

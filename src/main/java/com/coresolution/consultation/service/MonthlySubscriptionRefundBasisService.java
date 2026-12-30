@@ -1,6 +1,8 @@
 package com.coresolution.consultation.service;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import com.coresolution.consultation.constant.ConsultationPackageCodeConstants;
 import com.coresolution.consultation.constant.ConsultationPackageUsageType;
@@ -9,7 +11,11 @@ import com.coresolution.consultation.constant.ShopCatalogCategory;
 import com.coresolution.consultation.dto.shop.ShopCatalogPackageIdentity;
 import com.coresolution.consultation.entity.CommonCode;
 import com.coresolution.consultation.entity.ConsultantClientMapping;
+import com.coresolution.consultation.entity.ShopCatalogSku;
+import com.coresolution.consultation.entity.ShopPackageCompositionItem;
 import com.coresolution.consultation.repository.CommonCodeRepository;
+import com.coresolution.consultation.repository.ShopCatalogSkuRepository;
+import com.coresolution.consultation.repository.ShopPackageCompositionItemRepository;
 import com.coresolution.consultation.util.ConsultationPackageExtraData;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -30,6 +36,8 @@ public class MonthlySubscriptionRefundBasisService {
 
     private final CommonCodeRepository commonCodeRepository;
     private final ShopCatalogPackageOfferResolver packageOfferResolver;
+    private final ShopCatalogSkuRepository shopCatalogSkuRepository;
+    private final ShopPackageCompositionItemRepository compositionRepository;
 
     /**
      * 월 정액 extraData 저장 전 환불 기준 코드 검증.
@@ -241,7 +249,7 @@ public class MonthlySubscriptionRefundBasisService {
     }
 
     /**
-     * 환불 기준 단회 상품 후보인지.
+     * 환불 기준 단회 상품 후보인지. 화면 후보 목록과 저장 검증이 이 판정 하나를 쓴다.
      *
      * @param row 패키지 공통코드
      * @return 후보면 true
@@ -254,15 +262,84 @@ public class MonthlySubscriptionRefundBasisService {
         if (identity.sessionCount() == null || identity.sessionCount() != SINGLE_SESSION_COUNT) {
             return false;
         }
-        if (ShopCatalogCategory.ASSESSMENT.equals(identity.catalogCategory())) {
-            return false;
-        }
         Long price = identity.unitPriceMinor();
         if (price == null || price <= 0) {
             return false;
         }
         ConsultationPackageUsageType usageType = ConsultationPackageExtraData.usageTypeOf(row.getExtraData());
-        return usageType == ConsultationPackageUsageType.SESSION_PASS;
+        return usageType == ConsultationPackageUsageType.SESSION_PASS
+                && !containsAssessment(row, identity, new HashSet<>());
+    }
+
+    /**
+     * 패키지 자신·연결 SKU·구성 항목 중 하나라도 심리검사(ASSESSMENT) 분류인지.
+     * 분류가 없거나 잘못 저장된 경우는 거르지 않는다. 이름·코드로는 판단하지 않는다.
+     *
+     * @param row      패키지 공통코드
+     * @param identity 패키지 식별 값
+     * @param visited  이미 확인한 패키지 코드 (레거시 구성의 순환 참조 방지)
+     * @return ASSESSMENT 가 있으면 true
+     */
+    private boolean containsAssessment(CommonCode row, ShopCatalogPackageIdentity identity, Set<String> visited) {
+        if (ShopCatalogCategory.ASSESSMENT.equals(identity.catalogCategory())) {
+            return true;
+        }
+        if (!StringUtils.hasText(row.getTenantId()) || !StringUtils.hasText(row.getCodeValue())) {
+            return false;
+        }
+        String tenantId = row.getTenantId().trim();
+        String code = row.getCodeValue().trim();
+        if (!visited.add(code)) {
+            return false;
+        }
+        boolean linkedAssessment = shopCatalogSkuRepository
+                .findByTenantIdAndSourcePackageCodeAndIsDeletedFalseOrderByIdAsc(tenantId, code)
+                .stream()
+                .map(ShopCatalogSku::getCatalogCategory)
+                .anyMatch(ShopCatalogCategory.ASSESSMENT::equals);
+        return linkedAssessment
+                || hasAssessmentCompositionSku(tenantId, code, visited)
+                || hasAssessmentLegacyItem(tenantId, row.getExtraData(), visited);
+    }
+
+    private boolean hasAssessmentCompositionSku(String tenantId, String packageCode, Set<String> visited) {
+        for (ShopPackageCompositionItem item
+                : compositionRepository.findByTenantIdAndPackageCodeOrderBySortOrderAscIdAsc(tenantId, packageCode)) {
+            ShopCatalogSku sku = shopCatalogSkuRepository
+                    .findByIdAndTenantIdAndIsDeletedFalse(item.getItemSkuId(), tenantId)
+                    .orElse(null);
+            if (sku == null) {
+                continue;
+            }
+            if (ShopCatalogCategory.ASSESSMENT.equals(sku.getCatalogCategory())
+                    || referencedPackageContainsAssessment(tenantId, sku.getSourcePackageCode(), visited)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean hasAssessmentLegacyItem(String tenantId, String extraData, Set<String> visited) {
+        for (ConsultationPackageExtraData.LegacyCompositionItem item
+                : ConsultationPackageExtraData.legacyCompositionItemsOf(extraData)) {
+            if (ShopCatalogCategory.ASSESSMENT.equals(item.category())
+                    || referencedPackageContainsAssessment(tenantId, item.packageCode(), visited)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean referencedPackageContainsAssessment(String tenantId, String packageCode, Set<String> visited) {
+        if (!StringUtils.hasText(packageCode) || visited.contains(packageCode.trim())) {
+            return false;
+        }
+        return commonCodeRepository
+                .findByTenantIdAndCodeGroupAndCodeValue(
+                        tenantId, ConsultationPackageCodeConstants.CODE_GROUP, packageCode.trim())
+                .filter(code -> !Boolean.TRUE.equals(code.getIsDeleted()))
+                .map(code -> containsAssessment(code, packageOfferResolver.identityOf(code), visited))
+                .orElse(false);
     }
 
     /**
@@ -275,7 +352,16 @@ public class MonthlySubscriptionRefundBasisService {
     public List<CommonCode> listRefundBasisCandidates(String tenantId) {
         return commonCodeRepository.findTenantCodesByGroup(tenantId, ConsultationPackageCodeConstants.CODE_GROUP)
                 .stream()
-                .filter(this::isRefundBasisCandidate)
+                .filter(this::isListableRefundBasisCandidate)
                 .toList();
+    }
+
+    /** 이용 방식 값이 깨진 한 행 때문에 목록 전체가 실패하지 않게 그 행만 뺀다. */
+    private boolean isListableRefundBasisCandidate(CommonCode row) {
+        try {
+            return isRefundBasisCandidate(row);
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
     }
 }

@@ -14,6 +14,15 @@ public final class ShopPackageCompositionConstants {
     /** 레거시 구성 항목이 들어 있던 공통코드 extraData 키 */
     public static final String LEGACY_EXTRA_ITEMS_KEY = "items";
 
+    /** 레거시 구성 항목이 가리키는 패키지 코드 키 */
+    public static final String LEGACY_EXTRA_ITEM_CODE_KEY = "value";
+
+    /** 레거시 구성 항목 분류 키 */
+    public static final String LEGACY_EXTRA_ITEM_CATEGORY_KEY = "category";
+
+    /** 레거시 구성 항목 분류 보조 키 */
+    public static final String LEGACY_EXTRA_ITEM_CATALOG_CATEGORY_KEY = "catalogCategory";
+
     /** 공통코드 extraData — 최종 판매가 */
     public static final String EXTRA_PRICE_KEY = "price";
 

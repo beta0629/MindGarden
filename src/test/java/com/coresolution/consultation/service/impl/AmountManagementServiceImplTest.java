@@ -5,6 +5,7 @@ import com.coresolution.consultation.entity.erp.financial.FinancialTransaction;
 import com.coresolution.consultation.repository.ConsultantClientMappingRepository;
 import com.coresolution.consultation.repository.erp.financial.FinancialTransactionRepository;
 import com.coresolution.consultation.service.AmountManagementService.AmountConsistencyResult;
+import com.coresolution.consultation.service.MappingRefundedAmountReader;
 import com.coresolution.consultation.util.PersonalDataEncryptionUtil;
 import com.coresolution.core.context.TenantContext;
 import com.coresolution.core.context.TenantContextHolder;
@@ -56,6 +57,9 @@ class AmountManagementServiceImplTest {
 
     @Mock
     private PersonalDataEncryptionUtil encryptionUtil;
+
+    @Mock
+    private MappingRefundedAmountReader mappingRefundedAmountReader;
 
     @InjectMocks
     private AmountManagementServiceImpl service;
@@ -325,6 +329,22 @@ class AmountManagementServiceImplTest {
         assertThat(info)
                 .containsEntry("totalSessions", 0)
                 .containsEntry("pricePerSession", 30_000L);
+    }
+
+    @Test
+    @DisplayName("통합 금액 정보 — 저장된 환불액이 있을 때만 refundedAmount 를 담는다")
+    void integratedAmountInfo_refundedAmountOnlyWhenStored() {
+        ConsultantClientMapping mapping = mappingWithPrices(100_000L, 100_000L);
+        List<FinancialTransaction> transactions = List.of(income(100_000L));
+        lenient().when(mappingRepository.findByTenantIdAndId(eq(TENANT_ID), eq(MAPPING_ID)))
+                .thenReturn(Optional.of(mapping));
+        stubTransactions(transactions);
+
+        lenient().when(mappingRefundedAmountReader.read(TENANT_ID, mapping, transactions)).thenReturn(null);
+        assertThat(service.getIntegratedAmountInfo(MAPPING_ID)).doesNotContainKey("refundedAmount");
+
+        lenient().when(mappingRefundedAmountReader.read(TENANT_ID, mapping, transactions)).thenReturn(60_000L);
+        assertThat(service.getIntegratedAmountInfo(MAPPING_ID)).containsEntry("refundedAmount", 60_000L);
     }
 
     // =========================================================================

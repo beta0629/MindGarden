@@ -15,7 +15,8 @@ import {
   CODE_GROUP_CONSULTATION_PACKAGE,
   CODE_ISSUE_MODE,
   API,
-  LABELS
+  LABELS,
+  PACKAGE_EDITOR_CODES_QUERY
 } from '../../../../constants/packagePricingConstants';
 import {
   MONTHLY_SUBSCRIPTION_UI,
@@ -104,15 +105,17 @@ function PackagePricingDetailPage({ isNew: isNewProp }) {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await StandardizedApi.get(API.TENANT_CODES_LIST, {
-        codeGroup: CODE_GROUP_CONSULTATION_PACKAGE
-      });
+      const data = await StandardizedApi.get(API.TENANT_CODES_LIST, { ...PACKAGE_EDITOR_CODES_QUERY });
       const codes = data?.codes ?? (Array.isArray(data) ? data : []);
       setTenantPackageCodes(codes);
       setListLength(codes.length);
 
+      // 판매 중지 상품은 편집 대상으로만 열고 구성 후보에서는 뺀다.
       const parsedItems = mapPackageCodesToCompositionOptions(
-        codes.filter((row) => resolvePackageUsageType(row?.extraData) !== EXTRA_DATA_USAGE_TYPE.MONTHLY_SUBSCRIPTION)
+        codes.filter((row) => row
+          && row.isActive !== false
+          && !row.isDeleted
+          && resolvePackageUsageType(row?.extraData) !== EXTRA_DATA_USAGE_TYPE.MONTHLY_SUBSCRIPTION)
       );
       setAvailableItems(parsedItems);
 
@@ -504,6 +507,8 @@ function PackagePricingDetailPage({ isNew: isNewProp }) {
                       htmlFor="package-pricing-refund-basis"
                     >
                       {MONTHLY_SUBSCRIPTION_UI.REFUND_BASIS_LABEL}
+                      {' '}
+                      <span aria-hidden="true">*</span>
                     </label>
                     <select
                       id="package-pricing-refund-basis"

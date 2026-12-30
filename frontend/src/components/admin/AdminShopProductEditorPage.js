@@ -806,6 +806,7 @@ function AdminShopProductEditorPage({ isNew }) {
                   <div className="admin-shop-suite__field">
                     <label className="admin-shop-suite__label" htmlFor={`${baseId}-refund-basis`}>
                       {MONTHLY_SUBSCRIPTION_UI.REFUND_BASIS_LABEL}
+                      <span className="admin-shop-suite__required" aria-hidden="true">*</span>
                     </label>
                     <select
                       id={`${baseId}-refund-basis`}

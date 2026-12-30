@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.stream.Collectors;
+import com.coresolution.consultation.constant.ConsultationPackageCodeConstants;
 import com.coresolution.consultation.dto.CommonCodeCreateRequest;
 import com.coresolution.consultation.dto.CommonCodeUpdateRequest;
 import com.coresolution.consultation.dto.CommonCodeResponse;
@@ -14,6 +15,7 @@ import com.coresolution.consultation.entity.CommonCode;
 import com.coresolution.consultation.entity.User;
 import com.coresolution.consultation.service.CommonCodeService;
 import com.coresolution.consultation.service.CommonCodePermissionService;
+import com.coresolution.consultation.service.MonthlySubscriptionRefundBasisService;
 import com.coresolution.consultation.utils.SessionUtils;
 import com.coresolution.core.controller.BaseApiController;
 import com.coresolution.core.context.TenantContextHolder;
@@ -57,6 +59,7 @@ public class CommonCodeController extends BaseApiController {
 
     private final CommonCodeService commonCodeService;
     private final CommonCodePermissionService permissionService;
+    private final MonthlySubscriptionRefundBasisService refundBasisService;
 
     private static final String MSG_LOGIN_REQUIRED = "로그인이 필요합니다.";
     private static final String MSG_CODE_NOT_FOUND = "코드를 찾을 수 없습니다.";
@@ -70,6 +73,9 @@ public class CommonCodeController extends BaseApiController {
 
     /** 관리자 목록에서 비활성 코드까지 받기 위한 조회 파라미터 이름. */
     static final String PARAM_INCLUDE_INACTIVE = "includeInactive";
+
+    /** 패키지 목록에 월 정액 환불 기준 후보 판정을 함께 받기 위한 조회 파라미터 이름. */
+    static final String PARAM_INCLUDE_REFUND_BASIS = "includeRefundBasis";
 
     /**
      * 비활성 포함 조회는 로그인한 사용자에게만 허용한다. 비로그인(공개 조회)은 기존처럼 활성 코드만 받는다.
@@ -539,6 +545,8 @@ public class CommonCodeController extends BaseApiController {
             @RequestParam(required = false) String codeGroup,
             @RequestParam(name = PARAM_INCLUDE_INACTIVE, required = false, defaultValue = "false")
             boolean includeInactive,
+            @RequestParam(name = PARAM_INCLUDE_REFUND_BASIS, required = false, defaultValue = "false")
+            boolean includeRefundBasis,
             HttpSession session) {
         boolean withInactive = resolveIncludeInactive(includeInactive, session);
         log.info("테넌트별 코드 조회 요청 (독립성 보장): codeGroup={}", codeGroup);
@@ -557,10 +565,30 @@ public class CommonCodeController extends BaseApiController {
         List<CommonCodeResponse> codeResponses = codes.stream()
                 .map(CommonCodeResponse::fromEntity)
                 .collect(java.util.stream.Collectors.toList());
+
+        if (includeRefundBasis && ConsultationPackageCodeConstants.CODE_GROUP.equals(codeGroup)
+                && !codeResponses.isEmpty() && session != null && SessionUtils.getCurrentUser(session) != null) {
+            markRefundBasisCandidates(codeResponses);
+        }
         
         CommonCodeListResponse response = CommonCodeListResponse.of(codeResponses);
         
         return success(response);
+    }
+
+    ResponseEntity<ApiResponse<CommonCodeListResponse>> getTenantCodes(
+            String codeGroup, boolean includeInactive, HttpSession session) {
+        return getTenantCodes(codeGroup, includeInactive, false, session);
+    }
+
+    /** 저장 검증과 같은 서버 판정으로 환불 기준 후보 여부를 채운다. */
+    private void markRefundBasisCandidates(List<CommonCodeResponse> codeResponses) {
+        Set<Long> candidateIds = refundBasisService
+                .listRefundBasisCandidates(TenantContextHolder.getRequiredTenantId())
+                .stream()
+                .map(CommonCode::getId)
+                .collect(Collectors.toSet());
+        codeResponses.forEach(code -> code.setRefundBasisCandidate(candidateIds.contains(code.getId())));
     }
     
     /**

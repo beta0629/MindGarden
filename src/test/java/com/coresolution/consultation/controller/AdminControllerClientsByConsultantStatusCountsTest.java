@@ -3,6 +3,7 @@ package com.coresolution.consultation.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
@@ -163,7 +164,7 @@ class AdminControllerClientsByConsultantStatusCountsTest {
                 ConsultantClientMapping.PaymentStatus.PENDING));
         mappings.add(mapping(5L, 505L, ConsultantClientMapping.MappingStatus.TERMINATED,
                 ConsultantClientMapping.PaymentStatus.APPROVED));
-        when(adminService.getMappingsByConsultantEmail(anyString())).thenReturn(mappings);
+        when(adminService.getMappingsByConsultantId(CONSULTANT_ID)).thenReturn(mappings);
 
         ResponseEntity<ApiResponse<Map<String, Object>>> response =
                 controller.getClientsByConsultantMapping(CONSULTANT_ID, 0, 1, "ACTIVE", session);
@@ -182,6 +183,8 @@ class AdminControllerClientsByConsultantStatusCountsTest {
         List<Map<String, Object>> page = (List<Map<String, Object>>) data.get("mappings");
         assertThat(page).hasSize(1);
         assertThat(page.get(0).get("status").toString()).isEqualTo("ACTIVE");
+        verify(adminService).getMappingsByConsultantId(CONSULTANT_ID);
+        verify(adminService, never()).getMappingsByConsultantEmail(anyString());
     }
 
     @Test
@@ -192,6 +195,22 @@ class AdminControllerClientsByConsultantStatusCountsTest {
         assertThatThrownBy(() -> controller.getClientsByConsultantMapping(
                 CONSULTANT_ID, 0, 20, null, session))
                 .isInstanceOf(AccessDeniedException.class);
+        verify(adminService, never()).getMappingsByConsultantId(anyLong());
+        verify(adminService, never()).getMappingsByConsultantEmail(anyString());
+    }
+
+    @Test
+    @DisplayName("다른 테넌트 상담사 id — 테넌트 가드에서 거부, 이메일 재조회 없음")
+    void otherTenantConsultant_deniedWithoutEmailLookup() {
+        stubHappyPath();
+        when(userRepository.findByTenantIdAndId(TENANT_ID, CONSULTANT_ID))
+                .thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> controller.getClientsByConsultantMapping(
+                CONSULTANT_ID, 0, 20, null, session))
+                .isInstanceOf(RuntimeException.class)
+                .hasMessageContaining("상담사를 찾을 수 없습니다");
+        verify(adminService, never()).getMappingsByConsultantId(anyLong());
         verify(adminService, never()).getMappingsByConsultantEmail(anyString());
     }
 
@@ -204,7 +223,7 @@ class AdminControllerClientsByConsultantStatusCountsTest {
                         ConsultantClientMapping.PaymentStatus.APPROVED),
                 mapping(2L, 502L, ConsultantClientMapping.MappingStatus.SESSIONS_EXHAUSTED,
                         ConsultantClientMapping.PaymentStatus.APPROVED));
-        when(adminService.getMappingsByConsultantEmail(anyString())).thenReturn(mappings);
+        when(adminService.getMappingsByConsultantId(CONSULTANT_ID)).thenReturn(mappings);
 
         ResponseEntity<ApiResponse<Map<String, Object>>> response =
                 controller.getClientsByConsultantMapping(CONSULTANT_ID, 0, 20, null, session);
@@ -217,5 +236,7 @@ class AdminControllerClientsByConsultantStatusCountsTest {
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> page = (List<Map<String, Object>>) data.get("mappings");
         assertThat(page).hasSize(2);
+        verify(adminService).getMappingsByConsultantId(CONSULTANT_ID);
+        verify(adminService, never()).getMappingsByConsultantEmail(anyString());
     }
 }

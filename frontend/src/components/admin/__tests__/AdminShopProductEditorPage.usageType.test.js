@@ -103,6 +103,7 @@ const singleSessionCandidate = {
   codeLabel: '1회기',
   koreanName: '1회기',
   isActive: true,
+  refundBasisCandidate: true,
   extraData: JSON.stringify({ sessions: 1, price: 90000 })
 };
 
@@ -122,7 +123,9 @@ const mockProduct = (extra, fee = {}) => listAdminShopProductSources.mockResolve
 });
 
 const usageSelect = () => screen.findByRole('combobox', { name: MONTHLY_SUBSCRIPTION_UI.USAGE_TYPE_LABEL });
-const refundBasisSelect = () => screen.findByLabelText(MONTHLY_SUBSCRIPTION_UI.REFUND_BASIS_LABEL);
+const refundBasisSelect = () => screen.findByLabelText(
+  new RegExp(`^${MONTHLY_SUBSCRIPTION_UI.REFUND_BASIS_LABEL}`)
+);
 const homeSwitch = () => screen.getByRole('switch', { name: COPY.TOGGLE_HOME });
 const mallSwitch = () => screen.getByRole('switch', { name: COPY.TOGGLE_MALL });
 const priceInput = () => screen.getByRole('textbox', { name: new RegExp(`^${COPY.PRICE}`) });
@@ -155,6 +158,28 @@ beforeEach(() => {
 });
 
 describe('상품 편집 — 이용 방식', () => {
+  test('환불 기준 후보는 서버 판정을 그대로 따른다', async() => {
+    listAdminShopProductSources.mockResolvedValue({
+      codes: [
+        singleSessionCandidate,
+        {
+          ...singleSessionCandidate,
+          id: 98,
+          codeValue: 'PACKAGE_098',
+          refundBasisCandidate: false,
+          extraData: JSON.stringify({ sessions: 1, price: 90000, category: 'CONSULTATION' })
+        }
+      ],
+      packages: [{ packageCode: 'PACKAGE_098', skuId: 98, catalogCategory: 'ASSESSMENT' }],
+      legacySkus: []
+    });
+    render(<AdminShopProductEditorPage isNew />);
+    fireEvent.change(await usageSelect(), { target: { value: MONTHLY } });
+
+    const select = await refundBasisSelect();
+    expect(Array.from(select.options).map((o) => o.value)).toEqual(['', 'PACKAGE_SINGLE']);
+  });
+
   test('값이 없으면 회기권이고 회기 수를 그대로 저장한다', async() => {
     mockProduct({ sessions: 10, price: 700000 });
     render(<AdminShopProductEditorPage />);

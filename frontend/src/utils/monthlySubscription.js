@@ -69,3 +69,28 @@ export function formatUsagePeriod(source) {
   const { usagePeriodStart: start, usagePeriodEnd: end } = source || {};
   return start && end ? `${start} ~ ${end}` : '';
 }
+
+/**
+ * 환불 완료 배정 여부. paymentStatus 저장값을 본다(화면에서 재계산하지 않음).
+ *
+ * @param {{ paymentStatus?: string|null }|null|undefined} mapping
+ * @returns {boolean}
+ */
+export function isMappingRefundCompleted(mapping) {
+  return String(mapping?.paymentStatus || '').toUpperCase() === 'REFUNDED';
+}
+
+/**
+ * amount-info 가 내려 준 저장된 환불액을 읽는다. 화면에서 다시 계산하지 않는다.
+ * 저장 출처가 없거나 0 이하면 null(화면에서 금액을 숨김).
+ *
+ * @param {{ refundedAmount?: number|string|null }|null|undefined} amountInfo
+ * @returns {number|null}
+ */
+export function resolveStoredRefundAmount(amountInfo) {
+  if (amountInfo == null || amountInfo.refundedAmount == null || amountInfo.refundedAmount === '') {
+    return null;
+  }
+  const value = Number(amountInfo.refundedAmount);
+  return Number.isFinite(value) && value > 0 ? value : null;
+}

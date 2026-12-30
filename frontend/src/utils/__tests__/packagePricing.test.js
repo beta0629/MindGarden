@@ -12,7 +12,8 @@ import {
   buildCombinedPackageName,
   renderCompactPackageName,
   resolveMappingPackageDisplayName,
-  pickSchedulePackageFields
+  pickSchedulePackageFields,
+  listRefundBasisPackageOptions
 } from '../packagePricing';
 import { render } from '@testing-library/react';
 
@@ -399,6 +400,30 @@ describe('packagePricing', () => {
       const badgeSpan = container.querySelector('.mg-v2-badge');
       expect(badgeSpan).not.toBeNull();
       expect(badgeSpan.textContent).toBe('+2');
+    });
+  });
+
+  describe('listRefundBasisPackageOptions', () => {
+    const singlePass = (overrides = {}) => ({
+      codeValue: 'PACKAGE_001',
+      koreanName: '1회기',
+      isActive: true,
+      extraData: JSON.stringify({ sessions: 1, price: 90000 }),
+      ...overrides
+    });
+
+    it('서버가 후보로 판정한 행만 보인다', () => {
+      const options = listRefundBasisPackageOptions([
+        singlePass({ refundBasisCandidate: true }),
+        singlePass({ codeValue: 'PACKAGE_002', refundBasisCandidate: false }),
+        null
+      ]);
+      expect(options).toEqual([{ value: 'PACKAGE_001', label: '1회기 (90,000원)', price: 90000 }]);
+    });
+
+    it('서버 판정이 없으면 화면에서 후보를 추정하지 않는다', () => {
+      expect(listRefundBasisPackageOptions([singlePass()])).toEqual([]);
+      expect(listRefundBasisPackageOptions(null)).toEqual([]);
     });
   });
 

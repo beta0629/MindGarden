@@ -1248,7 +1248,9 @@ public class ScheduleController extends BaseApiController {
             if (activeMapping.isPresent()) {
                 ConsultantClientMapping mapping = activeMapping.get();
                 mappingData.put("hasMapping", true);
-                mappingData.put("remainingSessions", mapping.getRemainingSessions());
+                Integer displayRemaining = resolveRemainingForConsultantShare(
+                        mapping, consultantId, sessionTenantId);
+                mappingData.put("remainingSessions", displayRemaining);
                 String checkTenantId = mapping.getTenantId() != null
                         ? mapping.getTenantId()
                         : TenantContextHolder.getTenantId();
@@ -1270,7 +1272,7 @@ public class ScheduleController extends BaseApiController {
                             ? mapping.getUsageType().name()
                             : ConsultationPackageUsageType.SESSION_PASS.name());
                     mappingData.put("candidates",
-                            buildBookingMappingCandidates(activeMappings, request.get("date")));
+                            buildBookingMappingCandidates(activeMappings, request.get("date"), consultantId));
                 }
             } else {
                 mappingData.put("hasMapping", false);
@@ -1287,7 +1289,7 @@ public class ScheduleController extends BaseApiController {
                     mappingData.put("mappingId", null);
                     mappingData.put("usageType", null);
                     mappingData.put("candidates",
-                            buildBookingMappingCandidates(activeMappings, request.get("date")));
+                            buildBookingMappingCandidates(activeMappings, request.get("date"), consultantId));
                 }
             }
             
@@ -1710,15 +1712,18 @@ public class ScheduleController extends BaseApiController {
      * @param rawDate 상담일
      * @return 후보 목록
      */
-    private static List<Map<String, Object>> buildBookingMappingCandidates(
-            List<ConsultantClientMapping> activeMappings, Object rawDate) {
+    private List<Map<String, Object>> buildBookingMappingCandidates(
+            List<ConsultantClientMapping> activeMappings, Object rawDate, Long consultantId) {
         LocalDate date = rawDate == null || rawDate.toString().isBlank()
                 ? LocalDate.now(ReservationSmsBusinessHours.ZONE_SEOUL)
                 : LocalDate.parse(rawDate.toString().trim());
+        Map<Long, Integer> shareRemainingByMapping = loadRecipientShareRemaining(consultantId);
         List<Map<String, Object>> candidates = new ArrayList<>();
         for (ConsultantClientMapping mapping : MonthlySubscriptionMappingResolver.usableOn(activeMappings, date)) {
             boolean institution = PaymentTimingConstants.isInstitutionLink(mapping.getPaymentTiming());
-            Integer remaining = mapping.getRemainingSessions();
+            Integer remaining = shareRemainingByMapping.containsKey(mapping.getId())
+                    ? shareRemainingByMapping.get(mapping.getId())
+                    : mapping.getRemainingSessions();
             boolean remainingOk = remaining != null && remaining >= 1;
             if (!institution && !remainingOk) {
                 continue;
@@ -1734,6 +1739,41 @@ public class ScheduleController extends BaseApiController {
             candidates.add(row);
         }
         return candidates;
+    }
+
+    /**
+     * 배분받은 상담사면 원 매핑 전체 잔여 대신 본인 몫 잔여를 쓴다.
+     *
+     * @param mapping 매핑
+     * @param consultantId 예약 상담사
+     * @param tenantId 테넌트
+     * @return 표시 잔여
+     */
+    private Integer resolveRemainingForConsultantShare(
+            ConsultantClientMapping mapping, Long consultantId, String tenantId) {
+        if (mapping == null) {
+            return 0;
+        }
+        Integer share = loadRecipientShareRemaining(consultantId).get(mapping.getId());
+        if (share != null) {
+            return share;
+        }
+        return mapping.getRemainingSessions();
+    }
+
+    private Map<Long, Integer> loadRecipientShareRemaining(Long consultantId) {
+        Map<Long, Integer> shares = new HashMap<>();
+        if (packageSessionAllocationService == null || consultantId == null) {
+            return shares;
+        }
+        for (com.coresolution.consultation.dto.ConsultantPackageAllocationResponse alloc
+                : packageSessionAllocationService.getAllocationsForConsultant(consultantId)) {
+            if (alloc == null || alloc.getMappingId() == null || alloc.isOriginalConsultant()) {
+                continue;
+            }
+            shares.put(alloc.getMappingId(), alloc.getRemainingSessions());
+        }
+        return shares;
     }
 
     /**

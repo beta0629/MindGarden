@@ -225,7 +225,7 @@ class MonthlySubscriptionRefundIntegrationTest {
         mappingRepository.saveAndFlush(mapping);
 
         assertThatThrownBy(() -> adminService.partialRefundMapping(mapping.getId(), 2, "개인 사정"))
-                .hasMessage(MonthlySubscriptionMessages.MSG_REFUND_BASIS_SNAPSHOT_ON_MAPPING_MISSING);
+                .hasMessage(MonthlySubscriptionMessages.MSG_REFUND_BASIS_MONTHLY_PRODUCT_UNIDENTIFIABLE);
 
         assertUnchanged(mapping, 2);
     }
@@ -286,7 +286,7 @@ class MonthlySubscriptionRefundIntegrationTest {
         mappingRepository.saveAndFlush(mapping);
 
         assertThat(refundPreviewService.preview(mapping.getId()).blockReason())
-                .isEqualTo(MonthlySubscriptionMessages.MSG_REFUND_BASIS_SNAPSHOT_ON_MAPPING_MISSING);
+                .isEqualTo(MonthlySubscriptionMessages.MSG_REFUND_BASIS_MONTHLY_PRODUCT_UNIDENTIFIABLE);
     }
 
     @Test
@@ -409,7 +409,7 @@ class MonthlySubscriptionRefundIntegrationTest {
         missingSnapshot.setRefundSingleSessionCode(null);
         mappingRepository.saveAndFlush(missingSnapshot);
         assertThat(refundPreviewService.preview(missingSnapshot.getId()).blockReason())
-                .isEqualTo(MonthlySubscriptionMessages.MSG_REFUND_BASIS_SNAPSHOT_ON_MAPPING_MISSING);
+                .isEqualTo(MonthlySubscriptionMessages.MSG_REFUND_BASIS_MONTHLY_PRODUCT_UNIDENTIFIABLE);
 
         ConsultantClientMapping pass = saveMapping(null, 10, 3, PAID, today.minusDays(10));
         assertThatThrownBy(() -> refundPreviewService.preview(pass.getId()))

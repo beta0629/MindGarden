@@ -14,14 +14,19 @@ import com.coresolution.consultation.constant.MonthlySubscriptionMessages;
 import com.coresolution.consultation.constant.PaymentConstants;
 import com.coresolution.consultation.constant.PaymentMethodSsotConstants;
 import com.coresolution.consultation.constant.ShopCheckoutConstants;
+import com.coresolution.consultation.dto.ConsultantClientMappingCreateRequest;
 import com.coresolution.consultation.dto.shop.ShopConsultationFulfillmentContext;
 import com.coresolution.consultation.entity.ConsultantClientMapping;
 import com.coresolution.consultation.entity.ConsultantClientMapping.MappingStatus;
 import com.coresolution.consultation.entity.Payment;
+import com.coresolution.consultation.entity.ShopClientOrderLine;
+import com.coresolution.consultation.entity.User;
 import com.coresolution.consultation.repository.ConsultantClientMappingRepository;
 import com.coresolution.consultation.repository.PaymentRepository;
+import com.coresolution.consultation.repository.ShopClientOrderLineRepository;
 import com.coresolution.consultation.service.AdminService;
 import com.coresolution.consultation.service.ShopCatalogPackageOfferResolver;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.DisplayName;
@@ -61,6 +66,9 @@ class ErpShopConsultationFulfillmentHookTest {
     @Mock
     private ShopCatalogPackageOfferResolver packageOfferResolver;
 
+    @Mock
+    private ShopClientOrderLineRepository shopClientOrderLineRepository;
+
     @InjectMocks
     private ErpShopConsultationFulfillmentHook hook;
 
@@ -98,31 +106,98 @@ class ErpShopConsultationFulfillmentHookTest {
     }
 
     @Test
-    @DisplayName("월 정액 매핑 — 상태·결제 참조와 무관하게 거절하고 회기를 더하지 않는다")
-    void onConsultationPackagePaid_monthlyMapping_rejected() {
-        for (MappingStatus status : new MappingStatus[] {
-                MappingStatus.ACTIVE, MappingStatus.SESSIONS_EXHAUSTED, MappingStatus.PENDING_PAYMENT}) {
-            ConsultantClientMapping mapping = ConsultantClientMapping.builder()
-                    .status(status)
-                    .usageType(ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION)
-                    .totalSessions(5)
-                    .remainingSessions(2)
-                    .usedSessions(3)
-                    .depositConfirmed(true)
-                    .build();
-            mapping.setId(MAPPING_ID);
-            when(consultantClientMappingRepository.findByTenantIdAndId(TENANT, MAPPING_ID))
-                    .thenReturn(Optional.of(mapping));
+    @DisplayName("월 정액 매핑 — 회기를 합치지 않고 spawn 전용 경로로 새 회기권을 만든다")
+    void onConsultationPackagePaid_monthlyMapping_spawnsSessionPassWithoutMerge() {
+        User consultant = new User();
+        consultant.setId(21L);
+        User client = new User();
+        client.setId(22L);
+        ConsultantClientMapping monthly = ConsultantClientMapping.builder()
+                .status(MappingStatus.ACTIVE)
+                .usageType(ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION)
+                .consultant(consultant)
+                .client(client)
+                .totalSessions(5)
+                .remainingSessions(2)
+                .usedSessions(3)
+                .depositConfirmed(true)
+                .packageName("월 정액")
+                .packagePrice(400_000L)
+                .paymentAmount(400_000L)
+                .build();
+        monthly.setId(MAPPING_ID);
+        ConsultantClientMapping spawned = ConsultantClientMapping.builder()
+                .status(MappingStatus.PENDING_PAYMENT)
+                .totalSessions(SESSIONS_TO_GRANT)
+                .remainingSessions(0)
+                .usedSessions(0)
+                .packagePrice(LINE_TOTAL)
+                .paymentAmount(LINE_TOTAL)
+                .depositConfirmed(false)
+                .build();
+        spawned.setId(77L);
+        ShopClientOrderLine line = ShopClientOrderLine.builder()
+                .skuCodeSnapshot("SKU-PKG")
+                .consultantClientMappingId(MAPPING_ID)
+                .build();
 
-            IllegalStateException ex = Assertions.assertThrows(IllegalStateException.class,
-                    () -> hook.onConsultationPackagePaid(baseContext().build()));
+        when(consultantClientMappingRepository.findByTenantIdAndId(TENANT, MAPPING_ID))
+                .thenReturn(Optional.of(monthly));
+        when(consultantClientMappingRepository.findByTenantIdAndConsultantAndClient(TENANT, consultant, client))
+                .thenReturn(List.of(monthly));
+        when(adminService.createSessionPassMappingWithoutAutoTerminate(any(ConsultantClientMappingCreateRequest.class)))
+                .thenReturn(spawned);
+        when(consultantClientMappingRepository.findByTenantIdAndId(TENANT, 77L))
+                .thenReturn(Optional.of(spawned));
+        when(shopClientOrderLineRepository.findByTenantIdAndClientOrderPublicIdInAndIsDeletedFalseOrderByIdDesc(
+                        eq(TENANT), eq(List.of(ORDER_PUBLIC_ID))))
+                .thenReturn(List.of(line));
+        when(consultantClientMappingRepository.save(any(ConsultantClientMapping.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+        stubApprovedShopPaymentPresent();
+        when(adminService.confirmAndActivate(eq(77L), any(), any(), any(), isNull()))
+                .thenAnswer(inv -> {
+                    spawned.setStatus(MappingStatus.ACTIVE);
+                    spawned.setRemainingSessions(SESSIONS_TO_GRANT);
+                    spawned.setDepositConfirmed(true);
+                    return spawned;
+                });
 
-            Assertions.assertEquals(MonthlySubscriptionMessages.MSG_MERGE_NOT_ALLOWED, ex.getMessage());
-            Assertions.assertEquals(5, mapping.getTotalSessions());
-            Assertions.assertEquals(2, mapping.getRemainingSessions());
-        }
-        verify(consultantClientMappingRepository, never()).save(any());
-        verifyNoInteractions(adminService);
+        hook.onConsultationPackagePaid(baseContext().build());
+
+        Assertions.assertEquals(5, monthly.getTotalSessions());
+        Assertions.assertEquals(2, monthly.getRemainingSessions());
+        Assertions.assertEquals(400_000L, monthly.getPackagePrice());
+        Assertions.assertEquals(77L, line.getConsultantClientMappingId());
+        verify(adminService).createSessionPassMappingWithoutAutoTerminate(any());
+        verify(adminService, never()).createMapping(any());
+        verify(adminService).confirmAndActivate(eq(77L), any(), any(), any(), isNull());
+        verify(adminService, never()).confirmPayment(eq(MAPPING_ID), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("월 정액 매핑 — 상담사·내담자가 없으면 거절하고 회기를 더하지 않는다")
+    void onConsultationPackagePaid_monthlyMapping_missingPair_rejected() {
+        ConsultantClientMapping mapping = ConsultantClientMapping.builder()
+                .status(MappingStatus.ACTIVE)
+                .usageType(ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION)
+                .totalSessions(5)
+                .remainingSessions(2)
+                .usedSessions(3)
+                .depositConfirmed(true)
+                .build();
+        mapping.setId(MAPPING_ID);
+        when(consultantClientMappingRepository.findByTenantIdAndId(TENANT, MAPPING_ID))
+                .thenReturn(Optional.of(mapping));
+
+        IllegalStateException ex = Assertions.assertThrows(IllegalStateException.class,
+                () -> hook.onConsultationPackagePaid(baseContext().build()));
+
+        Assertions.assertEquals(ShopCheckoutConstants.MSG_SESSION_GRANT_MAPPING_NOT_ACTIVE, ex.getMessage());
+        Assertions.assertEquals(5, mapping.getTotalSessions());
+        Assertions.assertEquals(2, mapping.getRemainingSessions());
+        verify(adminService, never()).createMapping(any());
+        verify(adminService, never()).createSessionPassMappingWithoutAutoTerminate(any());
     }
 
     @Test

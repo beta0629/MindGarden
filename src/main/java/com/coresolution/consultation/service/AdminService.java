@@ -68,6 +68,16 @@ public interface AdminService {
     ConsultantClientMapping createMappingFromAdmin(ConsultantClientMappingCreateRequest request);
 
     /**
+     * 월 정액 연결 온라인 회기권 구매용 배정. 같은 쌍의 DEPOSIT_PENDING·INACTIVE·SUSPENDED 회기권을
+     * 자동 종료하지 않는다. 관리자 신규 배정({@link #createMappingFromAdmin})의 자동 종료 규칙은 바꾸지 않는다.
+     *
+     * @param request 매칭 생성 요청
+     * @return 생성된 매칭
+     */
+    ConsultantClientMapping createSessionPassMappingWithoutAutoTerminate(
+            ConsultantClientMappingCreateRequest request);
+
+    /**
      * 모든 상담사 조회
      */
     List<User> getAllConsultants();

@@ -76,6 +76,7 @@ class ClientShopConsultantMappingServiceImplTest {
         assertThat(options.get(0).getConsultantDisplayName()).isEqualTo("김상담");
         assertThat(options.get(0).getLabel()).isEqualTo("10회기 패키지");
         assertThat(options.get(0).isPreselected()).isTrue();
+        assertThat(options.get(0).getUsageType()).isEqualTo("SESSION_PASS");
         verify(encryptionUtil, never()).safeDecrypt(any());
     }
 

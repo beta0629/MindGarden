@@ -9,12 +9,15 @@ import com.coresolution.consultation.entity.ConsultantClientMapping;
 import com.coresolution.consultation.entity.ConsultantClientMapping.MappingStatus;
 import com.coresolution.consultation.entity.ConsultantClientMapping.PaymentStatus;
 import com.coresolution.consultation.entity.Payment;
+import com.coresolution.consultation.entity.ShopClientOrderLine;
 import com.coresolution.consultation.repository.ConsultantClientMappingRepository;
 import com.coresolution.consultation.repository.PaymentRepository;
+import com.coresolution.consultation.repository.ShopClientOrderLineRepository;
 import com.coresolution.consultation.service.AdminService;
 import com.coresolution.consultation.service.ShopCatalogPackageOfferResolver;
 import com.coresolution.consultation.service.shop.ShopConsultationFulfillmentHook;
 import com.coresolution.core.context.TenantContextHolder;
+import java.util.List;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 import lombok.RequiredArgsConstructor;
@@ -52,7 +55,8 @@ import lombok.extern.slf4j.Slf4j;
  * ACTIVE 이고 remaining 이 0 이며 {@code sessionsToGrant &gt; 0} 인 추가 구매, 또는
  * paymentReference 가 다른 주문인 재구매는 Path A 를 유지한다.</p>
  *
- * <p>월 정액 매핑·월 정액 SKU 는 상태와 무관하게 거절한다(회기 합산 금지). 이행은 FAILED 로 남아 관리자가 환불한다.</p>
+ * <p>월 정액 SKU 온라인 구매는 거절한다. 월 정액 매핑에 회기권 주문이 묶이면 회기를 합치지 않고
+ * 새 회기권 배정을 만든 뒤 주문 라인 mapping id 를 그 배정으로 바꾼다.</p>
  *
  * <p>{@link MappingStatus#TERMINATED} / {@link MappingStatus#CANCELLED} /
  * {@link MappingStatus#INACTIVE} 등은 fail-closed.</p>
@@ -69,6 +73,7 @@ public class ErpShopConsultationFulfillmentHook implements ShopConsultationFulfi
     private final ConsultantClientMappingRepository consultantClientMappingRepository;
     private final PaymentRepository paymentRepository;
     private final ShopCatalogPackageOfferResolver packageOfferResolver;
+    private final ShopClientOrderLineRepository shopClientOrderLineRepository;
 
     @Override
     public void onConsultationPackagePaid(ShopConsultationFulfillmentContext context) {
@@ -119,18 +124,20 @@ public class ErpShopConsultationFulfillmentHook implements ShopConsultationFulfi
                         "매핑을 찾을 수 없습니다: mappingId=" + initialMappingId));
         MappingStatus status = mapping.getStatus();
 
+        if (packageOfferResolver.isMonthlySubscription(tenantId, context.getSourcePackageCode())) {
+            throw new IllegalStateException(MonthlySubscriptionMessages.MSG_ONLINE_PURCHASE_NOT_ALLOWED);
+        }
+
         // 월 정액 매핑 ID는 상담사 연결용으로만 쓰였을 수 있다. 회기권은 새 배정으로 이행한다.
         if (mapping.isMonthlySubscription()) {
             mapping = spawnSessionPassMappingFromMonthlyLink(tenantId, mapping, context);
             mappingId = mapping.getId();
             status = mapping.getStatus();
+            bindOrderLineToSpawnedMapping(tenantId, context, mappingId);
         }
         if (isPathBSessionsAlreadyGranted(mapping, context)) {
             resumeAfterPathBSessionsGranted(tenantId, mappingId, mapping, status);
             return;
-        }
-        if (packageOfferResolver.isMonthlySubscription(tenantId, context.getSourcePackageCode())) {
-            throw new IllegalStateException(MonthlySubscriptionMessages.MSG_ONLINE_PURCHASE_NOT_ALLOWED);
         }
 
         if (status == MappingStatus.PENDING_PAYMENT) {
@@ -800,6 +807,17 @@ public class ErpShopConsultationFulfillmentHook implements ShopConsultationFulfi
                 ? context.getTitleSnapshot().trim()
                 : monthlyLink.getPackageName();
         long packagePrice = Math.max(0L, context.getLineTotalMinor());
+        ConsultantClientMapping reused = findSpawnedSessionPassForOrder(
+                tenantId, monthlyLink, context.getOrderPublicId());
+        if (reused != null) {
+            log.info(
+                    "Reuse spawned session-pass mapping: tenantId={}, monthlyMappingId={}, mappingId={}, orderPublicId={}",
+                    tenantId,
+                    monthlyLink.getId(),
+                    reused.getId(),
+                    context.getOrderPublicId());
+            return reused;
+        }
         ConsultantClientMappingCreateRequest request = ConsultantClientMappingCreateRequest.builder()
                 .consultantId(monthlyLink.getConsultant().getId())
                 .clientId(monthlyLink.getClient().getId())
@@ -811,12 +829,14 @@ public class ErpShopConsultationFulfillmentHook implements ShopConsultationFulfi
                 .packageCode(context.getSourcePackageCode())
                 .packagePrice(packagePrice)
                 .paymentAmount(packagePrice)
-                .notes("월 정액 상담사 연결 후 온라인 회기권 구매 — monthlyMappingId="
+                .notes(ShopCheckoutConstants.NOTES_SPAWN_SESSION_PASS_FROM_MONTHLY
+                        + " — monthlyMappingId="
                         + monthlyLink.getId()
-                        + ", orderPublicId="
+                        + ", "
+                        + ShopCheckoutConstants.NOTES_SPAWN_ORDER_PUBLIC_ID_PREFIX
                         + context.getOrderPublicId())
                 .build();
-        ConsultantClientMapping created = adminService.createMapping(request);
+        ConsultantClientMapping created = adminService.createSessionPassMappingWithoutAutoTerminate(request);
         log.info(
                 "Spawned session-pass mapping from monthly link: tenantId={}, monthlyMappingId={}, newMappingId={}",
                 tenantId,
@@ -824,5 +844,75 @@ public class ErpShopConsultationFulfillmentHook implements ShopConsultationFulfi
                 created.getId());
         return consultantClientMappingRepository.findByTenantIdAndId(tenantId, created.getId())
                 .orElse(created);
+    }
+
+    /**
+     * 같은 주문으로 이미 spawn 한 회기권 배정을 찾는다.
+     *
+     * @param tenantId 테넌트 ID
+     * @param monthlyLink 월 정액 연결 매핑
+     * @param orderPublicId 주문 공개 ID
+     * @return 기존 spawn 매핑, 없으면 null
+     */
+    private ConsultantClientMapping findSpawnedSessionPassForOrder(
+            String tenantId, ConsultantClientMapping monthlyLink, String orderPublicId) {
+        if (!StringUtils.hasText(orderPublicId)
+                || monthlyLink.getConsultant() == null
+                || monthlyLink.getClient() == null) {
+            return null;
+        }
+        String marker = ShopCheckoutConstants.NOTES_SPAWN_ORDER_PUBLIC_ID_PREFIX + orderPublicId.trim();
+        List<ConsultantClientMapping> pair = consultantClientMappingRepository
+                .findByTenantIdAndConsultantAndClient(
+                        tenantId, monthlyLink.getConsultant(), monthlyLink.getClient());
+        if (pair == null) {
+            return null;
+        }
+        for (ConsultantClientMapping candidate : pair) {
+            if (candidate == null || candidate.isMonthlySubscription() || candidate.getNotes() == null) {
+                continue;
+            }
+            if (candidate.getNotes().contains(marker)
+                    && candidate.getNotes().contains(ShopCheckoutConstants.NOTES_SPAWN_SESSION_PASS_FROM_MONTHLY)) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * spawn 직후 같은 이행 트랜잭션에서 주문 라인 mapping id 를 새 회기권으로 바꾼다.
+     *
+     * @param tenantId 테넌트 ID
+     * @param context 이행 컨텍스트
+     * @param spawnedMappingId 새 회기권 매핑 ID
+     */
+    private void bindOrderLineToSpawnedMapping(
+            String tenantId, ShopConsultationFulfillmentContext context, Long spawnedMappingId) {
+        if (spawnedMappingId == null || !StringUtils.hasText(context.getOrderPublicId())) {
+            return;
+        }
+        List<ShopClientOrderLine> lines = shopClientOrderLineRepository
+                .findByTenantIdAndClientOrderPublicIdInAndIsDeletedFalseOrderByIdDesc(
+                        tenantId, List.of(context.getOrderPublicId()));
+        if (lines == null) {
+            return;
+        }
+        for (ShopClientOrderLine line : lines) {
+            if (line == null) {
+                continue;
+            }
+            boolean skuMatches = !StringUtils.hasText(context.getSkuCode())
+                    || context.getSkuCode().equals(line.getSkuCodeSnapshot());
+            boolean monthlyLink = context.getMappingId() != null
+                    && context.getMappingId().equals(line.getConsultantClientMappingId());
+            if (!skuMatches && !monthlyLink) {
+                continue;
+            }
+            if (!spawnedMappingId.equals(line.getConsultantClientMappingId())) {
+                line.setConsultantClientMappingId(spawnedMappingId);
+                shopClientOrderLineRepository.saveAndFlush(line);
+            }
+        }
     }
 }

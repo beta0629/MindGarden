@@ -899,7 +899,7 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
 
     @Override
     public ConsultantClientMapping createMapping(ConsultantClientMappingCreateRequest dto) {
-        return createMappingInternal(dto, false);
+        return createMappingInternal(dto, false, false);
     }
 
     @Override
@@ -907,7 +907,13 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         // 동시 관리자 요청을 내담자 단위로 직렬화: 트랜잭션의 첫 조회로 내담자 users 행을 FOR UPDATE 잠금.
         String tenantId = getTenantId();
         userRepository.lockClientRowForMappingCreate(tenantId, dto.getClientId());
-        return createMappingInternal(dto, true);
+        return createMappingInternal(dto, true, false);
+    }
+
+    @Override
+    public ConsultantClientMapping createSessionPassMappingWithoutAutoTerminate(
+            ConsultantClientMappingCreateRequest dto) {
+        return createMappingInternal(dto, false, true);
     }
 
     /**
@@ -976,12 +982,14 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
      * @param applyDuplicateWindowGuard 짧은 시간창 중복 생성 가드 적용 여부.
      *                             {@code true}이면 호출 전에 {@link #createMappingFromAdmin}에서
      *                             내담자 행 잠금이 선행되어야 레이스 없이 직렬화된다.
+     * @param skipAutoTerminateOnNewMapping {@code true}이면 같은 쌍의 기존 회기권을 자동 종료하지 않는다.
+     *                             월 정액 연결 온라인 회기권 spawn 전용이다.
      * @return 생성된 매칭
      * @author MindGarden
      * @since 2026-10-14
      */
     private ConsultantClientMapping createMappingInternal(ConsultantClientMappingCreateRequest dto,
-            boolean applyDuplicateWindowGuard) {
+            boolean applyDuplicateWindowGuard, boolean skipAutoTerminateOnNewMapping) {
         // 표준화 2025-12-05: tenantId 필터링 필수 (BaseTenantAwareService 상속으로 자동 처리)
         String tenantId = getTenantId();
         User consultant = userRepository.findByTenantIdAndId(tenantId, dto.getConsultantId())
@@ -1035,7 +1043,7 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
                     AdminServiceUserFacingMessages.MSG_MAPPING_CREATE_SAME_DAY_WHILE_ACTIVE_REMAINING);
         }
 
-        if (!existingMappings.isEmpty()) {
+        if (!existingMappings.isEmpty() && !skipAutoTerminateOnNewMapping) {
             log.info("🔍 기존 매칭 발견, 자동 종료 처리: 기존 매칭 수={}", 
                 existingMappings.size());
             
@@ -8460,6 +8468,7 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
                     mapping, addonRefund, refundedSessions, alreadyPartialRefunded);
             refundAmount = ledgerRefundAmount + addonRefund.addonIncomeAmount();
         } else if (monthly) {
+            monthlySubscriptionRefundBasisService.persistRefundBasisSnapshotOnConfirm(mapping);
             ledgerRefundAmount = monthlySubscriptionRefundCalculator.calculate(tenantId, mapping);
             refundAmount = ledgerRefundAmount;
         } else {
@@ -9122,6 +9131,7 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
                     addonRefund.addonMappingIds(), addonRefund.addonSessions(),
                     addonRefund.addonIncomeAmount(), ledgerRefundAmount);
         } else if (monthly) {
+            monthlySubscriptionRefundBasisService.persistRefundBasisSnapshotOnConfirm(mapping);
             refundAmount = monthlySubscriptionRefundCalculator.calculate(tenantId, mapping);
             calculationMethod = "월 정액 사용분 차감";
         } else if (lastAddedSessions > 0 && lastAddedPrice > 0 && refundSessions <= lastAddedSessions) {

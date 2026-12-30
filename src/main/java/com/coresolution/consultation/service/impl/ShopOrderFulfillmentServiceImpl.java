@@ -1336,8 +1336,9 @@ public class ShopOrderFulfillmentServiceImpl implements ShopOrderFulfillmentServ
                         .mappingId(mappingId)
                         .sessionsToGrant(sessionsToGrant)
                         .build());
+                Long incomeMappingId = reloadLineMappingIdAfterHook(tenantId, order, line, mappingId);
                 ShopOrderIncomeClaim claim = buildIncomeClaim(tenantId, order, line);
-                ensureDepositIncomeInIsolation(tenantId, mappingId, claim);
+                ensureDepositIncomeInIsolation(tenantId, incomeMappingId, claim);
                 persistConsultationFulfillmentEvent(
                         tenantId,
                         order,
@@ -1370,6 +1371,41 @@ public class ShopOrderFulfillmentServiceImpl implements ShopOrderFulfillmentServ
                 ShopOrderFulfillmentStatus.COMPLETED,
                 ShopOrderFulfillmentMessages.CONSULTATION_ERP_COMPLETED,
                 true);
+    }
+
+    /**
+     * 훅이 월 정액 연결을 새 회기권으로 spawn 한 뒤 주문 라인 mapping id 를 다시 읽는다.
+     *
+     * @param tenantId 테넌트 ID
+     * @param order 주문
+     * @param line 이행 시작 시점 라인
+     * @param fallbackMappingId 훅 호출 전 mapping id
+     * @return 수입 기표에 쓸 mapping id
+     */
+    private Long reloadLineMappingIdAfterHook(
+            String tenantId, ShopClientOrder order, ShopClientOrderLine line, Long fallbackMappingId) {
+        if (order == null || !StringUtils.hasText(order.getPublicId())) {
+            return fallbackMappingId;
+        }
+        List<ShopClientOrderLine> refreshed =
+                shopClientOrderLineRepository.findByTenantIdAndClientOrderPublicIdInAndIsDeletedFalseOrderByIdDesc(
+                        tenantId, List.of(order.getPublicId()));
+        if (refreshed == null || refreshed.isEmpty()) {
+            return line != null && line.getConsultantClientMappingId() != null
+                    ? line.getConsultantClientMappingId()
+                    : fallbackMappingId;
+        }
+        String skuCode = line != null ? line.getSkuCodeSnapshot() : null;
+        for (ShopClientOrderLine candidate : refreshed) {
+            if (candidate == null || candidate.getConsultantClientMappingId() == null) {
+                continue;
+            }
+            if (skuCode != null && !skuCode.equals(candidate.getSkuCodeSnapshot())) {
+                continue;
+            }
+            return candidate.getConsultantClientMappingId();
+        }
+        return fallbackMappingId;
     }
 
     /**

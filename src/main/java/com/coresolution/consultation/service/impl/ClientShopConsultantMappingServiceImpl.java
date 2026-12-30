@@ -5,6 +5,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import com.coresolution.consultation.constant.ConsultationPackageUsageType;
 import com.coresolution.consultation.constant.consultation.ConsultationServiceUserFacingMessages;
 import com.coresolution.consultation.dto.shop.ShopConsultantMappingOption;
 import com.coresolution.consultation.entity.ConsultantClientMapping;
@@ -50,12 +51,16 @@ public class ClientShopConsultantMappingServiceImpl implements ClientShopConsult
             String label = StringUtils.hasText(mapping.getPackageName()) ? mapping.getPackageName().trim() : null;
             Long consultantId = mapping.getConsultant() != null ? mapping.getConsultant().getId() : null;
             boolean preselected = preselectedMappingId != null && preselectedMappingId.equals(mapping.getId());
+            String usageType = mapping.getUsageType() != null
+                    ? mapping.getUsageType().name()
+                    : ConsultationPackageUsageType.SESSION_PASS.name();
             options.add(ShopConsultantMappingOption.builder()
                     .mappingId(mapping.getId())
                     .consultantId(consultantId)
                     .consultantDisplayName(resolveConsultantDisplayName(mapping.getConsultant()))
                     .label(label)
                     .preselected(preselected)
+                    .usageType(usageType)
                     .build());
         }
         return options;

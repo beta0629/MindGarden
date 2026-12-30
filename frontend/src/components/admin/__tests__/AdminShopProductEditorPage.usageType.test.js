@@ -122,7 +122,9 @@ const mockProduct = (extra, fee = {}) => listAdminShopProductSources.mockResolve
 });
 
 const usageSelect = () => screen.findByRole('combobox', { name: MONTHLY_SUBSCRIPTION_UI.USAGE_TYPE_LABEL });
-const refundBasisSelect = () => screen.findByLabelText(MONTHLY_SUBSCRIPTION_UI.REFUND_BASIS_LABEL);
+const refundBasisSelect = () => screen.findByLabelText(
+  new RegExp(`^${MONTHLY_SUBSCRIPTION_UI.REFUND_BASIS_LABEL}`)
+);
 const homeSwitch = () => screen.getByRole('switch', { name: COPY.TOGGLE_HOME });
 const mallSwitch = () => screen.getByRole('switch', { name: COPY.TOGGLE_MALL });
 const priceInput = () => screen.getByRole('textbox', { name: new RegExp(`^${COPY.PRICE}`) });

@@ -9,7 +9,9 @@ import com.coresolution.consultation.constant.ShopCatalogCategory;
 import com.coresolution.consultation.dto.shop.ShopCatalogPackageIdentity;
 import com.coresolution.consultation.entity.CommonCode;
 import com.coresolution.consultation.entity.ConsultantClientMapping;
+import com.coresolution.consultation.entity.ShopCatalogSku;
 import com.coresolution.consultation.repository.CommonCodeRepository;
+import com.coresolution.consultation.repository.ShopCatalogSkuRepository;
 import com.coresolution.consultation.util.ConsultationPackageExtraData;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -30,6 +32,7 @@ public class MonthlySubscriptionRefundBasisService {
 
     private final CommonCodeRepository commonCodeRepository;
     private final ShopCatalogPackageOfferResolver packageOfferResolver;
+    private final ShopCatalogSkuRepository shopCatalogSkuRepository;
 
     /**
      * 월 정액 extraData 저장 전 환불 기준 코드 검증.
@@ -257,12 +260,34 @@ public class MonthlySubscriptionRefundBasisService {
         if (ShopCatalogCategory.ASSESSMENT.equals(identity.catalogCategory())) {
             return false;
         }
+        if (hasAssessmentLinkedSku(row)) {
+            return false;
+        }
         Long price = identity.unitPriceMinor();
         if (price == null || price <= 0) {
             return false;
         }
         ConsultationPackageUsageType usageType = ConsultationPackageExtraData.usageTypeOf(row.getExtraData());
         return usageType == ConsultationPackageUsageType.SESSION_PASS;
+    }
+
+    /**
+     * 연결 카탈로그 SKU 분류가 심리검사(ASSESSMENT)이면 환불 기준 후보에서 제외한다.
+     * 분류가 없거나 잘못 저장된 경우는 거르지 않는다.
+     *
+     * @param row 패키지 공통코드
+     * @return 연결 SKU 중 ASSESSMENT 가 있으면 true
+     */
+    private boolean hasAssessmentLinkedSku(CommonCode row) {
+        if (!StringUtils.hasText(row.getTenantId()) || !StringUtils.hasText(row.getCodeValue())) {
+            return false;
+        }
+        return shopCatalogSkuRepository
+                .findByTenantIdAndSourcePackageCodeAndIsDeletedFalseOrderByIdAsc(
+                        row.getTenantId().trim(), row.getCodeValue().trim())
+                .stream()
+                .map(ShopCatalogSku::getCatalogCategory)
+                .anyMatch(ShopCatalogCategory.ASSESSMENT::equals);
     }
 
     /**

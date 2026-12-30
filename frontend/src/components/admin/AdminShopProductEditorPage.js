@@ -392,7 +392,13 @@ function AdminShopProductEditorPage({ isNew }) {
   const setField = (key, value) => setForm((prev) => ({ ...prev, [key]: value }));
 
   const refundBasisOptions = useMemo(
-    () => listRefundBasisPackageOptions(products.map((p) => p.codeRow).filter(Boolean)),
+    () => listRefundBasisPackageOptions(
+      products
+        .map((p) => (p.codeRow
+          ? { ...p.codeRow, category: p.category, catalogCategory: p.category }
+          : null))
+        .filter(Boolean)
+    ),
     [products]
   );
 
@@ -806,6 +812,7 @@ function AdminShopProductEditorPage({ isNew }) {
                   <div className="admin-shop-suite__field">
                     <label className="admin-shop-suite__label" htmlFor={`${baseId}-refund-basis`}>
                       {MONTHLY_SUBSCRIPTION_UI.REFUND_BASIS_LABEL}
+                      <span className="admin-shop-suite__required" aria-hidden="true">*</span>
                     </label>
                     <select
                       id={`${baseId}-refund-basis`}

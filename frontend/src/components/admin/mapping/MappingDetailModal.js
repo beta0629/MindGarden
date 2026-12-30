@@ -11,7 +11,9 @@ import { resolveMappingPackageDisplayName } from '../../../utils/packagePricing'
 import {
   formatConsultationWeekday,
   formatUsagePeriod,
-  isMonthlySubscription
+  isMappingRefundCompleted,
+  isMonthlySubscription,
+  parseStoredRefundAmountFromNotes
 } from '../../../utils/monthlySubscription';
 import { MONTHLY_SUBSCRIPTION_UI, PACKAGE_USAGE_TYPE_LABELS } from '../../../constants/monthlySubscription';
 import { buildErpMgButtonClassName, ERP_MG_BUTTON_LOADING_TEXT } from '../../erp/common/erpMgButtonProps';
@@ -80,6 +82,10 @@ const MappingDetailModal = ({ mapping, isOpen, onClose }) => {
     };
 
     if (!isOpen) return null;
+
+    const storedRefundAmount = isMappingRefundCompleted(mapping)
+      ? parseStoredRefundAmountFromNotes(mapping?.notes)
+      : null;
 
     return (
         <UnifiedModal
@@ -286,6 +292,14 @@ const MappingDetailModal = ({ mapping, isOpen, onClose }) => {
                                                 <label>{t('admin:MappingDetailModal.t_f1e49d04')}</label>
                                                 <span>{formatDate(mapping?.paymentDate)}</span>
                                             </div>
+                                            {storedRefundAmount != null ? (
+                                                <div className="info-item" data-testid="mapping-detail-stored-refund-amount">
+                                                    <label>{MONTHLY_SUBSCRIPTION_UI.REFUND_TITLE}</label>
+                                                    <span className="amount-highlight">
+                                                        {formatCurrency(storedRefundAmount)}
+                                                    </span>
+                                                </div>
+                                            ) : null}
                                         </div>
                                     </div>
 

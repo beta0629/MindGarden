@@ -105,7 +105,8 @@ function PackagePricingDetailPage({ isNew: isNewProp }) {
     setLoading(true);
     try {
       const data = await StandardizedApi.get(API.TENANT_CODES_LIST, {
-        codeGroup: CODE_GROUP_CONSULTATION_PACKAGE
+        codeGroup: CODE_GROUP_CONSULTATION_PACKAGE,
+        includeInactive: true
       });
       const codes = data?.codes ?? (Array.isArray(data) ? data : []);
       setTenantPackageCodes(codes);
@@ -504,6 +505,8 @@ function PackagePricingDetailPage({ isNew: isNewProp }) {
                       htmlFor="package-pricing-refund-basis"
                     >
                       {MONTHLY_SUBSCRIPTION_UI.REFUND_BASIS_LABEL}
+                      {' '}
+                      <span aria-hidden="true">*</span>
                     </label>
                     <select
                       id="package-pricing-refund-basis"

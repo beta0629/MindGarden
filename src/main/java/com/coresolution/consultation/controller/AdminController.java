@@ -678,11 +678,12 @@ public class AdminController extends BaseApiController {
         }
         com.coresolution.core.context.TenantContextHolder.setTenantId(tenantId);
 
-        User targetConsultant = userRepository.findByTenantIdAndId(tenantId, consultantId)
+        userRepository.findByTenantIdAndId(tenantId, consultantId)
                 .orElseThrow(() -> new RuntimeException("상담사를 찾을 수 없습니다: " + consultantId));
 
+        // 이메일로 다시 조회하지 않는다 — 테넌트+상담사 ID로만 매핑을 읽는다.
         List<ConsultantClientMapping> mappings =
-                adminService.getMappingsByConsultantEmail(targetConsultant.getEmail());
+                adminService.getMappingsByConsultantId(consultantId);
 
         log.info("🔍 조회된 전체 매칭 수: {}", mappings.size());
         for (ConsultantClientMapping m : mappings) {

@@ -179,6 +179,18 @@ describe('buildMappingEntityActionItems', () => {
     expect(items[items.length - 1]).toMatchObject({ id: 'refund', variant: 'destructive' });
   });
 
+  it('paymentStatus REFUNDED 이면 환불 메뉴를 숨긴다', () => {
+    const items = buildMappingEntityActionItems({
+      mapping: { ...baseMapping, status: 'TERMINATED', paymentStatus: 'REFUNDED' },
+      t,
+      onView: jest.fn(),
+      onEdit: jest.fn(),
+      onRefund: jest.fn()
+    });
+
+    expect(items.find((item) => item.id === 'refund')).toBeUndefined();
+  });
+
   it('splitMappingActionItems extracts workflow primary and keeps rest in overflow', () => {
     const items = buildMappingEntityActionItems({
       mapping: { ...baseMapping, status: 'PENDING_PAYMENT' },

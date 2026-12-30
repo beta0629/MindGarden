@@ -2,6 +2,8 @@ package com.coresolution.consultation.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
@@ -9,10 +11,13 @@ import java.util.List;
 import com.coresolution.consultation.constant.ConsultationPackageCodeConstants;
 import com.coresolution.consultation.constant.ConsultationPackageUsageType;
 import com.coresolution.consultation.constant.MonthlySubscriptionMessages;
+import com.coresolution.consultation.constant.ShopCatalogCategory;
 import com.coresolution.consultation.dto.shop.ShopCatalogPackageIdentity;
 import com.coresolution.consultation.entity.CommonCode;
 import com.coresolution.consultation.entity.ConsultantClientMapping;
+import com.coresolution.consultation.entity.ShopCatalogSku;
 import com.coresolution.consultation.repository.CommonCodeRepository;
+import com.coresolution.consultation.repository.ShopCatalogSkuRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -37,6 +42,8 @@ class MonthlySubscriptionRefundBasisServiceTest {
     private CommonCodeRepository commonCodeRepository;
     @Mock
     private ShopCatalogPackageOfferResolver packageOfferResolver;
+    @Mock
+    private ShopCatalogSkuRepository shopCatalogSkuRepository;
 
     @InjectMocks
     private MonthlySubscriptionRefundBasisService service;
@@ -54,6 +61,9 @@ class MonthlySubscriptionRefundBasisServiceTest {
                 .build();
         singlePass.setTenantId(TENANT);
         singlePass.setIsDeleted(false);
+        lenient().when(shopCatalogSkuRepository.findByTenantIdAndSourcePackageCodeAndIsDeletedFalseOrderByIdAsc(
+                        anyString(), anyString()))
+                .thenReturn(List.of());
     }
 
     @Test
@@ -78,7 +88,38 @@ class MonthlySubscriptionRefundBasisServiceTest {
         when(packageOfferResolver.identityOf(singlePass))
                 .thenReturn(new ShopCatalogPackageIdentity(
                         "PACKAGE_001", "1회기", 90_000L, 1, true, true, "CONSULTATION"));
+        when(shopCatalogSkuRepository.findByTenantIdAndSourcePackageCodeAndIsDeletedFalseOrderByIdAsc(
+                TENANT, "PACKAGE_001"))
+                .thenReturn(List.of());
         assertThat(service.isRefundBasisCandidate(singlePass)).isTrue();
+    }
+
+    @Test
+    @DisplayName("extraData.category=ASSESSMENT 이면 환불 기준 후보에서 제외한다")
+    void isRefundBasisCandidate_excludesAssessmentCategory() {
+        when(packageOfferResolver.identityOf(singlePass))
+                .thenReturn(new ShopCatalogPackageIdentity(
+                        "PACKAGE_001", "심리검사 1회", 90_000L, 1, true, true,
+                        ShopCatalogCategory.ASSESSMENT));
+        assertThat(service.isRefundBasisCandidate(singlePass)).isFalse();
+    }
+
+    @Test
+    @DisplayName("연결 카탈로그 SKU 분류가 ASSESSMENT 이면 환불 기준 후보에서 제외한다")
+    void isRefundBasisCandidate_excludesLinkedAssessmentSku() {
+        when(packageOfferResolver.identityOf(singlePass))
+                .thenReturn(new ShopCatalogPackageIdentity(
+                        "PACKAGE_001", "1회기", 90_000L, 1, true, true, "CONSULTATION"));
+        ShopCatalogSku assessmentSku = ShopCatalogSku.builder()
+                .skuCode("SKU_ASSESS")
+                .title("심리검사")
+                .unitPriceMinor(90_000L)
+                .catalogCategory(ShopCatalogCategory.ASSESSMENT)
+                .build();
+        when(shopCatalogSkuRepository.findByTenantIdAndSourcePackageCodeAndIsDeletedFalseOrderByIdAsc(
+                TENANT, "PACKAGE_001"))
+                .thenReturn(List.of(assessmentSku));
+        assertThat(service.isRefundBasisCandidate(singlePass)).isFalse();
     }
 
     @Test
@@ -135,6 +176,9 @@ class MonthlySubscriptionRefundBasisServiceTest {
         when(packageOfferResolver.identityOf(singlePass))
                 .thenReturn(new ShopCatalogPackageIdentity(
                         "PACKAGE_001", "1회기", 90_000L, 1, true, true, "CONSULTATION"));
+        when(shopCatalogSkuRepository.findByTenantIdAndSourcePackageCodeAndIsDeletedFalseOrderByIdAsc(
+                TENANT, "PACKAGE_001"))
+                .thenReturn(List.of());
         assertThat(service.listRefundBasisCandidates(TENANT)).hasSize(1);
     }
 }

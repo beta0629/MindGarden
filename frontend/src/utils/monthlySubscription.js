@@ -69,3 +69,38 @@ export function formatUsagePeriod(source) {
   const { usagePeriodStart: start, usagePeriodEnd: end } = source || {};
   return start && end ? `${start} ~ ${end}` : '';
 }
+
+/**
+ * 환불 완료 배정 여부. paymentStatus 저장값을 본다(화면에서 재계산하지 않음).
+ *
+ * @param {{ paymentStatus?: string|null }|null|undefined} mapping
+ * @returns {boolean}
+ */
+export function isMappingRefundCompleted(mapping) {
+  return String(mapping?.paymentStatus || '').toUpperCase() === 'REFUNDED';
+}
+
+/**
+ * 매핑 notes 에 저장된 환불 금액을 읽는다. 없으면 null.
+ *
+ * @param {string|null|undefined} notes
+ * @returns {number|null}
+ */
+export function parseStoredRefundAmountFromNotes(notes) {
+  if (!notes || typeof notes !== 'string') {
+    return null;
+  }
+  const amountMatches = [...notes.matchAll(/환불 금액:\s*([\d,]+)원/g)];
+  if (amountMatches.length > 0) {
+    const raw = amountMatches[amountMatches.length - 1][1].replace(/,/g, '');
+    const value = Number(raw);
+    return Number.isFinite(value) ? value : null;
+  }
+  const forceMatches = [...notes.matchAll(/\(환불:\s*\d+회기,\s*([\d,]+)원\)/g)];
+  if (forceMatches.length > 0) {
+    const raw = forceMatches[forceMatches.length - 1][1].replace(/,/g, '');
+    const value = Number(raw);
+    return Number.isFinite(value) ? value : null;
+  }
+  return null;
+}

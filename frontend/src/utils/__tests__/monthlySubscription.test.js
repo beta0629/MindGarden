@@ -3,8 +3,10 @@ import { formatPackageOptionSessionsPrice } from '../formatPackageOptionSessions
 import {
   formatConsultationWeekday,
   formatUsagePeriod,
+  isMappingRefundCompleted,
   isMonthlySubscription,
-  isoWeekdayOf
+  isoWeekdayOf,
+  parseStoredRefundAmountFromNotes
 } from '../monthlySubscription';
 
 describe('monthlySubscription 표시 헬퍼', () => {
@@ -40,5 +42,21 @@ describe('monthlySubscription 표시 헬퍼', () => {
     expect(formatPackageOptionSessionsPrice(monthly.sessions, monthly.price, monthly.usageType))
       .toBe('(월 정액, 320,000원)');
     expect(formatPackageOptionSessionsPrice(pass.sessions, pass.price, pass.usageType)).toBe('(10회, 700,000원)');
+  });
+
+  test('환불 완료는 paymentStatus REFUNDED 로만 본다', () => {
+    expect(isMappingRefundCompleted({ paymentStatus: 'REFUNDED' })).toBe(true);
+    expect(isMappingRefundCompleted({ paymentStatus: 'APPROVED' })).toBe(false);
+    expect(isMappingRefundCompleted(null)).toBe(false);
+  });
+
+  test('notes 에 저장된 환불 금액을 읽는다(재계산 없음)', () => {
+    expect(parseStoredRefundAmountFromNotes(
+      '[부분 환불] 2026-12-30 10:00 - 사유: 요청, 환불 회기: 2회, 환불 금액: 180,000원, 남은 회기: 0회'
+    )).toBe(180000);
+    expect(parseStoredRefundAmountFromNotes(
+      '[2026-12-30 10:00 강제 종료] 관리자 요청 (환불: 3회기, 270,000원)'
+    )).toBe(270000);
+    expect(parseStoredRefundAmountFromNotes('메모만')).toBeNull();
   });
 });

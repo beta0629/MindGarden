@@ -11,6 +11,31 @@
   justify-content: center !important;
   padding: var(--spacing-lg, 1rem);
   top: var(--mg-layout-header-height, 64px) !important;
+  box-sizing: border-box;
+}
+
+/* 태블릿(~820px): 환불 창 등 모달 하단이 화면 끝에 붙지 않도록 여백·높이 상한 */
+@media (min-width: 769px) and (max-width: 1024px) {
+  .mg-modal-overlay {
+    padding: var(--spacing-lg, 1rem)
+      var(--spacing-lg, 1rem)
+      calc(var(--spacing-xl, 1.5rem) + env(safe-area-inset-bottom, 0px));
+    align-items: center !important;
+  }
+
+  .mg-modal.mg-modal--auto,
+  .mg-modal.mg-modal--small,
+  .mg-modal.mg-modal--medium,
+  .mg-modal.mg-modal--large {
+    max-height: min(
+      90vh,
+      calc(100dvh - var(--mg-layout-header-height, 64px) - 3rem)
+    ) !important;
+  }
+
+  .mg-modal__actions {
+    padding-bottom: calc(var(--spacing-md, 0.75rem) + env(safe-area-inset-bottom, 0px));
+  }
 }
 
 @media (max-width: 767px) {

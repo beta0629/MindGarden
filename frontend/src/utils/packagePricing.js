@@ -282,10 +282,13 @@ export function listRefundBasisPackageOptions(codeRows) {
     .map((row) => {
       const extra = parseExtraData(row.extraData);
       const usageType = extra.usageType || EXTRA_DATA_USAGE_TYPE.SESSION_PASS;
-      return { row, extra, usageType };
+      const rowCategory = toCategoryOrNull(row.catalogCategory || row.category);
+      const category = extra.category || rowCategory;
+      return { row, extra, usageType, category };
     })
-    .filter(({ extra, usageType }) => usageType === EXTRA_DATA_USAGE_TYPE.SESSION_PASS)
-    .filter(({ extra }) => extra.category !== EXTRA_DATA_CATEGORY.ASSESSMENT)
+    .filter(({ usageType }) => usageType === EXTRA_DATA_USAGE_TYPE.SESSION_PASS)
+    .filter(({ category }) => category !== EXTRA_DATA_CATEGORY.ASSESSMENT)
+    .filter(({ extra }) => !hasAssessmentCompositionItem(extra.items))
     .filter(({ extra }) => extra.sessions === 1)
     .filter(({ extra }) => extra.price != null && extra.price > 0)
     .map(({ row, extra }) => ({
@@ -293,6 +296,24 @@ export function listRefundBasisPackageOptions(codeRows) {
       label: `${row.koreanName || row.codeLabel || row.codeValue} (${Number(extra.price).toLocaleString('ko-KR')}원)`,
       price: extra.price
     }));
+}
+
+/**
+ * 구성 항목에 심리검사(ASSESSMENT) 상품이 있으면 환불 기준 후보에서 제외한다.
+ *
+ * @param {Array<object>|null|undefined} items
+ * @returns {boolean}
+ */
+function hasAssessmentCompositionItem(items) {
+  if (!Array.isArray(items) || items.length === 0) {
+    return false;
+  }
+  return items.some((item) => {
+    if (!item || typeof item !== 'object') {
+      return false;
+    }
+    return toCategoryOrNull(item.category || item.catalogCategory) === EXTRA_DATA_CATEGORY.ASSESSMENT;
+  });
 }
 
 /**

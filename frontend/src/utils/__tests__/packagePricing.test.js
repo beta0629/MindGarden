@@ -12,7 +12,8 @@ import {
   buildCombinedPackageName,
   renderCompactPackageName,
   resolveMappingPackageDisplayName,
-  pickSchedulePackageFields
+  pickSchedulePackageFields,
+  listRefundBasisPackageOptions
 } from '../packagePricing';
 import { render } from '@testing-library/react';
 
@@ -399,6 +400,70 @@ describe('packagePricing', () => {
       const badgeSpan = container.querySelector('.mg-v2-badge');
       expect(badgeSpan).not.toBeNull();
       expect(badgeSpan.textContent).toBe('+2');
+    });
+  });
+
+  describe('listRefundBasisPackageOptions', () => {
+    const singlePass = (overrides = {}) => ({
+      codeValue: 'PACKAGE_001',
+      koreanName: '1회기',
+      isActive: true,
+      isDeleted: false,
+      extraData: JSON.stringify({
+        sessions: 1,
+        price: 90000,
+        usageType: EXTRA_DATA_USAGE_TYPE.SESSION_PASS,
+        category: EXTRA_DATA_CATEGORY.CONSULTATION
+      }),
+      ...overrides
+    });
+
+    it('extraData.category=ASSESSMENT 후보는 제외한다', () => {
+      const options = listRefundBasisPackageOptions([
+        singlePass(),
+        singlePass({
+          codeValue: 'PACKAGE_ASSESS',
+          koreanName: '심리검사',
+          extraData: JSON.stringify({
+            sessions: 1,
+            price: 90000,
+            usageType: EXTRA_DATA_USAGE_TYPE.SESSION_PASS,
+            category: EXTRA_DATA_CATEGORY.ASSESSMENT
+          })
+        })
+      ]);
+      expect(options.map((o) => o.value)).toEqual(['PACKAGE_001']);
+    });
+
+    it('구성 항목 category=ASSESSMENT 후보는 제외한다', () => {
+      const options = listRefundBasisPackageOptions([
+        singlePass({
+          codeValue: 'PACKAGE_BUNDLE',
+          extraData: JSON.stringify({
+            sessions: 1,
+            price: 90000,
+            usageType: EXTRA_DATA_USAGE_TYPE.SESSION_PASS,
+            category: EXTRA_DATA_CATEGORY.CONSULTATION,
+            items: [{ category: EXTRA_DATA_CATEGORY.ASSESSMENT, name: '검사' }]
+          })
+        })
+      ]);
+      expect(options).toEqual([]);
+    });
+
+    it('row.catalogCategory=ASSESSMENT 이면 제외한다', () => {
+      const options = listRefundBasisPackageOptions([
+        singlePass({
+          codeValue: 'PACKAGE_FEE_ASSESS',
+          catalogCategory: EXTRA_DATA_CATEGORY.ASSESSMENT,
+          extraData: JSON.stringify({
+            sessions: 1,
+            price: 90000,
+            usageType: EXTRA_DATA_USAGE_TYPE.SESSION_PASS
+          })
+        })
+      ]);
+      expect(options).toEqual([]);
     });
   });
 

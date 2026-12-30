@@ -10,7 +10,8 @@ export const VISIT_PREDICTION_API = {
   UNBOOKED_EXPECTED: '/api/v1/schedules/predictions/unbooked-expected',
   DISMISS: '/api/v1/schedules/predictions/dismiss',
   SETTINGS: (mappingId) => `/api/v1/schedules/predictions/settings/${mappingId}`,
-  CREATE_SCHEDULE: '/api/v1/schedules/consultant'
+  CREATE_SCHEDULE: '/api/v1/schedules/consultant',
+  MAPPING_CHECK: '/api/v1/schedules/client/mapping/check'
 };
 
 /** 기간 필터 옵션 */
@@ -53,6 +54,8 @@ export const EXPECTED_VISITS_STRINGS = {
   LABEL_LAST_VISIT: '마지막 방문',
   LABEL_CONFIDENCE: '신뢰도',
   LABEL_ACTIONS: '작업',
+  LABEL_MAPPING_CHOICE: '차감할 배정',
+  MSG_MAPPING_CHOICE_REQUIRED: '회기권과 월 정액이 함께 있습니다. 예약에 쓸 배정을 선택해 주세요.',
   ARIA_PERIOD_FILTER: '기간 필터 선택',
   ARIA_REFRESH: '새로고침'
 };

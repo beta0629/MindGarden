@@ -65,6 +65,8 @@ describe('admin shop suite screens (v3.2)', () => {
     expect(EDITOR).toMatch(/ADMIN_SHOP_PRODUCTS_COPY\.SESSION_NONE/);
     expect(EDITOR).toMatch(/normalizeAdminShopProductSessionsForCategory\(\{/);
     expect(PRODUCTS).toMatch(/isAdminShopProductSessionUnset\(product\.sessions, product\.category\)/);
+    expect(PRODUCTS).toMatch(/const unset = !monthly && isAdminShopProductSessionUnset/);
+    expect(PRODUCTS).toMatch(/ADMIN_SHOP_PRODUCTS_COPY\.MONTHLY_SESSIONS_LABEL/);
     expect(PRODUCTS).toMatch(/ADMIN_SHOP_PRODUCTS_COPY\.SESSION_NONE/);
   });
 

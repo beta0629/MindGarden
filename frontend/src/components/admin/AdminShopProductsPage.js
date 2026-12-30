@@ -314,7 +314,8 @@ const AdminShopProductsPage = () => {
   };
 
   const renderCell = (key, product) => {
-    const unset = isAdminShopProductSessionUnset(product.sessions, product.category);
+    const monthly = isMonthlySubscription({ usageType: product.usageType });
+    const unset = !monthly && isAdminShopProductSessionUnset(product.sessions, product.category);
     const stopped = product.active === false;
     const editId = resolveEditId(product);
     switch (key) {
@@ -352,8 +353,8 @@ const AdminShopProductsPage = () => {
           </SettingsRowControl>
         );
       case 'sessions':
-        if (isMonthlySubscription({ usageType: product.usageType })) {
-          return <SafeText>월 정액 · 주 1회</SafeText>;
+        if (monthly) {
+          return <SafeText>{ADMIN_SHOP_PRODUCTS_COPY.MONTHLY_SESSIONS_LABEL}</SafeText>;
         }
         if (unset) {
           return '—';

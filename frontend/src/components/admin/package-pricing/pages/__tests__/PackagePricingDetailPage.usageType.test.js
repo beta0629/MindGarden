@@ -63,7 +63,17 @@ const packageRow = (overrides = {}) => ({
 });
 
 const usageTypeSelect = () => screen.findByLabelText(MONTHLY_SUBSCRIPTION_UI.USAGE_TYPE_LABEL);
+const refundBasisSelect = () => screen.findByLabelText(MONTHLY_SUBSCRIPTION_UI.REFUND_BASIS_LABEL);
 const publicSwitch = () => screen.getByRole('switch', { name: LABELS.LABEL_PUBLIC_VISIBLE });
+
+const singleSessionCandidate = {
+  id: 99,
+  codeValue: 'PACKAGE_SINGLE',
+  codeLabel: '1회기',
+  koreanName: '1회기',
+  isActive: true,
+  extraData: JSON.stringify({ sessions: 1, price: 90000 })
+};
 const savedExtraData = (method) => parseExtraData(StandardizedApi[method].mock.calls[0][1].extraData);
 
 beforeEach(() => {
@@ -76,7 +86,17 @@ beforeEach(() => {
 describe('PackagePricingDetailPage 편집', () => {
   test('월 정액 패키지를 불러오고 저장해도 usageType 이 남는다', async() => {
     StandardizedApi.get.mockResolvedValue({
-      codes: [packageRow({ extraData: JSON.stringify({ sessions: 4, price: 300000, usageType: MONTHLY }) })]
+      codes: [
+        singleSessionCandidate,
+        packageRow({
+          extraData: JSON.stringify({
+            sessions: 4,
+            price: 300000,
+            usageType: MONTHLY,
+            refundSingleSessionCode: 'PACKAGE_SINGLE'
+          })
+        })
+      ]
     });
 
     render(<PackagePricingDetailPage />);
@@ -103,7 +123,17 @@ describe('PackagePricingDetailPage 편집', () => {
 
   test('월 정액을 회기권으로 바꾸면 회기권을 명시해 저장한다(키를 빼면 서버가 월 정액을 되살린다)', async() => {
     StandardizedApi.get.mockResolvedValue({
-      codes: [packageRow({ extraData: JSON.stringify({ sessions: 0, price: 300000, usageType: MONTHLY }) })]
+      codes: [
+        singleSessionCandidate,
+        packageRow({
+          extraData: JSON.stringify({
+            sessions: 0,
+            price: 300000,
+            usageType: MONTHLY,
+            refundSingleSessionCode: 'PACKAGE_SINGLE'
+          })
+        })
+      ]
     });
 
     render(<PackagePricingDetailPage />);
@@ -119,6 +149,7 @@ describe('PackagePricingDetailPage 편집', () => {
 
 describe('PackagePricingDetailPage 신규 월 정액', () => {
   test('회기 수 입력·구성 빌더를 숨기고 안내를 보이며 공개는 꺼진 채 저장한다', async() => {
+    StandardizedApi.get.mockResolvedValue({ codes: [singleSessionCandidate] });
     render(<PackagePricingDetailPage isNew />);
     const select = await usageTypeSelect();
     expect(Array.from(select.options).map((o) => o.text)).toEqual(['회기권', '월 정액']);
@@ -133,6 +164,7 @@ describe('PackagePricingDetailPage 신규 월 정액', () => {
 
     fireEvent.change(screen.getByPlaceholderText('패키지 한글명'), { target: { value: '월 정액 주 1회' } });
     fireEvent.change(screen.getByPlaceholderText('예: 400000'), { target: { value: '320000' } });
+    fireEvent.change(await refundBasisSelect(), { target: { value: 'PACKAGE_SINGLE' } });
     fireEvent.click(screen.getByRole('button', { name: LABELS.SAVE }));
 
     await waitFor(() => expect(StandardizedApi.post).toHaveBeenCalled());
@@ -141,7 +173,8 @@ describe('PackagePricingDetailPage 신규 월 정액', () => {
       sessions: 0,
       price: 320000,
       originalPrice: 320000,
-      publicVisible: false
+      publicVisible: false,
+      refundSingleSessionCode: 'PACKAGE_SINGLE'
     });
   });
 

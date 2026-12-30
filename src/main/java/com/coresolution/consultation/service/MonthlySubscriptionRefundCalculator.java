@@ -37,7 +37,7 @@ public class MonthlySubscriptionRefundCalculator {
     private final ConsultantClientMappingRepository mappingRepository;
     private final ScheduleRepository scheduleRepository;
     private final FinancialTransactionRepository financialTransactionRepository;
-    private final TenantSingleSessionPriceResolver singleSessionPriceResolver;
+    private final MonthlySubscriptionRefundBasisService refundBasisService;
 
     /**
      * 환불할 수 있는 상태인지 확인한다. 이용 시작 전에도 환불할 수 있다.
@@ -78,7 +78,7 @@ public class MonthlySubscriptionRefundCalculator {
                 MonthlySubscriptionTransferFamily.of(mappingRepository, tenantId, mapping);
         long used = family.stream().mapToLong(m -> MappingSessionCountInvariant.nullToZero(m.getUsedSessions())).sum();
         long usedValue = used > 0
-                ? Math.multiplyExact(used, singleSessionPriceResolver.resolveSingleSessionPrice(tenantId))
+                ? Math.multiplyExact(used, refundBasisService.requireRefundSingleSessionPriceFromMapping(mapping))
                 : 0L;
         long alreadyRefunded = family.stream().mapToLong(m -> refundedAmountOf(tenantId, m.getId())).sum();
         return Math.max(0L, paidAmountOf(mapping) - usedValue - alreadyRefunded);

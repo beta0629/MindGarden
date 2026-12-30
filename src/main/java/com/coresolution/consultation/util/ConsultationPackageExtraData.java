@@ -32,6 +32,26 @@ public final class ConsultationPackageExtraData {
      * @return 이용 방식
      * @throws IllegalArgumentException 정의되지 않은 이용 방식이거나, 월 정액으로 보이는데 JSON 이 깨진 경우
      */
+    /**
+     * extraData 의 환불 기준 단회 패키지 코드.
+     *
+     * @param extraData 공통코드 extraData JSON (null 허용)
+     * @return 코드 또는 null
+     */
+    public static String refundSingleSessionCodeOf(String extraData) {
+        if (!StringUtils.hasText(extraData)) {
+            return null;
+        }
+        try {
+            JsonNode value = MAPPER.readTree(extraData)
+                    .path(ConsultationPackageCodeConstants.EXTRA_REFUND_SINGLE_SESSION_CODE);
+            String text = value.asText(null);
+            return StringUtils.hasText(text) ? text.trim() : null;
+        } catch (JsonProcessingException e) {
+            return null;
+        }
+    }
+
     public static ConsultationPackageUsageType usageTypeOf(String extraData) {
         if (!StringUtils.hasText(extraData)) {
             return ConsultationPackageUsageType.SESSION_PASS;
@@ -54,6 +74,9 @@ public final class ConsultationPackageExtraData {
      * 키를 명시해 보내면 그 값을 따른다. 패키지의 extraData 를 비워 보내면 저장돼 있던 값을 그대로 둔다. 패키지가
      * 아닌 코드 그룹과 JSON 객체가 아닌 값은 그대로 돌려준다.</p>
      *
+     * <p>회기권(저장값에 이용 방식이 없거나 SESSION_PASS)이고 복사할 환불 기준 키도 없으면
+     * incoming 원문을 그대로 돌려준다. 월 정액에서 빠진 키를 옮겨야 할 때만 직렬화한다.</p>
+     *
      * @param codeGroup 공통코드 그룹
      * @param stored    저장돼 있던 extraData
      * @param incoming  새로 저장할 extraData
@@ -67,16 +90,36 @@ public final class ConsultationPackageExtraData {
             return stored;
         }
         try {
-            JsonNode storedValue = MAPPER.readTree(stored).get(ConsultationPackageCodeConstants.EXTRA_USAGE_TYPE);
-            JsonNode next = MAPPER.readTree(incoming);
-            if (storedValue == null || storedValue.isNull() || !(next instanceof ObjectNode nextObject)
-                    || nextObject.has(ConsultationPackageCodeConstants.EXTRA_USAGE_TYPE)) {
+            ObjectNode storedObject = asObjectNode(MAPPER.readTree(stored));
+            ObjectNode nextObject = asObjectNode(MAPPER.readTree(incoming));
+            if (storedObject == null || nextObject == null) {
                 return incoming;
             }
-            nextObject.set(ConsultationPackageCodeConstants.EXTRA_USAGE_TYPE, storedValue);
+            boolean monthlyStored = usageTypeOf(stored) == ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION;
+            boolean copiedUsage = monthlyStored
+                    && copyMissingKey(storedObject, nextObject, ConsultationPackageCodeConstants.EXTRA_USAGE_TYPE);
+            boolean copiedRefund = monthlyStored
+                    && copyMissingKey(
+                            storedObject, nextObject, ConsultationPackageCodeConstants.EXTRA_REFUND_SINGLE_SESSION_CODE);
+            if (!copiedUsage && !copiedRefund) {
+                return incoming;
+            }
             return MAPPER.writeValueAsString(nextObject);
         } catch (JsonProcessingException e) {
             return incoming;
         }
+    }
+
+    private static boolean copyMissingKey(ObjectNode stored, ObjectNode next, String key) {
+        JsonNode storedValue = stored.get(key);
+        if (storedValue == null || storedValue.isNull() || next.has(key)) {
+            return false;
+        }
+        next.set(key, storedValue);
+        return true;
+    }
+
+    private static ObjectNode asObjectNode(JsonNode node) {
+        return node instanceof ObjectNode objectNode ? objectNode : null;
     }
 }

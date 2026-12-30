@@ -13,6 +13,7 @@ import { CalendarPlus, EyeOff, RefreshCw } from 'lucide-react';
 import StandardizedApi from '../../utils/standardizedApi';
 import { ContentSection } from './content';
 import UnifiedModal from '../common/modals/UnifiedModal';
+import CustomSelect from '../common/CustomSelect';
 import { EmptyState, StatusBadge, EntityRowActions, ENTITY_ROW_ACTIONS_LAYOUT } from '../common';
 import MGButton from '../common/MGButton';
 import { buildErpMgButtonClassName, ERP_MG_BUTTON_LOADING_TEXT } from '../erp/common/erpMgButtonProps';
@@ -32,6 +33,18 @@ import {
   EXPECTED_VISITS_PAGE_SIZE
 } from '../../constants/visitPredictionConstants';
 import './ExpectedVisitsWidget.css';
+
+const USAGE_TYPE_MONTHLY = 'MONTHLY_SUBSCRIPTION';
+
+/** 월 정액과 회기권이 함께 있을 때만 선택을 강제한다. */
+function requiresMappingChoice(candidates) {
+  if (!Array.isArray(candidates) || candidates.length < 2) {
+    return false;
+  }
+  const hasMonthly = candidates.some((row) => row?.usageType === USAGE_TYPE_MONTHLY);
+  const hasSessionPass = candidates.some((row) => row?.usageType !== USAGE_TYPE_MONTHLY);
+  return hasMonthly && hasSessionPass;
+}
 
 /**
  * 기간 필터 값을 startDate/endDate 쿼리 파라미터로 변환
@@ -173,22 +186,50 @@ const ExpectedVisitsWidget = () => {
   }, []);
 
   /* ── 예약 초안 모달 열기 ── */
-  const openBookModal = useCallback((item) => {
+  const [mappingCandidates, setMappingCandidates] = useState([]);
+  const [selectedBookMappingId, setSelectedBookMappingId] = useState(null);
+
+  const openBookModal = useCallback(async (item) => {
     setBookTarget(item);
     setBookDate(item.expectedDate || '');
+    setSelectedBookMappingId(item.mappingId ?? null);
+    setMappingCandidates([]);
     setBookModalOpen(true);
+    try {
+      const response = await StandardizedApi.post(VISIT_PREDICTION_API.MAPPING_CHECK, {
+        clientId: item.clientId,
+        consultantId: item.consultantId,
+        date: item.expectedDate || undefined
+      });
+      const data = response?.data ?? response ?? {};
+      const candidates = Array.isArray(data.candidates) ? data.candidates : [];
+      setMappingCandidates(candidates);
+      if (candidates.length === 1 && candidates[0]?.mappingId != null) {
+        setSelectedBookMappingId(candidates[0].mappingId);
+      } else if (requiresMappingChoice(candidates)) {
+        setSelectedBookMappingId(null);
+      }
+    } catch (err) {
+      setMappingCandidates([]);
+    }
   }, []);
 
   /* ── 예약 생성 ── */
   const handleBookSubmit = useCallback(async () => {
     if (!bookTarget) return;
+    if (requiresMappingChoice(mappingCandidates) && selectedBookMappingId == null) {
+      notificationManager.error(S.MSG_MAPPING_CHOICE_REQUIRED);
+      return;
+    }
     setBookSubmitting(true);
     try {
+      const mappingId = selectedBookMappingId ?? bookTarget.mappingId ?? null;
       await StandardizedApi.post(VISIT_PREDICTION_API.CREATE_SCHEDULE, {
         clientId: bookTarget.clientId,
         consultantId: bookTarget.consultantId,
         scheduleDate: bookDate,
-        status: 'BOOKED'
+        status: 'BOOKED',
+        ...(mappingId != null ? { mappingId } : {})
       });
       notificationManager.success(S.TOAST_BOOK_SUCCESS);
       setBookModalOpen(false);
@@ -200,7 +241,7 @@ const ExpectedVisitsWidget = () => {
     } finally {
       setBookSubmitting(false);
     }
-  }, [bookTarget, bookDate]);
+  }, [bookTarget, bookDate, mappingCandidates, selectedBookMappingId]);
 
   const closeBookModal = useCallback(() => {
     setBookModalOpen(false);
@@ -459,7 +500,8 @@ const ExpectedVisitsWidget = () => {
               loadingText={ERP_MG_BUTTON_LOADING_TEXT}
               onClick={handleBookSubmit}
               loading={bookSubmitting}
-              disabled={bookSubmitting || !bookDate}
+              disabled={bookSubmitting || !bookDate
+                || (requiresMappingChoice(mappingCandidates) && selectedBookMappingId == null)}
             >
               예약 생성
             </MGButton>
@@ -489,6 +531,20 @@ const ExpectedVisitsWidget = () => {
               aria-label={S.LABEL_EXPECTED_DATE}
             />
           </div>
+          {requiresMappingChoice(mappingCandidates) && (
+            <div className="mg-v2-expected-visits__modal-field">
+              <span className="mg-v2-expected-visits__modal-label">{S.LABEL_MAPPING_CHOICE}</span>
+              <CustomSelect
+                value={selectedBookMappingId != null ? String(selectedBookMappingId) : ''}
+                onChange={(next) => setSelectedBookMappingId(next ? Number(next) : null)}
+                options={mappingCandidates.map((row) => ({
+                  value: String(row.mappingId),
+                  label: row.packageName || String(row.mappingId)
+                }))}
+                placeholder={S.MSG_MAPPING_CHOICE_REQUIRED}
+              />
+            </div>
+          )}
           <div className="mg-v2-expected-visits__modal-field">
             <span className="mg-v2-expected-visits__modal-label">{S.LABEL_PATTERN}</span>
             <span className="mg-v2-expected-visits__modal-value">

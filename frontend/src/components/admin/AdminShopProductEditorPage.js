@@ -60,6 +60,7 @@ import {
 import { RoleUtils } from '../../constants/roles';
 import {
   MONTHLY_SUBSCRIPTION_UI,
+  PACKAGE_USAGE_TYPE,
   PACKAGE_USAGE_TYPE_OPTIONS
 } from '../../constants/monthlySubscription';
 import { useSession } from '../../contexts/SessionContext';
@@ -72,7 +73,12 @@ import {
   normalizeShopEventDiscountType,
   validateShopEventPrice
 } from '../../utils/shopCatalogEventPricing';
-import { buildExtraDataString, parseExtraData } from '../../utils/packagePricing';
+import {
+  buildExtraDataString,
+  findLatestMonthlyRefundBasisCode,
+  listRefundBasisPackageOptions,
+  parseExtraData
+} from '../../utils/packagePricing';
 import { isMonthlySubscription } from '../../utils/monthlySubscription';
 import { getTenantCodes } from '../../utils/commonCodeApi';
 import { getAllConsultantsWithStats } from '../../utils/consultantHelper';
@@ -385,11 +391,27 @@ function AdminShopProductEditorPage({ isNew }) {
 
   const setField = (key, value) => setForm((prev) => ({ ...prev, [key]: value }));
 
-  const handleUsageTypeChange = (usageType) => setForm((prev) => changeAdminShopProductUsageType(
-    prev,
-    usageType,
-    { syncHomePublic: isNew && !homePublicTouchedRef.current }
-  ));
+  const refundBasisOptions = useMemo(
+    () => listRefundBasisPackageOptions(products.map((p) => p.codeRow).filter(Boolean)),
+    [products]
+  );
+
+  const handleUsageTypeChange = (usageType) => setForm((prev) => {
+    const next = changeAdminShopProductUsageType(
+      prev,
+      usageType,
+      { syncHomePublic: isNew && !homePublicTouchedRef.current }
+    );
+    if (isNew && usageType === PACKAGE_USAGE_TYPE.MONTHLY_SUBSCRIPTION && !next.refundSingleSessionCode) {
+      const defaultCode = findLatestMonthlyRefundBasisCode(
+        products.map((p) => p.codeRow).filter(Boolean)
+      );
+      if (defaultCode && refundBasisOptions.some((o) => o.value === defaultCode)) {
+        return { ...next, refundSingleSessionCode: defaultCode };
+      }
+    }
+    return next;
+  });
 
   const handleToggleChange = (key, next) => {
     if (key === 'active') {
@@ -506,7 +528,8 @@ function AdminShopProductEditorPage({ isNew }) {
       originalPrice: pricing.originalPrice,
       publicVisible: form.homePublic,
       category: form.catalogCategory,
-      usageType: form.usageType
+      usageType: form.usageType,
+      refundSingleSessionCode: isMonthly ? form.refundSingleSessionCode : null
     });
     const name = form.name.trim();
     setSaving(true);
@@ -779,6 +802,30 @@ function AdminShopProductEditorPage({ isNew }) {
                     {tEditor(isMonthly ? 'usageTypeHintMonthly' : 'usageTypeHintSessionPass')}
                   </span>
                 </div>
+                {isMonthly ? (
+                  <div className="admin-shop-suite__field">
+                    <label className="admin-shop-suite__label" htmlFor={`${baseId}-refund-basis`}>
+                      {MONTHLY_SUBSCRIPTION_UI.REFUND_BASIS_LABEL}
+                    </label>
+                    <select
+                      id={`${baseId}-refund-basis`}
+                      className="admin-shop-suite__select"
+                      value={form.refundSingleSessionCode}
+                      disabled={saving}
+                      onChange={(e) => setField('refundSingleSessionCode', e.target.value)}
+                    >
+                      <option value="">{MONTHLY_SUBSCRIPTION_UI.REFUND_BASIS_PLACEHOLDER}</option>
+                      {refundBasisOptions.map((opt) => (
+                        <option key={opt.value} value={opt.value}>{opt.label}</option>
+                      ))}
+                    </select>
+                    {touched && validation.errors.refundSingleSessionCode ? (
+                      <span className="admin-shop-suite__hint admin-shop-suite__hint--error">
+                        {MONTHLY_SUBSCRIPTION_UI.REFUND_BASIS_REQUIRED}
+                      </span>
+                    ) : null}
+                  </div>
+                ) : null}
               </section>
 
               {isMonthly ? null : (

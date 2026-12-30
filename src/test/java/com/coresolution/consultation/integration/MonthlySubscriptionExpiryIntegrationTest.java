@@ -360,6 +360,8 @@ class MonthlySubscriptionExpiryIntegrationTest {
         mapping.setUsageType(ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION);
         mapping.setUsagePeriodStart(periodEnd.minusDays(27));
         mapping.setUsagePeriodEnd(periodEnd);
+        mapping.setRefundSingleSessionCode("PACKAGE_001");
+        mapping.setRefundSingleSessionPrice(SINGLE_PRICE);
         mapping.setIsDeleted(false);
         return mappingRepository.saveAndFlush(mapping);
     }

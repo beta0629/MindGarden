@@ -51,6 +51,7 @@ import org.junit.jupiter.params.provider.NullSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 월 정액 예약 규칙 — 이용 기간, 한 주 한 번, 센터 사정 취소, 동시 예약. 요청마다 트랜잭션이 끝나는 운영과 같은
@@ -66,6 +67,7 @@ class MonthlySubscriptionBookingRulesIntegrationTest {
 
     private static final int TOTAL_SESSIONS = 4;
 
+    @Autowired private TransactionTemplate transactionTemplate;
     @Autowired private UserRepository userRepository;
     @Autowired private ConsultantClientMappingRepository mappingRepository;
     @Autowired private ScheduleRepository scheduleRepository;
@@ -151,6 +153,30 @@ class MonthlySubscriptionBookingRulesIntegrationTest {
         scheduleRepository.saveAndFlush(booked);
 
         assertRejected(() -> book(monday.plusDays(2)), MonthlySubscriptionMessages.MSG_WEEK_ALREADY_BOOKED);
+    }
+
+    @Test
+    @DisplayName("월 정액과 회기권이 함께 있으면 고른 매핑만 차감하고, 취소하면 같은 쪽만 복원한다")
+    void chosenMappingOnlyIsDeductedAndRestored() {
+        ConsultantClientMapping pass = saveMapping(ConsultationPackageUsageType.SESSION_PASS);
+        pass.setRemainingSessions(10);
+        pass.setTotalSessions(10);
+        mappingRepository.saveAndFlush(pass);
+
+        Schedule booked = transactionTemplate.execute(status -> scheduleService.createConsultantSchedule(
+                consultant.getId(), client.getId(), monday,
+                LocalTime.of(11, 0), LocalTime.of(11, 50), "회기권", "", "INDIVIDUAL", null, false,
+                pass.getId()));
+
+        assertThat(reload(booked).getMappingId()).isEqualTo(pass.getId());
+        assertThat(mappingRepository.findByTenantIdAndId(tenantId, pass.getId()).orElseThrow()
+                .getRemainingSessions()).isEqualTo(9);
+        assertSessions(0, TOTAL_SESSIONS);
+
+        scheduleService.cancelSchedule(booked.getId(), "취소", ScheduleCancellationCategory.CLIENT);
+        assertThat(mappingRepository.findByTenantIdAndId(tenantId, pass.getId()).orElseThrow()
+                .getRemainingSessions()).isEqualTo(10);
+        assertSessions(0, TOTAL_SESSIONS);
     }
 
     @Test
@@ -496,8 +522,9 @@ class MonthlySubscriptionBookingRulesIntegrationTest {
     }
 
     private Schedule book(LocalDate date) {
-        return scheduleService.createConsultantSchedule(consultant.getId(), client.getId(), date,
-                LocalTime.of(10, 0), LocalTime.of(10, 50), "월 정액", "", "INDIVIDUAL", null, false);
+        return transactionTemplate.execute(status -> scheduleService.createConsultantSchedule(
+                consultant.getId(), client.getId(), date,
+                LocalTime.of(10, 0), LocalTime.of(10, 50), "월 정액", "", "INDIVIDUAL", null, false));
     }
 
     private void move(Schedule schedule, LocalDate date) {

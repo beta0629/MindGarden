@@ -724,13 +724,14 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
 
     @Override
     public Schedule createConsultantSchedule(Long consultantId, Long clientId, LocalDate date,
-            LocalTime startTime, LocalTime endTime, String title, String description, boolean tentativeBeforeDeposit) {
+            LocalTime startTime, LocalTime endTime, String title, String description, boolean tentativeBeforeDeposit,
+            Long bookingMappingId) {
         requireCreateStartNotInPast(date, startTime);
         if (tentativeBeforeDeposit && hasInstitutionLinkMappingForPair(consultantId, clientId)) {
             throw new IllegalStateException(ScheduleServiceUserFacingMessages.MSG_INSTITUTION_LINK_NOT_PROVISIONAL);
         }
         boolean effectiveTentative = resolveEffectiveTentativeBeforeDeposit(consultantId, clientId, date,
-                tentativeBeforeDeposit);
+                tentativeBeforeDeposit, bookingMappingId);
         log.info("📅 상담사 스케줄 생성: 상담사 {}, 내담자 {}, 날짜 {}, 가예약={} (요청={})", consultantId, clientId, date,
                 effectiveTentative, tentativeBeforeDeposit);
 
@@ -743,7 +744,8 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         if (effectiveTentative) {
             assertTentativeMappingPresent(consultantId, clientId, date);
         } else {
-            allocatedMappingId = resolveAllocatedBookingMappingId(consultantId, clientId, date);
+            allocatedMappingId = resolveBookingMappingIdForCreate(
+                    bookingMappingId, consultantId, clientId, date);
             if (allocatedMappingId == null) {
                 assertBookableMappingWithRemainingSessions(consultantId, clientId, date);
             }
@@ -772,8 +774,8 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         // 제품 정책: SAME_DAY_CARD/가예약은 사용한 일정을 모아 월말 결제하므로 점유 일정 유무로 추가 등록을 막지 않음.
         // 동일 슬롯 충돌은 hasTimeConflict 가드가 유지한다.
         if (effectiveTentative) {
-            ConsultantClientMapping resolvedMapping = resolveMappingForTentativeBeforeDeposit(
-                    consultantId, clientId, date);
+            ConsultantClientMapping resolvedMapping = resolveTentativeMappingForCreate(
+                    bookingMappingId, consultantId, clientId, date);
             if (resolvedMapping != null) {
                 replacementForScheduleId = MonthlySubscriptionBookingGuard.requireBookable(
                         mappingRepository, scheduleRepository,
@@ -811,17 +813,24 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
      * 비-SAME_DAY_CARD PENDING_PAYMENT (= ADVANCE 입금 대기) 는 강제 분기하지 않으며 기존 가드로 차단된다.
      *
      * <p>동일 상담사·내담자 쌍에 remaining≥1 인 ACTIVE 매핑이 있으면 자동 강제 진입을 하지 않는다.
-     * (박혜선 케이스: ACTIVE 잔여가 있는데 PENDING 단회기 SAME_DAY_CARD 로 가예약이 붙는 재발 방지)</p>
+     * (박혜선 케이스: ACTIVE 잔여가 있는데 PENDING 단회기 SAME_DAY_CARD 로 가예약이 붙는 재발 방지).
+     * 관리자가 미결제 당일결제 카드를 명시하면 ACTIVE 잔여가 있어도 가예약으로 두고 다른 매핑에서 차감하지 않는다.</p>
      *
      * @param consultantId 상담사 사용자 ID
      * @param clientId 내담자 사용자 ID
      * @param date 상담일 (월 정액은 이용 기간이 맞는 매핑만 본다)
      * @param requestedTentative 요청 페이로드의 {@code tentativeBeforeDeposit} 값
+     * @param bookingMappingId 관리자가 고른 매핑 ID (없으면 null)
      * @return 실제 적용할 가예약 여부
      */
     private boolean resolveEffectiveTentativeBeforeDeposit(Long consultantId, Long clientId, LocalDate date,
-            boolean requestedTentative) {
+            boolean requestedTentative, Long bookingMappingId) {
         if (requestedTentative) {
+            return true;
+        }
+        if (isExplicitUnpaidSameDayCardMapping(bookingMappingId)) {
+            log.info("⚙️ 명시 SAME_DAY_CARD pending — 가예약 유지: mappingId={}, 상담사 {}, 내담자 {}",
+                    bookingMappingId, consultantId, clientId);
             return true;
         }
         if (hasActiveMappingWithRemainingSessions(consultantId, clientId, date)) {
@@ -838,13 +847,32 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
     }
 
     /**
+     * 관리자가 고른 매핑이 미결제 당일결제 카드인지.
+     *
+     * @param bookingMappingId 명시 매핑 ID
+     * @return 미결제 SAME_DAY_CARD 이면 true
+     */
+    private boolean isExplicitUnpaidSameDayCardMapping(Long bookingMappingId) {
+        if (bookingMappingId == null) {
+            return false;
+        }
+        String tenantId = TenantContextHolder.getRequiredTenantId();
+        ConsultantClientMapping mapping = mappingRepository.findByTenantIdAndId(tenantId, bookingMappingId)
+                .orElse(null);
+        if (mapping == null) {
+            return false;
+        }
+        return mapping.getStatus() == MappingStatus.PENDING_PAYMENT && isSameDayCardPaymentTiming(mapping);
+    }
+
+    /**
      * 상담사 스케줄 생성
      * 표준화 2025-12-06: branchCode 파라미터는 레거시 호환용으로 유지되지만 사용하지 않음
      */
     @Override
     public Schedule createConsultantSchedule(Long consultantId, Long clientId, LocalDate date,
             LocalTime startTime, LocalTime endTime, String title, String description, String consultationType,
-            String branchCode, boolean tentativeBeforeDeposit) {
+            String branchCode, boolean tentativeBeforeDeposit, Long bookingMappingId) {
         // 표준화 2025-12-06: branchCode 무시
         if (branchCode != null) {
             log.warn("⚠️ Deprecated 파라미터: branchCode는 더 이상 사용하지 않음. branchCode={}", branchCode);
@@ -855,7 +883,7 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
             throw new IllegalStateException(ScheduleServiceUserFacingMessages.MSG_INSTITUTION_LINK_NOT_PROVISIONAL);
         }
         boolean effectiveTentative = resolveEffectiveTentativeBeforeDeposit(consultantId, clientId, date,
-                tentativeBeforeDeposit);
+                tentativeBeforeDeposit, bookingMappingId);
         log.info("📅 상담사 스케줄 생성 (상담유형 포함): 상담사 {}, 내담자 {}, 날짜 {}, 상담유형 {}, tenantId={}, 가예약={} (요청={})",
                 consultantId, clientId, date, consultationType, tenantId, effectiveTentative, tentativeBeforeDeposit);
 
@@ -868,7 +896,8 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         if (effectiveTentative) {
             assertTentativeMappingPresent(consultantId, clientId, date);
         } else {
-            allocatedMappingId = resolveAllocatedBookingMappingId(consultantId, clientId, date);
+            allocatedMappingId = resolveBookingMappingIdForCreate(
+                    bookingMappingId, consultantId, clientId, date);
             if (allocatedMappingId == null) {
                 assertBookableMappingWithRemainingSessions(consultantId, clientId, date);
             }
@@ -897,8 +926,8 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         // 제품 정책: SAME_DAY_CARD/가예약은 사용한 일정을 모아 월말 결제하므로 점유 일정 유무로 추가 등록을 막지 않음.
         // 동일 슬롯 충돌은 hasTimeConflict 가드가 유지한다.
         if (effectiveTentative) {
-            ConsultantClientMapping resolvedMapping = resolveMappingForTentativeBeforeDeposit(
-                    consultantId, clientId, date);
+            ConsultantClientMapping resolvedMapping = resolveTentativeMappingForCreate(
+                    bookingMappingId, consultantId, clientId, date);
             if (resolvedMapping != null) {
                 replacementForScheduleId = MonthlySubscriptionBookingGuard.requireBookable(
                         mappingRepository, scheduleRepository,
@@ -2660,6 +2689,126 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         String tenantId = TenantContextHolder.getRequiredTenantId();
         return packageSessionAllocationService.resolveBookingMappingId(tenantId, consultantId, clientId, date)
                 .orElse(null);
+    }
+
+    /**
+     * 예약 생성 시 회기를 차감할 매핑 ID. 패키지 배분·명시 mappingId·모호성 가드를 통합한다.
+     */
+    private Long resolveBookingMappingIdForCreate(
+            Long explicitMappingId, Long consultantId, Long clientId, LocalDate date) {
+        if (explicitMappingId != null) {
+            requireValidatedBookingMapping(explicitMappingId, consultantId, clientId, date);
+            if (packageSessionAllocationService != null) {
+                packageSessionAllocationService.requireExplicitMappingShareAvailable(
+                        TenantContextHolder.getRequiredTenantId(), consultantId, explicitMappingId);
+            }
+            return explicitMappingId;
+        }
+        assertNoAmbiguousMonthlyAndSessionPassChoice(consultantId, clientId, date);
+        Long allocated = resolveAllocatedBookingMappingId(consultantId, clientId, date);
+        if (allocated != null) {
+            return allocated;
+        }
+        return null;
+    }
+
+    private ConsultantClientMapping resolveTentativeMappingForCreate(
+            Long explicitMappingId, Long consultantId, Long clientId, LocalDate date) {
+        if (explicitMappingId != null) {
+            requireValidatedBookingMapping(explicitMappingId, consultantId, clientId, date);
+            return mappingRepository.findByTenantIdAndId(
+                    TenantContextHolder.getRequiredTenantId(), explicitMappingId)
+                    .orElseThrow(() -> new IllegalStateException(
+                            ScheduleServiceUserFacingMessages.MSG_NO_VALID_MAPPING));
+        }
+        return resolveMappingForTentativeBeforeDeposit(consultantId, clientId, date);
+    }
+
+    private void requireValidatedBookingMapping(
+            Long mappingId, Long consultantId, Long clientId, LocalDate date) {
+        String tenantId = TenantContextHolder.getRequiredTenantId();
+        ConsultantClientMapping mapping = mappingRepository.findByTenantIdAndId(tenantId, mappingId)
+                .orElseThrow(() -> new IllegalStateException(
+                        ScheduleServiceUserFacingMessages.MSG_NO_VALID_MAPPING));
+        if (mapping.getClient() == null || !clientId.equals(mapping.getClient().getId())) {
+            throw new IllegalStateException(ScheduleServiceUserFacingMessages.MSG_NO_VALID_MAPPING);
+        }
+        boolean ownerConsultant = mapping.getConsultant() != null
+                && consultantId.equals(mapping.getConsultant().getId());
+        if (!ownerConsultant) {
+            // 배분받은 상담사는 원 매핑 id로 예약한다. 배분 행·몫이 없으면 거절.
+            if (packageSessionAllocationService == null) {
+                throw new IllegalStateException(ScheduleServiceUserFacingMessages.MSG_NO_VALID_MAPPING);
+            }
+            packageSessionAllocationService.requireRecipientShareAvailable(
+                    tenantId, consultantId, mappingId);
+        }
+        MappingStatus status = mapping.getStatus();
+        if (status == MappingStatus.CANCELLED
+                && ScheduleCancelLinkedMappingReopen.reopenIfLeftover(mapping)) {
+            mappingRepository.save(mapping);
+            status = mapping.getStatus();
+        }
+        boolean sameDayPending = status == MappingStatus.PENDING_PAYMENT && isSameDayCardPaymentTiming(mapping);
+        if (status != MappingStatus.ACTIVE && status != MappingStatus.SESSIONS_EXHAUSTED && !sameDayPending) {
+            throw new IllegalStateException(ScheduleServiceUserFacingMessages.MSG_NO_VALID_MAPPING);
+        }
+        if (!sameDayPending
+                && !isInstitutionLinkPaymentTiming(mapping)
+                && !mappingHasRemainingSessions(mapping)) {
+            throw new IllegalStateException(ScheduleServiceUserFacingMessages.MSG_NO_REMAINING_SESSIONS);
+        }
+        if (mapping.isMonthlySubscription() && !MonthlySubscriptionMappingResolver.isUsableOn(mapping, date)) {
+            throw new IllegalStateException(MonthlySubscriptionMessages.MSG_DATE_OUT_OF_PERIOD);
+        }
+    }
+
+    private void assertNoAmbiguousMonthlyAndSessionPassChoice(
+            Long consultantId, Long clientId, LocalDate date) {
+        String tenantId = TenantContextHolder.getRequiredTenantId();
+        List<ConsultantClientMapping> candidates = new ArrayList<>(mappingRepository
+                .findActiveOrExhaustedListByTenantIdAndConsultantIdAndClientId(
+                        tenantId, consultantId, clientId));
+        // 다른 상담사에게서 배분받은 회기권도 공존 검사에 포함한다.
+        appendAllocatedSessionPassMappings(candidates, tenantId, consultantId, clientId);
+        List<ConsultantClientMapping> usable = MonthlySubscriptionMappingResolver.usableOn(candidates, date);
+        boolean hasMonthly = usable.stream()
+                .anyMatch(m -> m.isMonthlySubscription() && mappingHasRemainingSessions(m));
+        boolean hasSessionPass = usable.stream()
+                .anyMatch(m -> !m.isMonthlySubscription()
+                        && (isInstitutionLinkPaymentTiming(m) || mappingHasRemainingSessions(m)));
+        if (hasMonthly && hasSessionPass) {
+            throw new IllegalStateException(MonthlySubscriptionMessages.MSG_MAPPING_BOOKING_CHOICE_REQUIRED);
+        }
+    }
+
+    private void appendAllocatedSessionPassMappings(
+            List<ConsultantClientMapping> candidates,
+            String tenantId,
+            Long consultantId,
+            Long clientId) {
+        if (packageSessionAllocationService == null || consultantId == null || clientId == null) {
+            return;
+        }
+        Set<Long> seen = candidates.stream()
+                .map(ConsultantClientMapping::getId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toCollection(HashSet::new));
+        for (com.coresolution.consultation.dto.ConsultantPackageAllocationResponse alloc
+                : packageSessionAllocationService.getAllocationsForConsultant(consultantId)) {
+            if (alloc == null || alloc.getMappingId() == null || !clientId.equals(alloc.getClientId())) {
+                continue;
+            }
+            if (alloc.getRemainingSessions() <= 0 || seen.contains(alloc.getMappingId())) {
+                continue;
+            }
+            mappingRepository.findByTenantIdAndId(tenantId, alloc.getMappingId()).ifPresent(mapping -> {
+                if (!mapping.isMonthlySubscription()) {
+                    candidates.add(mapping);
+                    seen.add(mapping.getId());
+                }
+            });
+        }
     }
 
     /**

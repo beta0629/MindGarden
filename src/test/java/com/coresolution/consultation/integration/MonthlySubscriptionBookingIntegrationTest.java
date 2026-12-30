@@ -50,6 +50,8 @@ import org.springframework.transaction.annotation.Transactional;
 class MonthlySubscriptionBookingIntegrationTest {
 
     private static final String PACKAGE_NAME = "월 정액 상담";
+    private static final String SINGLE_SESSION_PACKAGE = "PACKAGE_001";
+    private static final long SINGLE_PRICE = 90_000L;
     private static final int CLIENT_SENT_SESSIONS = 99;
 
     @Autowired private UserRepository userRepository;
@@ -72,6 +74,7 @@ class MonthlySubscriptionBookingIntegrationTest {
         client = saveUser(UserRole.CLIENT);
         today = LocalDate.now(ReservationSmsBusinessHours.ZONE_SEOUL);
         savePackage();
+        saveSingleSessionPackage();
     }
 
     @AfterEach
@@ -174,6 +177,22 @@ class MonthlySubscriptionBookingIntegrationTest {
         return scheduleRepository.saveAndFlush(schedule);
     }
 
+    private void saveSingleSessionPackage() {
+        CommonCode row = CommonCode.builder()
+                .codeGroup(ConsultationPackageCodeConstants.CODE_GROUP)
+                .codeValue(SINGLE_SESSION_PACKAGE)
+                .codeLabel("단회기")
+                .koreanName("단회기")
+                .isActive(true)
+                .sortOrder(2)
+                .extraData("{\"sessions\":1,\"price\":" + SINGLE_PRICE + "}")
+                .build();
+        row.setTenantId(tenantId);
+        row.setIsDeleted(false);
+        row.setCreatedAt(LocalDateTime.now());
+        commonCodeRepository.saveAndFlush(row);
+    }
+
     private void savePackage() {
         CommonCode row = CommonCode.builder()
                 .codeGroup(ConsultationPackageCodeConstants.CODE_GROUP)
@@ -182,7 +201,8 @@ class MonthlySubscriptionBookingIntegrationTest {
                 .koreanName(PACKAGE_NAME)
                 .isActive(true)
                 .sortOrder(1)
-                .extraData("{\"sessions\":4,\"price\":1000,\"usageType\":\"MONTHLY_SUBSCRIPTION\"}")
+                .extraData("{\"sessions\":4,\"price\":1000,\"usageType\":\"MONTHLY_SUBSCRIPTION\","
+                        + "\"refundSingleSessionCode\":\"" + SINGLE_SESSION_PACKAGE + "\"}")
                 .build();
         row.setTenantId(tenantId);
         row.setIsDeleted(false);

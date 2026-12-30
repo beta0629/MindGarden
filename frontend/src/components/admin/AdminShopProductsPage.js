@@ -45,6 +45,7 @@ import {
   ADMIN_SHOP_PRODUCT_KIND,
   isAdminShopProductSessionUnset
 } from '../../utils/adminShopSuite';
+import { isMonthlySubscription } from '../../utils/monthlySubscription';
 import {
   listAdminShopProducts,
   setAdminShopProductHomePublic,
@@ -313,7 +314,8 @@ const AdminShopProductsPage = () => {
   };
 
   const renderCell = (key, product) => {
-    const unset = isAdminShopProductSessionUnset(product.sessions, product.category);
+    const monthly = isMonthlySubscription({ usageType: product.usageType });
+    const unset = !monthly && isAdminShopProductSessionUnset(product.sessions, product.category);
     const stopped = product.active === false;
     const editId = resolveEditId(product);
     switch (key) {
@@ -351,6 +353,9 @@ const AdminShopProductsPage = () => {
           </SettingsRowControl>
         );
       case 'sessions':
+        if (monthly) {
+          return <SafeText>{ADMIN_SHOP_PRODUCTS_COPY.MONTHLY_SESSIONS_LABEL}</SafeText>;
+        }
         if (unset) {
           return '—';
         }

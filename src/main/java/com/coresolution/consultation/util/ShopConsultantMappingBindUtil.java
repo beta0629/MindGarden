@@ -38,7 +38,8 @@ public final class ShopConsultantMappingBindUtil {
         }
         List<String> titles = cartConsultationTitles == null ? List.of() : cartConsultationTitles;
         boolean hasCartTitles = titles.stream().anyMatch(StringUtils::hasText);
-        ConsultantClientMapping best = forConsultant.stream()
+        List<ConsultantClientMapping> selectable = preferSessionPassOverMonthly(forConsultant);
+        ConsultantClientMapping best = selectable.stream()
                 .max(Comparator
                         .comparingInt((ConsultantClientMapping m) -> packageTitleMatchScore(m, titles))
                         .thenComparing(m -> MappingAssignmentStatus.isAssigned(m.getStatus()))
@@ -134,6 +135,23 @@ public final class ShopConsultantMappingBindUtil {
     public static boolean matchesAnyPackageCandidate(
             ConsultantClientMapping mapping, List<String> candidates) {
         return packageTitleMatchScore(mapping, candidates == null ? List.of() : candidates) > 0;
+    }
+
+    /**
+     * 회기권 SKU 체크아웃 — 같은 상담사에 회기권이 있으면 월 정액을 고르지 않는다.
+     *
+     * @param forConsultant 동일 상담사 매핑
+     * @return 회기권만, 회기권이 없으면 원래 목록
+     */
+    static List<ConsultantClientMapping> preferSessionPassOverMonthly(
+            List<ConsultantClientMapping> forConsultant) {
+        boolean hasSessionPass = forConsultant.stream().anyMatch(m -> m != null && !m.isMonthlySubscription());
+        if (!hasSessionPass) {
+            return forConsultant;
+        }
+        return forConsultant.stream()
+                .filter(m -> m != null && !m.isMonthlySubscription())
+                .toList();
     }
 
     private static int packageTitleMatchScore(ConsultantClientMapping mapping, List<String> cartTitles) {

@@ -256,6 +256,9 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
     @Autowired
     private MonthlySubscriptionRefundCalculator monthlySubscriptionRefundCalculator;
 
+    @Autowired
+    private com.coresolution.consultation.service.MonthlySubscriptionRefundBasisService monthlySubscriptionRefundBasisService;
+
     private final UserRepository userRepository;
     private final ConsultantRepository consultantRepository;
     private final ClientRepository clientRepository;
@@ -896,7 +899,7 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
 
     @Override
     public ConsultantClientMapping createMapping(ConsultantClientMappingCreateRequest dto) {
-        return createMappingInternal(dto, false);
+        return createMappingInternal(dto, false, false);
     }
 
     @Override
@@ -904,13 +907,30 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         // 동시 관리자 요청을 내담자 단위로 직렬화: 트랜잭션의 첫 조회로 내담자 users 행을 FOR UPDATE 잠금.
         String tenantId = getTenantId();
         userRepository.lockClientRowForMappingCreate(tenantId, dto.getClientId());
-        return createMappingInternal(dto, true);
+        return createMappingInternal(dto, true, false);
+    }
+
+    @Override
+    public ConsultantClientMapping createSessionPassMappingWithoutAutoTerminate(
+            ConsultantClientMappingCreateRequest dto) {
+        return createMappingInternal(dto, false, true);
     }
 
     /**
      * 새 월 정액의 이용 기간을 정하고, 같은 상담사·내담자에게 기간이 겹치는 월 정액이 있으면 거절한다.
      * 내담자 행을 먼저 잠가 같은 내담자의 동시 등록도 한 건만 통과시킨다.
      */
+    private void applyMonthlyRefundBasisSnapshot(
+            String tenantId, ConsultantClientMappingCreateRequest dto, ConsultantClientMapping mapping) {
+        String monthlyCode = monthlySubscriptionRefundBasisService.resolveMonthlyPackageCode(
+                tenantId, dto.getPackageCode(), dto.getPackageName());
+        String basisCode = monthlySubscriptionRefundBasisService.requireRefundBasisCodeFromMonthlyPackage(
+                tenantId, monthlyCode);
+        long basisPrice = monthlySubscriptionRefundBasisService.resolveActiveRefundBasisPrice(tenantId, basisCode);
+        mapping.setRefundSingleSessionCode(basisCode);
+        mapping.setRefundSingleSessionPrice(basisPrice);
+    }
+
     private MonthlySubscriptionPlan resolveMonthlyPlanForNewMapping(
             String tenantId, User consultant, User client, ConsultantClientMappingCreateRequest dto) {
         userRepository.lockClientRowForMappingCreate(tenantId, client.getId());
@@ -962,12 +982,14 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
      * @param applyDuplicateWindowGuard 짧은 시간창 중복 생성 가드 적용 여부.
      *                             {@code true}이면 호출 전에 {@link #createMappingFromAdmin}에서
      *                             내담자 행 잠금이 선행되어야 레이스 없이 직렬화된다.
+     * @param skipAutoTerminateOnNewMapping {@code true}이면 같은 쌍의 기존 회기권을 자동 종료하지 않는다.
+     *                             월 정액 연결 온라인 회기권 spawn 전용이다.
      * @return 생성된 매칭
      * @author MindGarden
      * @since 2026-10-14
      */
     private ConsultantClientMapping createMappingInternal(ConsultantClientMappingCreateRequest dto,
-            boolean applyDuplicateWindowGuard) {
+            boolean applyDuplicateWindowGuard, boolean skipAutoTerminateOnNewMapping) {
         // 표준화 2025-12-05: tenantId 필터링 필수 (BaseTenantAwareService 상속으로 자동 처리)
         String tenantId = getTenantId();
         User consultant = userRepository.findByTenantIdAndId(tenantId, dto.getConsultantId())
@@ -1001,7 +1023,9 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
                 .filter(m -> !m.isMonthlySubscription())
                 .findFirst()
                 .orElse(null);
-        final boolean isAdditionalPackageAgainstActive = activeExisting != null;
+        // spawn 전용 경로(skipAutoTerminateOnNewMapping)는 합산 메모를 남기지 않아 별도 배정으로 활성화한다.
+        final boolean isAdditionalPackageAgainstActive =
+                !skipAutoTerminateOnNewMapping && activeExisting != null;
         if (isAdditionalPackageAgainstActive) {
             log.info("📦 ACTIVE 매핑 존재 — 추가 패키지 PENDING 생성: activeMappingId={}",
                     activeExisting.getId());
@@ -1021,7 +1045,7 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
                     AdminServiceUserFacingMessages.MSG_MAPPING_CREATE_SAME_DAY_WHILE_ACTIVE_REMAINING);
         }
 
-        if (!existingMappings.isEmpty()) {
+        if (!existingMappings.isEmpty() && !skipAutoTerminateOnNewMapping) {
             log.info("🔍 기존 매칭 발견, 자동 종료 처리: 기존 매칭 수={}", 
                 existingMappings.size());
             
@@ -1095,6 +1119,7 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         mapping.setUsageType(ConsultationPackageUsageType.SESSION_PASS);
         if (monthlyPlan != null) {
             monthlyPlan.applyTo(mapping);
+            applyMonthlyRefundBasisSnapshot(tenantId, dto, mapping);
         }
         // 신규 매칭: 입금 확인 전까지 사용 가능 회기는 0 (입금 확인 시 confirmDeposit에서 채움)
         mapping.setRemainingSessions(0);
@@ -5184,6 +5209,9 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         
         ConsultantClientMapping mapping = mappingRepository.findByTenantIdAndId(getTenantId(), mappingId)
                 .orElseThrow(() -> new RuntimeException(AdminServiceUserFacingMessages.MSG_MAPPING_NOT_FOUND));
+        if (mapping.isMonthlySubscription()) {
+            throw new IllegalStateException(MonthlySubscriptionMessages.MSG_MERGE_NOT_ALLOWED);
+        }
 
         Integer remBefore = mapping.getRemainingSessions();
         Integer usedBefore = mapping.getUsedSessions();
@@ -8442,6 +8470,10 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
                     mapping, addonRefund, refundedSessions, alreadyPartialRefunded);
             refundAmount = ledgerRefundAmount + addonRefund.addonIncomeAmount();
         } else if (monthly) {
+            // 사용 0회면 기준가가 필요 없다. 미리보기·확정 모두 전액.
+            if (usedSessions > 0) {
+                monthlySubscriptionRefundBasisService.persistRefundBasisSnapshotOnConfirm(mapping);
+            }
             ledgerRefundAmount = monthlySubscriptionRefundCalculator.calculate(tenantId, mapping);
             refundAmount = ledgerRefundAmount;
         } else {
@@ -9104,6 +9136,10 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
                     addonRefund.addonMappingIds(), addonRefund.addonSessions(),
                     addonRefund.addonIncomeAmount(), ledgerRefundAmount);
         } else if (monthly) {
+            int monthlyUsed = mapping.getUsedSessions() != null ? mapping.getUsedSessions() : 0;
+            if (monthlyUsed > 0) {
+                monthlySubscriptionRefundBasisService.persistRefundBasisSnapshotOnConfirm(mapping);
+            }
             refundAmount = monthlySubscriptionRefundCalculator.calculate(tenantId, mapping);
             calculationMethod = "월 정액 사용분 차감";
         } else if (lastAddedSessions > 0 && lastAddedPrice > 0 && refundSessions <= lastAddedSessions) {

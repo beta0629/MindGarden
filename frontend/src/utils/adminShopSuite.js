@@ -670,6 +670,7 @@ function buildAdminShopPackageRow(codeRow, fee, code, activeOverride) {
     sortOrder: fee?.sortOrder ?? codeRow?.sortOrder ?? 0,
     validityMonths: fee?.validityMonths ?? null,
     thumbnailUrl: toDisplayString(fee?.thumbnailUrl, ''),
+    usageType: extra.usageType || EXTRA_DATA_USAGE_TYPE.SESSION_PASS,
     codeRow: codeRow || null,
     fee: fee || null
   };
@@ -901,6 +902,7 @@ export function emptyAdminShopProductForm(catalogCategory = SHOP_CATALOG_CATEGOR
     mallVisible: false,
     active: true,
     usageType: EXTRA_DATA_USAGE_TYPE.SESSION_PASS,
+    refundSingleSessionCode: '',
     catalogCategory: category,
     fieldCode: '',
     consultantId: '',
@@ -940,6 +942,7 @@ export function mapAdminShopProductToForm(product) {
     mallVisible: product.mallVisible === true,
     active: product.active !== false,
     usageType: resolvePackageUsageType(extra),
+    refundSingleSessionCode: extra.refundSingleSessionCode || '',
     catalogCategory: normalizeShopCatalogCategory(fee.catalogCategory || extra.category),
     fieldCode: toDisplayString(fee.fieldCode, ''),
     consultantId: fee.consultantId != null ? String(fee.consultantId) : '',
@@ -1109,6 +1112,9 @@ export function validateAdminShopProductForm(form) {
   }
   if (price == null) {
     errors.price = true;
+  }
+  if (monthly && !toDisplayString(form?.refundSingleSessionCode, '').trim()) {
+    errors.refundSingleSessionCode = true;
   }
   const eventOnly = form?.eventOnly === true;
   const sessionMinutesRaw = toDisplayString(form?.sessionMinutes, '').trim();

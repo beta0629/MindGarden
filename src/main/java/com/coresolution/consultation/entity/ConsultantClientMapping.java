@@ -211,6 +211,14 @@ public class ConsultantClientMapping extends BaseEntity {
     @Column(name = "transferred_from_mapping_id")
     private Long transferredFromMappingId;
 
+    /** 월 정액 환불 산정용 1회기 기준 패키지 코드(배정 시점 스냅샷). */
+    @Column(name = "refund_single_session_code", length = 64)
+    private String refundSingleSessionCode;
+
+    /** 월 정액 환불 산정용 1회 상담 금액(배정 시점 스냅샷, 원). */
+    @Column(name = "refund_single_session_price")
+    private Long refundSingleSessionPrice;
+
      /**
      * 매핑 상태 enum
      */
@@ -497,6 +505,20 @@ public class ConsultantClientMapping extends BaseEntity {
         this.usagePeriodEnd = source.usagePeriodEnd;
         this.usagePeriodAnchorDay = source.usagePeriodAnchorDay;
         this.consultationWeekday = source.consultationWeekday;
+        copyRefundBasisFrom(source);
+    }
+
+    /**
+     * 월 정액 환불 기준 스냅샷을 옮긴다.
+     *
+     * @param source 원본 매핑
+     */
+    public void copyRefundBasisFrom(ConsultantClientMapping source) {
+        if (source == null) {
+            return;
+        }
+        this.refundSingleSessionCode = source.refundSingleSessionCode;
+        this.refundSingleSessionPrice = source.refundSingleSessionPrice;
     }
 
     /**

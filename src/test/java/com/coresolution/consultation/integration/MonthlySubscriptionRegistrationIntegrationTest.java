@@ -356,6 +356,8 @@ class MonthlySubscriptionRegistrationIntegrationTest {
         assertThat(preview).isEqualTo(new MonthlySubscriptionPreviewResponse(
                 mapping.getUsagePeriodStart(), mapping.getUsagePeriodEnd(),
                 mapping.getConsultationWeekday(), mapping.getTotalSessions()));
+        assertThat(mapping.getRefundSingleSessionCode()).isEqualTo(SINGLE_SESSION_PACKAGE);
+        assertThat(mapping.getRefundSingleSessionPrice()).isEqualTo(SINGLE_PRICE);
         return mapping;
     }
 
@@ -433,7 +435,8 @@ class MonthlySubscriptionRegistrationIntegrationTest {
                 .koreanName("월 정액 상담")
                 .isActive(true)
                 .sortOrder(1)
-                .extraData("{\"sessions\":4,\"price\":1000,\"usageType\":\"MONTHLY_SUBSCRIPTION\"}")
+                .extraData("{\"sessions\":4,\"price\":1000,\"usageType\":\"MONTHLY_SUBSCRIPTION\","
+                        + "\"refundSingleSessionCode\":\"" + SINGLE_SESSION_PACKAGE + "\"}")
                 .build();
         row.setTenantId(tenantId);
         row.setIsDeleted(false);

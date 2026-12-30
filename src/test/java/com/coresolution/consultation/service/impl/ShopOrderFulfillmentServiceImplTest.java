@@ -1806,7 +1806,7 @@ class ShopOrderFulfillmentServiceImplTest {
         PaymentRepository paymentRepository = mock(PaymentRepository.class);
         ErpShopConsultationFulfillmentHook realHook = new ErpShopConsultationFulfillmentHook(
                 adminService, consultantClientMappingRepository, paymentRepository,
-                mock(ShopCatalogPackageOfferResolver.class));
+                mock(ShopCatalogPackageOfferResolver.class), shopClientOrderLineRepository);
         ShopOrderFulfillmentServiceImpl localService = new ShopOrderFulfillmentServiceImpl(
                 fulfillmentEventRepository,
                 shopClientOrderLineRepository,
@@ -2318,7 +2318,7 @@ class ShopOrderFulfillmentServiceImplTest {
         PaymentRepository paymentRepository = mock(PaymentRepository.class);
         ErpShopConsultationFulfillmentHook realHook = new ErpShopConsultationFulfillmentHook(
                 adminService, consultantClientMappingRepository, paymentRepository,
-                mock(ShopCatalogPackageOfferResolver.class));
+                mock(ShopCatalogPackageOfferResolver.class), shopClientOrderLineRepository);
         ShopOrderFulfillmentServiceImpl localService = new ShopOrderFulfillmentServiceImpl(
                 fulfillmentEventRepository,
                 shopClientOrderLineRepository,

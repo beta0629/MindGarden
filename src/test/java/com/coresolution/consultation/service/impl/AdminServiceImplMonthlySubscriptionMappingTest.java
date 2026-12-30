@@ -34,6 +34,7 @@ import com.coresolution.consultation.repository.ScheduleRepository;
 import com.coresolution.consultation.repository.UserRepository;
 import com.coresolution.consultation.service.BatchNotificationDispatchService;
 import com.coresolution.consultation.service.MappingSettlementNotificationHelper;
+import com.coresolution.consultation.service.MonthlySubscriptionRefundBasisService;
 import com.coresolution.consultation.service.PaymentMethodSsotService;
 import com.coresolution.consultation.service.RealTimeStatisticsService;
 import com.coresolution.consultation.service.ScheduleService;
@@ -53,6 +54,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * 월 정액 매핑 생성·합산 차단·수정 단위 테스트.
@@ -73,6 +75,8 @@ class AdminServiceImplMonthlySubscriptionMappingTest {
     private static final String MONTHLY_CODE = "PACKAGE_010";
     private static final String MONTHLY_NAME = "월 정액";
     private static final String PASS_NAME = "10회기";
+    private static final String REFUND_BASIS_CODE = "SINGLE_90000";
+    private static final long REFUND_BASIS_PRICE = 90_000L;
     private static final long PRICE = 320_000L;
     /** 월요일. 2027-03-01 ~ 2027-03-31 에 월요일 5번, 목요일 4번. */
     private static final LocalDate START = LocalDate.of(2027, 3, 1);
@@ -89,6 +93,7 @@ class AdminServiceImplMonthlySubscriptionMappingTest {
     @Mock private ScheduleService scheduleService;
     @Mock private MappingSettlementNotificationHelper mappingSettlementNotificationHelper;
     @Mock private BatchNotificationDispatchService batchNotificationDispatchService;
+    @Mock private MonthlySubscriptionRefundBasisService monthlySubscriptionRefundBasisService;
 
     @InjectMocks private AdminServiceImpl adminService;
 
@@ -98,6 +103,9 @@ class AdminServiceImplMonthlySubscriptionMappingTest {
     @BeforeEach
     void setUp() {
         TenantContextHolder.setTenantId(TENANT);
+        // @Autowired 필드 — @InjectMocks 생성자 주입만으로는 채워지지 않는다.
+        ReflectionTestUtils.setField(
+                adminService, "monthlySubscriptionRefundBasisService", monthlySubscriptionRefundBasisService);
         when(mappingRepository.findOverlappingUsagePeriodForUpdate(
                 anyString(), anyLong(), anyLong(), any(), anyCollection(), any(), any()))
                 .thenReturn(List.of());
@@ -119,6 +127,16 @@ class AdminServiceImplMonthlySubscriptionMappingTest {
         when(commonCodeRepository.findByTenantIdAndCodeGroupAndCodeValue(
                 TENANT, ConsultationPackageCodeConstants.CODE_GROUP, MONTHLY_CODE))
                 .thenReturn(Optional.of(monthly));
+        // packageCode 는 요청에 없을 수 있어 nullable. 월 정액 생성 경로만 호출된다.
+        when(monthlySubscriptionRefundBasisService.resolveMonthlyPackageCode(
+                anyString(), any(), any()))
+                .thenReturn(MONTHLY_CODE);
+        when(monthlySubscriptionRefundBasisService.requireRefundBasisCodeFromMonthlyPackage(
+                anyString(), anyString()))
+                .thenReturn(REFUND_BASIS_CODE);
+        when(monthlySubscriptionRefundBasisService.resolveActiveRefundBasisPrice(
+                anyString(), anyString()))
+                .thenReturn(REFUND_BASIS_PRICE);
         givenExisting();
     }
 
@@ -284,6 +302,19 @@ class AdminServiceImplMonthlySubscriptionMappingTest {
 
         assertThat(adminService.createMappingFromAdmin(request).getStatus())
                 .isEqualTo(MappingStatus.PENDING_PAYMENT);
+    }
+
+    @Test
+    @DisplayName("월 정액 매핑은 회기 추가를 거절한다")
+    void extendSessionsRejectsMonthly() {
+        ConsultantClientMapping monthly = existing(42L, ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION,
+                MappingStatus.ACTIVE, 5, 2, 3);
+        givenFindById(monthly);
+
+        assertThatThrownBy(() -> adminService.extendSessions(42L, 2, MONTHLY_NAME, PRICE))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage(MonthlySubscriptionMessages.MSG_MERGE_NOT_ALLOWED);
+        assertUntouched(monthly, MappingStatus.ACTIVE, 5, 2, 3);
     }
 
     @Test

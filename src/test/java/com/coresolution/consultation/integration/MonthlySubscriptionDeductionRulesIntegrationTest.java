@@ -42,6 +42,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 이미 있는 일정에 월 정액 회기를 나중에 차감하는 경로(당일 결제, 누락 보정, 예약 확정)도 예약과 같은 규칙을 따르는지.
@@ -61,6 +62,7 @@ class MonthlySubscriptionDeductionRulesIntegrationTest {
     @Autowired private ScheduleService scheduleService;
     @Autowired private SessionDeductionRecoveryBatch recoveryBatch;
     @Autowired private SessionRecoveryAlertRepository alertRepository;
+    @Autowired private TransactionTemplate transactionTemplate;
     @Autowired private UserRepository userRepository;
     @Autowired private ConsultantClientMappingRepository mappingRepository;
     @Autowired private ScheduleRepository scheduleRepository;
@@ -207,8 +209,9 @@ class MonthlySubscriptionDeductionRulesIntegrationTest {
     }
 
     private void book(LocalDate date) {
-        scheduleService.createConsultantSchedule(consultant.getId(), client.getId(), date,
-                LocalTime.of(10, 0), LocalTime.of(10, 50), "월 정액", "", "INDIVIDUAL", null, false);
+        transactionTemplate.executeWithoutResult(status -> scheduleService.createConsultantSchedule(
+                consultant.getId(), client.getId(), date,
+                LocalTime.of(10, 0), LocalTime.of(10, 50), "월 정액", "", "INDIVIDUAL", null, false));
     }
 
     private void assertSessions(ConsultantClientMapping mapping, int used) {

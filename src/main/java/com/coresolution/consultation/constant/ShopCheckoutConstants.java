@@ -89,6 +89,12 @@ public final class ShopCheckoutConstants {
     public static final String MSG_SESSION_GRANT_MAPPING_NOT_ACTIVE =
             "회기를 가산하거나 활성화할 수 없는 매핑 상태입니다.";
 
+    /** 월 정액 연결 후 온라인 회기권 spawn 메모 접두. 재시도 시 orderPublicId 로 기존 배정을 찾는다. */
+    public static final String NOTES_SPAWN_SESSION_PASS_FROM_MONTHLY =
+            "월 정액 상담사 연결 후 온라인 회기권 구매";
+
+    public static final String NOTES_SPAWN_ORDER_PUBLIC_ID_PREFIX = "orderPublicId=";
+
     /** Path B PAYMENT_CONFIRMED 활성화 시 approveMapping 시스템 액터 */
     public static final String CONSULTATION_FULFILLMENT_ACTIVATE_ACTOR = "SYSTEM_AUTO_SHOP_FULFILL";
 

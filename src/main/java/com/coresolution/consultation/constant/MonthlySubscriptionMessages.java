@@ -75,6 +75,21 @@ public final class MonthlySubscriptionMessages {
     public static final String MSG_SINGLE_PRICE_INVALID =
             "1회기 상품의 가격이 올바르지 않습니다. 패키지 요금에서 가격을 확인해 주세요.";
 
+    public static final String MSG_REFUND_BASIS_CODE_REQUIRED =
+            "월 정액 패키지는 환불 기준 단회 상품을 선택해 주세요.";
+    public static final String MSG_REFUND_BASIS_CODE_INVALID =
+            "환불 기준 단회 상품을 확인할 수 없습니다. 활성 1회기 상담 상품을 다시 선택해 주세요.";
+    public static final String MSG_REFUND_BASIS_SNAPSHOT_MISSING =
+            "이용 중인 월 정액에 환불 기준 단회 상품이 지정되어 있지 않습니다. "
+                    + "새로 배정할 때는 월 정액 상품에서 기준 단회 상품을 지정해 주세요.";
+    public static final String MSG_REFUND_BASIS_SNAPSHOT_ON_MAPPING_MISSING =
+            "상품에서 환불 기준 단회 상품을 지정해 주세요.";
+    /** 패키지 코드·이름으로 월 정액 상품을 유일하게 찾지 못할 때. */
+    public static final String MSG_REFUND_BASIS_MONTHLY_PRODUCT_UNIDENTIFIABLE =
+            "월 정액 상품을 특정할 수 없어 환불 기준을 확인할 수 없습니다.";
+    public static final String MSG_MAPPING_BOOKING_CHOICE_REQUIRED =
+            "회기권과 월 정액이 함께 있어 어느 쪽에서 차감할지 정할 수 없습니다. 예약할 때 배정을 선택해 주세요.";
+
     private MonthlySubscriptionMessages() {
     }
 }

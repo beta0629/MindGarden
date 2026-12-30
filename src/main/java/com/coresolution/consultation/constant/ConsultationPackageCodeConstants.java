@@ -14,6 +14,9 @@ public final class ConsultationPackageCodeConstants {
     /** extraData 이용 방식 키. 값은 {@link ConsultationPackageUsageType} 이름, 없으면 회기권. */
     public static final String EXTRA_USAGE_TYPE = "usageType";
 
+    /** 월 정액 환불 산정에 쓰는 1회기 상담 패키지 코드(CONSULTATION_PACKAGE codeValue). */
+    public static final String EXTRA_REFUND_SINGLE_SESSION_CODE = "refundSingleSessionCode";
+
     /** 자동 발급 코드 접두사 (예: PACKAGE_001). */
     public static final String CODE_PREFIX = "PACKAGE";
 

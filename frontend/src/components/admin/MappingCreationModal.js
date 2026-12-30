@@ -19,6 +19,7 @@ import { apiPost } from '../../utils/ajax';
 import { getAllConsultantsWithStats } from '../../utils/consultantHelper';
 import { selectActiveConsultants } from '../../utils/selectActiveConsultants';
 import notificationManager from '../../utils/notification';
+import { formatKstLocalDateString } from '../../utils/kstLocalDate';
 import SearchInput from '../dashboard-v2/atoms/SearchInput';
 import MGButton from '../common/MGButton';
 import { buildErpMgButtonClassName, ERP_MG_BUTTON_LOADING_TEXT } from '../erp/common/erpMgButtonProps';
@@ -604,7 +605,7 @@ const MappingCreationModal = ({ isOpen, onClose, onMappingCreated }) => {
       const mappingData = {
         consultantId: selectedConsultant.id,
         clientId: selectedClient.id,
-        startDate: new Date().toISOString().split('T')[0],
+        startDate: formatKstLocalDateString(),
         status: 'PENDING_PAYMENT',
         notes: finalNotes,
         responsibility: paymentInfo.responsibility,

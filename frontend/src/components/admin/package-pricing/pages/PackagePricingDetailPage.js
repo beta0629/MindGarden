@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import PropTypes from 'prop-types';
 import { useNavigate, useParams } from 'react-router-dom';
 import AdminCommonLayout from '../../../layout/AdminCommonLayout';
@@ -26,6 +26,8 @@ import {
   buildExtraDataString,
   isPublicVisible,
   resolvePackageUsageType,
+  listRefundBasisPackageOptions,
+  findLatestMonthlyRefundBasisCode,
   EXTRA_DATA_USAGE_TYPE
 } from '../../../../utils/packagePricing';
 import { isMonthlySubscription } from '../../../../utils/monthlySubscription';
@@ -51,7 +53,8 @@ const INITIAL_FORM = {
   discountRate: 0,
   originalPrice: 0,
   category: null,
-  usageType: EXTRA_DATA_USAGE_TYPE.SESSION_PASS
+  usageType: EXTRA_DATA_USAGE_TYPE.SESSION_PASS,
+  refundSingleSessionCode: ''
 };
 
 function PackagePricingDetailPage({ isNew: isNewProp }) {
@@ -66,8 +69,14 @@ function PackagePricingDetailPage({ isNew: isNewProp }) {
   const [listLength, setListLength] = useState(0);
   const [availableItems, setAvailableItems] = useState([]);
   const [codeIssueMode, setCodeIssueMode] = useState(CODE_ISSUE_MODE.AUTO);
+  const [tenantPackageCodes, setTenantPackageCodes] = useState([]);
   const publicVisibleTouchedRef = useRef(false);
   const isMonthly = isMonthlySubscription(form);
+
+  const refundBasisOptions = useMemo(
+    () => listRefundBasisPackageOptions(tenantPackageCodes),
+    [tenantPackageCodes]
+  );
 
   const recalculatePricing = useCallback((newItems, discountRate, prevForm) => {
     if (!newItems || newItems.length === 0) {
@@ -99,6 +108,7 @@ function PackagePricingDetailPage({ isNew: isNewProp }) {
         codeGroup: CODE_GROUP_CONSULTATION_PACKAGE
       });
       const codes = data?.codes ?? (Array.isArray(data) ? data : []);
+      setTenantPackageCodes(codes);
       setListLength(codes.length);
 
       const parsedItems = mapPackageCodesToCompositionOptions(
@@ -127,7 +137,8 @@ function PackagePricingDetailPage({ isNew: isNewProp }) {
           discountRate: extra.discountRate || 0,
           originalPrice: extra.originalPrice || 0,
           category: extra.category,
-          usageType: resolvePackageUsageType(extra)
+          usageType: resolvePackageUsageType(extra),
+          refundSingleSessionCode: extra.refundSingleSessionCode || ''
         });
       }
     } catch (err) {
@@ -165,15 +176,24 @@ function PackagePricingDetailPage({ isNew: isNewProp }) {
     const usageType = e.target.value;
     const monthly = isMonthlySubscription({ usageType });
     setForm((prev) => {
-      const next = { ...prev, usageType };
+      let next = { ...prev, usageType };
       if (isNew && !publicVisibleTouchedRef.current) {
         next.publicVisible = !monthly;
+      }
+      if (isNew && monthly && !next.refundSingleSessionCode) {
+        const defaultCode = findLatestMonthlyRefundBasisCode(tenantPackageCodes);
+        if (defaultCode && refundBasisOptions.some((o) => o.value === defaultCode)) {
+          next = { ...next, refundSingleSessionCode: defaultCode };
+        }
+      }
+      if (!monthly) {
+        next = { ...next, refundSingleSessionCode: '' };
       }
       return !monthly && next.items.length > 0
         ? recalculatePricing(next.items, next.discountRate, next)
         : next;
     });
-    setFormErrors(({ sessions: _sessions, ...rest }) => rest);
+    setFormErrors(({ sessions: _sessions, refundSingleSessionCode: _refund, ...rest }) => rest);
   };
 
   const handleAddItem = (e) => {
@@ -216,7 +236,8 @@ function PackagePricingDetailPage({ isNew: isNewProp }) {
       originalPrice: isMonthly ? price : form.originalPrice,
       publicVisible,
       category: form.category,
-      usageType: form.usageType
+      usageType: form.usageType,
+      refundSingleSessionCode: isMonthly ? form.refundSingleSessionCode : null
     });
   }, [form, isMonthly]);
 
@@ -298,6 +319,9 @@ function PackagePricingDetailPage({ isNew: isNewProp }) {
     const priceNum = Number.parseInt(form.price, 10);
     if (form.price === '' || Number.isNaN(priceNum) || priceNum < 0) {
       err.price = '가격(원)을 0 이상의 숫자로 입력하세요.';
+    }
+    if (isMonthly && !String(form.refundSingleSessionCode || '').trim()) {
+      err.refundSingleSessionCode = MONTHLY_SUBSCRIPTION_UI.REFUND_BASIS_REQUIRED;
     }
     setFormErrors(err);
     return Object.keys(err).length === 0;
@@ -473,6 +497,32 @@ function PackagePricingDetailPage({ isNew: isNewProp }) {
                     ))}
                   </select>
                 </div>
+                {isMonthly ? (
+                  <div>
+                    <label
+                      className="mg-v2-form-label mg-v2-package-pricing__form-label"
+                      htmlFor="package-pricing-refund-basis"
+                    >
+                      {MONTHLY_SUBSCRIPTION_UI.REFUND_BASIS_LABEL}
+                    </label>
+                    <select
+                      id="package-pricing-refund-basis"
+                      className="mg-v2-form-input mg-v2-package-pricing__form-control mg-v2-package-pricing__form-control--select"
+                      value={form.refundSingleSessionCode}
+                      onChange={(e) => setForm((f) => ({ ...f, refundSingleSessionCode: e.target.value }))}
+                    >
+                      <option value="">{MONTHLY_SUBSCRIPTION_UI.REFUND_BASIS_PLACEHOLDER}</option>
+                      {refundBasisOptions.map((opt) => (
+                        <option key={opt.value} value={opt.value}>{opt.label}</option>
+                      ))}
+                    </select>
+                    {formErrors.refundSingleSessionCode ? (
+                      <span className="mg-v2-form-error mg-v2-package-pricing__form-error">
+                        <SafeText>{formErrors.refundSingleSessionCode}</SafeText>
+                      </span>
+                    ) : null}
+                  </div>
+                ) : null}
                 <div>
                   <label className="mg-v2-form-label mg-v2-package-pricing__form-label">
                     {LABELS.LABEL_REMARK}

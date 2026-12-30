@@ -56,4 +56,26 @@ public interface PackageSessionAllocationService {
      */
     Optional<Long> resolveBookingMappingId(
             String tenantId, Long consultantId, Long clientId, LocalDate consultationDate);
+
+    /**
+     * 명시 mappingId 가 이 상담사 배분 몫으로 차감 가능한지 확인한다.
+     * 배분이 없는 매핑은 통과한다. 월 정액은 배분 대상이 아니므로 통과한다.
+     *
+     * @param tenantId 테넌트 ID
+     * @param consultantId 상담사 ID
+     * @param mappingId 명시 매핑 ID
+     * @throws IllegalStateException 이 상담사 몫이 소진된 경우
+     */
+    void requireExplicitMappingShareAvailable(String tenantId, Long consultantId, Long mappingId);
+
+    /**
+     * 원 상담사가 아닌 예약자가 명시 mappingId 로 차감할 때 배분 몫이 있는지 확인한다.
+     * 배분 행이 없거나 몫이 없으면 거절한다(배분 없는 매핑도 통과하지 않음).
+     *
+     * @param tenantId 테넌트 ID
+     * @param consultantId 예약 상담사 ID
+     * @param mappingId 원 매핑 ID
+     * @throws IllegalStateException 배분 몫이 없을 때
+     */
+    void requireRecipientShareAvailable(String tenantId, Long consultantId, Long mappingId);
 }

@@ -335,6 +335,7 @@ export const ADMIN_SHOP_PRODUCTS_COPY = Object.freeze({
   COL_MENU: '메뉴',
   SESSION_UNIT: '회기',
   SESSION_UNSET: '회기 미설정',
+  MONTHLY_SESSIONS_LABEL: '월 정액 · 주 1회',
   SESSION_NONE: '회기 없음',
   CONTENT_READY: '등록됨',
   CONTENT_EDIT: '내용 등록',

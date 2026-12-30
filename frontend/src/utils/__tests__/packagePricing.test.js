@@ -25,7 +25,8 @@ const EMPTY_EXTRA = {
   originalPrice: null,
   publicVisible: null,
   category: null,
-  usageType: null
+  usageType: null,
+  refundSingleSessionCode: null
 };
 
 describe('packagePricing', () => {
@@ -47,7 +48,8 @@ describe('packagePricing', () => {
         originalPrice: null,
         publicVisible: null,
         category: null,
-        usageType: null
+        usageType: null,
+        refundSingleSessionCode: null
       });
     });
 
@@ -61,7 +63,8 @@ describe('packagePricing', () => {
         originalPrice: null,
         publicVisible: null,
         category: null,
-        usageType: null
+        usageType: null,
+        refundSingleSessionCode: null
       };
       expect(parseExtraData(obj)).toEqual(obj);
     });
@@ -251,6 +254,50 @@ describe('packagePricing', () => {
     it('회기권 상품에는 usageType 키를 새로 만들지 않는다', () => {
       const toggled = JSON.parse(withPublicVisible('{"sessions":10,"price":700000}', false));
       expect(toggled).not.toHaveProperty(EXTRA_DATA_KEYS.USAGE_TYPE);
+    });
+  });
+
+  describe('refundSingleSessionCode', () => {
+    const refundCode = 'SINGLE_90000';
+
+    it('SINGLE_90000 은 parse → build 왕복 시 환불 기준 코드로 유지되고 usageType 과 섞이지 않는다', () => {
+      const original = buildExtraDataString({
+        sessions: 4,
+        price: 300000,
+        remark: '',
+        usageType: EXTRA_DATA_USAGE_TYPE.MONTHLY_SUBSCRIPTION,
+        refundSingleSessionCode: refundCode
+      });
+      const parsed = parseExtraData(original);
+      expect(parsed.refundSingleSessionCode).toBe(refundCode);
+      expect(parsed.usageType).toBe(EXTRA_DATA_USAGE_TYPE.MONTHLY_SUBSCRIPTION);
+      const rebuilt = buildExtraDataString({
+        sessions: parsed.sessions,
+        price: parsed.price,
+        remark: parsed.remark,
+        items: parsed.items,
+        discountRate: parsed.discountRate,
+        originalPrice: parsed.originalPrice,
+        publicVisible: parsed.publicVisible,
+        category: parsed.category,
+        usageType: parsed.usageType,
+        refundSingleSessionCode: parsed.refundSingleSessionCode
+      });
+      const json = JSON.parse(rebuilt);
+      expect(json[EXTRA_DATA_KEYS.REFUND_SINGLE_SESSION_CODE]).toBe(refundCode);
+      expect(json[EXTRA_DATA_KEYS.USAGE_TYPE]).toBe(EXTRA_DATA_USAGE_TYPE.MONTHLY_SUBSCRIPTION);
+      expect(rebuilt).toBe(original);
+    });
+
+    it('withPublicVisible 토글 후에도 refundSingleSessionCode 가 보존된다', () => {
+      const base = buildExtraDataString({
+        sessions: 4,
+        price: 300000,
+        usageType: EXTRA_DATA_USAGE_TYPE.MONTHLY_SUBSCRIPTION,
+        refundSingleSessionCode: refundCode
+      });
+      const toggled = withPublicVisible(base, false);
+      expect(parseExtraData(toggled).refundSingleSessionCode).toBe(refundCode);
     });
   });
 

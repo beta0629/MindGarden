@@ -84,15 +84,33 @@ const toCategoryOrNull = (value) => {
 };
 
 /**
- * extraData.usageType 원본 값. 모르는 값도 저장 과정에서 지워지지 않도록 그대로 둔다.
+ * 비어 있지 않은 문자열. 패키지 코드 등 usageType 이 아닌 필드용.
+ * @param {unknown} value
+ * @returns {string|null}
+ */
+const toNonEmptyStringOrNull = (value) => {
+  if (value === undefined || value === null) {
+    return null;
+  }
+  const text = String(value).trim();
+  return text || null;
+};
+
+const ALLOWED_USAGE_TYPES = new Set(
+  Object.values(EXTRA_DATA_USAGE_TYPE)
+);
+
+/**
+ * extraData.usageType — SESSION_PASS·MONTHLY_SUBSCRIPTION 만 보존한다.
  * @param {unknown} value
  * @returns {string|null}
  */
 const toUsageTypeOrNull = (value) => {
-  if (value === undefined || value === null) {
+  const text = toNonEmptyStringOrNull(value);
+  if (!text) {
     return null;
   }
-  return String(value).trim() || null;
+  return ALLOWED_USAGE_TYPES.has(text) ? text : null;
 };
 
 /**
@@ -107,7 +125,8 @@ const toUsageTypeOrNull = (value) => {
  *   originalPrice: number|null,
  *   publicVisible: boolean|null,
  *   category: 'ASSESSMENT'|'CONSULTATION'|null,
- *   usageType: string|null
+ *   usageType: string|null,
+ *   refundSingleSessionCode: string|null
  * }}
  */
 export function parseExtraData(extraData) {
@@ -126,7 +145,7 @@ export function parseExtraData(extraData) {
       publicVisible: toPublicVisibleOrNull(parsed?.[EXTRA_DATA_KEYS.PUBLIC_VISIBLE]),
       category: toCategoryOrNull(parsed?.[EXTRA_DATA_KEYS.CATEGORY]),
       usageType: toUsageTypeOrNull(parsed?.[EXTRA_DATA_KEYS.USAGE_TYPE]),
-      refundSingleSessionCode: toUsageTypeOrNull(parsed?.[EXTRA_DATA_KEYS.REFUND_SINGLE_SESSION_CODE])
+      refundSingleSessionCode: toNonEmptyStringOrNull(parsed?.[EXTRA_DATA_KEYS.REFUND_SINGLE_SESSION_CODE])
     };
   } catch {
     return { ...EMPTY_EXTRA_DATA };
@@ -197,7 +216,7 @@ export function buildExtraDataString({
   if (normalizedUsageType) {
     payload[EXTRA_DATA_KEYS.USAGE_TYPE] = normalizedUsageType;
   }
-  const normalizedRefundBasis = toUsageTypeOrNull(refundSingleSessionCode);
+  const normalizedRefundBasis = toNonEmptyStringOrNull(refundSingleSessionCode);
   if (normalizedRefundBasis) {
     payload[EXTRA_DATA_KEYS.REFUND_SINGLE_SESSION_CODE] = normalizedRefundBasis;
   }

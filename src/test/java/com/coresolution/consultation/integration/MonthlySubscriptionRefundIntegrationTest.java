@@ -231,6 +231,80 @@ class MonthlySubscriptionRefundIntegrationTest {
     }
 
     @Test
+    @DisplayName("스냅샷 없는 매핑은 상품에 지정된 기준의 현재 가격으로 미리보고, 확정 시 스냅샷을 남긴다")
+    void missingSnapshotUsesProductBasisAndPersistsOnConfirm() {
+        savePackage("PACKAGE_010", "월 정액 상담",
+                "{\"sessions\":4,\"price\":400000,\"usageType\":\"MONTHLY_SUBSCRIPTION\","
+                        + "\"refundSingleSessionCode\":\"PACKAGE_001\"}");
+        ConsultantClientMapping mapping = saveMonthly(4, 1, today.minusDays(10), today.plusDays(15));
+        mapping.setPackageName("월 정액 상담");
+        mapping.setRefundSingleSessionPrice(null);
+        mapping.setRefundSingleSessionCode(null);
+        mappingRepository.saveAndFlush(mapping);
+
+        assertThat(refundPreviewService.preview(mapping.getId()))
+                .isEqualTo(new MonthlySubscriptionRefundPreviewResponse(3, 310_000L, null));
+        ConsultantClientMapping afterPreview = reload(mapping);
+        assertThat(afterPreview.getRefundSingleSessionPrice()).isNull();
+
+        adminService.partialRefundMapping(mapping.getId(), 3, "개인 사정");
+        ConsultantClientMapping afterConfirm = reload(mapping);
+        assertThat(afterConfirm.getRefundSingleSessionCode()).isEqualTo("PACKAGE_001");
+        assertThat(afterConfirm.getRefundSingleSessionPrice()).isEqualTo(SINGLE_PRICE);
+        assertThat(expenseAmounts()).containsExactly(310_000L);
+    }
+
+    @Test
+    @DisplayName("스냅샷이 없고 상품에 환불 기준이 없으면 지정 안내로 거절한다")
+    void missingSnapshotWithoutProductBasisRejected() {
+        savePackage("PACKAGE_010", "월 정액 상담",
+                "{\"sessions\":4,\"price\":400000,\"usageType\":\"MONTHLY_SUBSCRIPTION\"}");
+        ConsultantClientMapping mapping = saveMonthly(4, 1, today.minusDays(10), today.plusDays(15));
+        mapping.setPackageName("월 정액 상담");
+        mapping.setRefundSingleSessionPrice(null);
+        mapping.setRefundSingleSessionCode(null);
+        mappingRepository.saveAndFlush(mapping);
+
+        assertThat(refundPreviewService.preview(mapping.getId()).blockReason())
+                .isEqualTo(MonthlySubscriptionMessages.MSG_REFUND_BASIS_SNAPSHOT_ON_MAPPING_MISSING);
+        assertUnchanged(mapping, 3);
+    }
+
+    @Test
+    @DisplayName("스냅샷이 없고 같은 이름의 월 정액 상품이 둘이면 거절한다")
+    void missingSnapshotDuplicatePackageNameRejected() {
+        savePackage("PACKAGE_010", "월 정액 상담",
+                "{\"sessions\":4,\"price\":400000,\"usageType\":\"MONTHLY_SUBSCRIPTION\","
+                        + "\"refundSingleSessionCode\":\"PACKAGE_001\"}");
+        savePackage("PACKAGE_011", "월 정액 상담",
+                "{\"sessions\":4,\"price\":400000,\"usageType\":\"MONTHLY_SUBSCRIPTION\","
+                        + "\"refundSingleSessionCode\":\"PACKAGE_001\"}");
+        ConsultantClientMapping mapping = saveMonthly(4, 1, today.minusDays(10), today.plusDays(15));
+        mapping.setPackageName("월 정액 상담");
+        mapping.setRefundSingleSessionPrice(null);
+        mapping.setRefundSingleSessionCode(null);
+        mappingRepository.saveAndFlush(mapping);
+
+        assertThat(refundPreviewService.preview(mapping.getId()).blockReason())
+                .isEqualTo(MonthlySubscriptionMessages.MSG_REFUND_BASIS_SNAPSHOT_ON_MAPPING_MISSING);
+    }
+
+    @Test
+    @DisplayName("스냅샷이 있는 매핑은 상품 가격이 바뀌어도 스냅샷을 쓴다")
+    void snapshotIgnoresLaterProductPriceChange() {
+        ConsultantClientMapping mapping = saveMonthly(4, 2, today.minusDays(10), today.plusDays(15));
+        CommonCode single = commonCodeRepository.findByTenantIdAndCodeGroupAndCodeValue(
+                tenantId, ConsultationPackageCodeConstants.CODE_GROUP, "PACKAGE_001").orElseThrow();
+        single.setExtraData("{\"sessions\":1,\"price\":120000}");
+        commonCodeRepository.saveAndFlush(single);
+
+        assertThat(refundPreviewService.preview(mapping.getId()))
+                .isEqualTo(new MonthlySubscriptionRefundPreviewResponse(2, 220_000L, null));
+        adminService.partialRefundMapping(mapping.getId(), 2, "개인 사정");
+        assertThat(expenseAmounts()).containsExactly(220_000L);
+    }
+
+    @Test
     @DisplayName("상담사를 바꾼 뒤 환불해도 이전 상담사에게 쓴 회기를 뺀다")
     void transferredSubscriptionKeepsUsedSessions() {
         ConsultantClientMapping mapping = saveMonthly(4, 2, today.minusDays(10), today.plusDays(15));

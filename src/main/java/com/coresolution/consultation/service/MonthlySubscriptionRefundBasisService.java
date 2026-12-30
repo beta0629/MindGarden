@@ -134,17 +134,89 @@ public class MonthlySubscriptionRefundBasisService {
 
     /**
      * 매핑에 저장된 스냅샷 가격으로 1회 상담 금액.
+     * 스냅샷이 없으면 월 정액 상품에 관리자가 지정한 기준의 현재 가격을 쓴다. 미리보기는 매핑을 바꾸지 않는다.
      *
      * @param mapping 월 정액 매핑
      * @return 금액(원)
-     * @throws IllegalArgumentException 스냅샷이 없을 때
+     * @throws IllegalArgumentException 스냅샷이 없고 상품 기준도 정할 수 없을 때
      */
     public long requireRefundSingleSessionPriceFromMapping(ConsultantClientMapping mapping) {
         Long snapshot = mapping.getRefundSingleSessionPrice();
-        if (snapshot == null || snapshot <= 0) {
+        if (snapshot != null && snapshot > 0) {
+            return snapshot;
+        }
+        return resolveCurrentRefundBasisPriceFromProduct(mapping);
+    }
+
+    /**
+     * 환불 확정 시에만 스냅샷이 없던 매핑에 기준 코드·현재 가격을 기록한다.
+     *
+     * @param mapping 월 정액 매핑
+     */
+    public void persistRefundBasisSnapshotOnConfirm(ConsultantClientMapping mapping) {
+        if (mapping == null) {
+            return;
+        }
+        Long snapshot = mapping.getRefundSingleSessionPrice();
+        if (snapshot != null && snapshot > 0) {
+            return;
+        }
+        String monthlyCode = resolveMonthlyPackageCodeForMapping(mapping);
+        String basisCode = requireRefundBasisCodeForExistingMapping(mapping.getTenantId(), monthlyCode);
+        long price = resolveActiveRefundBasisPrice(mapping.getTenantId(), basisCode);
+        mapping.setRefundSingleSessionCode(basisCode);
+        mapping.setRefundSingleSessionPrice(price);
+    }
+
+    private long resolveCurrentRefundBasisPriceFromProduct(ConsultantClientMapping mapping) {
+        String monthlyCode = resolveMonthlyPackageCodeForMapping(mapping);
+        String basisCode = requireRefundBasisCodeForExistingMapping(mapping.getTenantId(), monthlyCode);
+        return resolveActiveRefundBasisPrice(mapping.getTenantId(), basisCode);
+    }
+
+    private String requireRefundBasisCodeForExistingMapping(String tenantId, String monthlyPackageCode) {
+        try {
+            return requireRefundBasisCodeFromMonthlyPackage(tenantId, monthlyPackageCode);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException(
+                    MonthlySubscriptionMessages.MSG_REFUND_BASIS_SNAPSHOT_ON_MAPPING_MISSING);
+        }
+    }
+
+    /**
+     * 매핑의 월 정액 상품을 코드 또는 이름으로 유일하게 찾는다. 매핑에 패키지 코드 필드는 없다.
+     *
+     * @param mapping 월 정액 매핑
+     * @return 월 정액 패키지 코드
+     */
+    @Transactional(readOnly = true)
+    public String resolveMonthlyPackageCodeForMapping(ConsultantClientMapping mapping) {
+        if (mapping == null || !StringUtils.hasText(mapping.getTenantId())) {
             throw new IllegalArgumentException(MonthlySubscriptionMessages.MSG_REFUND_BASIS_SNAPSHOT_ON_MAPPING_MISSING);
         }
-        return snapshot;
+        try {
+            String code = resolveMonthlyPackageCode(mapping.getTenantId(), null, mapping.getPackageName());
+            CommonCode monthly = commonCodeRepository
+                    .findByTenantIdAndCodeGroupAndCodeValue(
+                            mapping.getTenantId().trim(),
+                            ConsultationPackageCodeConstants.CODE_GROUP,
+                            code)
+                    .filter(row -> !Boolean.TRUE.equals(row.getIsDeleted()))
+                    .orElseThrow(() -> new IllegalArgumentException(
+                            MonthlySubscriptionMessages.MSG_REFUND_BASIS_SNAPSHOT_ON_MAPPING_MISSING));
+            if (ConsultationPackageExtraData.usageTypeOf(monthly.getExtraData())
+                    != ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION) {
+                throw new IllegalArgumentException(
+                        MonthlySubscriptionMessages.MSG_REFUND_BASIS_SNAPSHOT_ON_MAPPING_MISSING);
+            }
+            return code;
+        } catch (IllegalArgumentException e) {
+            if (MonthlySubscriptionMessages.MSG_REFUND_BASIS_SNAPSHOT_ON_MAPPING_MISSING.equals(e.getMessage())) {
+                throw e;
+            }
+            throw new IllegalArgumentException(
+                    MonthlySubscriptionMessages.MSG_REFUND_BASIS_SNAPSHOT_ON_MAPPING_MISSING);
+        }
     }
 
     private CommonCode requireRefundBasisRow(String tenantId, String refundPackageCode) {

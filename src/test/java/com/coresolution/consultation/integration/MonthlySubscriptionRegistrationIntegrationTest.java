@@ -356,6 +356,8 @@ class MonthlySubscriptionRegistrationIntegrationTest {
         assertThat(preview).isEqualTo(new MonthlySubscriptionPreviewResponse(
                 mapping.getUsagePeriodStart(), mapping.getUsagePeriodEnd(),
                 mapping.getConsultationWeekday(), mapping.getTotalSessions()));
+        assertThat(mapping.getRefundSingleSessionCode()).isEqualTo(SINGLE_SESSION_PACKAGE);
+        assertThat(mapping.getRefundSingleSessionPrice()).isEqualTo(SINGLE_PRICE);
         return mapping;
     }
 

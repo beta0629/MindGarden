@@ -305,6 +305,19 @@ class AdminServiceImplMonthlySubscriptionMappingTest {
     }
 
     @Test
+    @DisplayName("월 정액 매핑은 회기 추가를 거절한다")
+    void extendSessionsRejectsMonthly() {
+        ConsultantClientMapping monthly = existing(42L, ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION,
+                MappingStatus.ACTIVE, 5, 2, 3);
+        givenFindById(monthly);
+
+        assertThatThrownBy(() -> adminService.extendSessions(42L, 2, MONTHLY_NAME, PRICE))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage(MonthlySubscriptionMessages.MSG_MERGE_NOT_ALLOWED);
+        assertUntouched(monthly, MappingStatus.ACTIVE, 5, 2, 3);
+    }
+
+    @Test
     @DisplayName("중복 매칭 통합은 기간이 다른 월 정액을 합치지 않는다")
     void mergeDuplicatesSkipsMonthly() {
         ConsultantClientMapping first = existing(42L, ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION,

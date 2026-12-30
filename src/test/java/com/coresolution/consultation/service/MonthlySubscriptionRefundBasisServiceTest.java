@@ -98,6 +98,36 @@ class MonthlySubscriptionRefundBasisServiceTest {
     }
 
     @Test
+    @DisplayName("비활성·0원·1회기 아님·다른 테넌트 후보는 거절한다")
+    void resolveActiveRefundBasisPrice_rejectsInvalidCandidates() {
+        when(commonCodeRepository.findByTenantIdAndCodeGroupAndCodeValue(
+                TENANT, ConsultationPackageCodeConstants.CODE_GROUP, "PACKAGE_001"))
+                .thenReturn(java.util.Optional.empty());
+        assertThatThrownBy(() -> service.resolveActiveRefundBasisPrice(TENANT, "PACKAGE_001"))
+                .hasMessage(MonthlySubscriptionMessages.MSG_REFUND_BASIS_CODE_INVALID);
+
+        singlePass.setIsActive(false);
+        when(commonCodeRepository.findByTenantIdAndCodeGroupAndCodeValue(
+                TENANT, ConsultationPackageCodeConstants.CODE_GROUP, "PACKAGE_001"))
+                .thenReturn(java.util.Optional.of(singlePass));
+        assertThatThrownBy(() -> service.resolveActiveRefundBasisPrice(TENANT, "PACKAGE_001"))
+                .hasMessage(MonthlySubscriptionMessages.MSG_REFUND_BASIS_CODE_INVALID);
+
+        singlePass.setIsActive(true);
+        when(packageOfferResolver.identityOf(singlePass))
+                .thenReturn(new ShopCatalogPackageIdentity(
+                        "PACKAGE_001", "1회기", 0L, 1, true, true, "CONSULTATION"));
+        assertThatThrownBy(() -> service.resolveActiveRefundBasisPrice(TENANT, "PACKAGE_001"))
+                .hasMessage(MonthlySubscriptionMessages.MSG_REFUND_BASIS_CODE_INVALID);
+
+        when(packageOfferResolver.identityOf(singlePass))
+                .thenReturn(new ShopCatalogPackageIdentity(
+                        "PACKAGE_001", "10회기", 90_000L, 10, true, true, "CONSULTATION"));
+        assertThatThrownBy(() -> service.resolveActiveRefundBasisPrice(TENANT, "PACKAGE_001"))
+                .hasMessage(MonthlySubscriptionMessages.MSG_REFUND_BASIS_CODE_INVALID);
+    }
+
+    @Test
     @DisplayName("테넌트 환불 기준 후보 목록을 조회한다")
     void listRefundBasisCandidates_filtersRows() {
         when(commonCodeRepository.findTenantCodesByGroup(TENANT, ConsultationPackageCodeConstants.CODE_GROUP))

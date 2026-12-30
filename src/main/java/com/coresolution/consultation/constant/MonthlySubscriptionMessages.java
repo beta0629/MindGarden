@@ -83,8 +83,7 @@ public final class MonthlySubscriptionMessages {
             "이용 중인 월 정액에 환불 기준 단회 상품이 지정되어 있지 않습니다. "
                     + "새로 배정할 때는 월 정액 상품에서 기준 단회 상품을 지정해 주세요.";
     public static final String MSG_REFUND_BASIS_SNAPSHOT_ON_MAPPING_MISSING =
-            "이 배정에는 환불 기준 단회 상품 가격이 저장되어 있지 않습니다. "
-                    + "상품 설정만 바꿔도 이미 배정된 건은 자동으로 채워지지 않습니다. 새로 배정해 주세요.";
+            "상품에서 환불 기준 단회 상품을 지정해 주세요.";
     public static final String MSG_MAPPING_BOOKING_CHOICE_REQUIRED =
             "회기권과 월 정액이 함께 있어 어느 쪽에서 차감할지 정할 수 없습니다. 예약할 때 배정을 선택해 주세요.";
 

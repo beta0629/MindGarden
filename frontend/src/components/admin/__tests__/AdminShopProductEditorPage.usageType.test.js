@@ -97,11 +97,23 @@ const COMPOSITION_ITEM = {
   discountRate: 0, currentUnitPrice: 100000, priceChanged: false, available: true
 };
 
+const singleSessionCandidate = {
+  id: 99,
+  codeValue: 'PACKAGE_SINGLE',
+  codeLabel: '1회기',
+  koreanName: '1회기',
+  isActive: true,
+  extraData: JSON.stringify({ sessions: 1, price: 90000 })
+};
+
 const mockProduct = (extra, fee = {}) => listAdminShopProductSources.mockResolvedValue({
-  codes: [{
-    id: 7, codeValue: 'PKG_TEST', codeLabel: '상품', koreanName: '상품', isActive: true,
-    extraData: JSON.stringify(extra)
-  }],
+  codes: [
+    singleSessionCandidate,
+    {
+      id: 7, codeValue: 'PKG_TEST', codeLabel: '상품', koreanName: '상품', isActive: true,
+      extraData: JSON.stringify(extra)
+    }
+  ],
   packages: [{
     packageCode: 'PKG_TEST', skuId: 70, catalogCategory: 'CONSULTATION', fieldCode: 'FIELD_A',
     consultantId: 5, catalogVisible: false, ...fee
@@ -110,10 +122,14 @@ const mockProduct = (extra, fee = {}) => listAdminShopProductSources.mockResolve
 });
 
 const usageSelect = () => screen.findByRole('combobox', { name: MONTHLY_SUBSCRIPTION_UI.USAGE_TYPE_LABEL });
+const refundBasisSelect = () => screen.findByLabelText(MONTHLY_SUBSCRIPTION_UI.REFUND_BASIS_LABEL);
 const homeSwitch = () => screen.getByRole('switch', { name: COPY.TOGGLE_HOME });
 const mallSwitch = () => screen.getByRole('switch', { name: COPY.TOGGLE_MALL });
 const priceInput = () => screen.getByRole('textbox', { name: new RegExp(`^${COPY.PRICE}`) });
 const save = () => fireEvent.click(screen.getByTestId(IDS.PRODUCT_EDITOR_SAVE));
+const selectRefundBasis = async() => {
+  fireEvent.change(await refundBasisSelect(), { target: { value: 'PACKAGE_SINGLE' } });
+};
 const updatedExtra = async() => {
   await waitFor(() => expect(updateAdminShopPackageFeeContent).toHaveBeenCalled());
   return JSON.parse(updateAdminShopProductCode.mock.calls[0][1].extraData);
@@ -121,7 +137,11 @@ const updatedExtra = async() => {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  listAdminShopProductSources.mockResolvedValue({ codes: [], packages: [], legacySkus: [] });
+  listAdminShopProductSources.mockResolvedValue({
+    codes: [singleSessionCandidate],
+    packages: [],
+    legacySkus: []
+  });
   createAdminShopProductCode.mockResolvedValue({ codeValue: 'PKG_NEW' });
   updateAdminShopProductCode.mockResolvedValue({});
   updateAdminShopPackageFeeContent.mockResolvedValue({ skuId: 70 });
@@ -161,25 +181,47 @@ describe('상품 편집 — 이용 방식', () => {
     expect(screen.getByTestId(IDS.PRODUCT_EDITOR_SESSIONS_HINT))
       .toHaveTextContent(MONTHLY_SUBSCRIPTION_UI.PRODUCT_HINT);
     expect(homeSwitch()).toBeChecked();
+    await selectRefundBasis();
     save();
 
     expect(await updatedExtra()).toMatchObject({
-      usageType: MONTHLY, sessions: 0, price: 700000, originalPrice: 700000, discountRate: 0
+      usageType: MONTHLY,
+      sessions: 0,
+      price: 700000,
+      originalPrice: 700000,
+      discountRate: 0,
+      refundSingleSessionCode: 'PACKAGE_SINGLE'
     });
   });
 
   test('저장된 월 정액은 회기 0 이어도 다시 저장되고 이용 방식이 남는다', async() => {
-    mockProduct({ sessions: 0, price: 300000, publicVisible: false, usageType: MONTHLY });
+    mockProduct({
+      sessions: 0,
+      price: 300000,
+      publicVisible: false,
+      usageType: MONTHLY,
+      refundSingleSessionCode: 'PACKAGE_SINGLE'
+    });
     render(<AdminShopProductEditorPage />);
 
     expect(await usageSelect()).toHaveValue(MONTHLY);
     save();
 
-    expect(await updatedExtra()).toMatchObject({ usageType: MONTHLY, sessions: 0, publicVisible: false });
+    expect(await updatedExtra()).toMatchObject({
+      usageType: MONTHLY,
+      sessions: 0,
+      publicVisible: false,
+      refundSingleSessionCode: 'PACKAGE_SINGLE'
+    });
   });
 
   test('월 정액을 회기권으로 바꾸면 회기 수를 넣어야 저장되고 회기권을 명시한다', async() => {
-    mockProduct({ sessions: 0, price: 300000, usageType: MONTHLY });
+    mockProduct({
+      sessions: 0,
+      price: 300000,
+      usageType: MONTHLY,
+      refundSingleSessionCode: 'PACKAGE_SINGLE'
+    });
     render(<AdminShopProductEditorPage />);
     fireEvent.change(await usageSelect(), { target: { value: PASS } });
 
@@ -203,6 +245,7 @@ describe('상품 편집 — 이용 방식', () => {
     expect(mallSwitch()).not.toBeChecked();
     expect(mallSwitch()).toBeDisabled();
     expect(screen.getByText(editorKo.monthlyMallHint)).toBeInTheDocument();
+    await selectRefundBasis();
     save();
 
     await updatedExtra();
@@ -227,9 +270,15 @@ describe('상품 편집 — 이용 방식', () => {
 
     fireEvent.change(select, { target: { value: MONTHLY } });
     fireEvent.change(priceInput(), { target: { value: '320000' } });
+    await selectRefundBasis();
     save();
 
-    expect(await updatedExtra()).toMatchObject({ usageType: MONTHLY, sessions: 0, price: 320000 });
+    expect(await updatedExtra()).toMatchObject({
+      usageType: MONTHLY,
+      sessions: 0,
+      price: 320000,
+      refundSingleSessionCode: 'PACKAGE_SINGLE'
+    });
     expect(savePackageComposition).not.toHaveBeenCalled();
   });
 });
@@ -248,11 +297,17 @@ describe('상품 등록 — 월 정액', () => {
     fireEvent.click(await screen.findByRole('button', { name: '분야' }));
     await screen.findByRole('option', { name: '상담사' });
     fireEvent.change(screen.getByLabelText(COPY.CONSULTANT), { target: { value: '5' } });
+    await selectRefundBasis();
     save();
 
     await waitFor(() => expect(updateAdminShopPackageFeeContent).toHaveBeenCalled());
     expect(JSON.parse(createAdminShopProductCode.mock.calls[0][0].extraData)).toMatchObject({
-      usageType: MONTHLY, sessions: 0, price: 320000, originalPrice: 320000, publicVisible: false
+      usageType: MONTHLY,
+      sessions: 0,
+      price: 320000,
+      originalPrice: 320000,
+      publicVisible: false,
+      refundSingleSessionCode: 'PACKAGE_SINGLE'
     });
     expect(updateAdminShopPackageFeeContent.mock.calls[0][1].catalogVisible).toBe(false);
   });

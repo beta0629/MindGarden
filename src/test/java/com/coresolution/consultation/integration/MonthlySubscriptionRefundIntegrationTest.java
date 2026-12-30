@@ -99,6 +99,16 @@ class MonthlySubscriptionRefundIntegrationTest {
     }
 
     @Test
+    @DisplayName("400,000원·1회 사용·1회 90,000원이면 310,000원을 환불한다")
+    void refunds310000AfterOneUsedSession() {
+        ConsultantClientMapping mapping = saveMonthly(4, 1, today.minusDays(25), today.plusDays(10));
+
+        adminService.partialRefundMapping(mapping.getId(), 3, "개인 사정");
+
+        assertThat(expenseAmounts()).containsExactly(310_000L);
+    }
+
+    @Test
     @DisplayName("400,000원·2회 사용·1회 90,000원이면 결제 20일 뒤에도 220,000원을 환불하고 재요청은 거절한다")
     void refundsPaidMinusUsedAtSinglePrice() {
         ConsultantClientMapping mapping = saveMonthly(4, 2, today.minusDays(25), today);

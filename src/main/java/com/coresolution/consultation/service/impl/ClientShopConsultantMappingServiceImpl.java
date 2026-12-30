@@ -66,13 +66,12 @@ public class ClientShopConsultantMappingServiceImpl implements ClientShopConsult
     public List<ConsultantClientMapping> listActiveMappings(String tenantId, Long clientUserId) {
         // ACTIVE / PENDING_PAYMENT / PAYMENT_CONFIRMED / SESSIONS_EXHAUSTED (isShopCheckoutEligible).
         // paymentStatus는 필터하지 않음. TERMINATED / CANCELLED / INACTIVE 등 제외. tenantId fail-closed.
-        // 월 정액 매핑에는 온라인 구매 회기를 더할 수 없으므로 결제 전에 후보에서 뺀다.
+        // 월 정액도 상담사 연결·몰 노출 판정에는 포함한다. 회기 합산은 이행 단계에서 막는다.
         return consultantClientMappingRepository
                 .findByClientIdAndStatusNot(
                         tenantId, clientUserId, ConsultantClientMapping.MappingStatus.INACTIVE)
                 .stream()
                 .filter(m -> MappingAssignmentStatus.isShopCheckoutEligible(m.getStatus()))
-                .filter(m -> !m.isMonthlySubscription())
                 .collect(Collectors.toCollection(ArrayList::new));
     }
 

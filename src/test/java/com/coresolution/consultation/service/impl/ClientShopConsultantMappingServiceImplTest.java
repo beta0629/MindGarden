@@ -80,8 +80,8 @@ class ClientShopConsultantMappingServiceImplTest {
     }
 
     @Test
-    @DisplayName("listActiveMappings — 월 정액 매핑은 온라인 구매 후보에서 뺀다")
-    void listActiveMappings_excludesMonthlySubscription() {
+    @DisplayName("listActiveMappings — 월 정액도 상담사 연결 판정에 포함한다")
+    void listActiveMappings_includesMonthlySubscription() {
         User consultant = consultantUser(7L, "enc-name");
         ConsultantClientMapping pass = mapping(
                 101L, consultant, ConsultantClientMapping.MappingStatus.ACTIVE, "10회기 패키지");
@@ -92,7 +92,7 @@ class ClientShopConsultantMappingServiceImplTest {
                 eq(TENANT), eq(CLIENT_ID), eq(ConsultantClientMapping.MappingStatus.INACTIVE)))
                 .thenReturn(List.of(monthly, pass));
 
-        assertThat(service.listActiveMappingIds(TENANT, CLIENT_ID)).containsExactly(101L);
+        assertThat(service.listActiveMappingIds(TENANT, CLIENT_ID)).containsExactlyInAnyOrder(101L, 102L);
     }
 
     @Test

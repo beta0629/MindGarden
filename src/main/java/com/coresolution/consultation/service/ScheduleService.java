@@ -85,8 +85,15 @@ public interface ScheduleService {
      *
      * @param tentativeBeforeDeposit true면 입금 전 가예약(ACTIVE 또는 DEPOSIT_PENDING 매핑, 회기 차감 생략)
      */
+    default Schedule createConsultantSchedule(Long consultantId, Long clientId, LocalDate date,
+            LocalTime startTime, LocalTime endTime, String title, String description, boolean tentativeBeforeDeposit) {
+        return createConsultantSchedule(consultantId, clientId, date, startTime, endTime, title, description,
+                tentativeBeforeDeposit, null);
+    }
+
     Schedule createConsultantSchedule(Long consultantId, Long clientId, LocalDate date,
-            LocalTime startTime, LocalTime endTime, String title, String description, boolean tentativeBeforeDeposit);
+            LocalTime startTime, LocalTime endTime, String title, String description, boolean tentativeBeforeDeposit,
+            Long bookingMappingId);
 
     /**
      * 상담사 스케줄 등록 (상담 유형 포함). {@code tentativeBeforeDeposit} false와 동일.
@@ -101,9 +108,16 @@ public interface ScheduleService {
     /**
      * 상담사 스케줄 등록 (상담 유형·가예약 플래그 포함)
      */
+    default Schedule createConsultantSchedule(Long consultantId, Long clientId, LocalDate date,
+            LocalTime startTime, LocalTime endTime, String title, String description, String consultationType,
+            String branchCode, boolean tentativeBeforeDeposit) {
+        return createConsultantSchedule(consultantId, clientId, date, startTime, endTime, title, description,
+                consultationType, branchCode, tentativeBeforeDeposit, null);
+    }
+
     Schedule createConsultantSchedule(Long consultantId, Long clientId, LocalDate date,
             LocalTime startTime, LocalTime endTime, String title, String description, String consultationType,
-            String branchCode, boolean tentativeBeforeDeposit);
+            String branchCode, boolean tentativeBeforeDeposit, Long bookingMappingId);
     
     /**
      * 상담사 스케줄 등록 (상담 유형 기반, 자동 종료 시간 계산)

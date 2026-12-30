@@ -735,7 +735,8 @@ public class ScheduleController extends BaseApiController {
             request.getDescription(),
             request.getConsultationType(),
             null, // 표준화 2025-12-06: branchCode는 더 이상 사용하지 않음
-            tentativeBeforeDeposit
+            tentativeBeforeDeposit,
+            request.getMappingId()
         );
         
         Map<String, Object> data = Map.of("scheduleId", schedule.getId());

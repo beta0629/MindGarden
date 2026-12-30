@@ -724,7 +724,8 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
 
     @Override
     public Schedule createConsultantSchedule(Long consultantId, Long clientId, LocalDate date,
-            LocalTime startTime, LocalTime endTime, String title, String description, boolean tentativeBeforeDeposit) {
+            LocalTime startTime, LocalTime endTime, String title, String description, boolean tentativeBeforeDeposit,
+            Long bookingMappingId) {
         requireCreateStartNotInPast(date, startTime);
         if (tentativeBeforeDeposit && hasInstitutionLinkMappingForPair(consultantId, clientId)) {
             throw new IllegalStateException(ScheduleServiceUserFacingMessages.MSG_INSTITUTION_LINK_NOT_PROVISIONAL);
@@ -743,7 +744,8 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         if (effectiveTentative) {
             assertTentativeMappingPresent(consultantId, clientId, date);
         } else {
-            allocatedMappingId = resolveAllocatedBookingMappingId(consultantId, clientId, date);
+            allocatedMappingId = resolveBookingMappingIdForCreate(
+                    bookingMappingId, consultantId, clientId, date);
             if (allocatedMappingId == null) {
                 assertBookableMappingWithRemainingSessions(consultantId, clientId, date);
             }
@@ -844,7 +846,7 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
     @Override
     public Schedule createConsultantSchedule(Long consultantId, Long clientId, LocalDate date,
             LocalTime startTime, LocalTime endTime, String title, String description, String consultationType,
-            String branchCode, boolean tentativeBeforeDeposit) {
+            String branchCode, boolean tentativeBeforeDeposit, Long bookingMappingId) {
         // 표준화 2025-12-06: branchCode 무시
         if (branchCode != null) {
             log.warn("⚠️ Deprecated 파라미터: branchCode는 더 이상 사용하지 않음. branchCode={}", branchCode);
@@ -868,7 +870,8 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         if (effectiveTentative) {
             assertTentativeMappingPresent(consultantId, clientId, date);
         } else {
-            allocatedMappingId = resolveAllocatedBookingMappingId(consultantId, clientId, date);
+            allocatedMappingId = resolveBookingMappingIdForCreate(
+                    bookingMappingId, consultantId, clientId, date);
             if (allocatedMappingId == null) {
                 assertBookableMappingWithRemainingSessions(consultantId, clientId, date);
             }
@@ -2660,6 +2663,65 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         String tenantId = TenantContextHolder.getRequiredTenantId();
         return packageSessionAllocationService.resolveBookingMappingId(tenantId, consultantId, clientId, date)
                 .orElse(null);
+    }
+
+    /**
+     * 예약 생성 시 회기를 차감할 매핑 ID. 패키지 배분·명시 mappingId·모호성 가드를 통합한다.
+     */
+    private Long resolveBookingMappingIdForCreate(
+            Long explicitMappingId, Long consultantId, Long clientId, LocalDate date) {
+        Long allocated = resolveAllocatedBookingMappingId(consultantId, clientId, date);
+        if (allocated != null) {
+            if (explicitMappingId != null && !explicitMappingId.equals(allocated)) {
+                requireValidatedBookingMapping(explicitMappingId, consultantId, clientId, date);
+                return explicitMappingId;
+            }
+            return allocated;
+        }
+        if (explicitMappingId != null) {
+            requireValidatedBookingMapping(explicitMappingId, consultantId, clientId, date);
+            return explicitMappingId;
+        }
+        assertNoAmbiguousMonthlyAndSessionPassChoice(consultantId, clientId, date);
+        return null;
+    }
+
+    private void requireValidatedBookingMapping(
+            Long mappingId, Long consultantId, Long clientId, LocalDate date) {
+        String tenantId = TenantContextHolder.getRequiredTenantId();
+        ConsultantClientMapping mapping = mappingRepository.findByTenantIdAndId(tenantId, mappingId)
+                .orElseThrow(() -> new IllegalStateException(
+                        ScheduleServiceUserFacingMessages.MSG_NO_VALID_MAPPING));
+        if (mapping.getConsultant() == null || !consultantId.equals(mapping.getConsultant().getId())
+                || mapping.getClient() == null || !clientId.equals(mapping.getClient().getId())) {
+            throw new IllegalStateException(ScheduleServiceUserFacingMessages.MSG_NO_VALID_MAPPING);
+        }
+        MappingStatus status = mapping.getStatus();
+        if (status != MappingStatus.ACTIVE && status != MappingStatus.SESSIONS_EXHAUSTED) {
+            throw new IllegalStateException(ScheduleServiceUserFacingMessages.MSG_NO_VALID_MAPPING);
+        }
+        if (!mappingHasRemainingSessions(mapping)) {
+            throw new IllegalStateException(ScheduleServiceUserFacingMessages.MSG_NO_REMAINING_SESSIONS);
+        }
+        if (mapping.isMonthlySubscription() && !MonthlySubscriptionMappingResolver.isUsableOn(mapping, date)) {
+            throw new IllegalStateException(MonthlySubscriptionMessages.MSG_DATE_OUT_OF_PERIOD);
+        }
+    }
+
+    private void assertNoAmbiguousMonthlyAndSessionPassChoice(
+            Long consultantId, Long clientId, LocalDate date) {
+        String tenantId = TenantContextHolder.getRequiredTenantId();
+        List<ConsultantClientMapping> candidates = mappingRepository
+                .findActiveOrExhaustedListByTenantIdAndConsultantIdAndClientId(
+                        tenantId, consultantId, clientId);
+        List<ConsultantClientMapping> usable = MonthlySubscriptionMappingResolver.usableOn(candidates, date);
+        boolean hasMonthly = usable.stream()
+                .anyMatch(m -> m.isMonthlySubscription() && mappingHasRemainingSessions(m));
+        boolean hasSessionPass = usable.stream()
+                .anyMatch(m -> !m.isMonthlySubscription() && mappingHasRemainingSessions(m));
+        if (hasMonthly && hasSessionPass) {
+            throw new IllegalStateException(MonthlySubscriptionMessages.MSG_MAPPING_BOOKING_CHOICE_REQUIRED);
+        }
     }
 
     /**

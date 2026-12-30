@@ -3,6 +3,7 @@ package com.coresolution.consultation.service.shop.impl;
 import com.coresolution.consultation.constant.MonthlySubscriptionMessages;
 import com.coresolution.consultation.constant.ShopCheckoutConstants;
 import com.coresolution.consultation.constant.ShopSessionCountConstants;
+import com.coresolution.consultation.dto.ConsultantClientMappingCreateRequest;
 import com.coresolution.consultation.dto.shop.ShopConsultationFulfillmentContext;
 import com.coresolution.consultation.entity.ConsultantClientMapping;
 import com.coresolution.consultation.entity.ConsultantClientMapping.MappingStatus;
@@ -111,15 +112,18 @@ public class ErpShopConsultationFulfillmentHook implements ShopConsultationFulfi
      */
     private void fulfillConsultationMapping(
             String tenantId, Long mappingId, ShopConsultationFulfillmentContext context) {
+        final Long initialMappingId = mappingId;
         ConsultantClientMapping mapping = consultantClientMappingRepository
                 .findByTenantIdAndId(tenantId, mappingId)
                 .orElseThrow(() -> new IllegalArgumentException(
-                        "매핑을 찾을 수 없습니다: mappingId=" + mappingId));
+                        "매핑을 찾을 수 없습니다: mappingId=" + initialMappingId));
         MappingStatus status = mapping.getStatus();
 
-        // 월 정액 매핑은 '이미 부여됨' 판정에도 넣지 않는다. 참조가 없는 매핑이면 회기 없이 완료로 처리될 수 있다.
+        // 월 정액 매핑 ID는 상담사 연결용으로만 쓰였을 수 있다. 회기권은 새 배정으로 이행한다.
         if (mapping.isMonthlySubscription()) {
-            throw new IllegalStateException(MonthlySubscriptionMessages.MSG_MERGE_NOT_ALLOWED);
+            mapping = spawnSessionPassMappingFromMonthlyLink(tenantId, mapping, context);
+            mappingId = mapping.getId();
+            status = mapping.getStatus();
         }
         if (isPathBSessionsAlreadyGranted(mapping, context)) {
             resumeAfterPathBSessionsGranted(tenantId, mappingId, mapping, status);
@@ -771,5 +775,54 @@ public class ErpShopConsultationFulfillmentHook implements ShopConsultationFulfi
         int remaining = mapping.getRemainingSessions() != null ? mapping.getRemainingSessions() : 0;
         boolean depositConfirmed = Boolean.TRUE.equals(mapping.getDepositConfirmed());
         return remaining <= 0 && !depositConfirmed;
+    }
+
+    /**
+     * 월 정액 연결만 있는 온라인 구매용 회기권 배정을 만든다.
+     *
+     * @param tenantId 테넌트 ID
+     * @param monthlyLink 상담사 연결용 월 정액 매핑
+     * @param context 이행 컨텍스트
+     * @return 신규 PENDING_PAYMENT 매핑
+     */
+    private ConsultantClientMapping spawnSessionPassMappingFromMonthlyLink(
+            String tenantId,
+            ConsultantClientMapping monthlyLink,
+            ShopConsultationFulfillmentContext context) {
+        int sessions = context.getSessionsToGrant();
+        if (sessions < ShopSessionCountConstants.MIN_CONSULTATION_SESSION_COUNT) {
+            throw new IllegalStateException(MonthlySubscriptionMessages.MSG_MERGE_NOT_ALLOWED);
+        }
+        if (monthlyLink.getConsultant() == null || monthlyLink.getClient() == null) {
+            throw new IllegalStateException(ShopCheckoutConstants.MSG_SESSION_GRANT_MAPPING_NOT_ACTIVE);
+        }
+        String packageName = StringUtils.hasText(context.getTitleSnapshot())
+                ? context.getTitleSnapshot().trim()
+                : monthlyLink.getPackageName();
+        long packagePrice = Math.max(0L, context.getLineTotalMinor());
+        ConsultantClientMappingCreateRequest request = ConsultantClientMappingCreateRequest.builder()
+                .consultantId(monthlyLink.getConsultant().getId())
+                .clientId(monthlyLink.getClient().getId())
+                .status(MappingStatus.PENDING_PAYMENT.name())
+                .paymentStatus(PaymentStatus.PENDING.name())
+                .totalSessions(sessions)
+                .remainingSessions(0)
+                .packageName(packageName)
+                .packageCode(context.getSourcePackageCode())
+                .packagePrice(packagePrice)
+                .paymentAmount(packagePrice)
+                .notes("월 정액 상담사 연결 후 온라인 회기권 구매 — monthlyMappingId="
+                        + monthlyLink.getId()
+                        + ", orderPublicId="
+                        + context.getOrderPublicId())
+                .build();
+        ConsultantClientMapping created = adminService.createMapping(request);
+        log.info(
+                "Spawned session-pass mapping from monthly link: tenantId={}, monthlyMappingId={}, newMappingId={}",
+                tenantId,
+                monthlyLink.getId(),
+                created.getId());
+        return consultantClientMappingRepository.findByTenantIdAndId(tenantId, created.getId())
+                .orElse(created);
     }
 }

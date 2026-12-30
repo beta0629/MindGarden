@@ -49,5 +49,10 @@ public class ScheduleCreateRequest {
      * 매핑 ACTIVE 또는 DEPOSIT_PENDING 검증·회기 미차감 경로. null/false면 기존 일반 예약과 동일.
      */
     private Boolean tentativeBeforeDeposit;
+
+    /**
+     * 회기를 차감할 배정 ID. 월 정액과 회기권이 함께 있을 때 관리자가 고른 매핑.
+     */
+    private Long mappingId;
 }
 

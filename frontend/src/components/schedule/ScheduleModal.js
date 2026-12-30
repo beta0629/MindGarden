@@ -258,6 +258,9 @@ const ScheduleModalNew = ({
             if (canRegisterSchedulerByRoleString(userRole)) {
                 scheduleData.tentativeBeforeDeposit = Boolean(tentativeBeforeDeposit);
             }
+            if (preFilledMapping?.mappingId != null) {
+                scheduleData.mappingId = preFilledMapping.mappingId;
+            }
 
             const response = await StandardizedApi.post(API_SCHEDULES_CONSULTANT, scheduleData);
 

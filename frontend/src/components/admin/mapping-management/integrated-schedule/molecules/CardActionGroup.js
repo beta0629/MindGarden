@@ -24,6 +24,7 @@ import {
 } from '../utils/mappingScheduleDesync';
 import { toDisplayString } from '../../../../../utils/safeDisplay';
 import { isActiveAssignableMapping } from '../../constants/integratedScheduleSidebarFilterConstants';
+import { isMonthlySubscription } from '../../../../../utils/monthlySubscription';
 
 const CardActionGroup = ({
   mapping,
@@ -61,13 +62,16 @@ const CardActionGroup = ({
   const desyncCtaLabel = toDisplayString(desync.ctaLabel, '');
   const remainingSessions = Number(mapping?.remainingSessions);
   const assignable = isActiveAssignableMapping(mapping);
+  const monthlySubscription = isMonthlySubscription(mapping);
   const canOfferSuccession =
     assignable
+    && !monthlySubscription
     && !hasPendingExtension
     && onSessionSuccession
     && (Number.isFinite(remainingSessions) ? remainingSessions > 0 : true);
   const canOfferAllocation =
     assignable
+    && !monthlySubscription
     && onSessionAllocation
     && Number.isFinite(remainingSessions)
     && remainingSessions > 0;
@@ -87,7 +91,7 @@ const CardActionGroup = ({
           일정 등록
         </ActionBarButton>
       )}
-      {assignable && !hasPendingExtension && onSessionExtension && (
+      {assignable && !monthlySubscription && !hasPendingExtension && onSessionExtension && (
         <ActionBarButton
           type="button"
           variant="ghost"

@@ -301,6 +301,22 @@ public final class FinancialTransactionConstants {
         return subcategory != null && REFUND_SUBCATEGORIES.contains(subcategory);
     }
 
+    /** 환불 서브카테고리 중 부분 환불. */
+    private static final java.util.Set<String> PARTIAL_REFUND_SUBCATEGORIES = java.util.Set.of(
+            "CONSULTATION_PARTIAL_REFUND",
+            "PARTIAL_SESSION_REFUND"
+    );
+
+    /**
+     * 부분 환불 거래 서브카테고리 여부.
+     *
+     * @param subcategory 거래 서브카테고리 (null 허용)
+     * @return 부분 환불 서브카테고리이면 true
+     */
+    public static boolean isPartialRefundSubcategory(String subcategory) {
+        return subcategory != null && PARTIAL_REFUND_SUBCATEGORIES.contains(subcategory);
+    }
+
     /**
      * 환불 서브카테고리 SSOT 집합 — JPQL IN 절 등 외부 파라미터로 사용.
      *

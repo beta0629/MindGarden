@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import com.coresolution.consultation.constant.ClientRegistrationConstants;
+import com.coresolution.consultation.constant.MonthlySubscriptionMessages;
 import com.coresolution.consultation.constant.PaymentConstants;
 import com.coresolution.consultation.constant.ShopCatalogCategory;
 import com.coresolution.consultation.constant.ShopCatalogSkuConstants;
@@ -35,6 +36,8 @@ import com.coresolution.consultation.dto.shop.ShopOrderSummaryResponse;
 import com.coresolution.consultation.dto.shop.ShopPreparePaymentRequest;
 import com.coresolution.consultation.dto.shop.ShopPreparePaymentResponse;
 import com.coresolution.consultation.entity.ConsultantClientMapping;
+import com.coresolution.consultation.entity.ConsultantClientMapping.MappingStatus;
+import com.coresolution.consultation.entity.ConsultantClientMapping.PaymentStatus;
 import com.coresolution.consultation.entity.Payment;
 import com.coresolution.consultation.entity.ShopCart;
 import com.coresolution.consultation.entity.ShopCartLine;
@@ -44,6 +47,8 @@ import com.coresolution.consultation.entity.ShopClientOrder;
 import com.coresolution.consultation.entity.ShopClientOrderLine;
 import com.coresolution.consultation.entity.ShopOrderFulfillmentEvent;
 import com.coresolution.consultation.entity.User;
+import com.coresolution.consultation.repository.ConsultantClientMappingRepository;
+import com.coresolution.consultation.service.AdminService;
 import com.coresolution.consultation.util.ShopCatalogSkuEventPricing;
 import com.coresolution.consultation.util.ShopClientOfferSkuPolicy;
 import com.coresolution.consultation.util.ShopConsultantMappingBindUtil;
@@ -109,6 +114,8 @@ public class ClientShopCheckoutServiceImpl implements ClientShopCheckoutService 
     private final ShopCatalogSkuRepository shopCatalogSkuRepository;
     private final ShopClientOrderRepository shopClientOrderRepository;
     private final ShopClientOrderLineRepository shopClientOrderLineRepository;
+    private final ConsultantClientMappingRepository consultantClientMappingRepository;
+    private final AdminService adminService;
     private final ClientPointWalletService clientPointWalletService;
     private final PointTenantPolicyService pointTenantPolicyService;
     private final PaymentService paymentService;
@@ -225,6 +232,7 @@ public class ClientShopCheckoutServiceImpl implements ClientShopCheckoutService 
                 : List.of();
         for (CheckoutLine cl : cartLines) {
             if (isConsultationSku(cl.sku())) {
+                requireNotMonthlySubscription(tenantId, cl.sku());
                 requireConsultationVisibleForClient(tenantId, cl.sku(), activeMappings);
             }
         }
@@ -281,6 +289,16 @@ public class ClientShopCheckoutServiceImpl implements ClientShopCheckoutService 
             ShopCatalogOffer offer = priced.offer();
             long lineTotal = priced.unitPriceMinor() * cl.quantity();
             Long lineMappingId = lineMappingIds.get(i);
+            Long lineConsultantUserId = null;
+            if (isConsultationSku(sku) && lineMappingId != null) {
+                // 결제 전 매핑을 만들지 않는다. 월 정액은 라인에 붙이지 않고 상담사만 보관한다.
+                ConsultationLineBinding binding = resolveConsultationLineBinding(
+                        tenantId, lineMappingId, activeMappings, sku);
+                lineMappingId = binding.mappingId();
+                lineConsultantUserId = binding.consultantUserId();
+            } else if (isBoundConsultationSku(sku)) {
+                lineConsultantUserId = sku.getConsultantId();
+            }
             ShopClientOrderLine ol = ShopClientOrderLine.builder()
                     .clientOrder(order)
                     .lineNo(lineNo++)
@@ -293,6 +311,7 @@ public class ClientShopCheckoutServiceImpl implements ClientShopCheckoutService 
                     .quantity(cl.quantity())
                     .lineTotalMinor(lineTotal)
                     .consultantClientMappingId(lineMappingId)
+                    .consultantUserId(lineConsultantUserId)
                     .build();
             ol.setTenantId(tenantId);
             shopClientOrderLineRepository.save(ol);
@@ -458,6 +477,7 @@ public class ClientShopCheckoutServiceImpl implements ClientShopCheckoutService 
     /**
      * 상품에 묶인 상담사와 같은 활성 배정의 mapping id.
      * 다른 상담사 배정이 같이 있어도 그 상담사를 고르지 않는다.
+     * 요청 id 가 월 정액이고 같은 상담사에 회기권이 있으면 회기권을 고른다.
      *
      * @param eligible 내담자 활성 배정
      * @param consultantId 상품의 상담사 users.id
@@ -480,7 +500,8 @@ public class ClientShopCheckoutServiceImpl implements ClientShopCheckoutService 
         if (requestedMappingId != null) {
             for (ConsultantClientMapping mapping : forConsultant) {
                 if (requestedMappingId.equals(mapping.getId())) {
-                    return mapping.getId();
+                    return preferSessionPassWhenRequestedMonthly(
+                            mapping, forConsultant, offerTitle == null ? List.of() : List.of(offerTitle), true);
                 }
             }
         }
@@ -494,6 +515,86 @@ public class ClientShopCheckoutServiceImpl implements ClientShopCheckoutService 
             best = ShopConsultantMappingBindUtil.resolveBestMappingForConsultant(forConsultant, List.of());
         }
         return best != null ? best.getId() : null;
+    }
+
+    /**
+     * 요청 배정이 월 정액이고 같은 상담사에 회기권이 있으면 회기권을 고른다.
+     * 회기권이 없으면 월 정액 id 를 상담사 연결용으로 유지한다.
+     *
+     * @param requested 요청된 eligible 배정
+     * @param forConsultant 같은 상담사 배정
+     * @param titles 상품 제목
+     * @param retryWithoutTitles 제목 불일치 시 제목 없이 다시 고를지
+     * @return 라인에 붙일 배정 id
+     */
+    private static Long preferSessionPassWhenRequestedMonthly(
+            ConsultantClientMapping requested,
+            List<ConsultantClientMapping> forConsultant,
+            List<String> titles,
+            boolean retryWithoutTitles) {
+        if (requested == null) {
+            return null;
+        }
+        if (!requested.isMonthlySubscription()) {
+            return requested.getId();
+        }
+        boolean hasSessionPass = forConsultant.stream()
+                .anyMatch(mapping -> mapping != null && !mapping.isMonthlySubscription());
+        if (!hasSessionPass) {
+            return requested.getId();
+        }
+        List<String> cartTitles = titles == null ? List.of() : titles;
+        ConsultantClientMapping best = ShopConsultantMappingBindUtil.resolveBestMappingForConsultant(
+                forConsultant, cartTitles);
+        if (best == null && retryWithoutTitles) {
+            best = ShopConsultantMappingBindUtil.resolveBestMappingForConsultant(forConsultant, List.of());
+        }
+        return best != null ? best.getId() : null;
+    }
+
+    /**
+     * 상담 라인 바인딩 — 월 정액은 매핑 id 를 비우고 상담사만 남긴다. 회기권은 기존 id 를 유지한다.
+     * 결제 전에는 매핑 행을 만들지 않는다.
+     *
+     * @param tenantId 테넌트 ID
+     * @param mappingId 해석된 배정 id
+     * @param activeMappings 체크아웃 eligible 배정
+     * @param sku 상담 SKU
+     * @return 라인에 넣을 매핑 id(nullable)·상담사 id
+     */
+    private ConsultationLineBinding resolveConsultationLineBinding(
+            String tenantId,
+            Long mappingId,
+            List<ConsultantClientMapping> activeMappings,
+            ShopCatalogSku sku) {
+        ConsultantClientMapping link = null;
+        if (activeMappings != null) {
+            for (ConsultantClientMapping mapping : activeMappings) {
+                if (mapping != null && mappingId.equals(mapping.getId())) {
+                    link = mapping;
+                    break;
+                }
+            }
+        }
+        if (link == null) {
+            link = consultantClientMappingRepository.findByTenantIdAndId(tenantId, mappingId).orElse(null);
+        }
+        Long consultantUserId = null;
+        if (link != null && link.getConsultant() != null) {
+            consultantUserId = link.getConsultant().getId();
+        } else if (sku != null && sku.getConsultantId() != null) {
+            consultantUserId = sku.getConsultantId();
+        }
+        if (link != null && link.isMonthlySubscription()) {
+            if (consultantUserId == null) {
+                throw new IllegalArgumentException(ShopCheckoutConstants.MSG_CONSULTANT_MAPPING_REQUIRED_FOR_PURCHASE);
+            }
+            return new ConsultationLineBinding(null, consultantUserId);
+        }
+        return new ConsultationLineBinding(mappingId, consultantUserId);
+    }
+
+    private record ConsultationLineBinding(Long mappingId, Long consultantUserId) {
     }
 
     /**
@@ -532,6 +633,20 @@ public class ClientShopCheckoutServiceImpl implements ClientShopCheckoutService 
     }
 
     /**
+     * 월 정액 상품은 결제 후 이행 단계에서 거절되므로 주문·결제 전에 막는다.
+     *
+     * @param tenantId 테넌트 ID
+     * @param sku 상담 SKU
+     * @throws IllegalArgumentException 월 정액 패키지에 연결된 SKU 일 때
+     */
+    private void requireNotMonthlySubscription(String tenantId, ShopCatalogSku sku) {
+        if (sku != null && shopCatalogPackageOfferResolver.isMonthlySubscription(
+                tenantId, sku.getSourcePackageCode())) {
+            throw new IllegalArgumentException(MonthlySubscriptionMessages.MSG_ONLINE_PURCHASE_NOT_ALLOWED);
+        }
+    }
+
+    /**
      * 결제 준비 전 상담 라인 매핑 재확인.
      * 일반 몰과 지정 상품 모두 {@link #isConsultationSku} 로 본다.
      * 명시적 상담 카테고리와 비어 있는 카테고리가 여기에 들어간다.
@@ -540,7 +655,7 @@ public class ClientShopCheckoutServiceImpl implements ClientShopCheckoutService 
      * @param tenantId 테넌트 ID
      * @param clientUserId 내담자 ID
      * @param order 결제할 주문
-     * @throws IllegalArgumentException 상담 라인에 쓸 활성 매핑이 없을 때
+     * @throws IllegalArgumentException 상담 라인에 쓸 활성 매핑이 없거나 월 정액 상품일 때
      */
     private void requireConsultationMappingsForPayment(String tenantId, Long clientUserId, ShopClientOrder order) {
         List<ShopClientOrderLine> lines = shopClientOrderLineRepository
@@ -554,13 +669,30 @@ public class ClientShopCheckoutServiceImpl implements ClientShopCheckoutService 
         if (consultationLines.isEmpty()) {
             return;
         }
-        List<Long> activeIds = clientShopConsultantMappingService.listActiveMappings(tenantId, clientUserId)
-                .stream()
+        consultationLines.forEach(line -> requireNotMonthlySubscription(tenantId, line.getSku()));
+        List<ConsultantClientMapping> activeMappings =
+                clientShopConsultantMappingService.listActiveMappings(tenantId, clientUserId);
+        List<Long> activeIds = activeMappings.stream()
                 .map(ConsultantClientMapping::getId)
                 .toList();
         for (ShopClientOrderLine line : consultationLines) {
             Long mappingId = line.getConsultantClientMappingId();
-            if (mappingId == null || !activeIds.contains(mappingId)) {
+            if (mappingId != null) {
+                if (!activeIds.contains(mappingId)) {
+                    throw new IllegalArgumentException(
+                            ShopCheckoutConstants.MSG_CONSULTANT_MAPPING_REQUIRED_FOR_PURCHASE);
+                }
+                continue;
+            }
+            Long consultantUserId = line.getConsultantUserId();
+            if (consultantUserId == null) {
+                throw new IllegalArgumentException(ShopCheckoutConstants.MSG_CONSULTANT_MAPPING_REQUIRED_FOR_PURCHASE);
+            }
+            boolean connected = activeMappings.stream()
+                    .anyMatch(mapping -> mapping != null
+                            && mapping.getConsultant() != null
+                            && consultantUserId.equals(mapping.getConsultant().getId()));
+            if (!connected) {
                 throw new IllegalArgumentException(ShopCheckoutConstants.MSG_CONSULTANT_MAPPING_REQUIRED_FOR_PURCHASE);
             }
         }
@@ -569,7 +701,9 @@ public class ClientShopCheckoutServiceImpl implements ClientShopCheckoutService 
     /**
      * 체크아웃 시 CONSULTATION 라인에 붙일 매핑 ID.
      *
-     * <p>요청 오버라이드 우선. 없으면 distinct 상담사 1명이면 장바구니 상품명으로 최적 매핑 자동.
+     * <p>요청 오버라이드 우선. 요청 id 가 월 정액이고 같은 상담사에 회기권이 있으면 회기권을 고른다.
+     * 회기권이 없으면 월 정액 id 를 상담사 연결용으로 유지한다.
+     * 없으면 distinct 상담사 1명이면 장바구니 상품명으로 최적 매핑 자동.
      * distinct 상담사 2명 이상이면 선택 필수.
      * 상품에 상담사 id 가 있으면 {@link #resolveBoundConsultantMappingId} 가 그 배정만 쓴다.</p>
      */
@@ -584,18 +718,25 @@ public class ClientShopCheckoutServiceImpl implements ClientShopCheckoutService 
             if (!activeIds.contains(requested)) {
                 throw new IllegalArgumentException(ShopCheckoutConstants.MSG_CONSULTANT_MAPPING_INVALID);
             }
-            return requested;
+            ConsultantClientMapping requestedMapping = eligible.stream()
+                    .filter(mapping -> requested.equals(mapping.getId()))
+                    .findFirst()
+                    .orElse(null);
+            if (requestedMapping == null || !requestedMapping.isMonthlySubscription()) {
+                return requested;
+            }
+            String key = ShopConsultantMappingBindUtil.consultantDistinctKey(requestedMapping);
+            List<ConsultantClientMapping> forConsultant = eligible.stream()
+                    .filter(mapping -> ShopConsultantMappingBindUtil.consultantDistinctKey(mapping).equals(key))
+                    .toList();
+            List<String> cartTitles = resolveCartConsultationTitles(tenantId, cartLines);
+            return preferSessionPassWhenRequestedMonthly(
+                    requestedMapping, forConsultant, cartTitles, false);
         }
         if (activeIds.isEmpty()) {
             return null;
         }
-        List<String> cartConsultationTitles = cartLines.stream()
-                .map(CheckoutLine::sku)
-                .filter(ClientShopCheckoutServiceImpl::isConsultationSku)
-                .map(sku -> resolveOffer(tenantId, sku).title())
-                .filter(StringUtils::hasText)
-                .map(String::trim)
-                .toList();
+        List<String> cartTitles = resolveCartConsultationTitles(tenantId, cartLines);
         long distinctConsultants = ShopConsultantMappingBindUtil.countDistinctConsultantKeys(eligible);
         if (distinctConsultants == 1L) {
             String key = ShopConsultantMappingBindUtil.consultantDistinctKey(eligible.get(0));
@@ -603,7 +744,7 @@ public class ClientShopCheckoutServiceImpl implements ClientShopCheckoutService 
                     .filter(m -> ShopConsultantMappingBindUtil.consultantDistinctKey(m).equals(key))
                     .toList();
             ConsultantClientMapping best = ShopConsultantMappingBindUtil.resolveBestMappingForConsultant(
-                    forConsultant, cartConsultationTitles);
+                    forConsultant, cartTitles);
             // score==0(제목 불일치) → null — ACTIVE 임의 선택 금지(fail-closed)
             return best != null ? best.getId() : null;
         }
@@ -614,6 +755,23 @@ public class ClientShopCheckoutServiceImpl implements ClientShopCheckoutService 
             throw new IllegalArgumentException(ShopCheckoutConstants.MSG_CONSULTANT_MAPPING_SELECTION_REQUIRED);
         }
         return null;
+    }
+
+    /**
+     * 장바구니 상담 SKU 제목 목록.
+     *
+     * @param tenantId 테넌트 ID
+     * @param cartLines 체크아웃 라인
+     * @return trim 된 제목
+     */
+    private List<String> resolveCartConsultationTitles(String tenantId, List<CheckoutLine> cartLines) {
+        return cartLines.stream()
+                .map(CheckoutLine::sku)
+                .filter(ClientShopCheckoutServiceImpl::isConsultationSku)
+                .map(sku -> resolveOffer(tenantId, sku).title())
+                .filter(StringUtils::hasText)
+                .map(String::trim)
+                .toList();
     }
 
     private static void validateRedeemRequest(

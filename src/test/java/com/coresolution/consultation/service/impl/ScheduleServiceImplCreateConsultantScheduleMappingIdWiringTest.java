@@ -33,6 +33,7 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -373,17 +374,22 @@ class ScheduleServiceImplCreateConsultantScheduleMappingIdWiringTest {
         verify(scheduleRepository, never()).save(any(Schedule.class));
     }
 
-    // ===== [22] 자동 강제 분기 (tentative=false + SAME_DAY_CARD pending) → mapping_id 정상 =====
+    // ===== [22] tentative=false + 명시 SAME_DAY_CARD pending → 가예약 (다른 매핑 차감 없음) =====
     @Test
-    @DisplayName("[22] tentative=false + SAME_DAY_CARD pending → 백엔드 자동 강제 분기 + mapping_id wiring 정상")
-    void autoFallback_tentativeFalse_wiresMappingId() {
+    @DisplayName("[22] tentative=false + 명시 SAME_DAY_CARD pending → TENTATIVE_PENDING_PAYMENT + mapping_id, 회기 차감 없음")
+    void tentativeFalse_explicitSameDayPending_booksWithoutDeduction() {
         ConsultantClientMapping mapping = buildMapping(
                 701L, MappingStatus.PENDING_PAYMENT, PAYMENT_TIMING_SAME_DAY_CARD, 0,
                 LocalDateTime.of(2026, 5, 28, 13, 0));
+        when(mappingRepository.findByTenantIdAndId(TENANT_ID, 701L)).thenReturn(Optional.of(mapping));
         stubMappingsByStatus(Collections.emptyList(), List.of(mapping));
         stubScheduleSave();
 
-        Schedule saved = callCreateOverload2(false);
+        Schedule saved = scheduleService.createConsultantSchedule(
+                CONSULTANT_ID, CLIENT_ID,
+                LocalDate.of(2026, 7, 15),
+                LocalTime.of(10, 0), LocalTime.of(11, 0),
+                "제목", "설명", "VIDEO", null, false, 701L);
 
         ArgumentCaptor<Schedule> captor = ArgumentCaptor.forClass(Schedule.class);
         verify(scheduleRepository).save(captor.capture());

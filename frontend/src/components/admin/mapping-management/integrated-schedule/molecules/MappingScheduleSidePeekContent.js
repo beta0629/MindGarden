@@ -17,6 +17,12 @@ import { useTranslation } from 'react-i18next';
 import { toDisplayString, toErrorMessage } from '../../../../../utils/safeDisplay';
 import { getMappingStatusKoreanNameSync } from '../../../../../utils/codeHelper';
 import { parseCombinedPackageName } from '../../../../../utils/packagePricing';
+import {
+  formatUsagePeriod,
+  isMappingRefundCompleted,
+  isMonthlySubscription
+} from '../../../../../utils/monthlySubscription';
+import { MONTHLY_SUBSCRIPTION_UI } from '../../../../../constants/monthlySubscription';
 import ActionButton from '../../../../common/ActionButton';
 import CustomSelect from '../../../../common/CustomSelect';
 import SafeText from '../../../../common/SafeText';
@@ -56,6 +62,7 @@ import notificationManager from '../../../../../utils/notification';
 import { mapSessionSuccessionConsultantOptions } from '../../../../../utils/sessionSuccessionOptions';
 import VehiclePlateQuickRegisterModal from './VehiclePlateQuickRegisterModal';
 import PackageSessionAllocationFact from './PackageSessionAllocationFact';
+import SidePeekRefundedAmountFact from './SidePeekRefundedAmountFact';
 import MappingStatusCloseModal from './MappingStatusCloseModal';
 import SidePeekBillingScheduleAccordion from './SidePeekBillingScheduleAccordion';
 import SidePeekMonthlyBillingSummary from './SidePeekMonthlyBillingSummary';
@@ -448,10 +455,12 @@ const MappingScheduleSidePeekContent = ({
             </div>
           </dd>
         </div>
-        <PackageSessionAllocationFact
-          mappingId={mapping.id}
-          refreshKey={`${mapping.remainingSessions ?? ''}:${allocationRefreshKey}`}
-        />
+        {mapping.expiredSessions == null ? (
+          <PackageSessionAllocationFact
+            mappingId={mapping.id}
+            refreshKey={`${mapping.remainingSessions ?? ''}:${allocationRefreshKey}`}
+          />
+        ) : null}
         <div className="integrated-schedule-side-peek-stub__fact">
           <dt>{t('admin:integratedSchedule.sidePeek.statusLabel')}</dt>
           <dd data-testid="side-peek-status-fact">
@@ -478,6 +487,25 @@ const MappingScheduleSidePeekContent = ({
           <dt>{sessionsFactLabel}</dt>
           <dd data-testid="side-peek-sessions-fact"><SafeText>{remainingSessions}</SafeText></dd>
         </div>
+        {mapping.expiredSessions > 0 ? (
+          <div className="integrated-schedule-side-peek-stub__fact">
+            <dt>{MONTHLY_SUBSCRIPTION_UI.EXPIRED_LABEL}</dt>
+            <dd data-testid="side-peek-expired-sessions">
+              <SafeText>{`${mapping.expiredSessions}${MONTHLY_SUBSCRIPTION_UI.EXPIRED_SUFFIX}`}</SafeText>
+            </dd>
+          </div>
+        ) : null}
+        {isMonthlySubscription(mapping) ? (
+          <div className="integrated-schedule-side-peek-stub__fact">
+            <dt>{MONTHLY_SUBSCRIPTION_UI.PERIOD_LABEL}</dt>
+            <dd data-testid="side-peek-usage-period">
+              <SafeText>{formatUsagePeriod(mapping) || '—'}</SafeText>
+            </dd>
+          </div>
+        ) : null}
+        {editable && mapping.id != null && isMappingRefundCompleted(mapping) ? (
+          <SidePeekRefundedAmountFact key={mapping.id} mappingId={mapping.id} />
+        ) : null}
         <div className="integrated-schedule-side-peek-stub__fact">
           <dt>{t('admin:integratedSchedule.sidePeek.firstConsultationDateLabel')}</dt>
           <dd data-testid="side-peek-first-consultation-date">

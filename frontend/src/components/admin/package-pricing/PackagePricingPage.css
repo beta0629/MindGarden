@@ -205,6 +205,10 @@
   border-radius: 10px;
 }
 
+.mg-v2-package-pricing__form-control--select {
+  appearance: auto;
+}
+
 .mg-v2-package-pricing__form-control--textarea {
   resize: vertical;
 }

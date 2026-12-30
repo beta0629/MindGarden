@@ -10,6 +10,7 @@ import {
   PAYMENT_TIMING_SAME_DAY_CARD,
   shouldShowUnpaidSoftCheckoutCta
 } from '../constants/integratedScheduleSidebarFilterConstants';
+import { isMappingRefundCompleted } from '../../../../utils/monthlySubscription';
 
 /** 카드 Primary CTA 1개로 노출할 workflow 액션 id (CardActionGroup SSOT) */
 export const MAPPING_PRIMARY_ACTION_IDS = [
@@ -160,7 +161,7 @@ export function buildMappingEntityActionItems({
     });
   }
 
-  if (onRefund) {
+  if (onRefund && !isMappingRefundCompleted(mapping)) {
     items.push({
       id: 'refund',
       label: '환불',

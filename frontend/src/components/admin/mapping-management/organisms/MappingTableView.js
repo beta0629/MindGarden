@@ -24,6 +24,9 @@ import {
   resolveMappingPrimaryDateDisplay
 } from '../integrated-schedule/utils/mappingDateDisplay';
 import { MAPPING_STATUS_LABELS } from '../../../../constants/mapping';
+import { MONTHLY_SUBSCRIPTION_UI } from '../../../../constants/monthlySubscription';
+import { formatUsagePeriod, isMonthlySubscription } from '../../../../utils/monthlySubscription';
+import SafeText from '../../../common/SafeText';
 
 const formatDate = (dateString) => {
   if (!dateString) return 'N/A';
@@ -67,8 +70,10 @@ const resolveTableDatePresentation = (mapping) => {
 };
 
 const formatAmount = (amount) => {
-  if (!amount) return 'N/A';
-  return `${Number(amount).toLocaleString()}원`;
+  if (amount == null || amount === '') return 'N/A';
+  const value = Number(amount);
+  if (!Number.isFinite(value)) return 'N/A';
+  return `${value.toLocaleString()}원`;
 };
 
 const MappingTableView = ({
@@ -109,6 +114,7 @@ const MappingTableView = ({
             <th>패키지</th>
             <th>금액</th>
             <th>회기</th>
+            <th>{MONTHLY_SUBSCRIPTION_UI.PERIOD_LABEL}</th>
             <th>{MAPPING_DATE_LABEL.FIRST_CONSULTATION}</th>
             <th className="mg-v2-mapping-table__actions-head">관리</th>
           </tr>
@@ -143,6 +149,7 @@ const MappingTableView = ({
             if (rawVariant === 'secondary') statusBadgeVariant = 'neutral';
             else if (rawVariant === 'error') statusBadgeVariant = 'danger';
             const tableDate = resolveTableDatePresentation(mapping);
+            const usagePeriodLabel = isMonthlySubscription(mapping) ? formatUsagePeriod(mapping) : '';
 
             return (
               <tr
@@ -171,7 +178,7 @@ const MappingTableView = ({
                 <td>{mapping.consultantName || 'N/A'}</td>
                 <td>{mapping.clientName || 'N/A'}</td>
                 <td>{resolveMappingPackageDisplayName(mapping) ? renderCompactPackageName(resolveMappingPackageDisplayName(mapping)) : 'N/A'}</td>
-                <td>{formatAmount(mapping.packagePrice || mapping.paymentAmount)}</td>
+                <td>{formatAmount(mapping.packagePrice ?? mapping.paymentAmount)}</td>
                 <td>
                   <span>{mapping.usedSessions ?? 0}/{mapping.totalSessions ?? 0}회</span>
                   {mapping.totalSessions > 0 && (
@@ -197,6 +204,9 @@ const MappingTableView = ({
                       {t('common.labels.schedule')}
                     </MGButton>
                   )}
+                </td>
+                <td data-testid="mapping-table-usage-period">
+                  {usagePeriodLabel ? <SafeText>{usagePeriodLabel}</SafeText> : '—'}
                 </td>
                 <td data-testid="mapping-table-date" title={tableDate.title}>
                   <span className="mg-v2-mapping-table__date-label">

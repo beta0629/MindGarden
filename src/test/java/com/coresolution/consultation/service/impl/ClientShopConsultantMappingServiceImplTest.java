@@ -11,6 +11,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import com.coresolution.consultation.constant.ConsultationPackageUsageType;
 import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.constant.consultation.ConsultationServiceUserFacingMessages;
 import com.coresolution.consultation.dto.shop.ShopConsultantMappingOption;
@@ -75,7 +76,24 @@ class ClientShopConsultantMappingServiceImplTest {
         assertThat(options.get(0).getConsultantDisplayName()).isEqualTo("김상담");
         assertThat(options.get(0).getLabel()).isEqualTo("10회기 패키지");
         assertThat(options.get(0).isPreselected()).isTrue();
+        assertThat(options.get(0).getUsageType()).isEqualTo("SESSION_PASS");
         verify(encryptionUtil, never()).safeDecrypt(any());
+    }
+
+    @Test
+    @DisplayName("listActiveMappings — 월 정액도 상담사 연결 판정에 포함한다")
+    void listActiveMappings_includesMonthlySubscription() {
+        User consultant = consultantUser(7L, "enc-name");
+        ConsultantClientMapping pass = mapping(
+                101L, consultant, ConsultantClientMapping.MappingStatus.ACTIVE, "10회기 패키지");
+        ConsultantClientMapping monthly = mapping(
+                102L, consultant, ConsultantClientMapping.MappingStatus.ACTIVE, "월 정액");
+        monthly.setUsageType(ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION);
+        when(consultantClientMappingRepository.findByClientIdAndStatusNot(
+                eq(TENANT), eq(CLIENT_ID), eq(ConsultantClientMapping.MappingStatus.INACTIVE)))
+                .thenReturn(List.of(monthly, pass));
+
+        assertThat(service.listActiveMappingIds(TENANT, CLIENT_ID)).containsExactlyInAnyOrder(101L, 102L);
     }
 
     @Test

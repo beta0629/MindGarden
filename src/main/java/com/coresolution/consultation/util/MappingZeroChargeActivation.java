@@ -51,9 +51,8 @@ public final class MappingZeroChargeActivation {
         Integer total = mapping.getTotalSessions();
         Integer remaining = mapping.getRemainingSessions();
         int remainingVal = remaining == null ? 0 : remaining;
-        int used = mapping.getUsedSessions() != null ? mapping.getUsedSessions() : 0;
         if (total != null && total > 0 && remainingVal == 0) {
-            mapping.setRemainingSessions(Math.max(0, total - used));
+            mapping.setRemainingSessions(MappingSessionCountInvariant.unusedSessionsOf(mapping));
         }
     }
 

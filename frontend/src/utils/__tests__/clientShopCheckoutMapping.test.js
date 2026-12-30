@@ -71,4 +71,26 @@ describe('clientShopCheckoutMapping', () => {
     expect(shouldShowConsultantMappingPicker([])).toBe(false);
     expect(shouldShowConsultantMappingPicker([{ mappingId: 1, consultantDisplayName: 'A' }])).toBe(false);
   });
+
+  test('월 정액 id가 더 커도 회기권 SKU 체크아웃은 회기권을 고른다', () => {
+    const mappings = [
+      {
+        mappingId: 10,
+        consultantId: 5,
+        consultantDisplayName: '김상담',
+        label: '10회기',
+        usageType: 'SESSION_PASS'
+      },
+      {
+        mappingId: 99,
+        consultantId: 5,
+        consultantDisplayName: '김상담',
+        label: '월 정액',
+        usageType: 'MONTHLY_SUBSCRIPTION',
+        preselected: true
+      }
+    ];
+    expect(resolveInitialMappingId(mappings)).toBe('10');
+    expect(buildConsultantPickerOptions(mappings)[0].value).toBe('10');
+  });
 });

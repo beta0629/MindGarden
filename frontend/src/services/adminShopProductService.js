@@ -9,7 +9,7 @@
 
 import StandardizedApi from '../utils/standardizedApi';
 import { ADMIN_SHOP_API } from '../constants/adminShopApi';
-import { API, CODE_GROUP_CONSULTATION_PACKAGE } from '../constants/packagePricingConstants';
+import { API, CODE_GROUP_CONSULTATION_PACKAGE, PACKAGE_EDITOR_CODES_QUERY } from '../constants/packagePricingConstants';
 import { withPublicVisible } from '../utils/packagePricing';
 import {
   listAdminShopPackageFees,
@@ -98,8 +98,9 @@ export async function setAdminShopProductSaleStatus(product, onSale) {
  * @returns {Promise<{ codes: Array<object>, packages: Array<object>, legacySkus: Array<object> }>}
  */
 export async function listAdminShopProductSources() {
+  // 판매 중지(isActive=false) 상품도 수정·환불 기준 지정할 수 있게 비활성을 포함한다.
   const [codeData, fees] = await Promise.all([
-    StandardizedApi.get(API.TENANT_CODES_LIST, { codeGroup: CODE_GROUP_CONSULTATION_PACKAGE }),
+    StandardizedApi.get(API.TENANT_CODES_LIST, { ...PACKAGE_EDITOR_CODES_QUERY }),
     listAdminShopPackageFees().catch(() => ({ packages: [], unlinkedSkus: [] }))
   ]);
   return {

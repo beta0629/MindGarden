@@ -58,6 +58,11 @@ import {
   SHOP_EVENT_DISCOUNT_TYPE_ORDER
 } from '../../constants/shopCatalogEventPricingConstants';
 import { RoleUtils } from '../../constants/roles';
+import {
+  MONTHLY_SUBSCRIPTION_UI,
+  PACKAGE_USAGE_TYPE,
+  PACKAGE_USAGE_TYPE_OPTIONS
+} from '../../constants/monthlySubscription';
 import { useSession } from '../../contexts/SessionContext';
 import useConfirm from '../../hooks/useConfirm';
 import notificationManager from '../../utils/notification';
@@ -68,7 +73,13 @@ import {
   normalizeShopEventDiscountType,
   validateShopEventPrice
 } from '../../utils/shopCatalogEventPricing';
-import { buildExtraDataString, parseExtraData } from '../../utils/packagePricing';
+import {
+  buildExtraDataString,
+  findLatestMonthlyRefundBasisCode,
+  listRefundBasisPackageOptions,
+  parseExtraData
+} from '../../utils/packagePricing';
+import { isMonthlySubscription } from '../../utils/monthlySubscription';
 import { getTenantCodes } from '../../utils/commonCodeApi';
 import { getAllConsultantsWithStats } from '../../utils/consultantHelper';
 import {
@@ -89,6 +100,7 @@ import {
   mapAdminShopProductToForm,
   applyAdminShopProductComposition,
   changeAdminShopProductCategory,
+  changeAdminShopProductUsageType,
   clearAdminShopProductComposition,
   isAdminShopProductSessionsFixed,
   mergeAdminShopProducts,
@@ -178,6 +190,7 @@ function AdminShopProductEditorPage({ isNew }) {
   const [eventPriceSaving, setEventPriceSaving] = useState(false);
   const [eventPriceError, setEventPriceError] = useState('');
   const savedRef = useRef(false);
+  const homePublicTouchedRef = useRef(false);
 
   const skuId = product?.skuId != null ? product.skuId : null;
 
@@ -189,6 +202,7 @@ function AdminShopProductEditorPage({ isNew }) {
       setProducts(merged);
       if (isNew) {
         const next = emptyAdminShopProductForm();
+        homePublicTouchedRef.current = false;
         setProduct(null);
         setForm(next);
         setInitialForm(next);
@@ -315,7 +329,10 @@ function AdminShopProductEditorPage({ isNew }) {
   const validation = validateAdminShopProductForm(form);
   const showErrors = touched;
   const perSession = computeAdminShopPerSessionPrice(validation.price, validation.sessions);
-  const hasComposition = form.items.length > 0;
+  const isMonthly = isMonthlySubscription(form);
+  const hasComposition = !isMonthly && form.items.length > 0;
+  /** 서버는 월 정액의 몰 노출을 받지 않는다 */
+  const mallVisible = form.mallVisible && !isMonthly;
   const sessionsFixed = isAdminShopProductSessionsFixed(form);
   const sessionsLocked = hasComposition || sessionsFixed;
   const { t: tComposition } = useTranslation('adminShopComposition');
@@ -325,7 +342,7 @@ function AdminShopProductEditorPage({ isNew }) {
   const compositionCandidates = useCompositionCandidates({
     query: compositionQuery,
     excludePackageCode: product?.code || '',
-    enabled: !loading && allowed
+    enabled: !loading && allowed && !isMonthly
   });
 
   const legacyCompositionLabels = useMemo(
@@ -373,6 +390,39 @@ function AdminShopProductEditorPage({ isNew }) {
     || (savedThumb && !isShopCatalogPlaceholderUrl(savedThumb) ? savedThumb : null);
 
   const setField = (key, value) => setForm((prev) => ({ ...prev, [key]: value }));
+
+  const refundBasisOptions = useMemo(
+    () => listRefundBasisPackageOptions(products.map((p) => p.codeRow).filter(Boolean)),
+    [products]
+  );
+
+  const handleUsageTypeChange = (usageType) => setForm((prev) => {
+    const next = changeAdminShopProductUsageType(
+      prev,
+      usageType,
+      { syncHomePublic: isNew && !homePublicTouchedRef.current }
+    );
+    if (isNew && usageType === PACKAGE_USAGE_TYPE.MONTHLY_SUBSCRIPTION && !next.refundSingleSessionCode) {
+      const defaultCode = findLatestMonthlyRefundBasisCode(
+        products.map((p) => p.codeRow).filter(Boolean)
+      );
+      if (defaultCode && refundBasisOptions.some((o) => o.value === defaultCode)) {
+        return { ...next, refundSingleSessionCode: defaultCode };
+      }
+    }
+    return next;
+  });
+
+  const handleToggleChange = (key, next) => {
+    if (key === 'active') {
+      handleSaleToggle(next);
+      return;
+    }
+    if (key === 'homePublic') {
+      homePublicTouchedRef.current = true;
+    }
+    setField(key, next);
+  };
 
   const stepSessions = (delta) => {
     const current = Number.parseInt(form.sessions, 10);
@@ -457,26 +507,30 @@ function AdminShopProductEditorPage({ isNew }) {
       notificationManager.show(consultantParsed.message || ADMIN_SHOP_CONSULTANT_REQUIRED_MESSAGE, 'warning');
       return;
     }
-    if (form.mallVisible && !pendingImageFile && !previewUrl) {
+    if (mallVisible && !pendingImageFile && !previewUrl) {
       notificationManager.show(ADMIN_SHOP_PRODUCT_EDITOR_COPY.MALL_NEEDS_IMAGE, 'warning');
       return;
     }
-    if (initialForm.items.length > 0 && form.items.length === 0) {
+    if (!isMonthly && initialForm.items.length > 0 && form.items.length === 0) {
       notificationManager.show(tComposition('clearUnsupported'), 'warning');
       return;
     }
     const prevExtra = { ...parseExtraData(product?.codeRow?.extraData), items: initialForm.items };
-    const pricing = resolveCompositionPricingForSave(form, prevExtra, validation.price);
-    const extraData = buildExtraDataString(
-      validation.sessions,
-      validation.price,
-      form.remark.trim(),
-      [],
-      pricing.discountRate,
-      pricing.originalPrice,
-      form.homePublic,
-      form.catalogCategory
-    );
+    const pricing = isMonthly
+      ? { originalPrice: validation.price, discountRate: 0 }
+      : resolveCompositionPricingForSave(form, prevExtra, validation.price);
+    const extraData = buildExtraDataString({
+      sessions: validation.sessions,
+      price: validation.price,
+      remark: form.remark.trim(),
+      items: [],
+      discountRate: pricing.discountRate,
+      originalPrice: pricing.originalPrice,
+      publicVisible: form.homePublic,
+      category: form.catalogCategory,
+      usageType: form.usageType,
+      refundSingleSessionCode: isMonthly ? form.refundSingleSessionCode : null
+    });
     const name = form.name.trim();
     setSaving(true);
     try {
@@ -500,11 +554,11 @@ function AdminShopProductEditorPage({ isNew }) {
           extraData
         }));
       }
-      if (packageCode && form.items.length > 0 && isMallCompositionChanged(form.items, initialForm.items)) {
+      if (packageCode && hasComposition && isMallCompositionChanged(form.items, initialForm.items)) {
         await savePackageComposition(packageCode, form.items);
       }
       if (shouldSyncAdminShopPackageContent(packageCode)) {
-        const visibleOnFirstPut = form.mallVisible && Boolean(savedThumb) && !pendingImageFile;
+        const visibleOnFirstPut = mallVisible && Boolean(savedThumb) && !pendingImageFile;
         const saved = await updateAdminShopPackageFeeContent(packageCode, buildAdminShopPackageContentBody({
           ...form,
           descriptionText: form.descriptionText.slice(0, ADMIN_SHOP_PRODUCT_DESCRIPTION_MAX),
@@ -518,11 +572,11 @@ function AdminShopProductEditorPage({ isNew }) {
         if (pendingImageFile && saved?.skuId != null) {
           await uploadAdminShopCatalogSkuThumbnail(saved.skuId, pendingImageFile);
         }
-        if (form.mallVisible && !visibleOnFirstPut) {
+        if (mallVisible && !visibleOnFirstPut) {
           await setAdminShopProductMallVisible({ kind: product?.kind, code: packageCode }, true);
         }
-      } else if (packageCode && product && product.mallVisible !== form.mallVisible) {
-        await setAdminShopProductMallVisible(product, form.mallVisible);
+      } else if (packageCode && product && product.mallVisible !== mallVisible) {
+        await setAdminShopProductMallVisible(product, mallVisible);
       }
       savedRef.current = true;
       notificationManager.success(ADMIN_SHOP_PRODUCT_EDITOR_COPY.SAVED);
@@ -650,14 +704,18 @@ function AdminShopProductEditorPage({ isNew }) {
   const sessionsUnset = validation.sessions == null || Boolean(validation.errors.sessions);
   const sessionsNone = !sessionsUnset && validation.sessions === 0;
   let sessionsText = `${validation.sessions}${ADMIN_SHOP_PRODUCTS_COPY.SESSION_UNIT}`;
-  if (sessionsUnset) {
+  if (isMonthly) {
+    sessionsText = tEditor('monthlySessionsValue');
+  } else if (sessionsUnset) {
     sessionsText = ADMIN_SHOP_PRODUCTS_COPY.SESSION_UNSET;
   } else if (sessionsNone) {
     sessionsText = ADMIN_SHOP_PRODUCTS_COPY.SESSION_NONE;
   }
-  const sessionsFlowText = sessionsNone ? sessionsText : `+${sessionsText}`;
+  const sessionsFlowText = isMonthly || sessionsNone ? sessionsText : `+${sessionsText}`;
   let sessionsHint = ADMIN_SHOP_PRODUCT_EDITOR_COPY.SESSIONS_HINT;
-  if (validation.errors.sessions) {
+  if (isMonthly) {
+    sessionsHint = MONTHLY_SUBSCRIPTION_UI.PRODUCT_HINT;
+  } else if (validation.errors.sessions) {
     sessionsHint = isConsultation
       ? ADMIN_SHOP_PRODUCT_EDITOR_COPY.SESSIONS_ERROR
       : ADMIN_SHOP_PRODUCT_EDITOR_COPY.SESSIONS_ERROR_ASSESSMENT;
@@ -722,6 +780,56 @@ function AdminShopProductEditorPage({ isNew }) {
 
           <div className="admin-shop-suite__layout admin-shop-suite__layout--editor">
             <div className="admin-shop-suite__form-stack">
+              <section className="admin-shop-suite__card" aria-label={MONTHLY_SUBSCRIPTION_UI.USAGE_TYPE_LABEL}>
+                <div className="admin-shop-suite__field">
+                  <label className="admin-shop-suite__label" htmlFor={`${baseId}-usage-type`}>
+                    {MONTHLY_SUBSCRIPTION_UI.USAGE_TYPE_LABEL}
+                  </label>
+                  <select
+                    id={`${baseId}-usage-type`}
+                    className="admin-shop-suite__select"
+                    value={form.usageType}
+                    disabled={saving}
+                    aria-describedby={`${baseId}-usage-type-hint`}
+                    data-testid={ADMIN_SHOP_SUITE_TEST_IDS.PRODUCT_EDITOR_USAGE_TYPE}
+                    onChange={(e) => handleUsageTypeChange(e.target.value)}
+                  >
+                    {PACKAGE_USAGE_TYPE_OPTIONS.map(({ value, label }) => (
+                      <option key={value} value={value}>{label}</option>
+                    ))}
+                  </select>
+                  <span id={`${baseId}-usage-type-hint`} className="admin-shop-suite__hint">
+                    {tEditor(isMonthly ? 'usageTypeHintMonthly' : 'usageTypeHintSessionPass')}
+                  </span>
+                </div>
+                {isMonthly ? (
+                  <div className="admin-shop-suite__field">
+                    <label className="admin-shop-suite__label" htmlFor={`${baseId}-refund-basis`}>
+                      {MONTHLY_SUBSCRIPTION_UI.REFUND_BASIS_LABEL}
+                      <span className="admin-shop-suite__required" aria-hidden="true">*</span>
+                    </label>
+                    <select
+                      id={`${baseId}-refund-basis`}
+                      className="admin-shop-suite__select"
+                      value={form.refundSingleSessionCode}
+                      disabled={saving}
+                      onChange={(e) => setField('refundSingleSessionCode', e.target.value)}
+                    >
+                      <option value="">{MONTHLY_SUBSCRIPTION_UI.REFUND_BASIS_PLACEHOLDER}</option>
+                      {refundBasisOptions.map((opt) => (
+                        <option key={opt.value} value={opt.value}>{opt.label}</option>
+                      ))}
+                    </select>
+                    {touched && validation.errors.refundSingleSessionCode ? (
+                      <span className="admin-shop-suite__hint admin-shop-suite__hint--error">
+                        {MONTHLY_SUBSCRIPTION_UI.REFUND_BASIS_REQUIRED}
+                      </span>
+                    ) : null}
+                  </div>
+                ) : null}
+              </section>
+
+              {isMonthly ? null : (
               <section className="admin-shop-suite__card" aria-labelledby={`${baseId}-composition`}>
                 <div className="admin-shop-suite__card-head">
                   <h2 id={`${baseId}-composition`} className="admin-shop-suite__card-title">
@@ -754,6 +862,7 @@ function AdminShopProductEditorPage({ isNew }) {
                   onRegisterClick={() => navigate(ADMIN_SHOP_PRODUCT_ROUTES.NEW)}
                 />
               </section>
+              )}
 
               <section className="admin-shop-suite__card" aria-labelledby={`${baseId}-price`}>
                 <div className="admin-shop-suite__card-head">
@@ -771,6 +880,18 @@ function AdminShopProductEditorPage({ isNew }) {
                   </AdminShopNotice>
                 ) : null}
                 <div className="admin-shop-suite__grid-3">
+                  {isMonthly ? (
+                  <div className="admin-shop-suite__field">
+                    <span className="admin-shop-suite__label">{ADMIN_SHOP_PRODUCT_EDITOR_COPY.SESSIONS}</span>
+                    <span className="admin-shop-suite__readout">{sessionsText}</span>
+                    <span
+                      className="admin-shop-suite__hint"
+                      data-testid={ADMIN_SHOP_SUITE_TEST_IDS.PRODUCT_EDITOR_SESSIONS_HINT}
+                    >
+                      {sessionsHint}
+                    </span>
+                  </div>
+                  ) : (
                   <div className={`admin-shop-suite__field${sessionsLocked ? ' admin-shop-suite__field--locked' : ''}`}>
                     <div className="admin-shop-suite__label-row">
                       <label className="admin-shop-suite__label" htmlFor={`${baseId}-sessions`}>
@@ -827,6 +948,7 @@ function AdminShopProductEditorPage({ isNew }) {
                       {sessionsHint}
                     </span>
                   </div>
+                  )}
                   <div className={`admin-shop-suite__field${hasComposition ? ' admin-shop-suite__field--locked' : ''}`}>
                     <div className="admin-shop-suite__label-row">
                       <label className="admin-shop-suite__label" htmlFor={`${baseId}-price-input`}>
@@ -1318,24 +1440,27 @@ function AdminShopProductEditorPage({ isNew }) {
                 { key: 'mallVisible', label: ADMIN_SHOP_PRODUCT_EDITOR_COPY.TOGGLE_MALL, hint: ADMIN_SHOP_PRODUCT_EDITOR_COPY.TOGGLE_MALL_HINT },
                 { key: 'active', label: ADMIN_SHOP_PRODUCT_EDITOR_COPY.TOGGLE_ACTIVE, hint: isNew ? ADMIN_SHOP_PRODUCT_EDITOR_COPY.TOGGLE_ACTIVE_HINT : tEditor('onSaleHint') }
               ].map((row) => {
-                const mallBlocked = row.key === 'mallVisible' && Boolean(validation.errors.sessions) && !form.mallVisible;
+                const mallBlocked = row.key === 'mallVisible'
+                  && (isMonthly || (Boolean(validation.errors.sessions) && !form.mallVisible));
+                const blockedHint = isMonthly ? tEditor('monthlyMallHint') : ADMIN_SHOP_PRODUCTS_COPY.MALL_BLOCKED_HINT;
+                const checked = row.key === 'mallVisible' ? mallVisible : Boolean(form[row.key]);
                 return (
                   <div key={row.key} className="admin-shop-suite__row-line">
                     <span className="admin-shop-suite__row-line-label">
                       {row.label}
                       <span className="admin-shop-suite__muted">
-                        {mallBlocked ? ADMIN_SHOP_PRODUCTS_COPY.MALL_BLOCKED_HINT : row.hint}
+                        {mallBlocked ? blockedHint : row.hint}
                       </span>
                     </span>
                     <span className={`admin-shop-suite__toggle-ctl${mallBlocked ? ' admin-shop-suite__toggle-blocked' : ''}`}>
                       <span className="admin-shop-suite__toggle-state" aria-hidden="true">
-                        {form[row.key] ? ADMIN_SHOP_PRODUCT_EDITOR_V2_COPY.TOGGLE_ON : ADMIN_SHOP_PRODUCT_EDITOR_V2_COPY.TOGGLE_OFF}
+                        {checked ? ADMIN_SHOP_PRODUCT_EDITOR_V2_COPY.TOGGLE_ON : ADMIN_SHOP_PRODUCT_EDITOR_V2_COPY.TOGGLE_OFF}
                       </span>
                       <Switch
-                        checked={Boolean(form[row.key])}
+                        checked={checked}
                         disabled={mallBlocked || saving || (row.key === 'active' && saleToggleBusy)}
                         ariaLabel={row.label}
-                        onCheckedChange={(next) => (row.key === 'active' ? handleSaleToggle(next) : setField(row.key, next))}
+                        onCheckedChange={(next) => handleToggleChange(row.key, next)}
                       />
                     </span>
                   </div>

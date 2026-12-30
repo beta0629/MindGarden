@@ -11,6 +11,13 @@ export const API = {
   TENANT_COMMON_CODES: '/api/v1/tenant/common-codes'
 };
 
+/** 상품 편집 화면용 패키지 목록 조회 조건: 판매 중지 포함 + 서버의 환불 기준 후보 판정 포함 */
+export const PACKAGE_EDITOR_CODES_QUERY = Object.freeze({
+  codeGroup: CODE_GROUP_CONSULTATION_PACKAGE,
+  includeInactive: true,
+  includeRefundBasis: true
+});
+
 /** 패키지 코드 발급 방식 (신규 생성) */
 export const CODE_ISSUE_MODE = {
   AUTO: 'AUTO',

@@ -47,6 +47,7 @@ import com.coresolution.consultation.repository.ShopClientOrderLineRepository;
 import com.coresolution.consultation.repository.ShopClientOrderRepository;
 import com.coresolution.consultation.repository.ShopOrderFulfillmentEventRepository;
 import com.coresolution.consultation.service.AdminService;
+import com.coresolution.consultation.service.ShopCatalogPackageOfferResolver;
 import com.coresolution.consultation.service.ShopNotificationHelper;
 import com.coresolution.consultation.service.shop.ShopConsultationFulfillmentHook;
 import com.coresolution.consultation.service.shop.impl.ErpShopConsultationFulfillmentHook;
@@ -1804,7 +1805,8 @@ class ShopOrderFulfillmentServiceImplTest {
     void retryFailedFulfillment_paidOrder_mappingRefunded_healsViaRealHook_completesWithIncome() {
         PaymentRepository paymentRepository = mock(PaymentRepository.class);
         ErpShopConsultationFulfillmentHook realHook = new ErpShopConsultationFulfillmentHook(
-                adminService, consultantClientMappingRepository, paymentRepository);
+                adminService, consultantClientMappingRepository, paymentRepository,
+                mock(ShopCatalogPackageOfferResolver.class), shopClientOrderLineRepository);
         ShopOrderFulfillmentServiceImpl localService = new ShopOrderFulfillmentServiceImpl(
                 fulfillmentEventRepository,
                 shopClientOrderLineRepository,
@@ -2315,7 +2317,8 @@ class ShopOrderFulfillmentServiceImplTest {
     void retryFailedFulfillment_paidOrder_pendingPaymentUsedExhausted_grantsViaRealHook() {
         PaymentRepository paymentRepository = mock(PaymentRepository.class);
         ErpShopConsultationFulfillmentHook realHook = new ErpShopConsultationFulfillmentHook(
-                adminService, consultantClientMappingRepository, paymentRepository);
+                adminService, consultantClientMappingRepository, paymentRepository,
+                mock(ShopCatalogPackageOfferResolver.class), shopClientOrderLineRepository);
         ShopOrderFulfillmentServiceImpl localService = new ShopOrderFulfillmentServiceImpl(
                 fulfillmentEventRepository,
                 shopClientOrderLineRepository,

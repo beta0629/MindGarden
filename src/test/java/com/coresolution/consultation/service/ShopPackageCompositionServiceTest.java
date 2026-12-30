@@ -14,6 +14,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.coresolution.consultation.constant.ConsultationPackageCodeConstants;
+import com.coresolution.consultation.constant.ConsultationPackageUsageType;
 import com.coresolution.consultation.constant.ShopCatalogCategory;
 import com.coresolution.consultation.constant.ShopPackageCompositionConstants;
 import com.coresolution.consultation.dto.shop.ShopCatalogOffer;
@@ -27,6 +28,7 @@ import com.coresolution.consultation.entity.ShopPackageCompositionItem;
 import com.coresolution.consultation.repository.CommonCodeRepository;
 import com.coresolution.consultation.repository.ShopCatalogSkuRepository;
 import com.coresolution.consultation.repository.ShopPackageCompositionItemRepository;
+import com.coresolution.consultation.util.ConsultationPackageExtraData;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
 import java.util.List;
@@ -283,6 +285,20 @@ class ShopPackageCompositionServiceTest {
         assertTrue(extra.contains("\"originalPrice\":900000"));
         assertTrue(extra.contains("\"sessions\":10"));
         assertTrue(extra.contains("\"discountRate\":10"));
+    }
+
+    @Test
+    @DisplayName("구성을 저장해도 extraData.usageType 은 그대로 남는다")
+    void save_keepsUsageType() {
+        stubPackageExtra("{\"price\":100000,\"sessions\":4,\"usageType\":\"MONTHLY_SUBSCRIPTION\"}");
+        sku(1L, TENANT, "CONS-1", ShopCatalogCategory.CONSULTATION, 90_000L, 1);
+
+        service.save(TENANT, PKG, requestWithRates(1L, 4, 10));
+
+        ArgumentCaptor<CommonCode> saved = ArgumentCaptor.forClass(CommonCode.class);
+        verify(commonCodeRepository).save(saved.capture());
+        assertEquals(ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION,
+                ConsultationPackageExtraData.usageTypeOf(saved.getValue().getExtraData()));
     }
 
     @Test

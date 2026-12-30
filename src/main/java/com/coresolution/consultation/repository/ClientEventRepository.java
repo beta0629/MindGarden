@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Optional;
 
 import com.coresolution.consultation.constant.ClientEventSource;
+import com.coresolution.consultation.constant.ClientEventType;
 import com.coresolution.consultation.entity.ClientEvent;
 
 import org.springframework.data.domain.Page;
@@ -35,6 +36,17 @@ public interface ClientEventRepository extends JpaRepository<ClientEvent, Long> 
      * @return 이벤트 페이지
      */
     Page<ClientEvent> findByTenantIdAndClientId(String tenantId, Long clientId, Pageable pageable);
+
+    /**
+     * 테넌트·배정·이벤트 종류 기준 조회 (최근 순).
+     *
+     * @param tenantId 테넌트 ID
+     * @param mappingId 배정 ID
+     * @param eventType 이벤트 종류
+     * @return 이벤트 목록
+     */
+    List<ClientEvent> findByTenantIdAndMappingIdAndEventTypeOrderByOccurredAtDescIdDesc(
+            String tenantId, Long mappingId, ClientEventType eventType);
 
     /**
      * 멱등 키로 기존 행을 조회한다.

@@ -1,4 +1,5 @@
 import React from 'react';
+import { PACKAGE_USAGE_TYPE } from '../constants/monthlySubscription';
 import { toDisplayString } from './safeDisplay';
 
 /**
@@ -19,7 +20,9 @@ export const EXTRA_DATA_KEYS = Object.freeze({
   DISCOUNT_RATE: 'discountRate',
   ORIGINAL_PRICE: 'originalPrice',
   PUBLIC_VISIBLE: 'publicVisible',
-  CATEGORY: 'category'
+  CATEGORY: 'category',
+  USAGE_TYPE: 'usageType',
+  REFUND_SINGLE_SESSION_CODE: 'refundSingleSessionCode'
 });
 
 /** extraData.category 허용 값 (몰 catalogCategory 와 동일 SSOT) */
@@ -27,6 +30,9 @@ export const EXTRA_DATA_CATEGORY = Object.freeze({
   ASSESSMENT: 'ASSESSMENT',
   CONSULTATION: 'CONSULTATION'
 });
+
+/** extraData.usageType 값. 값이 없으면 회기권 */
+export const EXTRA_DATA_USAGE_TYPE = PACKAGE_USAGE_TYPE;
 
 const EMPTY_EXTRA_DATA = Object.freeze({
   sessions: null,
@@ -36,7 +42,9 @@ const EMPTY_EXTRA_DATA = Object.freeze({
   discountRate: 0,
   originalPrice: null,
   publicVisible: null,
-  category: null
+  category: null,
+  usageType: null,
+  refundSingleSessionCode: null
 });
 
 const toNumberOrNull = (value) => {
@@ -76,6 +84,36 @@ const toCategoryOrNull = (value) => {
 };
 
 /**
+ * 비어 있지 않은 문자열. 패키지 코드 등 usageType 이 아닌 필드용.
+ * @param {unknown} value
+ * @returns {string|null}
+ */
+const toNonEmptyStringOrNull = (value) => {
+  if (value === undefined || value === null) {
+    return null;
+  }
+  const text = String(value).trim();
+  return text || null;
+};
+
+const ALLOWED_USAGE_TYPES = new Set(
+  Object.values(EXTRA_DATA_USAGE_TYPE)
+);
+
+/**
+ * extraData.usageType — SESSION_PASS·MONTHLY_SUBSCRIPTION 만 보존한다.
+ * @param {unknown} value
+ * @returns {string|null}
+ */
+const toUsageTypeOrNull = (value) => {
+  const text = toNonEmptyStringOrNull(value);
+  if (!text) {
+    return null;
+  }
+  return ALLOWED_USAGE_TYPES.has(text) ? text : null;
+};
+
+/**
  * 공통코드 extraData(JSON string 또는 object)를 정규화된 객체로 변환
  * @param {string|object|null|undefined} extraData
  * @returns {{
@@ -86,7 +124,9 @@ const toCategoryOrNull = (value) => {
  *   discountRate: number,
  *   originalPrice: number|null,
  *   publicVisible: boolean|null,
- *   category: 'ASSESSMENT'|'CONSULTATION'|null
+ *   category: 'ASSESSMENT'|'CONSULTATION'|null,
+ *   usageType: string|null,
+ *   refundSingleSessionCode: string|null
  * }}
  */
 export function parseExtraData(extraData) {
@@ -103,7 +143,9 @@ export function parseExtraData(extraData) {
       discountRate: toNumberOrNull(parsed?.[EXTRA_DATA_KEYS.DISCOUNT_RATE]) || 0,
       originalPrice: toNumberOrNull(parsed?.[EXTRA_DATA_KEYS.ORIGINAL_PRICE]),
       publicVisible: toPublicVisibleOrNull(parsed?.[EXTRA_DATA_KEYS.PUBLIC_VISIBLE]),
-      category: toCategoryOrNull(parsed?.[EXTRA_DATA_KEYS.CATEGORY])
+      category: toCategoryOrNull(parsed?.[EXTRA_DATA_KEYS.CATEGORY]),
+      usageType: toUsageTypeOrNull(parsed?.[EXTRA_DATA_KEYS.USAGE_TYPE]),
+      refundSingleSessionCode: toNonEmptyStringOrNull(parsed?.[EXTRA_DATA_KEYS.REFUND_SINGLE_SESSION_CODE])
     };
   } catch {
     return { ...EMPTY_EXTRA_DATA };
@@ -121,27 +163,42 @@ export function isPublicVisible(extraData) {
 }
 
 /**
- * extraData JSON 문자열을 생성
- * @param {number|string|null} sessions
- * @param {number|string|null} price
- * @param {string|null} remark
- * @param {array} [items]
- * @param {number} [discountRate]
- * @param {number|null} [originalPrice]
- * @param {boolean} [publicVisible=true]
- * @param {string|null} [category=null] ASSESSMENT|CONSULTATION. 없으면 키 생략
+ * 패키지 이용 방식. 값이 없으면 회기권
+ * @param {string|object|null|undefined} extraData
  * @returns {string}
  */
-export function buildExtraDataString(
+export function resolvePackageUsageType(extraData) {
+  return parseExtraData(extraData).usageType || EXTRA_DATA_USAGE_TYPE.SESSION_PASS;
+}
+
+/**
+ * extraData JSON 문자열을 생성
+ * @param {{
+ *   sessions: number|string|null,
+ *   price: number|string|null,
+ *   remark?: string|null,
+ *   items?: array,
+ *   discountRate?: number,
+ *   originalPrice?: number|null,
+ *   publicVisible?: boolean,
+ *   category?: string|null,
+ *   usageType?: string|null,
+ *   refundSingleSessionCode?: string|null
+ * }} options
+ * @returns {string}
+ */
+export function buildExtraDataString({
   sessions,
   price,
-  remark,
+  remark = '',
   items = [],
   discountRate = 0,
   originalPrice = null,
   publicVisible = true,
-  category = null
-) {
+  category = null,
+  usageType = null,
+  refundSingleSessionCode = null
+}) {
   const payload = {
     [EXTRA_DATA_KEYS.SESSIONS]: sessions,
     [EXTRA_DATA_KEYS.PRICE]: price,
@@ -155,6 +212,14 @@ export function buildExtraDataString(
   if (normalizedCategory) {
     payload[EXTRA_DATA_KEYS.CATEGORY] = normalizedCategory;
   }
+  const normalizedUsageType = toUsageTypeOrNull(usageType);
+  if (normalizedUsageType) {
+    payload[EXTRA_DATA_KEYS.USAGE_TYPE] = normalizedUsageType;
+  }
+  const normalizedRefundBasis = toNonEmptyStringOrNull(refundSingleSessionCode);
+  if (normalizedRefundBasis) {
+    payload[EXTRA_DATA_KEYS.REFUND_SINGLE_SESSION_CODE] = normalizedRefundBasis;
+  }
   return JSON.stringify(payload);
 }
 
@@ -166,16 +231,18 @@ export function buildExtraDataString(
  */
 export function withPublicVisible(extraData, publicVisible) {
   const parsed = parseExtraData(extraData);
-  return buildExtraDataString(
-    parsed.sessions,
-    parsed.price,
-    parsed.remark,
-    parsed.items,
-    parsed.discountRate,
-    parsed.originalPrice,
+  return buildExtraDataString({
+    sessions: parsed.sessions,
+    price: parsed.price,
+    remark: parsed.remark,
+    items: parsed.items,
+    discountRate: parsed.discountRate,
+    originalPrice: parsed.originalPrice,
     publicVisible,
-    parsed.category
-  );
+    category: parsed.category,
+    usageType: parsed.usageType,
+    refundSingleSessionCode: parsed.refundSingleSessionCode
+  });
 }
 
 /**
@@ -196,9 +263,56 @@ export function withPublicVisible(extraData, publicVisible) {
  *   sessions: number|null,
  *   price: number|null,
  *   remark: string,
- *   sortOrder: number|null
+ *   sortOrder: number|null,
+ *   usageType: string
  * }}
  */
+/**
+ * 환불 기준 단회 상품 후보. 후보 여부(심리검사 제외 포함)는 서버 판정(refundBasisCandidate)만 따른다.
+ * 판정이 없는 행은 후보로 보이지 않는다.
+ *
+ * @param {Array<object>} codeRows includeRefundBasis 로 조회한 CONSULTATION_PACKAGE 공통코드
+ * @returns {Array<{ value: string, label: string, price: number|null }>}
+ */
+export function listRefundBasisPackageOptions(codeRows) {
+  if (!Array.isArray(codeRows)) {
+    return [];
+  }
+  return codeRows
+    .filter((row) => row && row.refundBasisCandidate === true)
+    .map((row) => {
+      const { price } = parseExtraData(row.extraData);
+      return {
+        value: row.codeValue,
+        label: `${row.koreanName || row.codeLabel || row.codeValue} (${Number(price).toLocaleString('ko-KR')}원)`,
+        price
+      };
+    });
+}
+
+/**
+ * 가장 최근 저장된 월 정액 패키지의 환불 기준 코드(신규 월 정액 기본값).
+ *
+ * @param {Array<object>} codeRows
+ * @returns {string|null}
+ */
+export function findLatestMonthlyRefundBasisCode(codeRows) {
+  if (!Array.isArray(codeRows)) {
+    return null;
+  }
+  const monthly = codeRows
+    .filter((row) => row && row.isActive !== false)
+    .map((row) => ({ row, extra: parseExtraData(row.extraData) }))
+    .filter(({ extra }) => extra.usageType === EXTRA_DATA_USAGE_TYPE.MONTHLY_SUBSCRIPTION)
+    .filter(({ extra }) => extra.refundSingleSessionCode)
+    .sort((a, b) => {
+      const at = Date.parse(a.row.updatedAt || a.row.createdAt || 0);
+      const bt = Date.parse(b.row.updatedAt || b.row.createdAt || 0);
+      return bt - at;
+    });
+  return monthly.length > 0 ? monthly[0].extra.refundSingleSessionCode : null;
+}
+
 export function toPackageOption(commonCodeRow) {
   const extra = parseExtraData(commonCodeRow?.extraData);
   return {
@@ -210,7 +324,8 @@ export function toPackageOption(commonCodeRow) {
     sortOrder: toNumberOrNull(commonCodeRow?.sortOrder),
     items: extra.items,
     discountRate: extra.discountRate,
-    originalPrice: extra.originalPrice
+    originalPrice: extra.originalPrice,
+    usageType: extra.usageType || EXTRA_DATA_USAGE_TYPE.SESSION_PASS
   };
 }
 

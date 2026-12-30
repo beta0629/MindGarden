@@ -26,6 +26,8 @@ import {
   buildCombinedPackageName,
   parseCombinedPackageName
 } from '../../../utils/packagePricing';
+import { isMonthlySubscription } from '../../../utils/monthlySubscription';
+import { PACKAGE_USAGE_TYPE_LABELS } from '../../../constants/monthlySubscription';
 import PackageOptionCard from './PackageOptionCard';
 import PackageScrollArea from './PackageScrollArea';
 import PackageSearchField from './PackageSearchField';
@@ -321,7 +323,9 @@ const PendingPackageEditModal = ({ isOpen, onClose, mapping, onSuccess }) => {
                       key={pkg.value}
                       id={pkg.value}
                       label={pkg.label}
-                      meta={`${formatSessions(pkg.sessions)} · ${formatPrice(pkg.price)}`}
+                      meta={`${isMonthlySubscription(pkg)
+                        ? PACKAGE_USAGE_TYPE_LABELS[pkg.usageType]
+                        : formatSessions(pkg.sessions)} · ${formatPrice(pkg.price)}`}
                       isCurrent={isCurrent}
                       isSelected={isSelected}
                       badgeCurrentLabel={t('mapping.pendingPackage.modal.badgeCurrent')}

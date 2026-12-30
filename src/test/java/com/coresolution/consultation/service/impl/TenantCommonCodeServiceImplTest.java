@@ -1,5 +1,6 @@
 package com.coresolution.consultation.service.impl;
 
+import com.coresolution.consultation.constant.ConsultationPackageUsageType;
 import com.coresolution.consultation.exception.CommonCodeInUseException;
 import com.coresolution.consultation.service.CommonCodeDeletionGuard;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -32,6 +33,7 @@ import com.coresolution.consultation.repository.CodeGroupMetadataRepository;
 import com.coresolution.consultation.repository.CommonCodeRepository;
 import com.coresolution.consultation.repository.RecurringExpenseRepository;
 import com.coresolution.consultation.repository.erp.financial.FinancialTransactionRepository;
+import com.coresolution.consultation.util.ConsultationPackageExtraData;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -73,6 +75,9 @@ class TenantCommonCodeServiceImplTest {
 
     @Mock
     private CommonCodeDeletionGuard commonCodeDeletionGuard;
+
+    @Mock
+    private com.coresolution.consultation.service.MonthlySubscriptionRefundBasisService monthlySubscriptionRefundBasisService;
 
     @InjectMocks
     private TenantCommonCodeServiceImpl tenantCommonCodeService;
@@ -178,6 +183,26 @@ class TenantCommonCodeServiceImplTest {
 
         verify(commonCodeRepository).findByTenantIdAndId(eq(TENANT), eq(10L));
         verify(tenantCommonCodeCacheEvictor).evictTenantAndCoreCodesAfterCommit();
+    }
+
+    @Test
+    @DisplayName("updateTenantCode: 패키지 extraData 에 usageType 이 빠져도 저장된 월 정액을 유지한다")
+    void updateTenantCode_keepsPackageUsageType() {
+        CommonCode row = baseRow(10L, TENANT);
+        row.setCodeGroup(ConsultationPackageCodeConstants.CODE_GROUP);
+        row.setExtraData("{\"price\":300000,\"usageType\":\"MONTHLY_SUBSCRIPTION\"}");
+        CommonCodeUpdateRequest request = CommonCodeUpdateRequest.builder()
+            .extraData("{\"price\":320000,\"publicVisible\":false}")
+            .build();
+        when(commonCodeRepository.findByTenantIdAndId(TENANT, 10L)).thenReturn(Optional.of(row));
+        when(commonCodeRepository.save(any(CommonCode.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        tenantCommonCodeService.updateTenantCode(TENANT, 10L, request);
+
+        assertEquals(ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION,
+            ConsultationPackageExtraData.usageTypeOf(row.getExtraData()));
+        assertTrue(row.getExtraData().contains("\"price\":320000"));
+        assertTrue(row.getExtraData().contains("\"publicVisible\":false"));
     }
 
     @Test

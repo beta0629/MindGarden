@@ -17,6 +17,7 @@ import com.coresolution.consultation.repository.ConsultantClientMappingRepositor
 import com.coresolution.consultation.repository.ShopClientOrderLineRepository;
 import com.coresolution.consultation.repository.erp.financial.FinancialTransactionRepository;
 import com.coresolution.consultation.service.AmountManagementService;
+import com.coresolution.consultation.service.MappingRefundedAmountReader;
 import com.coresolution.consultation.util.PersonalDataEncryptionUtil;
 import com.coresolution.core.context.TenantContextHolder;
 import org.springframework.stereotype.Service;
@@ -43,6 +44,7 @@ public class AmountManagementServiceImpl implements AmountManagementService {
     private final PersonalDataEncryptionUtil encryptionUtil;
     /** Path B 주문 스코프 INCOME(relatedEntityId=주문 PK) amount-info 병합용 */
     private final ShopClientOrderLineRepository shopClientOrderLineRepository;
+    private final MappingRefundedAmountReader mappingRefundedAmountReader;
     
     @Override
     @Transactional(readOnly = true)
@@ -204,6 +206,10 @@ public class AmountManagementServiceImpl implements AmountManagementService {
             transactionList.add(txMap);
         }
         amountInfo.put("relatedTransactions", transactionList);
+        Long refundedAmount = mappingRefundedAmountReader.read(tenantId, mapping, relatedTransactions);
+        if (refundedAmount != null) {
+            amountInfo.put("refundedAmount", refundedAmount);
+        }
         
         // 회기당 단가 계산
         if (mapping.getTotalSessions() != null && accurateAmount != null) {

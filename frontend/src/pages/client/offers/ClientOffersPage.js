@@ -232,9 +232,16 @@ const ClientOffersPage = () => {
     if (loadState !== 'ready' || !restoredRef.current) {
       return;
     }
-    writeClientOffersDraft(userId, selectedSkuCode
-      ? { skuCode: selectedSkuCode, agreements, mappingId: selectedMappingId }
-      : null);
+    // 복원 effect와 같은 커밋에서 sku가 아직 비면 draft를 지우지 않는다
+    // (React Strict Mode 재마운트 시 sessionStorage 초안이 날아감).
+    if (!selectedSkuCode) {
+      return;
+    }
+    writeClientOffersDraft(userId, {
+      skuCode: selectedSkuCode,
+      agreements,
+      mappingId: selectedMappingId
+    });
   }, [loadState, userId, selectedSkuCode, agreements, selectedMappingId]);
 
   const portOneCustomerGate = useMemo(

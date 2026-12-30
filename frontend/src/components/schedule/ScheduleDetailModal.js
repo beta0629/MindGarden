@@ -27,6 +27,7 @@ import {
 import ClientSummaryField from '../consultant/molecules/ClientSummaryField';
 import { resolveMappingPackageDisplayName } from '../../utils/packagePricing';
 import StatusBadge from '../common/StatusBadge';
+import BadgeSelect from '../common/BadgeSelect';
 import EngagementTypeBadge from '../common/EngagementTypeBadge';
 import SegmentedTabs from '../common/SegmentedTabs';
 import ActionBar from '../common/ActionBar';
@@ -36,6 +37,8 @@ import ScheduleReassignMappingPanel from './ScheduleReassignMappingPanel';
 import './ScheduleReassignMapping.css';
 import VehiclePlateQuickRegisterModal from '../admin/mapping-management/integrated-schedule/molecules/VehiclePlateQuickRegisterModal';
 import { REASSIGN_UI } from '../../constants/scheduleReassignMapping';
+import { useMonthlySubscriptionMapping } from '../../hooks/useMonthlySubscriptionMapping';
+import { SCHEDULE_CANCELLATION_CATEGORY_OPTIONS, SCHEDULE_CANCELLATION_UI } from '../../constants/scheduleCancellation';
 import { ProfileCard } from '../ui/Card/index';
 import {
     canShowScheduleConfirm,
@@ -286,6 +289,8 @@ const ScheduleDetailModal = ({
     const navigate = useNavigate();
     const [loading, setLoading] = useState(false);
     const [showCancelConfirm, setShowCancelConfirm] = useState(false);
+    /** 취소 구분. 고르지 않으면 빈 값이며 서버에 보내지 않는다 */
+    const [cancellationCategory, setCancellationCategory] = useState('');
     const [showConfirmModal, setShowConfirmModal] = useState(false);
     const [adminNote, setAdminNote] = useState('');
     const [scheduleStatusOptions, setScheduleStatusOptions] = useState([]);
@@ -312,6 +317,12 @@ const ScheduleDetailModal = ({
     const [hasConsultationRecord, setHasConsultationRecord] = useState(null);
 
     const isClient = RoleUtils.isClient(user);
+    /** 취소 구분은 월 정액 보충에만 쓰이므로 취소 창을 열 때 일정의 매핑이 월 정액인지 확인한다 */
+    const cancelMapping = useMonthlySubscriptionMapping(
+        showCancelConfirm && (RoleUtils.isAdmin(user) || RoleUtils.isStaff(user))
+            ? (localScheduleOverride ?? scheduleData)?.mappingId
+            : null
+    );
     const canOpenConsultationLog = canAccessConsultationLogBody(user);
 
     useEffect(() => {
@@ -391,6 +402,12 @@ const ScheduleDetailModal = ({
             setPartyQuickView(null);
         }
     }, [showCancelConfirm, showConfirmModal, loading]);
+
+    useEffect(() => {
+        if (!showCancelConfirm) {
+            setCancellationCategory('');
+        }
+    }, [showCancelConfirm]);
 
     /** 코드값/한글 라벨 모두 고려해 공통코드 value로 정규화 */
     const getStatusCodeValue = (codeOrLabel) => {
@@ -568,7 +585,8 @@ const ScheduleDetailModal = ({
             const statusCode = cancelledStatusOption?.value ?? 'CANCELLED';
             const response = await StandardizedApi.put(`/api/v1/schedules/${scheduleData.id}`, {
                 status: statusCode,
-                description: t('schedule:ScheduleDetailModal.t_4da34051')
+                description: t('schedule:ScheduleDetailModal.t_4da34051'),
+                ...(cancellationCategory && { cancellationCategory })
             });
             if (response != null) {
                 notificationManager.success(t('schedule:ScheduleDetailModal.t_f70065ae'));
@@ -653,6 +671,7 @@ const ScheduleDetailModal = ({
                         variant="danger"
                         onClick={handleCancelSchedule}
                         loading={loading}
+                        disabled={cancelMapping.loading}
                     >
                         {t('schedule:ScheduleDetailModal.t_dd7bb7ae')}
                     </ActionBarButton>
@@ -660,6 +679,19 @@ const ScheduleDetailModal = ({
             )}
         >
             <p>{t('schedule:ScheduleDetailModal.t_e45e3fc9')}</p>
+            {cancelMapping.isMonthly && (
+                <div className="mg-form-group" data-testid="schedule-cancel-category">
+                    <span className="mg-v2-label">{SCHEDULE_CANCELLATION_UI.CATEGORY_LABEL}</span>
+                    <BadgeSelect
+                        options={SCHEDULE_CANCELLATION_CATEGORY_OPTIONS}
+                        value={cancellationCategory}
+                        onChange={setCancellationCategory}
+                        disabled={loading}
+                        aria-label={SCHEDULE_CANCELLATION_UI.CATEGORY_LABEL}
+                    />
+                    <p>{SCHEDULE_CANCELLATION_UI.CATEGORY_HINT}</p>
+                </div>
+            )}
         </UnifiedModal>
     );
 

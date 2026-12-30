@@ -678,11 +678,12 @@ public class AdminController extends BaseApiController {
         }
         com.coresolution.core.context.TenantContextHolder.setTenantId(tenantId);
 
-        User targetConsultant = userRepository.findByTenantIdAndId(tenantId, consultantId)
+        userRepository.findByTenantIdAndId(tenantId, consultantId)
                 .orElseThrow(() -> new RuntimeException("상담사를 찾을 수 없습니다: " + consultantId));
 
+        // 이메일로 다시 조회하지 않는다 — 테넌트+상담사 ID로만 매핑을 읽는다.
         List<ConsultantClientMapping> mappings =
-                adminService.getMappingsByConsultantEmail(targetConsultant.getEmail());
+                adminService.getMappingsByConsultantId(consultantId);
 
         log.info("🔍 조회된 전체 매칭 수: {}", mappings.size());
         for (ConsultantClientMapping m : mappings) {
@@ -1480,6 +1481,11 @@ public class AdminController extends BaseApiController {
                 data.put("endDate", mapping.getEndDate());
                 // 옵션 B: 사이드바 카드 액션 분기/드래그 허용 결정에 사용 (ADVANCE / SAME_DAY_CARD / INSTITUTION_LINK).
                 data.put("paymentTiming", mapping.getPaymentTiming());
+                data.put("usageType", mapping.getUsageType() != null ? mapping.getUsageType().name() : null);
+                data.put("usagePeriodStart", mapping.getUsagePeriodStart());
+                data.put("usagePeriodEnd", mapping.getUsagePeriodEnd());
+                data.put("consultationWeekday", mapping.getConsultationWeekday());
+                data.put("expiredSessions", mapping.getExpiredSessions());
 
                 Long cid = (Long) data.get("consultantId");
                 Long clid = (Long) data.get("clientId");

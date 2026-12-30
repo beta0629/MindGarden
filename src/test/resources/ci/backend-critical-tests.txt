@@ -13,6 +13,9 @@
 **/AdminControllerClientsByConsultantStatusCountsTest.java
 **/AdminServiceImplTerminate*Test.java
 
+# 월 정액 (환불·예약·소멸·등록)
+**/MonthlySubscription*Test.java
+
 # 회기·매핑 회기 동기화
 **/*Session*Test.java
 **/*MappingSessionsExhausted*Test.java

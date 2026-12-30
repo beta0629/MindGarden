@@ -5,6 +5,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import com.coresolution.consultation.constant.ConsultationPackageUsageType;
 import com.coresolution.consultation.constant.consultation.ConsultationServiceUserFacingMessages;
 import com.coresolution.consultation.dto.shop.ShopConsultantMappingOption;
 import com.coresolution.consultation.entity.ConsultantClientMapping;
@@ -50,12 +51,16 @@ public class ClientShopConsultantMappingServiceImpl implements ClientShopConsult
             String label = StringUtils.hasText(mapping.getPackageName()) ? mapping.getPackageName().trim() : null;
             Long consultantId = mapping.getConsultant() != null ? mapping.getConsultant().getId() : null;
             boolean preselected = preselectedMappingId != null && preselectedMappingId.equals(mapping.getId());
+            String usageType = mapping.getUsageType() != null
+                    ? mapping.getUsageType().name()
+                    : ConsultationPackageUsageType.SESSION_PASS.name();
             options.add(ShopConsultantMappingOption.builder()
                     .mappingId(mapping.getId())
                     .consultantId(consultantId)
                     .consultantDisplayName(resolveConsultantDisplayName(mapping.getConsultant()))
                     .label(label)
                     .preselected(preselected)
+                    .usageType(usageType)
                     .build());
         }
         return options;
@@ -66,6 +71,7 @@ public class ClientShopConsultantMappingServiceImpl implements ClientShopConsult
     public List<ConsultantClientMapping> listActiveMappings(String tenantId, Long clientUserId) {
         // ACTIVE / PENDING_PAYMENT / PAYMENT_CONFIRMED / SESSIONS_EXHAUSTED (isShopCheckoutEligible).
         // paymentStatus는 필터하지 않음. TERMINATED / CANCELLED / INACTIVE 등 제외. tenantId fail-closed.
+        // 월 정액도 상담사 연결·몰 노출 판정에는 포함한다. 회기 합산은 이행 단계에서 막는다.
         return consultantClientMappingRepository
                 .findByClientIdAndStatusNot(
                         tenantId, clientUserId, ConsultantClientMapping.MappingStatus.INACTIVE)

@@ -2,6 +2,9 @@ package com.coresolution.consultation.dto;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import com.coresolution.consultation.constant.MonthlySubscriptionConstants;
+import com.coresolution.consultation.constant.MonthlySubscriptionMessages;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -59,6 +62,12 @@ public class ConsultantClientMappingCreateRequest {
     @NotBlank(message = "패키지명은 필수입니다.")
     private String packageName;
 
+    /**
+     * 선택한 패키지의 공통코드 값 (선택). 있으면 이름 대신 이 코드로 이용 방식을 판정한다.
+     * 이름이 바뀌거나 겹쳐도 정확하므로 새 화면은 이 값을 함께 보낸다.
+     */
+    private String packageCode;
+
     @NotNull(message = "패키지 가격은 필수입니다.")
     @Min(value = 0, message = "패키지 가격은 0 이상이어야 합니다.")
     private Long packagePrice;
@@ -88,5 +97,24 @@ public class ConsultantClientMappingCreateRequest {
      * </ul>
      */
     private String paymentTiming;
+
+    /**
+     * 월 정액 이용 시작일 (월 정액 패키지에서만 사용).
+     *
+     * <p>월 정액의 회기 수·종료일은 이 값과 {@link #consultationWeekday} 로 서버가 계산하며,
+     * {@link #totalSessions}·{@link #remainingSessions} 요청값은 사용하지 않는다(필수 검증만 유지). 이용 방식도 요청으로 받지 않고
+     * 패키지 설정에서 읽는다.</p>
+     */
+    private LocalDate usagePeriodStart;
+
+    /**
+     * 월 정액 상담 요일. ISO 1=월 .. 7=일 (월 정액 패키지에서만 사용). 고르지 않으면 보내지 않는다 — 이어지는 직전
+     * 월 정액의 요일, 없으면 시작일의 요일을 쓴다.
+     */
+    @Min(value = MonthlySubscriptionConstants.MIN_CONSULTATION_WEEKDAY,
+            message = MonthlySubscriptionMessages.MSG_WEEKDAY_INVALID)
+    @Max(value = MonthlySubscriptionConstants.MAX_CONSULTATION_WEEKDAY,
+            message = MonthlySubscriptionMessages.MSG_WEEKDAY_INVALID)
+    private Integer consultationWeekday;
 }
 

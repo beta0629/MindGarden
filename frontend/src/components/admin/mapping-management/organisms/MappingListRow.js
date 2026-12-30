@@ -24,6 +24,9 @@ import {
   resolveMappingPrimaryDateDisplay
 } from '../integrated-schedule/utils/mappingDateDisplay';
 import { MAPPING_STATUS_LABELS } from '../../../../constants/mapping';
+import { MONTHLY_SUBSCRIPTION_UI } from '../../../../constants/monthlySubscription';
+import { formatUsagePeriod, isMonthlySubscription } from '../../../../utils/monthlySubscription';
+import SafeText from '../../../common/SafeText';
 
 const formatDate = (dateString) => {
   if (!dateString) return 'N/A';
@@ -65,8 +68,10 @@ const resolveListDatePresentation = (mapping) => {
 };
 
 const formatAmount = (amount) => {
-  if (!amount) return 'N/A';
-  return `${Number(amount).toLocaleString()}원`;
+  if (amount == null || amount === '') return 'N/A';
+  const value = Number(amount);
+  if (!Number.isFinite(value)) return 'N/A';
+  return `${value.toLocaleString()}원`;
 };
 
 const MappingListRow = ({
@@ -118,6 +123,7 @@ const MappingListRow = ({
   const badgeVariant = statusInfo.variant === 'secondary' ? 'neutral' : (statusInfo.variant || undefined);
   const primaryDate = resolveMappingPrimaryDateDisplay(mapping);
   const listDate = resolveListDatePresentation(mapping);
+  const usagePeriodLabel = isMonthlySubscription(mapping) ? formatUsagePeriod(mapping) : '';
 
   return (
     <div
@@ -160,7 +166,7 @@ const MappingListRow = ({
             )}
           </div>
           <div className="mg-v2-mapping-list-row__amount">
-            {formatAmount(mapping.packagePrice || mapping.paymentAmount)}
+            {formatAmount(mapping.packagePrice ?? mapping.paymentAmount)}
           </div>
           <div className="mg-v2-mapping-list-row__sessions">
             <SessionProgressIndicator 
@@ -184,6 +190,19 @@ const MappingListRow = ({
             {' '}
             {listDate.text}
           </div>
+          {usagePeriodLabel ? (
+            <div
+              className="mg-v2-mapping-list-row__usage-period"
+              data-testid="mapping-list-row-usage-period"
+              title={`${MONTHLY_SUBSCRIPTION_UI.PERIOD_LABEL} ${usagePeriodLabel}`}
+            >
+              <span className="mg-v2-mapping-list-row__date-label">
+                {MONTHLY_SUBSCRIPTION_UI.PERIOD_LABEL}
+              </span>
+              {' '}
+              <SafeText>{usagePeriodLabel}</SafeText>
+            </div>
+          ) : null}
           {mapping.totalSessions > 0 && (
             <div className="mg-v2-mapping-list-row__schedule">
               <MGButton

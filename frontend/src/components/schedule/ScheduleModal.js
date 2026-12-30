@@ -3,9 +3,24 @@ import { ICONS } from '../../constants/icons';
 
 // T5 표준화 2026-05-21: API 경로 리터럴 → 로컬 상수 (운영 게이트 P0)
 const API_SCHEDULES_CONSULTANT = '/api/v1/schedules/consultant';
+const API_SCHEDULES_CLIENT_MAPPING_CHECK = '/api/v1/schedules/client/mapping/check';
+const MAPPING_CHOICE_REQUIRED = '회기권과 월 정액이 함께 있습니다. 예약에 쓸 배정을 선택해 주세요.';
+const MAPPING_CHOICE_LABEL = '차감할 배정';
+const USAGE_TYPE_MONTHLY = 'MONTHLY_SUBSCRIPTION';
+
+/** 월 정액과 회기권이 함께 있을 때만 선택을 강제한다. 회기권만 여러 개면 기존처럼 자동. */
+const requiresMappingChoice = (candidates) => {
+    if (!Array.isArray(candidates) || candidates.length < 2) {
+        return false;
+    }
+    const hasMonthly = candidates.some((row) => row?.usageType === USAGE_TYPE_MONTHLY);
+    const hasSessionPass = candidates.some((row) => row?.usageType !== USAGE_TYPE_MONTHLY);
+    return hasMonthly && hasSessionPass;
+};
 
 
 const CheckIcon = ICONS.CHECK;
+import CustomSelect from '../common/CustomSelect';
 import ConsultantSelectionStep from './steps/ConsultantSelectionStep';
 import ClientSelectionStep from './steps/ClientSelectionStep';
 import ScheduleTimeSelectionPanel from './ScheduleTimeSelectionPanel';
@@ -82,6 +97,8 @@ const ScheduleModalNew = ({
     const [consultationTypeOptions, setConsultationTypeOptions] = useState([]);
     const [durationOptions, setDurationOptions] = useState([]);
     const [tentativeBeforeDeposit, setTentativeBeforeDeposit] = useState(false);
+    const [bookingMappingId, setBookingMappingId] = useState(preFilledMapping?.mappingId ?? null);
+    const [mappingCandidates, setMappingCandidates] = useState([]);
 
     const handleCodeOptionsLoaded = useCallback(({ consultationTypeOptions: c, durationOptions: d }) => {
         setConsultationTypeOptions(c);
@@ -130,10 +147,12 @@ const ScheduleModalNew = ({
                     ?? null
             });
             setStep(3);
+            setBookingMappingId(preFilledMapping.mappingId ?? null);
         } else {
             setStep(1);
+            setBookingMappingId(null);
         }
-    }, [isOpen, preFilledMapping?.consultantId, preFilledMapping?.clientId]);
+    }, [isOpen, preFilledMapping?.consultantId, preFilledMapping?.clientId, preFilledMapping?.mappingId]);
 
     useEffect(() => {
         if (!isOpen) {
@@ -186,6 +205,48 @@ const ScheduleModalNew = ({
         setStep(3);
     };
 
+    useEffect(() => {
+        if (!isOpen || !selectedConsultant || !selectedClient) {
+            setMappingCandidates([]);
+            return undefined;
+        }
+        let cancelled = false;
+        const loadCandidates = async() => {
+            try {
+                const year = effectiveSelectedDate.getFullYear();
+                const month = String(effectiveSelectedDate.getMonth() + 1).padStart(2, '0');
+                const day = String(effectiveSelectedDate.getDate()).padStart(2, '0');
+                const response = await StandardizedApi.post(API_SCHEDULES_CLIENT_MAPPING_CHECK, {
+                    consultantId: selectedConsultant.originalId || selectedConsultant.id,
+                    clientId: selectedClient.originalId || selectedClient.id,
+                    date: `${year}-${month}-${day}`
+                });
+                const data = response?.data ?? response ?? {};
+                const candidates = Array.isArray(data.candidates) ? data.candidates : [];
+                if (cancelled) {
+                    return;
+                }
+                setMappingCandidates(candidates);
+                if (bookingMappingId != null) {
+                    return;
+                }
+                if (candidates.length === 1 && candidates[0]?.mappingId != null) {
+                    setBookingMappingId(candidates[0].mappingId);
+                } else if (requiresMappingChoice(candidates)) {
+                    setBookingMappingId(null);
+                }
+            } catch (err) {
+                if (!cancelled) {
+                    setMappingCandidates([]);
+                }
+            }
+        };
+        loadCandidates();
+        return () => {
+            cancelled = true;
+        };
+    }, [isOpen, selectedConsultant, selectedClient, effectiveSelectedDate, bookingMappingId]);
+
     const handleTimeSlotSelect = (timeSlot) => {
         setSelectedTimeSlot(timeSlot);
         setStep(4);
@@ -194,6 +255,10 @@ const ScheduleModalNew = ({
     const handleCreateSchedule = async() => {
         if (!selectedConsultant || !selectedClient || !selectedTimeSlot) {
             notificationManager.error('모든 항목을 선택해주세요.');
+            return;
+        }
+        if (requiresMappingChoice(mappingCandidates) && bookingMappingId == null) {
+            notificationManager.error(MAPPING_CHOICE_REQUIRED);
             return;
         }
 
@@ -258,6 +323,9 @@ const ScheduleModalNew = ({
             if (canRegisterSchedulerByRoleString(userRole)) {
                 scheduleData.tentativeBeforeDeposit = Boolean(tentativeBeforeDeposit);
             }
+            if (bookingMappingId != null) {
+                scheduleData.mappingId = bookingMappingId;
+            }
 
             const response = await StandardizedApi.post(API_SCHEDULES_CONSULTANT, scheduleData);
 
@@ -309,8 +377,16 @@ const ScheduleModalNew = ({
         }
         if (step > 1) {
             setStep(step - 1);
-            if (step === 2) setSelectedConsultant(null);
-            if (step === 3) setSelectedClient(null);
+            if (step === 2) {
+                setSelectedConsultant(null);
+                setBookingMappingId(null);
+                setMappingCandidates([]);
+            }
+            if (step === 3) {
+                setSelectedClient(null);
+                setBookingMappingId(null);
+                setMappingCandidates([]);
+            }
             if (step === 4) setSelectedTimeSlot(null);
         }
     };
@@ -430,6 +506,9 @@ const ScheduleModalNew = ({
             className="mg-v2-ad-b0kla"
             actions={renderActions()}
         >
+            <span data-testid="schedule-booking-mapping-id" hidden>
+                {bookingMappingId == null ? '' : String(bookingMappingId)}
+            </span>
             {/* 진행 단계 표시기 */}
             {renderStepper()}
 
@@ -460,6 +539,7 @@ const ScheduleModalNew = ({
                                     onClientSelect={handleClientDrop}
                                     selectedClient={selectedClient}
                                     selectedConsultant={selectedConsultant}
+                                    selectedDate={effectiveSelectedDate}
                                 />
                             </div>
                         </div>
@@ -472,6 +552,20 @@ const ScheduleModalNew = ({
                                 <h3 className="mg-v2-ad-section-block__title">시간 선택</h3>
                             </div>
                             <div className="mg-v2-ad-section-block__content">
+                                {requiresMappingChoice(mappingCandidates) && (
+                                    <div className="mg-v2-ad-section-block__content">
+                                        <p className="mg-v2-ad-section-block__title">{MAPPING_CHOICE_LABEL}</p>
+                                        <CustomSelect
+                                            value={bookingMappingId != null ? String(bookingMappingId) : ''}
+                                            onChange={(next) => setBookingMappingId(next ? Number(next) : null)}
+                                            options={mappingCandidates.map((row) => ({
+                                                value: String(row.mappingId),
+                                                label: row.packageName || String(row.mappingId)
+                                            }))}
+                                            placeholder={MAPPING_CHOICE_REQUIRED}
+                                        />
+                                    </div>
+                                )}
                                 <ScheduleTimeSelectionPanel
                                     isActive={isOpen && step === 3}
                                     date={effectiveSelectedDate}

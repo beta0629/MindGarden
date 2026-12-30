@@ -1,9 +1,13 @@
 package com.coresolution.consultation.entity;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.Set;
+import com.coresolution.consultation.constant.ConsultationPackageUsageType;
+import com.coresolution.consultation.constant.MonthlySubscriptionMessages;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -42,7 +46,13 @@ import com.coresolution.consultation.util.MappingSessionsExhaustedRule;
     @Index(name = "idx_mapping_remaining_sessions", columnList = "remaining_sessions"),
     // Flyway V20260923_003 — DB source of truth; entity docs for hotspot list paging
     @Index(name = "idx_mapping_tenant_updated", columnList = "tenant_id, updated_at"),
-    @Index(name = "idx_mapping_tenant_client_deleted", columnList = "tenant_id, is_deleted, client_id")
+    @Index(name = "idx_mapping_tenant_client_deleted", columnList = "tenant_id, is_deleted, client_id"),
+    // Flyway V20261229_001 — 월 정액 기간 만료 배치 조회
+    @Index(name = "idx_mapping_tenant_usage_period_status",
+            columnList = "tenant_id, usage_type, usage_period_end, status"),
+    // Flyway V20261229_001 — 상담사 변경 뒤 이어진 매핑 조회
+    @Index(name = "idx_mapping_tenant_transferred_from",
+            columnList = "tenant_id, transferred_from_mapping_id")
 })
 @Data
 @Builder
@@ -174,6 +184,41 @@ public class ConsultantClientMapping extends BaseEntity {
     @Column(name = "discount_applied_at")
     private LocalDateTime discountAppliedAt; // 할인 적용일
 
+    /** 이용 방식. null 은 기존 회기권({@link ConsultationPackageUsageType#SESSION_PASS})과 동등. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "usage_type", length = 32)
+    private ConsultationPackageUsageType usageType;
+
+    @Column(name = "usage_period_start")
+    private LocalDate usagePeriodStart; // 월 정액 이용 시작일
+
+    @Column(name = "usage_period_end")
+    private LocalDate usagePeriodEnd; // 월 정액 이용 종료일(포함)
+
+    /** 최초 이용 시작일의 '일'(1~31). 말일 보정된 기간 뒤에도 원래 날짜로 돌아오도록 유지한다. */
+    @Column(name = "usage_period_anchor_day")
+    private Integer usagePeriodAnchorDay;
+
+    @Column(name = "consultation_weekday")
+    private Integer consultationWeekday; // 상담 요일 (java.time.DayOfWeek 값, 1=월 .. 7=일)
+
+    /** 기간 만료로 소멸한 회기 수. 사용 회기와 구분하며, 소멸 처리한 적이 없으면 null. */
+    @Column(name = "expired_sessions")
+    private Integer expiredSessions;
+
+    /** 상담사 변경으로 이어받은 이전 매핑 ID. 이전하지 않았거나 컬럼 추가 전에 옮긴 매핑은 null. */
+    @JsonIgnore
+    @Column(name = "transferred_from_mapping_id")
+    private Long transferredFromMappingId;
+
+    /** 월 정액 환불 산정용 1회기 기준 패키지 코드(배정 시점 스냅샷). */
+    @Column(name = "refund_single_session_code", length = 64)
+    private String refundSingleSessionCode;
+
+    /** 월 정액 환불 산정용 1회 상담 금액(배정 시점 스냅샷, 원). */
+    @Column(name = "refund_single_session_price")
+    private Long refundSingleSessionPrice;
+
      /**
      * 매핑 상태 enum
      */
@@ -278,14 +323,31 @@ public class ConsultantClientMapping extends BaseEntity {
     }
 
      /**
-     * 회기 복원 (예약 취소 시 1회 복원)
+     * 회기 복원 (예약 취소 시 1회 복원). 소멸 처리가 끝난 월 정액은 되살리지 않는다.
      */
     public void restoreSession() {
-        if (this.usedSessions == null || this.usedSessions <= 0) {
+        if (isExpirySettled() || this.usedSessions == null || this.usedSessions <= 0) {
             return;
         }
         this.usedSessions--;
         this.remainingSessions = (this.remainingSessions == null ? 0 : this.remainingSessions) + 1;
+        if (this.status == MappingStatus.SESSIONS_EXHAUSTED) {
+            this.status = MappingStatus.ACTIVE;
+            this.endDate = null;
+        }
+    }
+
+    /**
+     * 상담사를 바꾸기 전 매핑의 예약이 취소돼 돌아온 회기를 이 매핑의 잔여로 받는다.
+     *
+     * @throws IllegalStateException 월 정액 매핑이 아닌 경우
+     */
+    public void receiveSessionReturnedBeforeTransfer() {
+        if (!isMonthlySubscription()) {
+            throw new IllegalStateException(MonthlySubscriptionMessages.MSG_MERGE_NOT_ALLOWED);
+        }
+        this.totalSessions = (this.totalSessions == null ? 0 : this.totalSessions) + 1;
+        this.remainingSessions = getRemainingSessions() + 1;
         if (this.status == MappingStatus.SESSIONS_EXHAUSTED) {
             this.status = MappingStatus.ACTIVE;
             this.endDate = null;
@@ -299,8 +361,12 @@ public class ConsultantClientMapping extends BaseEntity {
      *
      * @param additionalSessions 추가할 회기 수
      * @throws IllegalArgumentException 추가 회기 수가 1 미만이거나 합산 결과가 정수 범위를 초과하는 경우
+     * @throws IllegalStateException 월 정액 매핑인 경우 (기간마다 새 매핑을 만든다)
      */
     public void addSessions(Integer additionalSessions) {
+        if (isMonthlySubscription()) {
+            throw new IllegalStateException(MonthlySubscriptionMessages.MSG_MERGE_NOT_ALLOWED);
+        }
         if (additionalSessions == null || additionalSessions < 1) {
             throw new IllegalArgumentException("추가 회기 수는 1 이상이어야 합니다.");
         }
@@ -406,6 +472,73 @@ public class ConsultantClientMapping extends BaseEntity {
             this.endDate = LocalDateTime.now();
         }
         return true;
+    }
+
+    /**
+     * 월 정액 매핑 여부.
+     *
+     * @return 월 정액이면 true (null 은 회기권)
+     */
+    @JsonIgnore
+    public boolean isMonthlySubscription() {
+        return this.usageType == ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION;
+    }
+
+    /**
+     * 기간 만료 소멸 처리가 끝난 월 정액인지. 소멸할 회기가 없었던 경우(0회)도 포함한다.
+     *
+     * @return 소멸 처리가 끝났으면 true
+     */
+    @JsonIgnore
+    public boolean isExpirySettled() {
+        return isMonthlySubscription() && this.expiredSessions != null;
+    }
+
+    /**
+     * 같은 이용권을 새 매핑으로 옮길 때 이용 방식과 이용 기간을 복사한다. 회기 수는 호출측이 정한다.
+     *
+     * @param source 원 매핑
+     */
+    public void copyUsagePeriodFrom(ConsultantClientMapping source) {
+        this.usageType = source.usageType;
+        this.usagePeriodStart = source.usagePeriodStart;
+        this.usagePeriodEnd = source.usagePeriodEnd;
+        this.usagePeriodAnchorDay = source.usagePeriodAnchorDay;
+        this.consultationWeekday = source.consultationWeekday;
+        copyRefundBasisFrom(source);
+    }
+
+    /**
+     * 월 정액 환불 기준 스냅샷을 옮긴다.
+     *
+     * @param source 원본 매핑
+     */
+    public void copyRefundBasisFrom(ConsultantClientMapping source) {
+        if (source == null) {
+            return;
+        }
+        this.refundSingleSessionCode = source.refundSingleSessionCode;
+        this.refundSingleSessionPrice = source.refundSingleSessionPrice;
+    }
+
+    /**
+     * 이용 기간이 끝난 월 정액의 남은 회기를 환불 없이 소멸시킨다.
+     *
+     * <p>소멸 후에는 {@code total == used + remaining + expired} 가 된다. 결제 상태는 바꾸지 않으며, 상태 전이는
+     * 호출측이 {@link #terminate(String, String)} 로 따로 한다. 남은 회기가 없으면 0 을 기록하고, 다시 호출해도
+     * 소멸 회기가 중복으로 늘지 않는다.</p>
+     *
+     * @return 이번 호출로 소멸한 회기 수
+     * @throws IllegalStateException 월 정액 매핑이 아닌 경우
+     */
+    public int expireRemainingSessionsWithoutRefund() {
+        if (!isMonthlySubscription()) {
+            throw new IllegalStateException(MonthlySubscriptionMessages.MSG_EXPIRE_NOT_MONTHLY);
+        }
+        int expiring = getRemainingSessions();
+        this.expiredSessions = (this.expiredSessions == null ? 0 : this.expiredSessions) + expiring;
+        this.remainingSessions = 0;
+        return expiring;
     }
 
      /**

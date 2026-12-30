@@ -162,9 +162,9 @@ public class ScheduleListBatchLoader {
                 totalSessions = displayMapping != null ? displayMapping.getTotalSessions() : null;
                 paymentTiming = displayMapping != null ? displayMapping.getPaymentTiming() : null;
             } else if (schedule.getConsultantId() != null && schedule.getClientId() != null) {
-                ConsultantClientMapping effective = resolveEffectiveMappingForBookingAt(
+                ConsultantClientMapping effective = ScheduleMappingContextResolver.selectEffectiveMapping(
                         bookingCandidatesByPairKey.get(toPairKey(schedule.getConsultantId(), schedule.getClientId())),
-                        schedule.getCreatedAt());
+                        schedule.getCreatedAt(), schedule.getDate());
                 if (effective != null) {
                     displayMapping = effective;
                     mappingId = effective.getId();
@@ -173,15 +173,14 @@ public class ScheduleListBatchLoader {
                 }
             }
 
-            Integer remainingSessions = null;
-            ConsultantClientMapping current = null;
-            if (activeOrExhaustedLookup != null
+            ConsultantClientMapping pairMapping = activeOrExhaustedLookup != null
                     && schedule.getConsultantId() != null
-                    && schedule.getClientId() != null) {
-                current = activeOrExhaustedLookup.get(
-                        toPairKey(schedule.getConsultantId(), schedule.getClientId()));
-                remainingSessions = current != null ? current.getRemainingSessions() : null;
-            }
+                    && schedule.getClientId() != null
+                    ? activeOrExhaustedLookup.get(toPairKey(schedule.getConsultantId(), schedule.getClientId()))
+                    : null;
+            ConsultantClientMapping current = ScheduleMappingContextResolver.selectRemainingSource(
+                    displayMapping, () -> pairMapping, schedule.getDate());
+            Integer remainingSessions = current != null ? current.getRemainingSessions() : null;
             if (paymentTiming == null && current != null) {
                 paymentTiming = current.getPaymentTiming();
             }
@@ -356,31 +355,6 @@ public class ScheduleListBatchLoader {
             log.warn("⚠️ 스케줄 목록 예약 시점 매핑 일괄 조회 실패: tenantId={}, error={}", tenantId, e.getMessage());
             return Map.of();
         }
-    }
-
-    private static ConsultantClientMapping resolveEffectiveMappingForBookingAt(
-            List<ConsultantClientMapping> candidates, LocalDateTime bookingAt) {
-        if (bookingAt == null || candidates == null) {
-            return null;
-        }
-        for (ConsultantClientMapping mapping : candidates) {
-            if (isMappingEffectiveAt(mapping, bookingAt)) {
-                return mapping;
-            }
-        }
-        return null;
-    }
-
-    private static boolean isMappingEffectiveAt(ConsultantClientMapping mapping, LocalDateTime instant) {
-        if (mapping == null || instant == null) {
-            return false;
-        }
-        LocalDateTime createdAt = mapping.getCreatedAt();
-        if (createdAt != null && instant.isBefore(createdAt)) {
-            return false;
-        }
-        LocalDateTime terminatedAt = mapping.getTerminatedAt();
-        return terminatedAt == null || instant.isBefore(terminatedAt);
     }
 
     /** candidates 는 date·scheduleId 오름차순. (date, id) ≤ (targetDate, targetId) 개수 */

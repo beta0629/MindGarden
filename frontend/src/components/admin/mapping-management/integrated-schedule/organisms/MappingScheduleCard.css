@@ -60,6 +60,18 @@
   line-height: 1.5;
 }
 
+.integrated-schedule__card-usage-period {
+  margin: 0;
+  font-size: var(--mg-v2-font-size-caption, 0.75rem);
+  color: var(--mg-color-text-secondary);
+  line-height: 1.4;
+}
+
+.integrated-schedule__card-usage-period-label {
+  font-weight: 600;
+  color: var(--mg-color-text-secondary);
+}
+
 .integrated-schedule__card-allocation {
   display: flex;
   flex-wrap: wrap;

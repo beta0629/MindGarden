@@ -6,6 +6,7 @@
  */
 
 import { SHOP_CATALOG_CATEGORY } from '../constants/clientShopConstants';
+import { PACKAGE_USAGE_TYPE } from '../constants/monthlySubscription';
 
 /**
  * @typedef {object} ShopConsultantMappingOption
@@ -14,6 +15,7 @@ import { SHOP_CATALOG_CATEGORY } from '../constants/clientShopConstants';
  * @property {string} [consultantDisplayName]
  * @property {string|null} [label]
  * @property {boolean} [preselected]
+ * @property {string} [usageType]
  */
 
 /**
@@ -106,8 +108,20 @@ const packageTitleMatchScore = (row, cartTitles) => {
  * @param {ReadonlyArray<string>} [cartTitles]
  * @returns {ShopConsultantMappingOption|null}
  */
+const isMonthlyMappingRow = (row) =>
+  row?.usageType === PACKAGE_USAGE_TYPE.MONTHLY_SUBSCRIPTION;
+
+const preferSessionPassRows = (list) => {
+  const hasSessionPass = list.some((row) => !isMonthlyMappingRow(row));
+  if (!hasSessionPass) {
+    return list;
+  }
+  return list.filter((row) => !isMonthlyMappingRow(row));
+};
+
 export const resolveBestMappingRowForConsultant = (forConsultant, cartTitles = []) => {
-  const list = Array.isArray(forConsultant) ? forConsultant.filter(Boolean) : [];
+  const raw = Array.isArray(forConsultant) ? forConsultant.filter(Boolean) : [];
+  const list = preferSessionPassRows(raw);
   if (list.length === 0) {
     return null;
   }

@@ -36,4 +36,9 @@ public class ShopConsultantMappingOption {
      * 체크아웃 UI는 distinct 상담사가 1명이면 피커를 숨긴다.
      */
     private boolean preselected;
+
+    /**
+     * 이용 방식. 표시·체크아웃 선택용. null 은 회기권과 같다.
+     */
+    private String usageType;
 }

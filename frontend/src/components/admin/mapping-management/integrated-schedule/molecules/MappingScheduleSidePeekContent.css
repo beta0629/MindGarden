@@ -111,6 +111,25 @@
   flex-direction: column;
   gap: var(--mg-spacing-sm);
   align-items: stretch;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.integrated-schedule-side-peek-stub__consultant-edit .custom-select {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+}
+
+.integrated-schedule-side-peek-stub__consultant-edit .custom-select__trigger {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.integrated-schedule-side-peek-stub__consultant-edit .custom-select__value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .integrated-schedule-side-peek-stub__helper {

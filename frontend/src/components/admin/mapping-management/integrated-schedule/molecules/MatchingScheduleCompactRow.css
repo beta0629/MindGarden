@@ -94,12 +94,38 @@
   color: var(--mg-color-text-main);
 }
 
-.integrated-schedule__compact-row-consultant,
-.integrated-schedule__compact-row-client {
+.integrated-schedule__compact-row-consultant {
+  flex: 0 1 auto;
+  min-width: 4.5rem;
+  max-width: 48%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.integrated-schedule__compact-row-client {
+  flex: 1 1 auto;
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 사이드바·뷰포트 ~820px: 상담사 이름이 0폭으로 짓눌리지 않게 */
+@container mg-compact-row (max-width: 820px) {
+  .integrated-schedule__compact-row-consultant {
+    flex: 0 0 auto;
+    min-width: 5rem;
+    max-width: none;
+  }
+
+  .integrated-schedule__compact-row-package {
+    max-width: 22%;
+  }
+
+  .integrated-schedule__compact-row-secondary {
+    max-width: 34%;
+  }
 }
 
 .integrated-schedule__compact-row-arrow {

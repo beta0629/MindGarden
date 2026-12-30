@@ -17,7 +17,11 @@ import java.util.stream.Collectors;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.coresolution.consultation.constant.AuditAction;
+import com.coresolution.consultation.constant.ConsultationPackageUsageType;
+import com.coresolution.consultation.constant.MonthlySubscriptionMessages;
+import com.coresolution.consultation.constant.PaymentTimingConstants;
 import com.coresolution.consultation.constant.ProfessionalProviderTypeConstants;
+import com.coresolution.consultation.constant.ScheduleCancellationCategory;
 import com.coresolution.consultation.constant.ScheduleServiceUserFacingMessages;
 import com.coresolution.consultation.constant.ScheduleStatus;
 import com.coresolution.consultation.constant.UserRole;
@@ -44,6 +48,7 @@ import com.coresolution.consultation.entity.User;
 import com.coresolution.consultation.service.AdminService;
 import com.coresolution.consultation.service.AuditLogService;
 import com.coresolution.consultation.service.CommonCodeService;
+import com.coresolution.consultation.service.MonthlySubscriptionMappingResolver;
 import com.coresolution.consultation.service.RoleCommonCodeAuthorizationService;
 import com.coresolution.consultation.service.ConsultantAvailabilityService;
 import com.coresolution.consultation.service.ConsultationRecordDraftService;
@@ -66,6 +71,7 @@ import com.coresolution.consultation.service.support.DeferredExternalCalls;
 import com.coresolution.consultation.service.support.ResourceOwnerAccessGuard;
 import com.coresolution.consultation.service.ScheduleService;
 import com.coresolution.consultation.util.PermissionCheckUtils;
+import com.coresolution.consultation.util.ReservationSmsBusinessHours;
 import com.coresolution.consultation.util.ScheduleSlotGuard;
 import com.coresolution.consultation.util.ScheduleSlotTimes;
 import com.coresolution.consultation.util.ScheduleStatusTransitionPolicy;
@@ -86,6 +92,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -153,6 +160,9 @@ public class ScheduleController extends BaseApiController {
     /** 상담일지 작성 본문의 일정 ID 키 (= consultation_records.consultation_id). */
     private static final String CONSULTATION_ID_FIELD = "consultationId";
 
+    /** 일정 수정 본문의 취소 구분 키. 취소로 바꿀 때만 읽는다. */
+    private static final String CANCELLATION_CATEGORY_KEY = "cancellationCategory";
+
     private final ScheduleService scheduleService;
     private final AdminService adminService;
     private final ConsultationRecordService consultationRecordService;
@@ -165,6 +175,8 @@ public class ScheduleController extends BaseApiController {
     private final RoleCommonCodeAuthorizationService roleCommonCodeAuthorizationService;
     private final ConsultantAvailabilityService consultantAvailabilityService;
     private final DynamicPermissionService dynamicPermissionService;
+    private final com.coresolution.consultation.service.PackageSessionAllocationService
+            packageSessionAllocationService;
     private final com.coresolution.consultation.repository.UserRepository userRepository;
     private final ScheduleListUserFieldsResolver scheduleListUserFieldsResolver;
     private final ScheduleListBatchLoader scheduleListBatchLoader;
@@ -728,7 +740,8 @@ public class ScheduleController extends BaseApiController {
             request.getDescription(),
             request.getConsultationType(),
             null, // 표준화 2025-12-06: branchCode는 더 이상 사용하지 않음
-            tentativeBeforeDeposit
+            tentativeBeforeDeposit,
+            request.getMappingId()
         );
         
         Map<String, Object> data = Map.of("scheduleId", schedule.getId());
@@ -798,6 +811,12 @@ public class ScheduleController extends BaseApiController {
             }
         }
         
+        if (existingSchedule.getStatus() == ScheduleStatus.CANCELLED
+                && statusBeforeSlotUpdate != ScheduleStatus.CANCELLED) {
+            existingSchedule.setCancellationCategory(
+                    parseCancellationCategory(updateData.get(CANCELLATION_CATEGORY_KEY)));
+        }
+
         if (updateData.containsKey("consultationType")) {
             existingSchedule.setConsultationType((String) updateData.get("consultationType"));
         }
@@ -1193,11 +1212,12 @@ public class ScheduleController extends BaseApiController {
     }
     
     /**
-     /**
      * 내담자-상담사 매칭 확인
      */
     @PostMapping("/client/mapping/check")
-    public ResponseEntity<ApiResponse<Map<String, Object>>> checkClientMapping(@RequestBody Map<String, Object> request) {
+    public ResponseEntity<ApiResponse<Map<String, Object>>> checkClientMapping(
+            @RequestBody Map<String, Object> request,
+            HttpSession session) {
         log.info("매칭 확인 요청 받음");
         
         Long clientId = Long.valueOf(request.get("clientId").toString());
@@ -1206,21 +1226,31 @@ public class ScheduleController extends BaseApiController {
         log.info("매칭 확인 요청 파싱 완료: clientId={}, consultantId={}", clientId, consultantId);
         
         Map<String, Object> mappingData = new HashMap<>();
+        User currentUser = SessionUtils.getCurrentUser(session);
+        boolean canExposeBookingFields = currentUser != null
+                && currentUser.getRole() != null
+                && dynamicPermissionService.canRegisterScheduler(currentUser.getRole());
+        String sessionTenantId = SessionUtils.getTenantId(session);
         
         try {
             List<ConsultantClientMapping> mappings = adminService.getMappingsByClient(clientId);
             
-            Optional<ConsultantClientMapping> activeMapping = mappings.stream()
+            List<ConsultantClientMapping> activeMappings = new ArrayList<>(mappings.stream()
                 .filter(mapping -> mapping.getConsultant() != null && 
                         mapping.getConsultant().getId().equals(consultantId) &&
                         // ⚠️ 표준화 2025-12-05: 하드코딩된 상태값을 공통코드에서 동적 조회하세요. CommonCodeService 사용
                         mapping.getStatus() == ConsultantClientMapping.MappingStatus.ACTIVE)
-                .findFirst();
+                .toList());
+            appendAllocatedMappingsForCheck(activeMappings, consultantId, clientId, sessionTenantId);
+            Optional<ConsultantClientMapping> activeMapping =
+                    selectMappingForCheck(activeMappings, request.get("date"));
             
             if (activeMapping.isPresent()) {
                 ConsultantClientMapping mapping = activeMapping.get();
                 mappingData.put("hasMapping", true);
-                mappingData.put("remainingSessions", mapping.getRemainingSessions());
+                Integer displayRemaining = resolveRemainingForConsultantShare(
+                        mapping, consultantId, sessionTenantId);
+                mappingData.put("remainingSessions", displayRemaining);
                 String checkTenantId = mapping.getTenantId() != null
                         ? mapping.getTenantId()
                         : TenantContextHolder.getTenantId();
@@ -1236,6 +1266,14 @@ public class ScheduleController extends BaseApiController {
                 mappingData.put("usedSessions", mapping.getUsedSessions());
                 mappingData.put("paymentStatus", mapping.getPaymentStatus() != null ? 
                     mapping.getPaymentStatus().toString() : "UNKNOWN");
+                if (canExposeBookingFields && sameTenantForMappingCheck(sessionTenantId, checkTenantId)) {
+                    mappingData.put("mappingId", mapping.getId());
+                    mappingData.put("usageType", mapping.getUsageType() != null
+                            ? mapping.getUsageType().name()
+                            : ConsultationPackageUsageType.SESSION_PASS.name());
+                    mappingData.put("candidates",
+                            buildBookingMappingCandidates(activeMappings, request.get("date"), consultantId));
+                }
             } else {
                 mappingData.put("hasMapping", false);
                 mappingData.put("remainingSessions", 0);
@@ -1247,6 +1285,12 @@ public class ScheduleController extends BaseApiController {
                 mappingData.put("totalSessions", 0);
                 mappingData.put("usedSessions", 0);
                 mappingData.put("paymentStatus", "NO_MAPPING");
+                if (canExposeBookingFields && StringUtils.hasText(sessionTenantId)) {
+                    mappingData.put("mappingId", null);
+                    mappingData.put("usageType", null);
+                    mappingData.put("candidates",
+                            buildBookingMappingCandidates(activeMappings, request.get("date"), consultantId));
+                }
             }
             
             log.info("매칭 확인 완료: clientId={}, consultantId={}, hasMapping={}", 
@@ -1267,6 +1311,42 @@ public class ScheduleController extends BaseApiController {
         }
         
         return success("매칭 정보를 성공적으로 확인했습니다.", mappingData);
+    }
+
+    private void appendAllocatedMappingsForCheck(
+            List<ConsultantClientMapping> activeMappings,
+            Long consultantId,
+            Long clientId,
+            String tenantId) {
+        if (packageSessionAllocationService == null || consultantId == null || clientId == null
+                || !StringUtils.hasText(tenantId)) {
+            return;
+        }
+        Set<Long> seen = activeMappings.stream()
+                .map(ConsultantClientMapping::getId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toCollection(HashSet::new));
+        for (com.coresolution.consultation.dto.ConsultantPackageAllocationResponse alloc
+                : packageSessionAllocationService.getAllocationsForConsultant(consultantId)) {
+            if (alloc == null || alloc.getMappingId() == null || !clientId.equals(alloc.getClientId())
+                    || alloc.getRemainingSessions() <= 0 || seen.contains(alloc.getMappingId())) {
+                continue;
+            }
+            consultantClientMappingRepository.findByTenantIdAndId(tenantId, alloc.getMappingId())
+                    .filter(mapping -> mapping.getStatus() == ConsultantClientMapping.MappingStatus.ACTIVE
+                            || mapping.getStatus() == ConsultantClientMapping.MappingStatus.SESSIONS_EXHAUSTED)
+                    .filter(mapping -> !mapping.isMonthlySubscription())
+                    .ifPresent(mapping -> {
+                        activeMappings.add(mapping);
+                        seen.add(mapping.getId());
+                    });
+        }
+    }
+
+    private static boolean sameTenantForMappingCheck(String sessionTenantId, String mappingTenantId) {
+        return StringUtils.hasText(sessionTenantId)
+                && StringUtils.hasText(mappingTenantId)
+                && sessionTenantId.equals(mappingTenantId);
     }
     
     
@@ -1605,6 +1685,115 @@ public class ScheduleController extends BaseApiController {
         return "해당 시간대에 상담사가 휴무 상태입니다. 다른 시간을 선택해주세요.";
     }
     
+    /**
+     * 매칭 확인에 보여 줄 매핑. 월 정액이 있으면 상담일(없으면 오늘)에 회기를 쓸 매핑, 그 날짜에 쓸 매핑이 없으면
+     * 첫 매핑이다. 월 정액이 없으면 첫 매핑이다.
+     *
+     * @param activeMappings ACTIVE 매핑
+     * @param rawDate 요청의 상담일 (YYYY-MM-DD, 없으면 오늘)
+     * @return 매핑, 없으면 empty
+     */
+    private static Optional<ConsultantClientMapping> selectMappingForCheck(
+            List<ConsultantClientMapping> activeMappings, Object rawDate) {
+        Optional<ConsultantClientMapping> first = activeMappings.stream().findFirst();
+        if (!MonthlySubscriptionMappingResolver.hasMonthlySubscription(activeMappings)) {
+            return first;
+        }
+        LocalDate date = rawDate == null || rawDate.toString().isBlank()
+                ? LocalDate.now(ReservationSmsBusinessHours.ZONE_SEOUL)
+                : LocalDate.parse(rawDate.toString().trim());
+        return MonthlySubscriptionMappingResolver.selectForSessionUse(activeMappings, date).or(() -> first);
+    }
+
+    /**
+     * 예약 가능한 매핑 후보. 월 정액·회기권 공존 시 화면에서 고르게 한다. ScheduleResponse 필드는 바꾸지 않는다.
+     *
+     * @param activeMappings ACTIVE 매핑
+     * @param rawDate 상담일
+     * @return 후보 목록
+     */
+    private List<Map<String, Object>> buildBookingMappingCandidates(
+            List<ConsultantClientMapping> activeMappings, Object rawDate, Long consultantId) {
+        LocalDate date = rawDate == null || rawDate.toString().isBlank()
+                ? LocalDate.now(ReservationSmsBusinessHours.ZONE_SEOUL)
+                : LocalDate.parse(rawDate.toString().trim());
+        Map<Long, Integer> shareRemainingByMapping = loadRecipientShareRemaining(consultantId);
+        List<Map<String, Object>> candidates = new ArrayList<>();
+        for (ConsultantClientMapping mapping : MonthlySubscriptionMappingResolver.usableOn(activeMappings, date)) {
+            boolean institution = PaymentTimingConstants.isInstitutionLink(mapping.getPaymentTiming());
+            Integer remaining = shareRemainingByMapping.containsKey(mapping.getId())
+                    ? shareRemainingByMapping.get(mapping.getId())
+                    : mapping.getRemainingSessions();
+            boolean remainingOk = remaining != null && remaining >= 1;
+            if (!institution && !remainingOk) {
+                continue;
+            }
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("mappingId", mapping.getId());
+            row.put("packageName", mapping.getPackageName());
+            row.put("usageType", mapping.getUsageType() != null
+                    ? mapping.getUsageType().name()
+                    : ConsultationPackageUsageType.SESSION_PASS.name());
+            row.put("remainingSessions", remaining);
+            row.put("paymentTiming", mapping.getPaymentTiming());
+            candidates.add(row);
+        }
+        return candidates;
+    }
+
+    /**
+     * 배분받은 상담사면 원 매핑 전체 잔여 대신 본인 몫 잔여를 쓴다.
+     *
+     * @param mapping 매핑
+     * @param consultantId 예약 상담사
+     * @param tenantId 테넌트
+     * @return 표시 잔여
+     */
+    private Integer resolveRemainingForConsultantShare(
+            ConsultantClientMapping mapping, Long consultantId, String tenantId) {
+        if (mapping == null) {
+            return 0;
+        }
+        Integer share = loadRecipientShareRemaining(consultantId).get(mapping.getId());
+        if (share != null) {
+            return share;
+        }
+        return mapping.getRemainingSessions();
+    }
+
+    private Map<Long, Integer> loadRecipientShareRemaining(Long consultantId) {
+        Map<Long, Integer> shares = new HashMap<>();
+        if (packageSessionAllocationService == null || consultantId == null) {
+            return shares;
+        }
+        for (com.coresolution.consultation.dto.ConsultantPackageAllocationResponse alloc
+                : packageSessionAllocationService.getAllocationsForConsultant(consultantId)) {
+            if (alloc == null || alloc.getMappingId() == null || alloc.isOriginalConsultant()) {
+                continue;
+            }
+            shares.put(alloc.getMappingId(), alloc.getRemainingSessions());
+        }
+        return shares;
+    }
+
+    /**
+     * 취소 구분 파싱. 값이 없으면 null(미기록)이며 추정하지 않는다.
+     *
+     * @param raw 요청 값
+     * @return 취소 구분 또는 null
+     * @throws IllegalArgumentException 정해진 구분이 아닌 경우
+     */
+    private static ScheduleCancellationCategory parseCancellationCategory(Object raw) {
+        if (raw == null || raw.toString().isBlank()) {
+            return null;
+        }
+        try {
+            return ScheduleCancellationCategory.valueOf(raw.toString().trim());
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException(MonthlySubscriptionMessages.MSG_CANCELLATION_CATEGORY_INVALID);
+        }
+    }
+
     /**
      * 요청 본문의 슬롯 값(date/startTime/endTime) 파싱. 키가 없거나 형식 오류면 null
      * (형식 오류는 이후 필드 반영 단계에서 IllegalArgumentException 으로 응답).
@@ -1996,7 +2185,7 @@ public class ScheduleController extends BaseApiController {
     }
 
     /**
-     * 전문 제공자·본인 일정·status 키만 있는 페이로드인지.
+     * 전문 제공자·본인 일정·status 키만 있는 페이로드인지. 취소 구분은 상태 변경에 딸린 값이라 함께 와도 같게 본다.
      *
      * @param user 요청자
      * @param schedule 대상 일정
@@ -2015,7 +2204,7 @@ public class ScheduleController extends BaseApiController {
             return false;
         }
         for (String key : updateData.keySet()) {
-            if (!"status".equals(key)) {
+            if (!"status".equals(key) && !CANCELLATION_CATEGORY_KEY.equals(key)) {
                 return false;
             }
         }

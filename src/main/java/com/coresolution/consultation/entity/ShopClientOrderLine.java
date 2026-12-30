@@ -64,4 +64,11 @@ public class ShopClientOrderLine extends BaseEntity {
     /** 상담 패키지(CONSULTATION) ERP confirm-payment 연동용 매핑 ID (nullable) */
     @Column(name = "consultant_client_mapping_id")
     private Long consultantClientMappingId;
+
+    /**
+     * 결제 전 매핑을 만들지 않을 때 상담사만 보관한다.
+     * 결제 완료 후 이행이 이 값으로 새 회기권을 만든다.
+     */
+    @Column(name = "consultant_user_id")
+    private Long consultantUserId;
 }

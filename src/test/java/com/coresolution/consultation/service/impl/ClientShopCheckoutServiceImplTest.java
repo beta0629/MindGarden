@@ -38,6 +38,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.ReentrantLock;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import com.coresolution.consultation.constant.ConsultationPackageUsageType;
+import com.coresolution.consultation.constant.MonthlySubscriptionMessages;
 import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.constant.ClientRegistrationConstants;
 import com.coresolution.consultation.constant.PointTenantPolicyKeys;
@@ -52,6 +54,7 @@ import com.coresolution.consultation.constant.ShopOrderFulfillmentStatus;
 import com.coresolution.consultation.dto.PaymentRequest;
 import com.coresolution.consultation.dto.shop.EffectivePointTenantPolicies;
 import com.coresolution.consultation.dto.shop.ShopCartLineRequest;
+import com.coresolution.consultation.dto.shop.ShopCatalogOffer;
 import com.coresolution.consultation.dto.shop.ShopCheckoutRequest;
 import com.coresolution.consultation.dto.shop.ShopCheckoutResponse;
 import com.coresolution.consultation.dto.shop.ShopOrderResponse;
@@ -144,6 +147,10 @@ class ClientShopCheckoutServiceImplTest {
     private ShopClientOrderRepository shopClientOrderRepository;
     @Mock
     private ShopClientOrderLineRepository shopClientOrderLineRepository;
+    @Mock
+    private ConsultantClientMappingRepository consultantClientMappingRepository;
+    @Mock
+    private AdminService adminService;
     @Mock
     private ClientPointWalletService clientPointWalletService;
     @Mock
@@ -770,6 +777,38 @@ class ClientShopCheckoutServiceImplTest {
     }
 
     @Test
+    @DisplayName("월 정액 상품 — 주문 저장·PG 결제 생성 전에 거부")
+    void monthlySubscriptionSku_rejectedBeforeOrderAndPayment() {
+        String idemKey = "idem-monthly";
+        ShopCartLine line = consultationCartLine(30_000L);
+        line.getSku().setSourcePackageCode("PACKAGE_010");
+        stubCheckoutUpToMappings(idemKey, line);
+        when(shopCatalogPackageOfferResolver.resolveLinked(TENANT, line.getSku()))
+                .thenReturn(ShopCatalogOffer.unlinked(line.getSku()));
+        when(shopCatalogPackageOfferResolver.isMonthlySubscription(TENANT, "PACKAGE_010")).thenReturn(true);
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> service.checkout(TENANT, CLIENT_ID, ShopCheckoutRequest.builder()
+                        .idempotencyKey(idemKey).pointsToRedeemMinor(0L).build()));
+        assertEquals(MonthlySubscriptionMessages.MSG_ONLINE_PURCHASE_NOT_ALLOWED, ex.getMessage());
+        verify(shopClientOrderRepository, never()).save(any());
+
+        ShopClientOrder order = pendingOrder(0L);
+        order.setId(778L);
+        order.setStatus(ShopClientOrderStatus.CREATED);
+        when(shopClientOrderRepository.findByTenantIdAndPublicId(TENANT, ORDER_ID)).thenReturn(Optional.of(order));
+        when(shopClientOrderLineRepository.findByClientOrder_IdAndIsDeletedFalseOrderByLineNoAsc(778L))
+                .thenReturn(List.of(ShopClientOrderLine.builder()
+                        .clientOrder(order).lineNo(1).sku(line.getSku()).skuCodeSnapshot("SKU-1").quantity(1)
+                        .consultantClientMappingId(51L).build()));
+
+        ex = assertThrows(IllegalArgumentException.class,
+                () -> service.preparePayment(TENANT, CLIENT_ID, ORDER_ID, new ShopPreparePaymentRequest()));
+        assertEquals(MonthlySubscriptionMessages.MSG_ONLINE_PURCHASE_NOT_ALLOWED, ex.getMessage());
+        verify(paymentService, never()).createPayment(any());
+    }
+
+    @Test
     @DisplayName("CONSULTATION 라인 — 활성 매핑이 있어도 카탈로그 노출 규칙에 안 맞으면 거부")
     void checkout_consultationLine_notVisibleForMappings_rejects() {
         String idemKey = "idem-consult-not-visible";
@@ -1158,6 +1197,120 @@ class ClientShopCheckoutServiceImplTest {
                 ShopCheckoutRequest.builder().idempotencyKey(idemKey).pointsToRedeemMinor(0L).build());
 
         assertEquals(21L, lineCaptor.getValue().getConsultantClientMappingId());
+    }
+
+    @Test
+    @DisplayName("상담사에 묶인 상품 — 요청이 월 정액이어도 같은 상담사 회기권을 고른다")
+    void checkout_boundConsultantSku_requestedMonthly_prefersSessionPass() {
+        String idemKey = "idem-consult-bound-monthly";
+        ShopCartLine line = consultationCartLine(30_000L);
+        line.getSku().setConsultantId(201L);
+        User consultant = consultantUser(201L);
+        ConsultantClientMapping pass = eligibleMapping(
+                21L, ConsultantClientMapping.MappingStatus.ACTIVE, consultant, "상품");
+        ConsultantClientMapping monthly = eligibleMapping(
+                22L, ConsultantClientMapping.MappingStatus.ACTIVE, consultant, "월 정액");
+        monthly.setUsageType(ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION);
+
+        stubCheckoutUpToMappings(idemKey, line);
+        stubConsultationVisible();
+        when(clientShopConsultantMappingService.listActiveMappings(TENANT, CLIENT_ID))
+                .thenReturn(List.of(pass, monthly));
+
+        ArgumentCaptor<ShopClientOrder> orderCaptor = ArgumentCaptor.forClass(ShopClientOrder.class);
+        when(shopClientOrderRepository.save(orderCaptor.capture())).thenAnswer(inv -> inv.getArgument(0));
+        ArgumentCaptor<ShopClientOrderLine> lineCaptor = ArgumentCaptor.forClass(ShopClientOrderLine.class);
+        when(shopClientOrderLineRepository.save(lineCaptor.capture())).thenAnswer(inv -> inv.getArgument(0));
+        when(shopClientOrderRepository.findByTenantIdAndPublicId(eq(TENANT), anyString()))
+                .thenAnswer(inv -> Optional.of(orderCaptor.getValue()));
+
+        service.checkout(
+                TENANT,
+                CLIENT_ID,
+                ShopCheckoutRequest.builder()
+                        .idempotencyKey(idemKey)
+                        .pointsToRedeemMinor(0L)
+                        .consultantClientMappingId(22L)
+                        .build());
+
+        assertEquals(21L, lineCaptor.getValue().getConsultantClientMappingId());
+    }
+
+    @Test
+    @DisplayName("상담사에 묶인 상품 — 회기권이 없으면 체크아웃에서 매핑을 만들지 않고 상담사만 보관한다")
+    void checkout_boundConsultantSku_requestedMonthlyOnly_spawnsSessionPass() {
+        String idemKey = "idem-consult-bound-monthly-only";
+        ShopCartLine line = consultationCartLine(30_000L);
+        line.getSku().setConsultantId(201L);
+        line.getSku().setSessionCount(10);
+        User consultant = consultantUser(201L);
+        User client = User.builder().name("내담자").build();
+        client.setId(CLIENT_ID);
+        ConsultantClientMapping monthly = eligibleMapping(
+                22L, ConsultantClientMapping.MappingStatus.ACTIVE, consultant, "월 정액");
+        monthly.setUsageType(ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION);
+        monthly.setClient(client);
+
+        stubCheckoutUpToMappings(idemKey, line);
+        stubConsultationVisible();
+        when(clientShopConsultantMappingService.listActiveMappings(TENANT, CLIENT_ID))
+                .thenReturn(List.of(monthly));
+
+        ArgumentCaptor<ShopClientOrder> orderCaptor = ArgumentCaptor.forClass(ShopClientOrder.class);
+        when(shopClientOrderRepository.save(orderCaptor.capture())).thenAnswer(inv -> inv.getArgument(0));
+        ArgumentCaptor<ShopClientOrderLine> lineCaptor = ArgumentCaptor.forClass(ShopClientOrderLine.class);
+        when(shopClientOrderLineRepository.save(lineCaptor.capture())).thenAnswer(inv -> inv.getArgument(0));
+        when(shopClientOrderRepository.findByTenantIdAndPublicId(eq(TENANT), anyString()))
+                .thenAnswer(inv -> Optional.of(orderCaptor.getValue()));
+
+        service.checkout(
+                TENANT,
+                CLIENT_ID,
+                ShopCheckoutRequest.builder()
+                        .idempotencyKey(idemKey)
+                        .pointsToRedeemMinor(0L)
+                        .consultantClientMappingId(22L)
+                        .build());
+
+        assertNull(lineCaptor.getValue().getConsultantClientMappingId());
+        assertEquals(201L, lineCaptor.getValue().getConsultantUserId());
+        verify(adminService, never()).createSessionPassMappingWithoutAutoTerminate(any());
+    }
+
+    @Test
+    @DisplayName("CONSULTATION 라인 — 요청이 월 정액이어도 같은 상담사 회기권을 고른다")
+    void checkout_consultationLine_requestedMonthly_prefersSessionPass() {
+        String idemKey = "idem-consult-unbound-monthly";
+        ShopCartLine line = consultationCartLine(30_000L);
+        User consultant = consultantUser(301L);
+        ConsultantClientMapping pass = eligibleMapping(
+                31L, ConsultantClientMapping.MappingStatus.ACTIVE, consultant, "상품");
+        ConsultantClientMapping monthly = eligibleMapping(
+                32L, ConsultantClientMapping.MappingStatus.ACTIVE, consultant, "월 정액");
+        monthly.setUsageType(ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION);
+
+        stubCheckoutUpToMappings(idemKey, line);
+        stubConsultationVisible();
+        when(clientShopConsultantMappingService.listActiveMappings(TENANT, CLIENT_ID))
+                .thenReturn(List.of(pass, monthly));
+
+        ArgumentCaptor<ShopClientOrder> orderCaptor = ArgumentCaptor.forClass(ShopClientOrder.class);
+        when(shopClientOrderRepository.save(orderCaptor.capture())).thenAnswer(inv -> inv.getArgument(0));
+        ArgumentCaptor<ShopClientOrderLine> lineCaptor = ArgumentCaptor.forClass(ShopClientOrderLine.class);
+        when(shopClientOrderLineRepository.save(lineCaptor.capture())).thenAnswer(inv -> inv.getArgument(0));
+        when(shopClientOrderRepository.findByTenantIdAndPublicId(eq(TENANT), anyString()))
+                .thenAnswer(inv -> Optional.of(orderCaptor.getValue()));
+
+        service.checkout(
+                TENANT,
+                CLIENT_ID,
+                ShopCheckoutRequest.builder()
+                        .idempotencyKey(idemKey)
+                        .pointsToRedeemMinor(0L)
+                        .consultantClientMappingId(32L)
+                        .build());
+
+        assertEquals(31L, lineCaptor.getValue().getConsultantClientMappingId());
     }
 
     @Test

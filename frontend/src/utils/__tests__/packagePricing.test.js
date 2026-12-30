@@ -1,16 +1,19 @@
 import {
   EXTRA_DATA_KEYS,
   EXTRA_DATA_CATEGORY,
+  EXTRA_DATA_USAGE_TYPE,
   parseExtraData,
   buildExtraDataString,
   isPublicVisible,
   withPublicVisible,
+  resolvePackageUsageType,
   toPackageOption,
   parseCombinedPackageName,
   buildCombinedPackageName,
   renderCompactPackageName,
   resolveMappingPackageDisplayName,
-  pickSchedulePackageFields
+  pickSchedulePackageFields,
+  listRefundBasisPackageOptions
 } from '../packagePricing';
 import { render } from '@testing-library/react';
 
@@ -22,7 +25,9 @@ const EMPTY_EXTRA = {
   discountRate: 0,
   originalPrice: null,
   publicVisible: null,
-  category: null
+  category: null,
+  usageType: null,
+  refundSingleSessionCode: null
 };
 
 describe('packagePricing', () => {
@@ -43,7 +48,9 @@ describe('packagePricing', () => {
         discountRate: 0,
         originalPrice: null,
         publicVisible: null,
-        category: null
+        category: null,
+        usageType: null,
+        refundSingleSessionCode: null
       });
     });
 
@@ -56,7 +63,9 @@ describe('packagePricing', () => {
         discountRate: 0,
         originalPrice: null,
         publicVisible: null,
-        category: null
+        category: null,
+        usageType: null,
+        refundSingleSessionCode: null
       };
       expect(parseExtraData(obj)).toEqual(obj);
     });
@@ -105,7 +114,7 @@ describe('packagePricing', () => {
 
   describe('buildExtraDataString', () => {
     it('지정한 키 순서대로 JSON 문자열을 생성한다 (publicVisible 기본 true, category 생략)', () => {
-      const str = buildExtraDataString(20, 200000, '기본');
+      const str = buildExtraDataString({ sessions: 20, price: 200000, remark: '기본' });
       expect(JSON.parse(str)).toEqual({
         [EXTRA_DATA_KEYS.SESSIONS]: 20,
         [EXTRA_DATA_KEYS.PRICE]: 200000,
@@ -119,7 +128,7 @@ describe('packagePricing', () => {
     });
 
     it('remark 가 falsy 면 빈 문자열로 직렬화된다', () => {
-      expect(JSON.parse(buildExtraDataString(1, 30000, null))).toEqual({
+      expect(JSON.parse(buildExtraDataString({ sessions: 1, price: 30000, remark: null }))).toEqual({
         sessions: 1,
         price: 30000,
         remark: '',
@@ -131,64 +140,73 @@ describe('packagePricing', () => {
     });
 
     it('publicVisible false 를 직렬화한다', () => {
-      const str = buildExtraDataString(5, 100000, '내부', [], 0, null, false);
+      const str = buildExtraDataString({
+        sessions: 5, price: 100000, remark: '내부', publicVisible: false
+      });
       expect(JSON.parse(str).publicVisible).toBe(false);
     });
 
     it('category 를 정규화해 직렬화하고 parse → build roundtrip 으로 보존한다', () => {
-      const original = buildExtraDataString(
-        10,
-        200000,
-        '메모',
-        [{ value: 'A' }],
-        10,
-        220000,
-        false,
-        'assessment'
-      );
+      const original = buildExtraDataString({
+        sessions: 10,
+        price: 200000,
+        remark: '메모',
+        items: [{ value: 'A' }],
+        discountRate: 10,
+        originalPrice: 220000,
+        publicVisible: false,
+        category: 'assessment'
+      });
       expect(JSON.parse(original).category).toBe(EXTRA_DATA_CATEGORY.ASSESSMENT);
       const parsed = parseExtraData(original);
-      const rebuilt = buildExtraDataString(
-        parsed.sessions,
-        parsed.price,
-        parsed.remark,
-        parsed.items,
-        parsed.discountRate,
-        parsed.originalPrice,
-        parsed.publicVisible,
-        parsed.category
-      );
+      const rebuilt = buildExtraDataString({
+        sessions: parsed.sessions,
+        price: parsed.price,
+        remark: parsed.remark,
+        items: parsed.items,
+        discountRate: parsed.discountRate,
+        originalPrice: parsed.originalPrice,
+        publicVisible: parsed.publicVisible,
+        category: parsed.category
+      });
       expect(JSON.parse(rebuilt)).toEqual(JSON.parse(original));
     });
 
     it('parse → build roundtrip 으로 publicVisible 을 보존한다', () => {
-      const original = buildExtraDataString(10, 200000, '메모', [{ value: 'A' }], 10, 220000, false);
+      const original = buildExtraDataString({
+        sessions: 10,
+        price: 200000,
+        remark: '메모',
+        items: [{ value: 'A' }],
+        discountRate: 10,
+        originalPrice: 220000,
+        publicVisible: false
+      });
       const parsed = parseExtraData(original);
-      const rebuilt = buildExtraDataString(
-        parsed.sessions,
-        parsed.price,
-        parsed.remark,
-        parsed.items,
-        parsed.discountRate,
-        parsed.originalPrice,
-        parsed.publicVisible
-      );
+      const rebuilt = buildExtraDataString({
+        sessions: parsed.sessions,
+        price: parsed.price,
+        remark: parsed.remark,
+        items: parsed.items,
+        discountRate: parsed.discountRate,
+        originalPrice: parsed.originalPrice,
+        publicVisible: parsed.publicVisible
+      });
       expect(JSON.parse(rebuilt)).toEqual(JSON.parse(original));
     });
   });
 
   describe('withPublicVisible', () => {
     it('기존 sessions/price/remark/items/category 를 유지한 채 publicVisible 만 갱신한다', () => {
-      const base = buildExtraDataString(
-        10,
-        300000,
-        '인기',
-        [{ value: 'X' }],
-        5,
-        320000,
-        true,
-        EXTRA_DATA_CATEGORY.ASSESSMENT
-      );
+      const base = buildExtraDataString({
+        sessions: 10,
+        price: 300000,
+        remark: '인기',
+        items: [{ value: 'X' }],
+        discountRate: 5,
+        originalPrice: 320000,
+        category: EXTRA_DATA_CATEGORY.ASSESSMENT
+      });
       const next = withPublicVisible(base, false);
       const parsed = JSON.parse(next);
       expect(parsed.sessions).toBe(10);
@@ -199,6 +217,88 @@ describe('packagePricing', () => {
       expect(parsed.originalPrice).toBe(320000);
       expect(parsed.publicVisible).toBe(false);
       expect(parsed.category).toBe(EXTRA_DATA_CATEGORY.ASSESSMENT);
+    });
+  });
+
+  describe('usageType', () => {
+    const monthly = JSON.stringify({
+      sessions: 4,
+      price: 300000,
+      usageType: EXTRA_DATA_USAGE_TYPE.MONTHLY_SUBSCRIPTION
+    });
+
+    it('값이 없으면 회기권으로 본다', () => {
+      expect(resolvePackageUsageType(null)).toBe(EXTRA_DATA_USAGE_TYPE.SESSION_PASS);
+      expect(resolvePackageUsageType('{"sessions":10}')).toBe(EXTRA_DATA_USAGE_TYPE.SESSION_PASS);
+      expect(resolvePackageUsageType('{"usageType":""}')).toBe(EXTRA_DATA_USAGE_TYPE.SESSION_PASS);
+      expect(resolvePackageUsageType(monthly)).toBe(EXTRA_DATA_USAGE_TYPE.MONTHLY_SUBSCRIPTION);
+    });
+
+    it('parse → build, 공개 여부 토글을 거쳐도 월 정액이 유지된다', () => {
+      const parsed = parseExtraData(monthly);
+      const rebuilt = buildExtraDataString({
+        sessions: parsed.sessions,
+        price: parsed.price,
+        remark: parsed.remark,
+        items: parsed.items,
+        discountRate: parsed.discountRate,
+        originalPrice: parsed.originalPrice,
+        publicVisible: true,
+        category: parsed.category,
+        usageType: parsed.usageType
+      });
+      expect(resolvePackageUsageType(rebuilt)).toBe(EXTRA_DATA_USAGE_TYPE.MONTHLY_SUBSCRIPTION);
+      const toggled = withPublicVisible(withPublicVisible(rebuilt, false), true);
+      expect(resolvePackageUsageType(toggled)).toBe(EXTRA_DATA_USAGE_TYPE.MONTHLY_SUBSCRIPTION);
+    });
+
+    it('회기권 상품에는 usageType 키를 새로 만들지 않는다', () => {
+      const toggled = JSON.parse(withPublicVisible('{"sessions":10,"price":700000}', false));
+      expect(toggled).not.toHaveProperty(EXTRA_DATA_KEYS.USAGE_TYPE);
+    });
+  });
+
+  describe('refundSingleSessionCode', () => {
+    const refundCode = 'SINGLE_90000';
+
+    it('SINGLE_90000 은 parse → build 왕복 시 환불 기준 코드로 유지되고 usageType 과 섞이지 않는다', () => {
+      const original = buildExtraDataString({
+        sessions: 4,
+        price: 300000,
+        remark: '',
+        usageType: EXTRA_DATA_USAGE_TYPE.MONTHLY_SUBSCRIPTION,
+        refundSingleSessionCode: refundCode
+      });
+      const parsed = parseExtraData(original);
+      expect(parsed.refundSingleSessionCode).toBe(refundCode);
+      expect(parsed.usageType).toBe(EXTRA_DATA_USAGE_TYPE.MONTHLY_SUBSCRIPTION);
+      const rebuilt = buildExtraDataString({
+        sessions: parsed.sessions,
+        price: parsed.price,
+        remark: parsed.remark,
+        items: parsed.items,
+        discountRate: parsed.discountRate,
+        originalPrice: parsed.originalPrice,
+        publicVisible: parsed.publicVisible,
+        category: parsed.category,
+        usageType: parsed.usageType,
+        refundSingleSessionCode: parsed.refundSingleSessionCode
+      });
+      const json = JSON.parse(rebuilt);
+      expect(json[EXTRA_DATA_KEYS.REFUND_SINGLE_SESSION_CODE]).toBe(refundCode);
+      expect(json[EXTRA_DATA_KEYS.USAGE_TYPE]).toBe(EXTRA_DATA_USAGE_TYPE.MONTHLY_SUBSCRIPTION);
+      expect(rebuilt).toBe(original);
+    });
+
+    it('withPublicVisible 토글 후에도 refundSingleSessionCode 가 보존된다', () => {
+      const base = buildExtraDataString({
+        sessions: 4,
+        price: 300000,
+        usageType: EXTRA_DATA_USAGE_TYPE.MONTHLY_SUBSCRIPTION,
+        refundSingleSessionCode: refundCode
+      });
+      const toggled = withPublicVisible(base, false);
+      expect(parseExtraData(toggled).refundSingleSessionCode).toBe(refundCode);
     });
   });
 
@@ -221,7 +321,8 @@ describe('packagePricing', () => {
         sortOrder: 5,
         items: [],
         discountRate: 0,
-        originalPrice: null
+        originalPrice: null,
+        usageType: 'SESSION_PASS'
       });
     });
 
@@ -299,6 +400,30 @@ describe('packagePricing', () => {
       const badgeSpan = container.querySelector('.mg-v2-badge');
       expect(badgeSpan).not.toBeNull();
       expect(badgeSpan.textContent).toBe('+2');
+    });
+  });
+
+  describe('listRefundBasisPackageOptions', () => {
+    const singlePass = (overrides = {}) => ({
+      codeValue: 'PACKAGE_001',
+      koreanName: '1회기',
+      isActive: true,
+      extraData: JSON.stringify({ sessions: 1, price: 90000 }),
+      ...overrides
+    });
+
+    it('서버가 후보로 판정한 행만 보인다', () => {
+      const options = listRefundBasisPackageOptions([
+        singlePass({ refundBasisCandidate: true }),
+        singlePass({ codeValue: 'PACKAGE_002', refundBasisCandidate: false }),
+        null
+      ]);
+      expect(options).toEqual([{ value: 'PACKAGE_001', label: '1회기 (90,000원)', price: 90000 }]);
+    });
+
+    it('서버 판정이 없으면 화면에서 후보를 추정하지 않는다', () => {
+      expect(listRefundBasisPackageOptions([singlePass()])).toEqual([]);
+      expect(listRefundBasisPackageOptions(null)).toEqual([]);
     });
   });
 

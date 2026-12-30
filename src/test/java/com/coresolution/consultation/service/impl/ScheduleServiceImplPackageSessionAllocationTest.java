@@ -69,6 +69,7 @@ import static org.mockito.Mockito.when;
 @DisplayName("ScheduleServiceImpl — 패키지 회기 배분 예약 바인딩")
 class ScheduleServiceImplPackageSessionAllocationTest {
 
+    private static final LocalDate CONSULTATION_DATE = LocalDate.of(2026, 12, 20);
     private static final String TENANT_ID = "tenant-mapwire-1";
     private static final Long CONSULTANT_ID = 511L;
     private static final Long CLIENT_ID = 622L;
@@ -174,7 +175,7 @@ class ScheduleServiceImplPackageSessionAllocationTest {
     private Schedule book() {
         return scheduleService.createConsultantSchedule(
                 CONSULTANT_ID, CLIENT_ID,
-                LocalDate.of(2026, 12, 20),
+                CONSULTATION_DATE,
                 LocalTime.of(10, 0), LocalTime.of(11, 0),
                 "제목", "설명", "VIDEO", null, false);
     }
@@ -183,7 +184,8 @@ class ScheduleServiceImplPackageSessionAllocationTest {
     @DisplayName("배분 상담사 예약 → 원 패키지 매핑에 묶이고 그 매핑에서 1회 차감")
     void allocatedConsultant_booking_bindsOriginalAndDeducts() {
         ConsultantClientMapping pkg = ownerPackage(30, 20);
-        when(packageSessionAllocationService.resolveBookingMappingId(TENANT_ID, CONSULTANT_ID, CLIENT_ID))
+        when(packageSessionAllocationService.resolveBookingMappingId(
+                TENANT_ID, CONSULTANT_ID, CLIENT_ID, CONSULTATION_DATE))
                 .thenReturn(Optional.of(MAPPING_ID));
         when(mappingRepository.findByTenantIdAndId(TENANT_ID, MAPPING_ID)).thenReturn(Optional.of(pkg));
 
@@ -197,9 +199,51 @@ class ScheduleServiceImplPackageSessionAllocationTest {
     }
 
     @Test
+    @DisplayName("배분 상담사 몫 카드 명시 mappingId 예약 → 원 패키지에서 1회 차감")
+    void allocatedConsultant_explicitMappingId_booksAndDeducts() {
+        ConsultantClientMapping pkg = ownerPackage(30, 20);
+        when(mappingRepository.findByTenantIdAndId(TENANT_ID, MAPPING_ID)).thenReturn(Optional.of(pkg));
+
+        Schedule saved = scheduleService.createConsultantSchedule(
+                CONSULTANT_ID, CLIENT_ID,
+                CONSULTATION_DATE,
+                LocalTime.of(10, 0), LocalTime.of(11, 0),
+                "제목", "설명", "VIDEO", null, false, MAPPING_ID);
+
+        assertThat(saved.getMappingId()).isEqualTo(MAPPING_ID);
+        assertThat(saved.getConsultantId()).isEqualTo(CONSULTANT_ID);
+        assertThat(pkg.getRemainingSessions()).isEqualTo(9);
+        assertThat(pkg.getUsedSessions()).isEqualTo(21);
+        verify(packageSessionAllocationService).requireRecipientShareAvailable(
+                TENANT_ID, CONSULTANT_ID, MAPPING_ID);
+        verify(mappingRepository).save(pkg);
+    }
+
+    @Test
+    @DisplayName("배분받지 않은 상담사 명시 mappingId → 거절")
+    void unallocatedConsultant_explicitMappingId_rejected() {
+        ConsultantClientMapping pkg = ownerPackage(30, 20);
+        when(mappingRepository.findByTenantIdAndId(TENANT_ID, MAPPING_ID)).thenReturn(Optional.of(pkg));
+        org.mockito.Mockito.doThrow(new IllegalStateException(
+                        com.coresolution.consultation.constant.PackageSessionAllocationConstants.MSG_ALLOCATION_EXHAUSTED))
+                .when(packageSessionAllocationService)
+                .requireRecipientShareAvailable(TENANT_ID, CONSULTANT_ID, MAPPING_ID);
+
+        assertThatThrownBy(() -> scheduleService.createConsultantSchedule(
+                CONSULTANT_ID, CLIENT_ID,
+                CONSULTATION_DATE,
+                LocalTime.of(10, 0), LocalTime.of(11, 0),
+                "제목", "설명", "VIDEO", null, false, MAPPING_ID))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage(com.coresolution.consultation.constant.PackageSessionAllocationConstants.MSG_ALLOCATION_EXHAUSTED);
+        verify(scheduleRepository, never()).save(any(Schedule.class));
+    }
+
+    @Test
     @DisplayName("배분 상담사 몫 소진 → 4xx, 일정 저장 없음")
     void allocatedConsultant_shareExhausted_blocked() {
-        when(packageSessionAllocationService.resolveBookingMappingId(TENANT_ID, CONSULTANT_ID, CLIENT_ID))
+        when(packageSessionAllocationService.resolveBookingMappingId(
+                TENANT_ID, CONSULTANT_ID, CLIENT_ID, CONSULTATION_DATE))
                 .thenThrow(new IllegalStateException("이 상담사에게 배분된 회기가 남아 있지 않습니다."));
 
         assertThatThrownBy(this::book).isInstanceOf(IllegalStateException.class);
@@ -209,7 +253,8 @@ class ScheduleServiceImplPackageSessionAllocationTest {
     @Test
     @DisplayName("배분 없음 → 기존 가드 그대로 (매핑 없으면 MSG_NO_VALID_MAPPING)")
     void unallocated_keepsExistingGuard() {
-        when(packageSessionAllocationService.resolveBookingMappingId(TENANT_ID, CONSULTANT_ID, CLIENT_ID))
+        when(packageSessionAllocationService.resolveBookingMappingId(
+                TENANT_ID, CONSULTANT_ID, CLIENT_ID, CONSULTATION_DATE))
                 .thenReturn(Optional.empty());
 
         assertThatThrownBy(this::book)

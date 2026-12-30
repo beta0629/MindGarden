@@ -28,6 +28,9 @@ import {
 } from '../utils/cardBillingProgressDisplay';
 import { resolveMappingPackageDisplayName } from '../utils/mappingPackageDisplay';
 import { PACKAGE_SESSION_ALLOCATION_UI as ALLOC_UI } from '../../../../../constants/packageSessionAllocation';
+import { MONTHLY_SUBSCRIPTION_UI } from '../../../../../constants/monthlySubscription';
+import { formatUsagePeriod, isMonthlySubscription } from '../../../../../utils/monthlySubscription';
+import SafeText from '../../../../common/SafeText';
 import './MappingScheduleCard.css';
 
 /**
@@ -110,6 +113,7 @@ const MappingScheduleCard = ({
   };
   const billingSchedules = resolveConsultationSchedulesForCard(baseMapping, institutionLink);
   const mappingCompletedCount = resolveClientCompletedConsultationCount(baseMapping);
+  const usagePeriodLabel = isMonthlySubscription(baseMapping) ? formatUsagePeriod(baseMapping) : '';
 
   return (
   <CardContainer>
@@ -153,6 +157,18 @@ const MappingScheduleCard = ({
         createdAt={mapping?.createdAt}
         startDate={mapping?.startDate}
       />
+      {usagePeriodLabel ? (
+        <p
+          className="integrated-schedule__card-usage-period"
+          data-testid="mapping-card-usage-period"
+        >
+          <span className="integrated-schedule__card-usage-period-label">
+            {MONTHLY_SUBSCRIPTION_UI.PERIOD_LABEL}
+          </span>
+          {' '}
+          <SafeText>{usagePeriodLabel}</SafeText>
+        </p>
+      ) : null}
       <CardBillingProgress
         usedSessions={baseMapping?.usedSessions}
         totalSessions={baseMapping?.totalSessions}

@@ -1,5 +1,6 @@
 package com.coresolution.consultation.service;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -12,6 +13,7 @@ import com.coresolution.consultation.entity.ConsultantClientMapping;
 import com.coresolution.consultation.entity.ConsultantClientMapping.MappingStatus;
 import com.coresolution.consultation.entity.Schedule;
 import java.util.Collections;
+import java.util.function.Supplier;
 import com.coresolution.consultation.repository.ConsultantClientMappingRepository;
 import com.coresolution.consultation.service.support.MergedPackageDisplayResolver;
 import com.coresolution.consultation.service.support.MergedPackageDisplayResolver.MergedPackageDisplay;
@@ -112,12 +114,14 @@ public final class ScheduleMappingContextResolver {
         }
         String resolvedTenantId = resolveTenantId(schedule, tenantId);
         ConsultantClientMapping scheduleMapping = resolveScheduleMapping(schedule, resolvedTenantId, mappingRepository);
-        ConsultantClientMapping currentMapping = resolveActiveOrExhaustedMapping(
-                resolvedTenantId,
-                schedule.getConsultantId(),
-                schedule.getClientId(),
-                activeOrExhaustedLookup,
-                mappingRepository);
+        ConsultantClientMapping currentMapping = selectRemainingSource(scheduleMapping,
+                () -> resolveActiveOrExhaustedMapping(
+                        resolvedTenantId,
+                        schedule.getConsultantId(),
+                        schedule.getClientId(),
+                        activeOrExhaustedLookup,
+                        mappingRepository),
+                schedule.getDate());
 
         Long mappingId = schedule.getMappingId();
         if (mappingId == null && scheduleMapping != null) {
@@ -191,10 +195,54 @@ public final class ScheduleMappingContextResolver {
         List<ConsultantClientMapping> mappings = mappingRepository
                 .findAllByTenantIdAndConsultantIdAndClientIdOrderByCreatedAtDesc(
                         resolvedTenantId, schedule.getConsultantId(), schedule.getClientId());
-        return mappings.stream()
+        return selectEffectiveMapping(mappings, bookingAt, schedule.getDate());
+    }
+
+    /**
+     * 매핑에 묶이지 않은 일정의 매핑. 예약 당시 유효한 매핑 중 상담일이 이용 기간에 드는 월 정액이 있으면 그 매핑,
+     * 없으면 가장 최근에 만든 회기권이다.
+     *
+     * @param candidates 같은 상담사·내담자의 매핑 (null 허용)
+     * @param bookingAt 예약 시각
+     * @param consultationDate 상담일
+     * @return 매핑, 없으면 null
+     */
+    static ConsultantClientMapping selectEffectiveMapping(
+            List<ConsultantClientMapping> candidates, LocalDateTime bookingAt, LocalDate consultationDate) {
+        if (candidates == null || bookingAt == null) {
+            return null;
+        }
+        List<ConsultantClientMapping> effective = candidates.stream()
                 .filter(mapping -> isMappingEffectiveAt(mapping, bookingAt))
-                .max(Comparator.comparing(ConsultantClientMapping::getCreatedAt, Comparator.nullsLast(Comparator.naturalOrder())))
+                .toList();
+        return MonthlySubscriptionMappingResolver.coveringDate(effective, consultationDate)
+                .or(() -> effective.stream()
+                        .filter(mapping -> !mapping.isMonthlySubscription())
+                        .max(Comparator.comparing(ConsultantClientMapping::getCreatedAt,
+                                Comparator.nullsLast(Comparator.naturalOrder()))))
                 .orElse(null);
+    }
+
+    /**
+     * 잔여 회기를 읽을 매핑. 월 정액은 기간마다 매핑이 따로이므로 일정이 속한 매핑을 보고, 회기권은 현재 이용 중인
+     * 매핑을 본다. 다른 매핑에 속하거나 이용 기간 밖인 일정에는 월 정액의 잔여를 보이지 않는다.
+     *
+     * @param scheduleMapping 일정이 속한 매핑 (null 허용)
+     * @param current 현재 이용 중인 매핑 조회
+     * @param consultationDate 상담일
+     * @return 잔여 회기를 읽을 매핑, 없으면 null
+     */
+    static ConsultantClientMapping selectRemainingSource(ConsultantClientMapping scheduleMapping,
+            Supplier<ConsultantClientMapping> current, LocalDate consultationDate) {
+        if (scheduleMapping != null && scheduleMapping.isMonthlySubscription()) {
+            return scheduleMapping;
+        }
+        ConsultantClientMapping active = current.get();
+        if (active == null || !active.isMonthlySubscription()) {
+            return active;
+        }
+        return scheduleMapping == null && MonthlySubscriptionMappingResolver.isUsableOn(active, consultationDate)
+                ? active : null;
     }
 
     private static ConsultantClientMapping resolveScheduleMapping(
@@ -262,7 +310,7 @@ public final class ScheduleMappingContextResolver {
         }
         List<ConsultantClientMapping> candidates = mappingRepository
                 .findActiveOrExhaustedListByTenantIdAndConsultantIdAndClientId(tenantId, consultantId, clientId);
-        return selectLatestActiveOrExhaustedMapping(candidates).orElse(null);
+        return selectLatestActiveOrExhaustedMapping(preferSessionPasses(candidates)).orElse(null);
     }
 
     /**
@@ -363,9 +411,20 @@ public final class ScheduleMappingContextResolver {
                 .thenComparing(ConsultantClientMapping::getCreatedAt, Comparator.nullsFirst(Comparator.naturalOrder()));
     }
 
+    private static List<ConsultantClientMapping> preferSessionPasses(List<ConsultantClientMapping> candidates) {
+        if (candidates == null || candidates.stream().allMatch(ConsultantClientMapping::isMonthlySubscription)) {
+            return candidates;
+        }
+        return candidates.stream().filter(mapping -> !mapping.isMonthlySubscription()).toList();
+    }
+
     private static ConsultantClientMapping preferActiveMapping(
             ConsultantClientMapping existing,
             ConsultantClientMapping incoming) {
+        // 월 정액 일정은 자기 매핑의 잔여를 쓰므로, 쌍 단위 룩업은 회기권 일정이 볼 회기권을 우선한다.
+        if (existing.isMonthlySubscription() != incoming.isMonthlySubscription()) {
+            return existing.isMonthlySubscription() ? incoming : existing;
+        }
         if (existing.getStatus() == MappingStatus.ACTIVE
                 && incoming.getStatus() == MappingStatus.ACTIVE) {
             return selectLatestActiveOrExhaustedMapping(List.of(existing, incoming)).orElse(existing);

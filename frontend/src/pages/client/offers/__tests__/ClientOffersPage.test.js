@@ -84,7 +84,9 @@ describe('ClientOffersPage', () => {
     renderPage();
     expect(await screen.findByText('결제할 수 있는 상품 1개')).toBeTruthy();
     expect(screen.getAllByTestId('client-offers-card')).toHaveLength(1);
-    expect(screen.getByTestId('client-offers-card').getAttribute('aria-checked')).toBe('true');
+    await waitFor(() => {
+      expect(screen.getByTestId('client-offers-card').getAttribute('aria-checked')).toBe('true');
+    });
   });
 
   test('약관은 기본 미체크라 결제가 비활성이고 이유가 연결된다', async() => {
@@ -145,7 +147,11 @@ describe('ClientOffersPage', () => {
     }));
     renderPage();
     await screen.findByText('결제할 수 있는 상품 2개');
-    expect(screen.getAllByTestId('client-offers-card')[1].getAttribute('aria-checked')).toBe('true');
+    await waitFor(() => {
+      expect(screen.getAllByTestId('client-offers-card')[1].getAttribute('aria-checked')).toBe('true');
+    });
+    const purchaseChecks = screen.getAllByLabelText('구매 조건 확인 및 결제 진행 동의');
+    expect(purchaseChecks.some((el) => el.checked)).toBe(true);
   });
 
   test('휴대폰 미인증이면 화면 안 몰 인증(「인증하기」) · 설정 이동 링크 없음 · 이용기간 배너', async() => {

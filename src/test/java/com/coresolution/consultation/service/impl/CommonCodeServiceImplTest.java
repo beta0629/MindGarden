@@ -29,6 +29,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -241,6 +243,35 @@ class CommonCodeServiceImplTest {
         verify(commonCodeRepository).save(captor.capture());
         assertEquals("MEAL", captor.getValue().getCodeValue());
         assertEquals("  식대  ", captor.getValue().getCodeLabel());
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', nullValues = "NULL", value = {
+            // 저장된 값 | 보낸 값 | 저장될 값
+            "{\"price\":1,\"usageType\":\"MONTHLY_SUBSCRIPTION\"} | NULL | {\"price\":1,\"usageType\":\"MONTHLY_SUBSCRIPTION\"}",
+            "{\"price\":1,\"usageType\":\"MONTHLY_SUBSCRIPTION\"} | '' | {\"price\":1,\"usageType\":\"MONTHLY_SUBSCRIPTION\"}",
+            "{\"usageType\":\"MONTHLY_SUBSCRIPTION\"} | {\"price\":2} | {\"price\":2,\"usageType\":\"MONTHLY_SUBSCRIPTION\"}",
+            "10회기 70만원 | {\"price\":2} | {\"price\":2}",
+            "10회기 70만원 | 8회기 | 8회기"
+    })
+    @DisplayName("updateCommonCode: 패키지 extraData 를 비우거나 이용 방식을 빼도 월 정액을 유지하고, JSON 이 아닌 예전 값도 저장된다")
+    void updateCommonCode_preservesPackageUsageType(String stored, String incoming, String expected) {
+        TenantContextHolder.setTenantId(TENANT);
+        CommonCode row = baseCodeBuilder().codeGroup("CONSULTATION_PACKAGE").codeValue("PACKAGE_001").build();
+        row.setId(10L);
+        row.setTenantId(TENANT);
+        row.setExtraData(stored);
+        when(commonCodeRepository.findByTenantIdAndId(TENANT, 10L)).thenReturn(Optional.of(row));
+        when(commonCodeRepository.save(row)).thenReturn(row);
+        CommonCodeDto dto = new CommonCodeDto();
+        dto.setCodeGroup("CONSULTATION_PACKAGE");
+        dto.setCodeValue("PACKAGE_001");
+        dto.setCodeLabel("패키지");
+        dto.setExtraData(incoming);
+
+        commonCodeService.updateCommonCode(10L, dto);
+
+        assertEquals(expected, row.getExtraData());
     }
 
     @Test

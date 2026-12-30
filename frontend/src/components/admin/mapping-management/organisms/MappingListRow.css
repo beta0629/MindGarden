@@ -73,6 +73,12 @@
   flex-wrap: wrap;
 }
 
+.mg-v2-mapping-list-row__usage-period {
+  font-size: var(--font-size-sm);
+  color: var(--mg-color-text-secondary);
+  white-space: nowrap;
+}
+
 .mg-v2-mapping-list-row__status-col {
   display: flex;
   align-items: center;

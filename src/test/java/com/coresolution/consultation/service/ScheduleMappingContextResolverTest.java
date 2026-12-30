@@ -1,5 +1,6 @@
 package com.coresolution.consultation.service;
 
+import com.coresolution.consultation.constant.ConsultationPackageUsageType;
 import com.coresolution.consultation.constant.PaymentTimingConstants;
 import com.coresolution.consultation.entity.ConsultantClientMapping;
 import com.coresolution.consultation.entity.ConsultantClientMapping.MappingStatus;
@@ -39,6 +40,7 @@ class ScheduleMappingContextResolverTest {
     private static final String TENANT_ID = "tenant-kim-minseon";
     private static final Long CONSULTANT_ID = 3L;
     private static final Long CLIENT_ID = 14L;
+    private static final LocalDateTime BOOKED_AT = LocalDateTime.of(2027, 2, 20, 10, 0);
 
     @Mock
     private ConsultantClientMappingRepository mappingRepository;
@@ -238,6 +240,65 @@ class ScheduleMappingContextResolverTest {
 
         assertThat(lookup).containsKey(CONSULTANT_ID + ":" + CLIENT_ID);
         assertThat(lookup.get(CONSULTANT_ID + ":" + CLIENT_ID).getId()).isEqualTo(11L);
+    }
+
+    @Test
+    @DisplayName("월 정액 일정은 다른 기간 매핑이 아니라 자기 매핑의 잔여를 보여 준다")
+    void monthlySchedule_usesOwnMappingRemaining() {
+        ConsultantClientMapping march = monthly(71L, 1, LocalDate.of(2027, 3, 1), LocalDate.of(2027, 3, 31));
+        ConsultantClientMapping april = monthly(72L, 4, LocalDate.of(2027, 4, 1), LocalDate.of(2027, 4, 30));
+        when(mappingRepository.findActiveOrExhaustedByTenantId(TENANT_ID)).thenReturn(List.of(march, april));
+        when(mappingRepository.findByTenantIdAndId(TENANT_ID, 71L)).thenReturn(Optional.of(march));
+        when(mappingRepository.findByTenantIdAndId(TENANT_ID, 72L)).thenReturn(Optional.of(april));
+        var lookup = ScheduleMappingContextResolver.buildActiveOrExhaustedMappingLookup(TENANT_ID, mappingRepository);
+
+        assertThat(remainingOf(schedule(1L, 71L, 1, BOOKED_AT, LocalDate.of(2027, 3, 8)), lookup)).isEqualTo(1);
+        assertThat(remainingOf(schedule(2L, 72L, 1, BOOKED_AT, LocalDate.of(2027, 4, 5)), lookup)).isEqualTo(4);
+    }
+
+    @Test
+    @DisplayName("매핑에 묶이지 않은 일정은 상담일이 드는 월 정액의 매핑과 잔여를 쓴다")
+    void unlinkedSchedule_usesMonthlyCoveringDate() {
+        ConsultantClientMapping march = monthly(71L, 1, LocalDate.of(2027, 3, 1), LocalDate.of(2027, 3, 31));
+        ConsultantClientMapping april = monthly(72L, 4, LocalDate.of(2027, 4, 1), LocalDate.of(2027, 4, 30));
+        when(mappingRepository.findAllByTenantIdAndConsultantIdAndClientIdOrderByCreatedAtDesc(
+                TENANT_ID, CONSULTANT_ID, CLIENT_ID)).thenReturn(List.of(april, march));
+
+        ScheduleMappingResponseContext context = ScheduleMappingContextResolver.resolveForScheduleResponse(
+                schedule(1L, null, 1, BOOKED_AT, LocalDate.of(2027, 3, 8)), TENANT_ID, mappingRepository, Map.of());
+
+        assertThat(context.getMappingId()).isEqualTo(71L);
+        assertThat(context.getRemainingSessions()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("월 정액을 함께 쓰는 내담자의 회기권 일정은 회기권 잔여를 그대로 보여 준다")
+    void sessionPassSchedule_ignoresMonthlyRemaining() {
+        ConsultantClientMapping pass = mapping(61L, 10, 7, MappingStatus.SESSIONS_EXHAUSTED, BOOKED_AT, null);
+        ConsultantClientMapping march = monthly(71L, 1, LocalDate.of(2027, 3, 1), LocalDate.of(2027, 3, 31));
+        when(mappingRepository.findActiveOrExhaustedByTenantId(TENANT_ID)).thenReturn(List.of(march, pass));
+        when(mappingRepository.findByTenantIdAndId(TENANT_ID, 61L)).thenReturn(Optional.of(pass));
+        var lookup = ScheduleMappingContextResolver.buildActiveOrExhaustedMappingLookup(TENANT_ID, mappingRepository);
+        Schedule schedule = schedule(1L, 61L, 1, BOOKED_AT, LocalDate.of(2027, 3, 8));
+
+        assertThat(remainingOf(schedule, lookup)).isEqualTo(7);
+        when(mappingRepository.findActiveOrExhaustedListByTenantIdAndConsultantIdAndClientId(
+                TENANT_ID, CONSULTANT_ID, CLIENT_ID)).thenReturn(List.of(march, pass), List.of(march));
+        assertThat(remainingOf(schedule, Map.of())).isEqualTo(7);
+        assertThat(remainingOf(schedule, Map.of())).isNull();
+    }
+
+    private Integer remainingOf(Schedule schedule, Map<String, ConsultantClientMapping> lookup) {
+        return ScheduleMappingContextResolver.resolveForScheduleResponse(
+                schedule, TENANT_ID, mappingRepository, lookup).getRemainingSessions();
+    }
+
+    private static ConsultantClientMapping monthly(Long id, int remaining, LocalDate start, LocalDate end) {
+        ConsultantClientMapping mapping = mapping(id, 4, remaining, MappingStatus.ACTIVE, BOOKED_AT, null);
+        mapping.setUsageType(ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION);
+        mapping.setUsagePeriodStart(start);
+        mapping.setUsagePeriodEnd(end);
+        return mapping;
     }
 
     private static Schedule schedule(

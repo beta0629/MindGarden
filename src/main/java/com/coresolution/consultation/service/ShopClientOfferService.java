@@ -1,6 +1,7 @@
 package com.coresolution.consultation.service;
 
 import com.coresolution.consultation.constant.ClientVisibilityPolicy;
+import com.coresolution.consultation.constant.MonthlySubscriptionMessages;
 import com.coresolution.consultation.constant.ShopCatalogCategory;
 import com.coresolution.consultation.constant.ShopClientOfferConstants;
 import com.coresolution.consultation.constant.ShopClientOrderStatus;
@@ -93,6 +94,10 @@ public class ShopClientOfferService {
         ShopCatalogSku source = skuRepository.findActiveByTenantAndSkuCode(tenantId, request.sourceSkuCode().trim())
                 .filter(s -> !ShopClientOfferSkuPolicy.isClientOfferSku(s))
                 .orElseThrow(() -> new IllegalArgumentException(ShopClientOfferConstants.MSG_SOURCE_NOT_FOUND));
+        // 전용 SKU 는 패키지 연결을 복사하지 않아 결제 단계에서 월 정액을 알아볼 수 없다. 지정할 때 막는다.
+        if (packageOfferResolver.isMonthlySubscription(tenantId, source.getSourcePackageCode())) {
+            throw new IllegalArgumentException(MonthlySubscriptionMessages.MSG_ONLINE_PURCHASE_NOT_ALLOWED);
+        }
         requireNoPendingOffer(tenantId, client.getId(), source.getSkuCode());
         ShopCatalogOffer offer = resolveOffer(tenantId, source);
         if (!offer.sellable() || offer.unitPriceMinor() <= 0L) {

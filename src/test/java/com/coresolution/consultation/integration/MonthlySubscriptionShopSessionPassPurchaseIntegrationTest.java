@@ -261,7 +261,7 @@ class MonthlySubscriptionShopSessionPassPurchaseIntegrationTest {
     }
 
     @Test
-    @DisplayName("월 정액만 있는 내담자의 회기권 buy-now checkout 은 라인에 spawn 회기권을 붙이고 월 정액은 건드리지 않는다")
+    @DisplayName("월 정액만 있는 내담자의 회기권 buy-now checkout 은 매핑을 만들지 않고 상담사만 보관한다")
     void checkoutBuyNowWithMonthlyOnlyBindsSpawnedSessionPass() {
         ConsultantClientMapping monthly = saveMonthly();
         seedVerifiedPhoneWithoutSendingOtp();
@@ -284,16 +284,18 @@ class MonthlySubscriptionShopSessionPassPurchaseIntegrationTest {
                 .filter(row -> tenantId.equals(row.getTenantId()))
                 .findFirst()
                 .orElseThrow();
-        Long lineMappingId = lineOf(order).getConsultantClientMappingId();
-        assertThat(lineMappingId).isNotEqualTo(monthly.getId());
-        ConsultantClientMapping spawned = mappingRepository.findByTenantIdAndId(tenantId, lineMappingId).orElseThrow();
-        assertThat(spawned.isMonthlySubscription()).isFalse();
-        assertThat(spawned.getStatus()).isEqualTo(MappingStatus.PENDING_PAYMENT);
+        ShopClientOrderLine line = lineOf(order);
+        assertThat(line.getConsultantClientMappingId()).isNull();
+        assertThat(line.getConsultantUserId()).isEqualTo(consultant.getId());
+        long mappingCount = mappingRepository.findAll().stream()
+                .filter(row -> tenantId.equals(row.getTenantId()) && !Boolean.TRUE.equals(row.getIsDeleted()))
+                .count();
+        assertThat(mappingCount).isEqualTo(1);
         assertMonthlyUnchanged(reload(monthly));
     }
 
     @Test
-    @DisplayName("체크아웃 이탈 후 월 정액 입금 확인은 수입을 1회 기표한다")
+    @DisplayName("체크아웃 이탈 시 매핑은 월 정액 1건만 남고 입금 확인 수입은 1회다")
     void checkoutAbandonThenMonthlyDepositConfirmPostsIncomeOnce() {
         ConsultantClientMapping monthly = savePendingMonthly();
         seedVerifiedPhoneWithoutSendingOtp();
@@ -312,11 +314,16 @@ class MonthlySubscriptionShopSessionPassPurchaseIntegrationTest {
                                 .build()))
                         .build());
 
-        assertThat(lineOf(orderRepository.findAll().stream()
+        ShopClientOrderLine line = lineOf(orderRepository.findAll().stream()
                 .filter(row -> tenantId.equals(row.getTenantId()))
                 .findFirst()
-                .orElseThrow()).getConsultantClientMappingId())
-                .isNotEqualTo(monthly.getId());
+                .orElseThrow());
+        assertThat(line.getConsultantClientMappingId()).isNull();
+        assertThat(line.getConsultantUserId()).isEqualTo(consultant.getId());
+        long mappingCount = mappingRepository.findAll().stream()
+                .filter(row -> tenantId.equals(row.getTenantId()) && !Boolean.TRUE.equals(row.getIsDeleted()))
+                .count();
+        assertThat(mappingCount).isEqualTo(1);
 
         monthly.setPaymentStatus(PaymentStatus.CONFIRMED);
         mappingRepository.saveAndFlush(monthly);
@@ -336,7 +343,7 @@ class MonthlySubscriptionShopSessionPassPurchaseIntegrationTest {
     }
 
     @Test
-    @DisplayName("이행 실패 주문 환불은 spawn 회기권만 회수하고 월 정액은 그대로다")
+    @DisplayName("이행 실패 주문 환불은 매핑 회수 없이 주문만 처리하고 월 정액은 그대로다")
     void failedFulfillmentRefundDoesNotTouchMonthly() {
         ConsultantClientMapping monthly = saveMonthly();
         seedVerifiedPhoneWithoutSendingOtp();
@@ -357,8 +364,7 @@ class MonthlySubscriptionShopSessionPassPurchaseIntegrationTest {
                 .filter(row -> tenantId.equals(row.getTenantId()))
                 .findFirst()
                 .orElseThrow();
-        Long lineMappingId = lineOf(order).getConsultantClientMappingId();
-        assertThat(lineMappingId).isNotEqualTo(monthly.getId());
+        assertThat(lineOf(order).getConsultantClientMappingId()).isNull();
         order.setStatus(ShopClientOrderStatus.PAID);
         orderRepository.saveAndFlush(order);
 
@@ -370,8 +376,158 @@ class MonthlySubscriptionShopSessionPassPurchaseIntegrationTest {
 
         fulfillmentService.reversePaidOrderFulfillment(tenantId, reloadOrder(order));
 
-        ConsultantClientMapping spawned = mappingRepository.findByTenantIdAndId(tenantId, lineMappingId).orElseThrow();
-        assertThat(spawned.isMonthlySubscription()).isFalse();
+        long mappingCount = mappingRepository.findAll().stream()
+                .filter(row -> tenantId.equals(row.getTenantId()) && !Boolean.TRUE.equals(row.getIsDeleted()))
+                .count();
+        assertThat(mappingCount).isEqualTo(1);
+        assertMonthlyUnchanged(reload(monthly));
+    }
+
+    @Test
+    @DisplayName("체크아웃→PAID→이행(수량2)→수입 1회→환불 — 회기 20·월 정액 불변")
+    void checkoutPaidFulfillQuantityTwoThenRefund() {
+        ConsultantClientMapping monthly = saveMonthly();
+        seedVerifiedPhoneWithoutSendingOtp();
+        ShopCatalogSku sku = seedCheckoutSku();
+        long lineTotal = PASS_PRICE * 2;
+
+        checkoutService.checkout(
+                tenantId,
+                client.getId(),
+                ShopCheckoutRequest.builder()
+                        .idempotencyKey("idem-qty2-fulfill")
+                        .pointsToRedeemMinor(0L)
+                        .consultantClientMappingId(monthly.getId())
+                        .lines(List.of(ShopCartLineRequest.builder()
+                                .skuCode(sku.getSkuCode())
+                                .quantity(2)
+                                .build()))
+                        .build());
+        ShopClientOrder order = orderRepository.findAll().stream()
+                .filter(row -> tenantId.equals(row.getTenantId()))
+                .findFirst()
+                .orElseThrow();
+        assertThat(lineOf(order).getConsultantClientMappingId()).isNull();
+        assertThat(lineOf(order).getConsultantUserId()).isEqualTo(consultant.getId());
+
+        order.setStatus(ShopClientOrderStatus.PAID);
+        order.setSubtotalMinor(lineTotal);
+        order.setCashDueMinor(lineTotal);
+        orderRepository.saveAndFlush(order);
+        ShopClientOrderLine line = lineOf(order);
+        line.setQuantity(2);
+        line.setLineTotalMinor(lineTotal);
+        lineRepository.saveAndFlush(line);
+
+        Payment payment = Payment.builder()
+                .paymentId("pay-qty2-" + order.getPublicId())
+                .orderId(order.getPublicId())
+                .amount(BigDecimal.valueOf(lineTotal))
+                .status(Payment.PaymentStatus.APPROVED)
+                .method(Payment.PaymentMethod.CARD)
+                .provider(Payment.PaymentProvider.IAMPORT)
+                .payerId(client.getId())
+                .build();
+        payment.setTenantId(tenantId);
+        payment.setApprovedAt(LocalDateTime.now().minusMinutes(1));
+        paymentRepository.saveAndFlush(payment);
+
+        fulfillmentService.fulfillPaidOrder(tenantId, reloadOrder(order));
+
+        ShopClientOrderLine after = lineOf(reloadOrder(order));
+        assertThat(after.getConsultantClientMappingId()).isNotNull();
+        ConsultantClientMapping pass = mappingRepository
+                .findByTenantIdAndId(tenantId, after.getConsultantClientMappingId())
+                .orElseThrow();
+        assertThat(pass.isMonthlySubscription()).isFalse();
+        assertThat(pass.getRemainingSessions()).isEqualTo(PASS_SESSIONS * 2);
+        assertThat(incomesOf(order)).hasSize(1);
+        assertMonthlyUnchanged(reload(monthly));
+
+        fulfillmentService.reversePaidOrderFulfillment(tenantId, reloadOrder(order));
+        assertMonthlyUnchanged(reload(monthly));
+    }
+
+    @Test
+    @DisplayName("10회권 체크아웃 이탈 후 1회권 구매 시 1회만 부여된다")
+    void abandonTenSessionCheckoutThenBuyOneSessionOnly() {
+        ConsultantClientMapping monthly = saveMonthly();
+        seedVerifiedPhoneWithoutSendingOtp();
+        ShopCatalogSku tenSku = seedCheckoutSku();
+        checkoutService.checkout(
+                tenantId,
+                client.getId(),
+                ShopCheckoutRequest.builder()
+                        .idempotencyKey("idem-abandon-ten")
+                        .pointsToRedeemMinor(0L)
+                        .consultantClientMappingId(monthly.getId())
+                        .lines(List.of(ShopCartLineRequest.builder()
+                                .skuCode(tenSku.getSkuCode())
+                                .quantity(1)
+                                .build()))
+                        .build());
+        assertThat(mappingRepository.findAll().stream()
+                .filter(row -> tenantId.equals(row.getTenantId()) && !Boolean.TRUE.equals(row.getIsDeleted()))
+                .count()).isEqualTo(1);
+
+        savePackage("PACKAGE_ONE_SESSION", "1회기",
+                "{\"sessions\":1,\"price\":50000,\"usageType\":\"SESSION_PASS\"}");
+        ShopCatalogSku oneSku = ShopCatalogSku.builder()
+                .skuCode("sku-one-" + UUID.randomUUID().toString().substring(0, 8))
+                .title("1회기")
+                .unitPriceMinor(PASS_PRICE / 10)
+                .catalogCategory(ShopCatalogCategory.CONSULTATION)
+                .sessionCount(1)
+                .sourcePackageCode("PACKAGE_ONE_SESSION")
+                .consultantId(consultant.getId())
+                .catalogVisible(true)
+                .active(true)
+                .build();
+        oneSku.setTenantId(tenantId);
+        oneSku.setIsDeleted(false);
+        oneSku = skuRepository.saveAndFlush(oneSku);
+
+        checkoutService.checkout(
+                tenantId,
+                client.getId(),
+                ShopCheckoutRequest.builder()
+                        .idempotencyKey("idem-buy-one")
+                        .pointsToRedeemMinor(0L)
+                        .consultantClientMappingId(monthly.getId())
+                        .lines(List.of(ShopCartLineRequest.builder()
+                                .skuCode(oneSku.getSkuCode())
+                                .quantity(1)
+                                .build()))
+                        .build());
+        ShopClientOrder oneOrder = orderRepository.findAll().stream()
+                .filter(row -> tenantId.equals(row.getTenantId()))
+                .filter(row -> "idem-buy-one".equals(row.getCheckoutIdempotencyKey()))
+                .findFirst()
+                .orElseThrow();
+        oneOrder.setStatus(ShopClientOrderStatus.PAID);
+        oneOrder.setCashDueMinor(PASS_PRICE / 10);
+        orderRepository.saveAndFlush(oneOrder);
+        Payment payment = Payment.builder()
+                .paymentId("pay-one-" + oneOrder.getPublicId())
+                .orderId(oneOrder.getPublicId())
+                .amount(BigDecimal.valueOf(PASS_PRICE / 10))
+                .status(Payment.PaymentStatus.APPROVED)
+                .method(Payment.PaymentMethod.CARD)
+                .provider(Payment.PaymentProvider.IAMPORT)
+                .payerId(client.getId())
+                .build();
+        payment.setTenantId(tenantId);
+        payment.setApprovedAt(LocalDateTime.now().minusMinutes(1));
+        paymentRepository.saveAndFlush(payment);
+
+        fulfillmentService.fulfillPaidOrder(tenantId, reloadOrder(oneOrder));
+
+        ShopClientOrderLine after = lineOf(reloadOrder(oneOrder));
+        ConsultantClientMapping pass = mappingRepository
+                .findByTenantIdAndId(tenantId, after.getConsultantClientMappingId())
+                .orElseThrow();
+        assertThat(pass.getRemainingSessions()).isEqualTo(1);
+        assertThat(pass.getTotalSessions()).isEqualTo(1);
         assertMonthlyUnchanged(reload(monthly));
     }
 

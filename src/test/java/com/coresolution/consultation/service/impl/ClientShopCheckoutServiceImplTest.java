@@ -1237,7 +1237,7 @@ class ClientShopCheckoutServiceImplTest {
     }
 
     @Test
-    @DisplayName("상담사에 묶인 상품 — 회기권이 없으면 체크아웃에서 spawn 회기권을 붙인다")
+    @DisplayName("상담사에 묶인 상품 — 회기권이 없으면 체크아웃에서 매핑을 만들지 않고 상담사만 보관한다")
     void checkout_boundConsultantSku_requestedMonthlyOnly_spawnsSessionPass() {
         String idemKey = "idem-consult-bound-monthly-only";
         ShopCartLine line = consultationCartLine(30_000L);
@@ -1250,19 +1250,11 @@ class ClientShopCheckoutServiceImplTest {
                 22L, ConsultantClientMapping.MappingStatus.ACTIVE, consultant, "월 정액");
         monthly.setUsageType(ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION);
         monthly.setClient(client);
-        ConsultantClientMapping spawned = eligibleMapping(
-                99L, ConsultantClientMapping.MappingStatus.PENDING_PAYMENT, consultant, "상품");
-        spawned.setClient(client);
 
         stubCheckoutUpToMappings(idemKey, line);
         stubConsultationVisible();
         when(clientShopConsultantMappingService.listActiveMappings(TENANT, CLIENT_ID))
                 .thenReturn(List.of(monthly));
-        when(consultantClientMappingRepository.findByTenantIdAndConsultantAndClient(
-                eq(TENANT), eq(consultant), eq(client)))
-                .thenReturn(List.of(monthly));
-        when(adminService.createSessionPassMappingWithoutAutoTerminate(any()))
-                .thenReturn(spawned);
 
         ArgumentCaptor<ShopClientOrder> orderCaptor = ArgumentCaptor.forClass(ShopClientOrder.class);
         when(shopClientOrderRepository.save(orderCaptor.capture())).thenAnswer(inv -> inv.getArgument(0));
@@ -1280,8 +1272,9 @@ class ClientShopCheckoutServiceImplTest {
                         .consultantClientMappingId(22L)
                         .build());
 
-        assertEquals(99L, lineCaptor.getValue().getConsultantClientMappingId());
-        verify(adminService).createSessionPassMappingWithoutAutoTerminate(any());
+        assertNull(lineCaptor.getValue().getConsultantClientMappingId());
+        assertEquals(201L, lineCaptor.getValue().getConsultantUserId());
+        verify(adminService, never()).createSessionPassMappingWithoutAutoTerminate(any());
     }
 
     @Test

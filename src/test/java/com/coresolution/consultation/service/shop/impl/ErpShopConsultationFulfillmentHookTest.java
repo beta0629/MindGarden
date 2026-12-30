@@ -1040,7 +1040,7 @@ class ErpShopConsultationFulfillmentHookTest {
     }
 
     @Test
-    @DisplayName("mappingId 없으면 confirmPayment·가산 미호출")
+    @DisplayName("mappingId·consultantUserId 없으면 이행 실패(매핑 미생성)")
     void onConsultationPackagePaid_noMappingId_skipsConfirmPayment() {
         ShopConsultationFulfillmentContext context = ShopConsultationFulfillmentContext.builder()
                 .tenantId(TENANT)
@@ -1051,14 +1051,11 @@ class ErpShopConsultationFulfillmentHookTest {
                 .sessionsToGrant(SESSIONS_TO_GRANT)
                 .build();
 
-        hook.onConsultationPackagePaid(context);
+        Assertions.assertThrows(IllegalStateException.class, () -> hook.onConsultationPackagePaid(context));
 
-        verify(adminService, never()).confirmPayment(
-                eq(MAPPING_ID),
-                eq(PaymentConstants.METHOD_CARD),
-                eq(ORDER_PUBLIC_ID),
-                eq(LINE_TOTAL));
+        verify(adminService, never()).confirmPayment(any(), any(), any(), any());
         verify(adminService, never()).confirmAndActivate(any(), any(), any(), any(), any());
+        verify(adminService, never()).createSessionPassMappingWithoutAutoTerminate(any());
         verify(consultantClientMappingRepository, never()).save(any());
     }
 

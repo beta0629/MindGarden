@@ -609,6 +609,16 @@ public class ShopOrderFulfillmentServiceImpl implements ShopOrderFulfillmentServ
             markMappingPaymentRefunded(tenantId, mappingId, mappingIdsMarkedRefunded);
             return;
         }
+        ConsultantClientMapping monthlyGuard = consultantClientMappingRepository
+                .findByTenantIdAndId(tenantId, mappingId)
+                .orElse(null);
+        if (monthlyGuard != null && monthlyGuard.isMonthlySubscription()) {
+            log.info(
+                    "residual refund skipped — monthly subscription: tenantId={}, mappingId={}",
+                    tenantId,
+                    mappingId);
+            return;
+        }
         int grantSessions = displayCapture != null && displayCapture.grantSessions > 0
                 ? displayCapture.grantSessions
                 : resolveSessionsToGrant(line);
@@ -844,6 +854,16 @@ public class ShopOrderFulfillmentServiceImpl implements ShopOrderFulfillmentServ
         if (mappingId == null || mappingIdsErpRefundQueued.contains(mappingId)) {
             return;
         }
+        ConsultantClientMapping mapping = consultantClientMappingRepository
+                .findByTenantIdAndId(tenantId, mappingId)
+                .orElse(null);
+        if (mapping != null && mapping.isMonthlySubscription()) {
+            log.info(
+                    "Shop ERP refund skipped — monthly subscription: tenantId={}, mappingId={}",
+                    tenantId,
+                    mappingId);
+            return;
+        }
         mappingIdsErpRefundQueued.add(mappingId);
         if (displayCapture != null
                 && StringUtils.hasText(displayCapture.titleSnapshot)
@@ -1059,6 +1079,13 @@ public class ShopOrderFulfillmentServiceImpl implements ShopOrderFulfillmentServ
                 .findByTenantIdAndId(tenantId, mappingId)
                 .orElseThrow(() -> new IllegalArgumentException(
                         "매핑을 찾을 수 없습니다: mappingId=" + mappingId));
+        if (mapping.isMonthlySubscription()) {
+            log.info(
+                    "Shop session reverse skipped — monthly subscription: tenantId={}, mappingId={}",
+                    tenantId,
+                    mappingId);
+            return;
+        }
         if (sessionsToReverse >= ShopSessionCountConstants.MIN_SESSION_COUNT) {
             mapping.reverseGrantedSessions(sessionsToReverse);
         }
@@ -1097,6 +1124,13 @@ public class ShopOrderFulfillmentServiceImpl implements ShopOrderFulfillmentServ
                 .orElse(null);
         if (mapping == null) {
             log.warn("매핑 paymentStatus REFUNDED 스킵 — 매핑 없음: tenantId={}, mappingId={}", tenantId, mappingId);
+            return;
+        }
+        if (mapping.isMonthlySubscription()) {
+            log.info(
+                    "매핑 paymentStatus REFUNDED 스킵 — monthly subscription: tenantId={}, mappingId={}",
+                    tenantId,
+                    mappingId);
             return;
         }
         boolean alreadyRefunded =
@@ -1276,7 +1310,8 @@ public class ShopOrderFulfillmentServiceImpl implements ShopOrderFulfillmentServ
             ShopOrderFulfillmentEvent existingEvent) {
         if (ShopCatalogCategory.CONSULTATION.equals(category)) {
             Long mappingId = line.getConsultantClientMappingId();
-            if (mappingId == null) {
+            Long consultantUserId = line.getConsultantUserId();
+            if (mappingId == null && consultantUserId == null) {
                 return new FulfillmentOutcome(
                         ShopOrderFulfillmentStatus.FAILED,
                         ShopOrderFulfillmentMessages.CONSULTATION_MAPPING_MISSING_FAILED);
@@ -1292,7 +1327,8 @@ public class ShopOrderFulfillmentServiceImpl implements ShopOrderFulfillmentServ
                         ShopOrderFulfillmentStatus.FAILED,
                         ShopOrderFulfillmentMessages.CONSULTATION_SESSION_COUNT_INVALID_FAILED);
             }
-            return invokeConsultationHook(tenantId, order, line, skuCode, mappingId, existingEvent);
+            return invokeConsultationHook(
+                    tenantId, order, line, skuCode, mappingId, consultantUserId, existingEvent);
         }
         if (ShopCatalogCategory.ASSESSMENT.equals(category)) {
             return new FulfillmentOutcome(
@@ -1318,7 +1354,8 @@ public class ShopOrderFulfillmentServiceImpl implements ShopOrderFulfillmentServ
      * @param order 주문
      * @param line 주문 라인
      * @param skuCode SKU 코드
-     * @param mappingId 매핑 ID
+     * @param mappingId 매핑 ID (결제 전 미지정이면 null)
+     * @param consultantUserId 결제 전 상담사 (mappingId 없을 때 필수)
      * @param existingEvent 기존 이행 이벤트(재시도 시 갱신, null 이면 신규)
      * @return 이행 결과 ({@code eventPersistedInIsolation=true} — 부모에서 재저장하지 않음)
      */
@@ -1328,6 +1365,7 @@ public class ShopOrderFulfillmentServiceImpl implements ShopOrderFulfillmentServ
             ShopClientOrderLine line,
             String skuCode,
             Long mappingId,
+            Long consultantUserId,
             ShopOrderFulfillmentEvent existingEvent) {
         try {
             runConsultationHookInNewTransaction(tenantId, () -> {
@@ -1342,6 +1380,7 @@ public class ShopOrderFulfillmentServiceImpl implements ShopOrderFulfillmentServ
                         .lineTotalMinor(line.getLineTotalMinor() != null ? line.getLineTotalMinor() : 0L)
                         .cashDueMinor(order.getCashDueMinor() != null ? order.getCashDueMinor() : 0L)
                         .mappingId(mappingId)
+                        .consultantUserId(consultantUserId)
                         .sessionsToGrant(sessionsToGrant)
                         .build());
                 Long incomeMappingId = reloadLineMappingIdAfterHook(tenantId, order, line, mappingId);

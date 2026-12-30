@@ -81,18 +81,15 @@ public class ErpShopConsultationFulfillmentHook implements ShopConsultationFulfi
     @Override
     public void onConsultationPackagePaid(ShopConsultationFulfillmentContext context) {
         Long mappingId = context.getMappingId();
-        if (mappingId == null) {
-            log.debug(
-                    "Consultation ERP hook skipped — no mappingId: tenantId={}, orderPublicId={}",
-                    context.getTenantId(),
-                    context.getOrderPublicId());
-            return;
-        }
-
         String tenantId = context.getTenantId();
         String previousTenant = TenantContextHolder.getTenantId();
         try {
             TenantContextHolder.setTenantId(tenantId);
+            if (mappingId == null) {
+                ConsultantClientMapping spawned = spawnSessionPassFromConsultantUser(tenantId, context);
+                mappingId = spawned.getId();
+                bindOrderLineToSpawnedMapping(tenantId, context, mappingId);
+            }
             fulfillConsultationMapping(tenantId, mappingId, context);
             log.info(
                     "Consultation fulfillment completed: tenantId={}, mappingId={}, orderPublicId={},"
@@ -143,8 +140,11 @@ public class ErpShopConsultationFulfillmentHook implements ShopConsultationFulfi
         }
         // 기존 회기권은 paymentReference 가 비어 있어도 이번 주문의 Path A 가산 대상이다.
         // Path B 재시도 가드는 같은 주문 reference 가 이미 찍힌 뒤에만 적용한다.
+        // 월 정액과 공존하는 빈 paymentReference ACTIVE 회기권도 Path A 가산한다(회기권만 내담자는 기존 유지).
         if (isPathBSessionsAlreadyGranted(mapping, context)
-                && !needsPathAGrantAfterMonthlyLinkBind(boundExistingPassFromMonthly, mapping, context)) {
+                && !needsPathAGrantAfterMonthlyLinkBind(boundExistingPassFromMonthly, mapping, context)
+                && !needsPathAGrantForEmptyPaymentReferenceWithMonthly(
+                        tenantId, boundExistingPassFromMonthly, mapping, context)) {
             resumeAfterPathBSessionsGranted(tenantId, mappingId, mapping, status);
             return;
         }
@@ -491,6 +491,50 @@ public class ErpShopConsultationFulfillmentHook implements ShopConsultationFulfi
     }
 
     /**
+     * 체크아웃이 회기권을 골라도, 월 정액과 공존하고 paymentReference 가 비어 있으면 Path A 가산이 필요하다.
+     * 회기권만 가진 내담자(월 정액 없음)는 기존처럼 false.
+     *
+     * @param tenantId 테넌트 ID
+     * @param boundExistingPassFromMonthly 월 정액 링크에서 이미 바인딩했으면 true(중복 보정 생략)
+     * @param mapping 이행 대상 회기권
+     * @param context 이행 컨텍스트
+     * @return Path A 가산이 필요하면 true
+     */
+    private boolean needsPathAGrantForEmptyPaymentReferenceWithMonthly(
+            String tenantId,
+            boolean boundExistingPassFromMonthly,
+            ConsultantClientMapping mapping,
+            ShopConsultationFulfillmentContext context) {
+        if (boundExistingPassFromMonthly || mapping == null || mapping.isMonthlySubscription()) {
+            return false;
+        }
+        if (context.getSessionsToGrant() < ShopSessionCountConstants.MIN_SESSION_COUNT) {
+            return false;
+        }
+        if (StringUtils.hasText(mapping.getPaymentReference())) {
+            return false;
+        }
+        return hasMonthlySubscriptionForPair(tenantId, mapping);
+    }
+
+    private boolean hasMonthlySubscriptionForPair(String tenantId, ConsultantClientMapping sessionPass) {
+        if (sessionPass.getConsultant() == null || sessionPass.getClient() == null) {
+            return false;
+        }
+        List<ConsultantClientMapping> pair = consultantClientMappingRepository
+                .findByTenantIdAndConsultantAndClient(
+                        tenantId, sessionPass.getConsultant(), sessionPass.getClient());
+        if (pair == null || pair.isEmpty()) {
+            return false;
+        }
+        return pair.stream()
+                .anyMatch(candidate -> candidate != null
+                        && !Boolean.TRUE.equals(candidate.getIsDeleted())
+                        && candidate.isMonthlySubscription()
+                        && MappingAssignmentStatus.isShopCheckoutEligible(candidate.getStatus()));
+    }
+
+    /**
      * 입금이 이미 확인된 매핑인지. {@code depositConfirmed} 또는 입금 후 paymentStatus.
      *
      * @param mapping 매핑
@@ -833,7 +877,10 @@ public class ErpShopConsultationFulfillmentHook implements ShopConsultationFulfi
             throw new IllegalStateException(ShopCheckoutConstants.MSG_SESSION_GRANT_MAPPING_NOT_ACTIVE);
         }
         ConsultantClientMapping reused = findSpawnedSessionPassForOrder(
-                tenantId, monthlyLink, context.getOrderPublicId());
+                tenantId,
+                monthlyLink.getConsultant().getId(),
+                monthlyLink.getClient().getId(),
+                context.getOrderPublicId());
         if (reused != null) {
             log.info(
                     "Reuse spawned session-pass mapping: tenantId={}, monthlyMappingId={}, mappingId={}, orderPublicId={}",
@@ -912,7 +959,8 @@ public class ErpShopConsultationFulfillmentHook implements ShopConsultationFulfi
                 : monthlyLink.getPackageName();
         long packagePrice = Math.max(0L, context.getLineTotalMinor());
         ConsultantClientMapping reused = findSpawnedSessionPassForOrder(
-                tenantId, monthlyLink, context.getOrderPublicId());
+                tenantId, monthlyLink.getConsultant().getId(), monthlyLink.getClient().getId(),
+                context.getOrderPublicId());
         if (reused != null) {
             log.info(
                     "Reuse spawned session-pass mapping: tenantId={}, monthlyMappingId={}, mappingId={}, orderPublicId={}",
@@ -951,24 +999,84 @@ public class ErpShopConsultationFulfillmentHook implements ShopConsultationFulfi
     }
 
     /**
+     * 결제 전 매핑이 없을 때 주문 라인의 상담사·회기×수량·금액으로 새 회기권을 만든다.
+     *
+     * @param tenantId 테넌트 ID
+     * @param context 이행 컨텍스트
+     * @return 신규 PENDING_PAYMENT 회기권
+     */
+    private ConsultantClientMapping spawnSessionPassFromConsultantUser(
+            String tenantId, ShopConsultationFulfillmentContext context) {
+        Long consultantUserId = context.getConsultantUserId();
+        Long clientUserId = context.getClientUserId();
+        if (consultantUserId == null || clientUserId == null) {
+            throw new IllegalStateException(ShopCheckoutConstants.MSG_SESSION_GRANT_MAPPING_NOT_ACTIVE);
+        }
+        int sessions = context.getSessionsToGrant();
+        if (sessions < ShopSessionCountConstants.MIN_CONSULTATION_SESSION_COUNT) {
+            throw new IllegalStateException(MonthlySubscriptionMessages.MSG_MERGE_NOT_ALLOWED);
+        }
+        ConsultantClientMapping reused = findSpawnedSessionPassForOrder(
+                tenantId, consultantUserId, clientUserId, context.getOrderPublicId());
+        if (reused != null) {
+            log.info(
+                    "Reuse spawned session-pass mapping: tenantId={}, consultantUserId={}, mappingId={}, orderPublicId={}",
+                    tenantId,
+                    consultantUserId,
+                    reused.getId(),
+                    context.getOrderPublicId());
+            return reused;
+        }
+        String packageName = StringUtils.hasText(context.getTitleSnapshot())
+                ? context.getTitleSnapshot().trim()
+                : context.getSkuCode();
+        long packagePrice = Math.max(0L, context.getLineTotalMinor());
+        ConsultantClientMappingCreateRequest request = ConsultantClientMappingCreateRequest.builder()
+                .consultantId(consultantUserId)
+                .clientId(clientUserId)
+                .status(MappingStatus.PENDING_PAYMENT.name())
+                .paymentStatus(PaymentStatus.PENDING.name())
+                .totalSessions(sessions)
+                .remainingSessions(0)
+                .packageName(packageName)
+                .packageCode(context.getSourcePackageCode())
+                .packagePrice(packagePrice)
+                .paymentAmount(packagePrice)
+                .notes(ShopCheckoutConstants.NOTES_SPAWN_SESSION_PASS_FROM_MONTHLY
+                        + " — consultantUserId="
+                        + consultantUserId
+                        + ", "
+                        + ShopCheckoutConstants.NOTES_SPAWN_ORDER_PUBLIC_ID_PREFIX
+                        + context.getOrderPublicId())
+                .build();
+        ConsultantClientMapping created = adminService.createSessionPassMappingWithoutAutoTerminate(request);
+        log.info(
+                "Spawned session-pass mapping from consultant user: tenantId={}, consultantUserId={}, newMappingId={}",
+                tenantId,
+                consultantUserId,
+                created.getId());
+        return consultantClientMappingRepository.findByTenantIdAndId(tenantId, created.getId())
+                .orElse(created);
+    }
+
+    /**
      * 같은 주문으로 이미 spawn 한 회기권 배정을 찾는다.
      *
      * @param tenantId 테넌트 ID
-     * @param monthlyLink 월 정액 연결 매핑
+     * @param consultantUserId 상담사 ID
+     * @param clientUserId 내담자 ID
      * @param orderPublicId 주문 공개 ID
      * @return 기존 spawn 매핑, 없으면 null
      */
     private ConsultantClientMapping findSpawnedSessionPassForOrder(
-            String tenantId, ConsultantClientMapping monthlyLink, String orderPublicId) {
-        if (!StringUtils.hasText(orderPublicId)
-                || monthlyLink.getConsultant() == null
-                || monthlyLink.getClient() == null) {
+            String tenantId, Long consultantUserId, Long clientUserId, String orderPublicId) {
+        if (!StringUtils.hasText(orderPublicId) || consultantUserId == null || clientUserId == null) {
             return null;
         }
         String marker = ShopCheckoutConstants.NOTES_SPAWN_ORDER_PUBLIC_ID_PREFIX + orderPublicId.trim();
         List<ConsultantClientMapping> pair = consultantClientMappingRepository
-                .findByTenantIdAndConsultantAndClient(
-                        tenantId, monthlyLink.getConsultant(), monthlyLink.getClient());
+                .findAllByTenantIdAndConsultantIdAndClientIdOrderByCreatedAtDesc(
+                        tenantId, consultantUserId, clientUserId);
         if (pair == null) {
             return null;
         }
@@ -1010,7 +1118,10 @@ public class ErpShopConsultationFulfillmentHook implements ShopConsultationFulfi
                     || context.getSkuCode().equals(line.getSkuCodeSnapshot());
             boolean monthlyLink = context.getMappingId() != null
                     && context.getMappingId().equals(line.getConsultantClientMappingId());
-            if (!skuMatches && !monthlyLink) {
+            boolean consultantOnly = line.getConsultantClientMappingId() == null
+                    && context.getConsultantUserId() != null
+                    && context.getConsultantUserId().equals(line.getConsultantUserId());
+            if (!skuMatches && !monthlyLink && !consultantOnly) {
                 continue;
             }
             if (!spawnedMappingId.equals(line.getConsultantClientMappingId())) {

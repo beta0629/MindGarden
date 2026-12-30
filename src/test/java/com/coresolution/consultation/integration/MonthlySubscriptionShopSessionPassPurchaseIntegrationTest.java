@@ -17,7 +17,12 @@ import com.coresolution.consultation.constant.PaymentTimingConstants;
 import com.coresolution.consultation.constant.ShopCatalogCategory;
 import com.coresolution.consultation.constant.ShopClientOrderStatus;
 import com.coresolution.consultation.constant.UserRole;
+import com.coresolution.consultation.constant.admin.AdminServiceUserFacingMessages;
+import com.coresolution.consultation.dto.ConsultantClientMappingCreateRequest;
+import com.coresolution.consultation.dto.shop.ShopCartLineRequest;
+import com.coresolution.consultation.dto.shop.ShopCheckoutRequest;
 import com.coresolution.consultation.dto.shop.ShopConsultantMappingOption;
+import com.coresolution.consultation.entity.auth.PhoneOtpAttempt;
 import com.coresolution.consultation.entity.CommonCode;
 import com.coresolution.consultation.entity.ConsultantClientMapping;
 import com.coresolution.consultation.entity.ConsultantClientMapping.MappingStatus;
@@ -36,9 +41,15 @@ import com.coresolution.consultation.repository.ShopCatalogSkuRepository;
 import com.coresolution.consultation.repository.ShopClientOrderLineRepository;
 import com.coresolution.consultation.repository.ShopClientOrderRepository;
 import com.coresolution.consultation.repository.UserRepository;
+import com.coresolution.consultation.repository.auth.PhoneOtpAttemptRepository;
 import com.coresolution.consultation.repository.erp.financial.FinancialTransactionRepository;
+import com.coresolution.consultation.service.AdminService;
+import com.coresolution.consultation.service.ClientShopCheckoutService;
 import com.coresolution.consultation.service.ClientShopConsultantMappingService;
 import com.coresolution.consultation.service.NotificationService;
+import com.coresolution.consultation.service.portone.PortOneV2PaymentCancelService;
+import com.coresolution.consultation.service.portone.PortOneV2PaymentVerifyService;
+import com.coresolution.consultation.util.PhoneHashUtils;
 import com.coresolution.consultation.service.RefundAutoCancelNotificationService;
 import com.coresolution.consultation.service.SalaryTaxRateLookupService;
 import com.coresolution.consultation.service.ShopNotificationHelper;
@@ -71,9 +82,13 @@ class MonthlySubscriptionShopSessionPassPurchaseIntegrationTest {
     private static final int PASS_SESSIONS = 10;
     private static final String PASS_CODE = "PACKAGE_020";
     private static final String MONTHLY_CODE = "PACKAGE_010";
+    private static final String CLIENT_PHONE = "01012345678";
 
     @Autowired private ShopOrderFulfillmentService fulfillmentService;
     @Autowired private ClientShopConsultantMappingService mappingOptionService;
+    @Autowired private ClientShopCheckoutService checkoutService;
+    @Autowired private AdminService adminService;
+    @Autowired private PhoneOtpAttemptRepository phoneOtpAttemptRepository;
     @Autowired private UserRepository userRepository;
     @Autowired private CommonCodeRepository commonCodeRepository;
     @Autowired private ConsultantClientMappingRepository mappingRepository;
@@ -86,6 +101,8 @@ class MonthlySubscriptionShopSessionPassPurchaseIntegrationTest {
     @MockBean private NotificationService notificationService;
     @MockBean private RefundAutoCancelNotificationService refundAutoCancelNotificationService;
     @MockBean private ShopNotificationHelper shopNotificationHelper;
+    @MockBean private PortOneV2PaymentVerifyService portOneV2PaymentVerifyService;
+    @MockBean private PortOneV2PaymentCancelService portOneV2PaymentCancelService;
 
     private String tenantId;
     private User consultant;
@@ -99,6 +116,8 @@ class MonthlySubscriptionShopSessionPassPurchaseIntegrationTest {
         TenantContextHolder.setTenantId(tenantId);
         consultant = saveUser(UserRole.CONSULTANT);
         client = saveUser(UserRole.CLIENT);
+        client.setPhone(CLIENT_PHONE);
+        client = userRepository.saveAndFlush(client);
         today = LocalDate.now(ReservationSmsBusinessHours.ZONE_SEOUL);
         savePackage(MONTHLY_CODE, "월 정액 상담",
                 "{\"sessions\":4,\"price\":400000,\"usageType\":\"MONTHLY_SUBSCRIPTION\","
@@ -127,12 +146,45 @@ class MonthlySubscriptionShopSessionPassPurchaseIntegrationTest {
 
         assertThat(spawned.getId()).isNotEqualTo(monthly.getId());
         assertThat(spawned.isMonthlySubscription()).isFalse();
+        assertThat(spawned.getRemainingSessions()).isEqualTo(PASS_SESSIONS);
         assertThat(line.getConsultantClientMappingId()).isEqualTo(spawned.getId());
         assertMonthlyUnchanged(monthlyAfter);
+        List<FinancialTransaction> tenantIncomes = tenantIncomes();
+        assertThat(tenantIncomes).hasSize(1);
         List<FinancialTransaction> incomes = incomesOf(order);
         assertThat(incomes).hasSize(1);
         assertThat(incomes.get(0).getRelatedEntityId()).isEqualTo(order.getId());
         assertThat(incomes.get(0).getAmount().longValue()).isEqualTo(PASS_PRICE);
+        assertThat(tenantIncomes).noneMatch(tx -> monthly.getId().equals(tx.getRelatedEntityId())
+                && (FinancialTransactionConstants.RELATED_ENTITY_CONSULTANT_CLIENT_MAPPING
+                                .equals(tx.getRelatedEntityType())
+                        || FinancialTransactionConstants.RELATED_ENTITY_CONSULTANT_CLIENT_MAPPING_ADDITIONAL
+                                .equals(tx.getRelatedEntityType())));
+    }
+
+    @Test
+    @DisplayName("월 정액과 ACTIVE 회기권이 있으면 주문 라인을 월 정액 id로 심어도 기존 회기권에만 가산한다")
+    void fulfillmentWithExistingPassBindsLineAndAddsSessionsOnlyThere() {
+        ConsultantClientMapping pass = saveSessionPass(MappingStatus.ACTIVE, 8);
+        ConsultantClientMapping monthly = saveMonthly();
+        ShopClientOrder order = seedPaidOrder(monthly.getId());
+
+        fulfillmentService.fulfillPaidOrder(tenantId, reloadOrder(order));
+
+        ShopClientOrderLine line = lineOf(order);
+        ConsultantClientMapping passAfter = reload(pass);
+        assertThat(line.getConsultantClientMappingId()).isEqualTo(pass.getId());
+        assertThat(passAfter.getRemainingSessions()).isEqualTo(18);
+        assertThat(passAfter.getTotalSessions()).isEqualTo(18);
+        assertMonthlyUnchanged(reload(monthly));
+        assertThat(mappingRepository.findByTenantId(tenantId)).hasSize(2);
+
+        fulfillmentService.reversePaidOrderFulfillment(tenantId, reloadOrder(order));
+
+        ConsultantClientMapping passRefunded = reload(pass);
+        assertThat(passRefunded.getRemainingSessions()).isEqualTo(8);
+        assertMonthlyUnchanged(reload(monthly));
+        assertThat(reload(monthly).getRemainingSessions()).isEqualTo(4);
     }
 
     @Test
@@ -208,6 +260,63 @@ class MonthlySubscriptionShopSessionPassPurchaseIntegrationTest {
         assertMonthlyUnchanged(reload(monthly));
     }
 
+    @Test
+    @DisplayName("월 정액만 있는 내담자의 회기권 buy-now checkout 은 라인에 월 정액 mapping 을 연결용으로 붙인다")
+    void checkoutBuyNowWithMonthlyOnlyBindsMonthlyMappingId() {
+        ConsultantClientMapping monthly = saveMonthly();
+        seedVerifiedPhoneWithoutSendingOtp();
+        ShopCatalogSku sku = seedCheckoutSku();
+
+        checkoutService.checkout(
+                tenantId,
+                client.getId(),
+                ShopCheckoutRequest.builder()
+                        .idempotencyKey("idem-monthly-buy-now")
+                        .pointsToRedeemMinor(0L)
+                        .consultantClientMappingId(monthly.getId())
+                        .lines(List.of(ShopCartLineRequest.builder()
+                                .skuCode(sku.getSkuCode())
+                                .quantity(1)
+                                .build()))
+                        .build());
+
+        ShopClientOrder order = orderRepository.findAll().stream()
+                .filter(row -> tenantId.equals(row.getTenantId()))
+                .findFirst()
+                .orElseThrow();
+        assertThat(lineOf(order).getConsultantClientMappingId()).isEqualTo(monthly.getId());
+    }
+
+    @Test
+    @DisplayName("spawn 경로는 ACTIVE 회기권이 있어도 합산 메모 없이 별도 배정한다")
+    void spawnPathDoesNotMergeIntoExistingActiveSessionPass() {
+        ConsultantClientMapping monthly = saveMonthly();
+        ConsultantClientMapping pass = saveSessionPass(MappingStatus.ACTIVE, 8);
+        ConsultantClientMappingCreateRequest request = ConsultantClientMappingCreateRequest.builder()
+                .consultantId(consultant.getId())
+                .clientId(client.getId())
+                .status(MappingStatus.PENDING_PAYMENT.name())
+                .paymentStatus(PaymentStatus.PENDING.name())
+                .totalSessions(PASS_SESSIONS)
+                .remainingSessions(0)
+                .packageName("10회기")
+                .packageCode(PASS_CODE)
+                .packagePrice(PASS_PRICE)
+                .paymentAmount(PASS_PRICE)
+                .notes("월 정액 상담사 연결 후 온라인 회기권 구매 — monthlyMappingId=" + monthly.getId())
+                .build();
+
+        ConsultantClientMapping spawned = adminService.createSessionPassMappingWithoutAutoTerminate(request);
+
+        assertThat(spawned.getId()).isNotEqualTo(pass.getId());
+        assertThat(spawned.getNotes() == null
+                || !spawned.getNotes().contains(AdminServiceUserFacingMessages.NOTES_ADDITIONAL_MAPPING_MARKER))
+                .isTrue();
+        assertThat(reload(pass).getStatus()).isEqualTo(MappingStatus.ACTIVE);
+        assertThat(reload(pass).getRemainingSessions()).isEqualTo(8);
+        assertMonthlyUnchanged(reload(monthly));
+    }
+
     private void assertMonthlyUnchanged(ConsultantClientMapping monthly) {
         assertThat(monthly.getPackageName()).isEqualTo("월 정액 상담");
         assertThat(monthly.getPackagePrice()).isEqualTo(MONTHLY_PAID);
@@ -219,6 +328,13 @@ class MonthlySubscriptionShopSessionPassPurchaseIntegrationTest {
         assertThat(monthly.getStatus()).isEqualTo(MappingStatus.ACTIVE);
     }
 
+    private List<FinancialTransaction> tenantIncomes() {
+        return financialTransactionRepository.findAll().stream()
+                .filter(tx -> tenantId.equals(tx.getTenantId()))
+                .filter(tx -> tx.getTransactionType() == TransactionType.INCOME)
+                .toList();
+    }
+
     private List<FinancialTransaction> incomesOf(ShopClientOrder order) {
         Long orderId = order.getId();
         return financialTransactionRepository.findAll().stream()
@@ -228,6 +344,41 @@ class MonthlySubscriptionShopSessionPassPurchaseIntegrationTest {
                         && FinancialTransactionConstants.RELATED_ENTITY_SHOP_ORDER_CONSULTATION
                                 .equals(tx.getRelatedEntityType()))
                 .toList();
+    }
+
+    private void seedVerifiedPhoneWithoutSendingOtp() {
+        LocalDateTime now = LocalDateTime.now();
+        PhoneOtpAttempt row = PhoneOtpAttempt.builder()
+                .tenantId(tenantId)
+                .provider(PhoneOtpAttempt.PROVIDER_PROFILE)
+                .providerUserId(String.valueOf(client.getId()))
+                .phoneHash(PhoneHashUtils.sha256Hex(CLIENT_PHONE))
+                .codeHash("fixture-not-an-otp")
+                .attempts(1)
+                .dailyCount(1)
+                .status(PhoneOtpAttempt.STATUS_VERIFIED)
+                .createdAt(now)
+                .expiresAt(now.plusMinutes(10))
+                .verifiedAt(now)
+                .build();
+        phoneOtpAttemptRepository.saveAndFlush(row);
+    }
+
+    private ShopCatalogSku seedCheckoutSku() {
+        ShopCatalogSku sku = ShopCatalogSku.builder()
+                .skuCode("sku-buy-now-" + UUID.randomUUID().toString().substring(0, 8))
+                .title("10회기")
+                .unitPriceMinor(PASS_PRICE)
+                .catalogCategory(ShopCatalogCategory.CONSULTATION)
+                .sessionCount(PASS_SESSIONS)
+                .sourcePackageCode(PASS_CODE)
+                .consultantId(consultant.getId())
+                .catalogVisible(true)
+                .active(true)
+                .build();
+        sku.setTenantId(tenantId);
+        sku.setIsDeleted(false);
+        return skuRepository.saveAndFlush(sku);
     }
 
     private ShopClientOrder seedPaidOrder(Long monthlyMappingId) {

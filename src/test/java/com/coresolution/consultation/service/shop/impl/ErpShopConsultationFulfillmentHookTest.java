@@ -176,6 +176,74 @@ class ErpShopConsultationFulfillmentHookTest {
     }
 
     @Test
+    @DisplayName("월 정액 매핑 — 같은 상담사에 회기권이 있으면 spawn 없이 그 배정에 가산")
+    void onConsultationPackagePaid_monthlyMapping_existingPass_grantsOnPassWithoutSpawn() {
+        User consultant = new User();
+        consultant.setId(21L);
+        User client = new User();
+        client.setId(22L);
+        ConsultantClientMapping monthly = ConsultantClientMapping.builder()
+                .status(MappingStatus.ACTIVE)
+                .usageType(ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION)
+                .consultant(consultant)
+                .client(client)
+                .totalSessions(5)
+                .remainingSessions(2)
+                .usedSessions(3)
+                .depositConfirmed(true)
+                .packageName("월 정액")
+                .packagePrice(400_000L)
+                .paymentAmount(400_000L)
+                .build();
+        monthly.setId(MAPPING_ID);
+        ConsultantClientMapping pass = ConsultantClientMapping.builder()
+                .status(MappingStatus.ACTIVE)
+                .consultant(consultant)
+                .client(client)
+                .totalSessions(5)
+                .remainingSessions(2)
+                .usedSessions(3)
+                .depositConfirmed(true)
+                .packageName("기존 회기권")
+                .packagePrice(150_000L)
+                .paymentAmount(150_000L)
+                .build();
+        pass.setId(88L);
+        ShopClientOrderLine line = ShopClientOrderLine.builder()
+                .skuCodeSnapshot("SKU-PKG")
+                .consultantClientMappingId(MAPPING_ID)
+                .build();
+
+        when(consultantClientMappingRepository.findByTenantIdAndId(TENANT, MAPPING_ID))
+                .thenReturn(Optional.of(monthly));
+        when(consultantClientMappingRepository.findByTenantIdAndConsultantAndClient(TENANT, consultant, client))
+                .thenReturn(List.of(monthly, pass));
+        when(consultantClientMappingRepository.findByTenantIdAndId(TENANT, 88L))
+                .thenReturn(Optional.of(pass));
+        when(shopClientOrderLineRepository.findByTenantIdAndClientOrderPublicIdInAndIsDeletedFalseOrderByIdDesc(
+                        eq(TENANT), eq(List.of(ORDER_PUBLIC_ID))))
+                .thenReturn(List.of(line));
+        when(consultantClientMappingRepository.save(any(ConsultantClientMapping.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        hook.onConsultationPackagePaid(baseContext().titleSnapshot("10회기").build());
+
+        Assertions.assertEquals(5, monthly.getTotalSessions());
+        Assertions.assertEquals(2, monthly.getRemainingSessions());
+        Assertions.assertEquals(15, pass.getTotalSessions());
+        Assertions.assertEquals(12, pass.getRemainingSessions());
+        Assertions.assertEquals(88L, line.getConsultantClientMappingId());
+        verify(adminService, never()).createSessionPassMappingWithoutAutoTerminate(any());
+        verify(adminService, never()).createMapping(any());
+        verify(adminService).confirmPayment(
+                eq(88L),
+                eq(ShopCheckoutConstants.CONSULTATION_FULFILLMENT_PAYMENT_METHOD),
+                eq(ShopCheckoutConstants.consultationPaymentReference(ORDER_PUBLIC_ID)),
+                eq(LINE_TOTAL));
+        verify(adminService, never()).confirmPayment(eq(MAPPING_ID), any(), any(), any());
+    }
+
+    @Test
     @DisplayName("월 정액 매핑 — 상담사·내담자가 없으면 거절하고 회기를 더하지 않는다")
     void onConsultationPackagePaid_monthlyMapping_missingPair_rejected() {
         ConsultantClientMapping mapping = ConsultantClientMapping.builder()

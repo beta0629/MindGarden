@@ -38,6 +38,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.ReentrantLock;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import com.coresolution.consultation.constant.ConsultationPackageUsageType;
 import com.coresolution.consultation.constant.MonthlySubscriptionMessages;
 import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.constant.ClientRegistrationConstants;
@@ -1192,6 +1193,114 @@ class ClientShopCheckoutServiceImplTest {
                 ShopCheckoutRequest.builder().idempotencyKey(idemKey).pointsToRedeemMinor(0L).build());
 
         assertEquals(21L, lineCaptor.getValue().getConsultantClientMappingId());
+    }
+
+    @Test
+    @DisplayName("상담사에 묶인 상품 — 요청이 월 정액이어도 같은 상담사 회기권을 고른다")
+    void checkout_boundConsultantSku_requestedMonthly_prefersSessionPass() {
+        String idemKey = "idem-consult-bound-monthly";
+        ShopCartLine line = consultationCartLine(30_000L);
+        line.getSku().setConsultantId(201L);
+        User consultant = consultantUser(201L);
+        ConsultantClientMapping pass = eligibleMapping(
+                21L, ConsultantClientMapping.MappingStatus.ACTIVE, consultant, "상품");
+        ConsultantClientMapping monthly = eligibleMapping(
+                22L, ConsultantClientMapping.MappingStatus.ACTIVE, consultant, "월 정액");
+        monthly.setUsageType(ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION);
+
+        stubCheckoutUpToMappings(idemKey, line);
+        stubConsultationVisible();
+        when(clientShopConsultantMappingService.listActiveMappings(TENANT, CLIENT_ID))
+                .thenReturn(List.of(pass, monthly));
+
+        ArgumentCaptor<ShopClientOrder> orderCaptor = ArgumentCaptor.forClass(ShopClientOrder.class);
+        when(shopClientOrderRepository.save(orderCaptor.capture())).thenAnswer(inv -> inv.getArgument(0));
+        ArgumentCaptor<ShopClientOrderLine> lineCaptor = ArgumentCaptor.forClass(ShopClientOrderLine.class);
+        when(shopClientOrderLineRepository.save(lineCaptor.capture())).thenAnswer(inv -> inv.getArgument(0));
+        when(shopClientOrderRepository.findByTenantIdAndPublicId(eq(TENANT), anyString()))
+                .thenAnswer(inv -> Optional.of(orderCaptor.getValue()));
+
+        service.checkout(
+                TENANT,
+                CLIENT_ID,
+                ShopCheckoutRequest.builder()
+                        .idempotencyKey(idemKey)
+                        .pointsToRedeemMinor(0L)
+                        .consultantClientMappingId(22L)
+                        .build());
+
+        assertEquals(21L, lineCaptor.getValue().getConsultantClientMappingId());
+    }
+
+    @Test
+    @DisplayName("상담사에 묶인 상품 — 회기권이 없으면 요청한 월 정액 id 를 연결용으로 유지한다")
+    void checkout_boundConsultantSku_requestedMonthlyOnly_keepsMonthlyId() {
+        String idemKey = "idem-consult-bound-monthly-only";
+        ShopCartLine line = consultationCartLine(30_000L);
+        line.getSku().setConsultantId(201L);
+        User consultant = consultantUser(201L);
+        ConsultantClientMapping monthly = eligibleMapping(
+                22L, ConsultantClientMapping.MappingStatus.ACTIVE, consultant, "월 정액");
+        monthly.setUsageType(ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION);
+
+        stubCheckoutUpToMappings(idemKey, line);
+        stubConsultationVisible();
+        when(clientShopConsultantMappingService.listActiveMappings(TENANT, CLIENT_ID))
+                .thenReturn(List.of(monthly));
+
+        ArgumentCaptor<ShopClientOrder> orderCaptor = ArgumentCaptor.forClass(ShopClientOrder.class);
+        when(shopClientOrderRepository.save(orderCaptor.capture())).thenAnswer(inv -> inv.getArgument(0));
+        ArgumentCaptor<ShopClientOrderLine> lineCaptor = ArgumentCaptor.forClass(ShopClientOrderLine.class);
+        when(shopClientOrderLineRepository.save(lineCaptor.capture())).thenAnswer(inv -> inv.getArgument(0));
+        when(shopClientOrderRepository.findByTenantIdAndPublicId(eq(TENANT), anyString()))
+                .thenAnswer(inv -> Optional.of(orderCaptor.getValue()));
+
+        service.checkout(
+                TENANT,
+                CLIENT_ID,
+                ShopCheckoutRequest.builder()
+                        .idempotencyKey(idemKey)
+                        .pointsToRedeemMinor(0L)
+                        .consultantClientMappingId(22L)
+                        .build());
+
+        assertEquals(22L, lineCaptor.getValue().getConsultantClientMappingId());
+    }
+
+    @Test
+    @DisplayName("CONSULTATION 라인 — 요청이 월 정액이어도 같은 상담사 회기권을 고른다")
+    void checkout_consultationLine_requestedMonthly_prefersSessionPass() {
+        String idemKey = "idem-consult-unbound-monthly";
+        ShopCartLine line = consultationCartLine(30_000L);
+        User consultant = consultantUser(301L);
+        ConsultantClientMapping pass = eligibleMapping(
+                31L, ConsultantClientMapping.MappingStatus.ACTIVE, consultant, "상품");
+        ConsultantClientMapping monthly = eligibleMapping(
+                32L, ConsultantClientMapping.MappingStatus.ACTIVE, consultant, "월 정액");
+        monthly.setUsageType(ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION);
+
+        stubCheckoutUpToMappings(idemKey, line);
+        stubConsultationVisible();
+        when(clientShopConsultantMappingService.listActiveMappings(TENANT, CLIENT_ID))
+                .thenReturn(List.of(pass, monthly));
+
+        ArgumentCaptor<ShopClientOrder> orderCaptor = ArgumentCaptor.forClass(ShopClientOrder.class);
+        when(shopClientOrderRepository.save(orderCaptor.capture())).thenAnswer(inv -> inv.getArgument(0));
+        ArgumentCaptor<ShopClientOrderLine> lineCaptor = ArgumentCaptor.forClass(ShopClientOrderLine.class);
+        when(shopClientOrderLineRepository.save(lineCaptor.capture())).thenAnswer(inv -> inv.getArgument(0));
+        when(shopClientOrderRepository.findByTenantIdAndPublicId(eq(TENANT), anyString()))
+                .thenAnswer(inv -> Optional.of(orderCaptor.getValue()));
+
+        service.checkout(
+                TENANT,
+                CLIENT_ID,
+                ShopCheckoutRequest.builder()
+                        .idempotencyKey(idemKey)
+                        .pointsToRedeemMinor(0L)
+                        .consultantClientMappingId(32L)
+                        .build());
+
+        assertEquals(31L, lineCaptor.getValue().getConsultantClientMappingId());
     }
 
     @Test

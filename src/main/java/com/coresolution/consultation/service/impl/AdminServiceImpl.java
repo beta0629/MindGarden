@@ -1023,7 +1023,9 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
                 .filter(m -> !m.isMonthlySubscription())
                 .findFirst()
                 .orElse(null);
-        final boolean isAdditionalPackageAgainstActive = activeExisting != null;
+        // spawn 전용 경로(skipAutoTerminateOnNewMapping)는 합산 메모를 남기지 않아 별도 배정으로 활성화한다.
+        final boolean isAdditionalPackageAgainstActive =
+                !skipAutoTerminateOnNewMapping && activeExisting != null;
         if (isAdditionalPackageAgainstActive) {
             log.info("📦 ACTIVE 매핑 존재 — 추가 패키지 PENDING 생성: activeMappingId={}",
                     activeExisting.getId());

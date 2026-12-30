@@ -21,7 +21,8 @@ export const EXTRA_DATA_KEYS = Object.freeze({
   ORIGINAL_PRICE: 'originalPrice',
   PUBLIC_VISIBLE: 'publicVisible',
   CATEGORY: 'category',
-  USAGE_TYPE: 'usageType'
+  USAGE_TYPE: 'usageType',
+  REFUND_SINGLE_SESSION_CODE: 'refundSingleSessionCode'
 });
 
 /** extraData.category 허용 값 (몰 catalogCategory 와 동일 SSOT) */
@@ -42,7 +43,8 @@ const EMPTY_EXTRA_DATA = Object.freeze({
   originalPrice: null,
   publicVisible: null,
   category: null,
-  usageType: null
+  usageType: null,
+  refundSingleSessionCode: null
 });
 
 const toNumberOrNull = (value) => {
@@ -123,7 +125,8 @@ export function parseExtraData(extraData) {
       originalPrice: toNumberOrNull(parsed?.[EXTRA_DATA_KEYS.ORIGINAL_PRICE]),
       publicVisible: toPublicVisibleOrNull(parsed?.[EXTRA_DATA_KEYS.PUBLIC_VISIBLE]),
       category: toCategoryOrNull(parsed?.[EXTRA_DATA_KEYS.CATEGORY]),
-      usageType: toUsageTypeOrNull(parsed?.[EXTRA_DATA_KEYS.USAGE_TYPE])
+      usageType: toUsageTypeOrNull(parsed?.[EXTRA_DATA_KEYS.USAGE_TYPE]),
+      refundSingleSessionCode: toUsageTypeOrNull(parsed?.[EXTRA_DATA_KEYS.REFUND_SINGLE_SESSION_CODE])
     };
   } catch {
     return { ...EMPTY_EXTRA_DATA };
@@ -160,7 +163,8 @@ export function resolvePackageUsageType(extraData) {
  *   originalPrice?: number|null,
  *   publicVisible?: boolean,
  *   category?: string|null,
- *   usageType?: string|null
+ *   usageType?: string|null,
+ *   refundSingleSessionCode?: string|null
  * }} options
  * @returns {string}
  */
@@ -173,7 +177,8 @@ export function buildExtraDataString({
   originalPrice = null,
   publicVisible = true,
   category = null,
-  usageType = null
+  usageType = null,
+  refundSingleSessionCode = null
 }) {
   const payload = {
     [EXTRA_DATA_KEYS.SESSIONS]: sessions,
@@ -191,6 +196,10 @@ export function buildExtraDataString({
   const normalizedUsageType = toUsageTypeOrNull(usageType);
   if (normalizedUsageType) {
     payload[EXTRA_DATA_KEYS.USAGE_TYPE] = normalizedUsageType;
+  }
+  const normalizedRefundBasis = toUsageTypeOrNull(refundSingleSessionCode);
+  if (normalizedRefundBasis) {
+    payload[EXTRA_DATA_KEYS.REFUND_SINGLE_SESSION_CODE] = normalizedRefundBasis;
   }
   return JSON.stringify(payload);
 }
@@ -212,7 +221,8 @@ export function withPublicVisible(extraData, publicVisible) {
     originalPrice: parsed.originalPrice,
     publicVisible,
     category: parsed.category,
-    usageType: parsed.usageType
+    usageType: parsed.usageType,
+    refundSingleSessionCode: parsed.refundSingleSessionCode
   });
 }
 
@@ -238,6 +248,57 @@ export function withPublicVisible(extraData, publicVisible) {
  *   usageType: string
  * }}
  */
+/**
+ * 환불 기준 단회 상품 후보(활성 1회기·가격 있음·검사·월 정액 제외).
+ *
+ * @param {Array<object>} codeRows CONSULTATION_PACKAGE 공통코드
+ * @returns {Array<{ value: string, label: string, price: number|null }>}
+ */
+export function listRefundBasisPackageOptions(codeRows) {
+  if (!Array.isArray(codeRows)) {
+    return [];
+  }
+  return codeRows
+    .filter((row) => row && row.isActive !== false && !row.isDeleted)
+    .map((row) => {
+      const extra = parseExtraData(row.extraData);
+      const usageType = extra.usageType || EXTRA_DATA_USAGE_TYPE.SESSION_PASS;
+      return { row, extra, usageType };
+    })
+    .filter(({ extra, usageType }) => usageType === EXTRA_DATA_USAGE_TYPE.SESSION_PASS)
+    .filter(({ extra }) => extra.category !== EXTRA_DATA_CATEGORY.ASSESSMENT)
+    .filter(({ extra }) => extra.sessions === 1)
+    .filter(({ extra }) => extra.price != null && extra.price > 0)
+    .map(({ row, extra }) => ({
+      value: row.codeValue,
+      label: `${row.koreanName || row.codeLabel || row.codeValue} (${Number(extra.price).toLocaleString('ko-KR')}원)`,
+      price: extra.price
+    }));
+}
+
+/**
+ * 가장 최근 저장된 월 정액 패키지의 환불 기준 코드(신규 월 정액 기본값).
+ *
+ * @param {Array<object>} codeRows
+ * @returns {string|null}
+ */
+export function findLatestMonthlyRefundBasisCode(codeRows) {
+  if (!Array.isArray(codeRows)) {
+    return null;
+  }
+  const monthly = codeRows
+    .filter((row) => row && row.isActive !== false)
+    .map((row) => ({ row, extra: parseExtraData(row.extraData) }))
+    .filter(({ extra }) => extra.usageType === EXTRA_DATA_USAGE_TYPE.MONTHLY_SUBSCRIPTION)
+    .filter(({ extra }) => extra.refundSingleSessionCode)
+    .sort((a, b) => {
+      const at = Date.parse(a.row.updatedAt || a.row.createdAt || 0);
+      const bt = Date.parse(b.row.updatedAt || b.row.createdAt || 0);
+      return bt - at;
+    });
+  return monthly.length > 0 ? monthly[0].extra.refundSingleSessionCode : null;
+}
+
 export function toPackageOption(commonCodeRow) {
   const extra = parseExtraData(commonCodeRow?.extraData);
   return {

@@ -62,12 +62,13 @@ const CardActionGroup = ({
   const desyncCtaLabel = toDisplayString(desync.ctaLabel, '');
   const remainingSessions = Number(mapping?.remainingSessions);
   const assignable = isActiveAssignableMapping(mapping);
+  const monthlySubscription = isMonthlySubscription(mapping);
   const canOfferSuccession =
     assignable
+    && !monthlySubscription
     && !hasPendingExtension
     && onSessionSuccession
     && (Number.isFinite(remainingSessions) ? remainingSessions > 0 : true);
-  const monthlySubscription = isMonthlySubscription(mapping);
   const canOfferAllocation =
     assignable
     && !monthlySubscription
@@ -90,7 +91,7 @@ const CardActionGroup = ({
           일정 등록
         </ActionBarButton>
       )}
-      {assignable && !hasPendingExtension && onSessionExtension && (
+      {assignable && !monthlySubscription && !hasPendingExtension && onSessionExtension && (
         <ActionBarButton
           type="button"
           variant="ghost"

@@ -45,6 +45,7 @@ import {
   ADMIN_SHOP_PRODUCT_KIND,
   isAdminShopProductSessionUnset
 } from '../../utils/adminShopSuite';
+import { isMonthlySubscription } from '../../utils/monthlySubscription';
 import {
   listAdminShopProducts,
   setAdminShopProductHomePublic,
@@ -351,6 +352,9 @@ const AdminShopProductsPage = () => {
           </SettingsRowControl>
         );
       case 'sessions':
+        if (isMonthlySubscription({ usageType: product.usageType })) {
+          return <SafeText>월 정액 · 주 1회</SafeText>;
+        }
         if (unset) {
           return '—';
         }

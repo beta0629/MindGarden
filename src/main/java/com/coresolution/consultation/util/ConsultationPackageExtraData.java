@@ -74,6 +74,9 @@ public final class ConsultationPackageExtraData {
      * 키를 명시해 보내면 그 값을 따른다. 패키지의 extraData 를 비워 보내면 저장돼 있던 값을 그대로 둔다. 패키지가
      * 아닌 코드 그룹과 JSON 객체가 아닌 값은 그대로 돌려준다.</p>
      *
+     * <p>회기권(저장값에 이용 방식이 없거나 SESSION_PASS)이고 복사할 환불 기준 키도 없으면
+     * incoming 원문을 그대로 돌려준다. 월 정액에서 빠진 키를 옮겨야 할 때만 직렬화한다.</p>
+     *
      * @param codeGroup 공통코드 그룹
      * @param stored    저장돼 있던 extraData
      * @param incoming  새로 저장할 extraData
@@ -92,20 +95,28 @@ public final class ConsultationPackageExtraData {
             if (storedObject == null || nextObject == null) {
                 return incoming;
             }
-            copyMissingKey(storedObject, nextObject, ConsultationPackageCodeConstants.EXTRA_USAGE_TYPE);
-            copyMissingKey(storedObject, nextObject, ConsultationPackageCodeConstants.EXTRA_REFUND_SINGLE_SESSION_CODE);
+            boolean monthlyStored = usageTypeOf(stored) == ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION;
+            boolean copiedUsage = monthlyStored
+                    && copyMissingKey(storedObject, nextObject, ConsultationPackageCodeConstants.EXTRA_USAGE_TYPE);
+            boolean copiedRefund = monthlyStored
+                    && copyMissingKey(
+                            storedObject, nextObject, ConsultationPackageCodeConstants.EXTRA_REFUND_SINGLE_SESSION_CODE);
+            if (!copiedUsage && !copiedRefund) {
+                return incoming;
+            }
             return MAPPER.writeValueAsString(nextObject);
         } catch (JsonProcessingException e) {
             return incoming;
         }
     }
 
-    private static void copyMissingKey(ObjectNode stored, ObjectNode next, String key) {
+    private static boolean copyMissingKey(ObjectNode stored, ObjectNode next, String key) {
         JsonNode storedValue = stored.get(key);
         if (storedValue == null || storedValue.isNull() || next.has(key)) {
-            return;
+            return false;
         }
         next.set(key, storedValue);
+        return true;
     }
 
     private static ObjectNode asObjectNode(JsonNode node) {

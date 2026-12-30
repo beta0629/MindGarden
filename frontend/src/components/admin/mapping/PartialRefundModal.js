@@ -206,7 +206,7 @@ const PartialRefundModal = ({ mapping, isOpen, onClose, onSuccess }) => {
       onClose={handleClose}
       title={t('admin:mapping.refund.modalTitle')}
       size="auto"
-      className="mg-v2-ad-b0kla"
+      className="mg-v2-ad-b0kla mg-v2-partial-refund-modal"
       backdropClick
       showCloseButton
       loading={loading}

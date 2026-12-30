@@ -6,7 +6,7 @@ import {
   isMappingRefundCompleted,
   isMonthlySubscription,
   isoWeekdayOf,
-  parseStoredRefundAmountFromNotes
+  resolveStoredRefundAmount
 } from '../monthlySubscription';
 
 describe('monthlySubscription 표시 헬퍼', () => {
@@ -50,13 +50,10 @@ describe('monthlySubscription 표시 헬퍼', () => {
     expect(isMappingRefundCompleted(null)).toBe(false);
   });
 
-  test('notes 에 저장된 환불 금액을 읽는다(재계산 없음)', () => {
-    expect(parseStoredRefundAmountFromNotes(
-      '[부분 환불] 2026-12-30 10:00 - 사유: 요청, 환불 회기: 2회, 환불 금액: 180,000원, 남은 회기: 0회'
-    )).toBe(180000);
-    expect(parseStoredRefundAmountFromNotes(
-      '[2026-12-30 10:00 강제 종료] 관리자 요청 (환불: 3회기, 270,000원)'
-    )).toBe(270000);
-    expect(parseStoredRefundAmountFromNotes('메모만')).toBeNull();
+  test('amount-info 저장 환불액만 읽고 notes 는 쓰지 않는다', () => {
+    expect(resolveStoredRefundAmount({ refundedAmount: 180000 })).toBe(180000);
+    expect(resolveStoredRefundAmount({ refundedAmount: 0 })).toBeNull();
+    expect(resolveStoredRefundAmount({})).toBeNull();
+    expect(resolveStoredRefundAmount(null)).toBeNull();
   });
 });

@@ -3,6 +3,7 @@ package com.coresolution.consultation.util;
 import com.coresolution.consultation.constant.ConsultationPackageCodeConstants;
 import com.coresolution.consultation.constant.ConsultationPackageUsageType;
 import com.coresolution.consultation.constant.MonthlySubscriptionMessages;
+import com.coresolution.consultation.constant.ShopCatalogCategory;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -65,6 +66,48 @@ public final class ConsultationPackageExtraData {
             }
             return ConsultationPackageUsageType.SESSION_PASS;
         }
+    }
+
+    /**
+     * extraData.items 구성 항목에 심리검사(ASSESSMENT) 분류가 있으면 true.
+     * 이름·코드 키워드가 아니라 category/catalogCategory 분류만 본다.
+     *
+     * @param extraData 공통코드 extraData JSON (null 허용)
+     * @return 구성에 ASSESSMENT 가 있으면 true
+     */
+    public static boolean hasAssessmentCompositionItem(String extraData) {
+        if (!StringUtils.hasText(extraData)) {
+            return false;
+        }
+        try {
+            JsonNode items = MAPPER.readTree(extraData).path("items");
+            if (!items.isArray()) {
+                return false;
+            }
+            for (JsonNode item : items) {
+                if (item == null || !item.isObject()) {
+                    continue;
+                }
+                String category = textOrNull(item.get("category"));
+                if (category == null) {
+                    category = textOrNull(item.get("catalogCategory"));
+                }
+                if (ShopCatalogCategory.ASSESSMENT.equals(category)) {
+                    return true;
+                }
+            }
+            return false;
+        } catch (JsonProcessingException e) {
+            return false;
+        }
+    }
+
+    private static String textOrNull(JsonNode node) {
+        if (node == null || node.isNull()) {
+            return null;
+        }
+        String text = node.asText(null);
+        return StringUtils.hasText(text) ? text.trim() : null;
     }
 
     /**

@@ -1,6 +1,5 @@
 /**
- * 빈 칸 예약: 내담자 선택 후 「차감할 배정」 드롭다운까지.
- * clients API 는 상담사 ID 경로를 쓰고, mapping/check 후보로 드롭다운을 채운다.
+ * 빈 칸 예약: 실제 ClientSelectionStep(API 모의) → 내담자 선택 → 「차감할 배정」.
  */
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -71,22 +70,21 @@ jest.mock('../steps/ConsultantSelectionStep', () => ({
   )
 }));
 
-jest.mock('../steps/ClientSelectionStep', () => ({
+jest.mock('../../ui/SpecialtyDisplay', () => ({
   __esModule: true,
-  default: ({ onClientSelect, selectedConsultant }) => (
-    <button
-      type="button"
-      data-testid="pick-client"
-      onClick={() => {
-        // 빈 칸 예약 경로에서 clients API 는 상담사 ID로 호출된다(이메일 재조회 없음).
-        global.fetch(
-          `/api/v1/admin/mappings/consultant/${selectedConsultant.originalId || selectedConsultant.id}/clients`,
-          { method: 'GET', credentials: 'include' }
-        );
-        onClientSelect({ id: 'client-77', originalId: 77, name: '내담자B' });
-      }}
-    >
-      내담자 선택
+  default: () => null
+}));
+
+jest.mock('../../admin/MappingCreationModal', () => ({
+  __esModule: true,
+  default: () => null
+}));
+
+jest.mock('../../ui/Card/ClientCard', () => ({
+  __esModule: true,
+  default: ({ client, onClick }) => (
+    <button type="button" data-testid={`pick-client-${client.originalId || client.id}`} onClick={() => onClick(client)}>
+      {client.name}
     </button>
   )
 }));
@@ -96,28 +94,61 @@ jest.mock('../ScheduleTimeSelectionPanel', () => ({
   default: () => <div data-testid="time-selection-panel" />
 }));
 
-describe('ScheduleModal — 빈 칸 → 내담자 → 차감할 배정', () => {
+jest.mock('../../../utils/csrfTokenManager', () => ({
+  __esModule: true,
+  default: { post: jest.fn() }
+}));
+
+import csrfTokenManager from '../../../utils/csrfTokenManager';
+
+const mappingCheckResponse = {
+  ok: true,
+  status: 200,
+  statusText: 'OK',
+  json: async() => ({
+    success: true,
+    data: {
+      hasMapping: true,
+      remainingSessions: 4,
+      packageName: '월정액',
+      mappingStatus: 'ACTIVE',
+      totalSessions: 4
+    }
+  })
+};
+
+const clientsPayload = {
+  success: true,
+  data: {
+    mappings: [
+      {
+        id: 501,
+        client: { id: 77, name: '내담자B' },
+        remainingSessions: 4,
+        packageName: '월정액',
+        paymentStatus: 'APPROVED',
+        totalSessions: 4,
+        usedSessions: 0
+      }
+    ]
+  }
+};
+
+describe('ScheduleModal — 빈 칸 → 실제 ClientSelectionStep → 차감할 배정', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    global.fetch = jest.fn(() => Promise.resolve({
-      ok: true,
-      json: () => Promise.resolve({
-        success: true,
-        data: {
-          mappings: [
-            {
-              id: 501,
-              client: { id: 77, name: '내담자B' },
-              remainingSessions: 4,
-              packageName: '월정액',
-              paymentStatus: 'APPROVED',
-              totalSessions: 4,
-              usedSessions: 0
-            }
-          ]
-        }
-      })
-    }));
+    csrfTokenManager.post.mockResolvedValue(mappingCheckResponse);
+    global.fetch = jest.fn((url) => {
+      const path = String(url);
+      if (path.includes('/api/v1/admin/mappings/consultant/') && path.includes('/clients')) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve(clientsPayload)
+        });
+      }
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({ data: { mappings: [] } }) });
+    });
+    StandardizedApi.get.mockResolvedValue({ data: [] });
     StandardizedApi.post.mockResolvedValue({
       data: {
         candidates: [
@@ -128,7 +159,7 @@ describe('ScheduleModal — 빈 칸 → 내담자 → 차감할 배정', () => {
     });
   });
 
-  test('빈 칸에서 상담사·내담자를 고르면 차감할 배정 드롭다운이 보인다', async() => {
+  test('빈 칸에서 상담사·내담자를 고르면 clients 조회 후 차감할 배정 드롭다운이 보인다', async() => {
     render(
       <ScheduleModal
         isOpen
@@ -141,17 +172,20 @@ describe('ScheduleModal — 빈 칸 → 내담자 → 차감할 배정', () => {
     );
 
     fireEvent.click(screen.getByTestId('pick-consultant'));
-    expect(screen.getByTestId('pick-client')).toBeInTheDocument();
-
-    await act(async() => {
-      fireEvent.click(screen.getByTestId('pick-client'));
-    });
 
     await waitFor(() => {
       expect(global.fetch).toHaveBeenCalledWith(
-        '/api/v1/admin/mappings/consultant/130/clients',
+        expect.stringContaining('/api/v1/admin/mappings/consultant/130/clients'),
         expect.objectContaining({ method: 'GET', credentials: 'include' })
       );
+    });
+
+    expect(await screen.findByText('내담자를 선택하세요')).toBeInTheDocument();
+    const clientButton = await screen.findByTestId('pick-client-77');
+    expect(clientButton).toHaveTextContent('내담자B');
+
+    await act(async() => {
+      fireEvent.click(clientButton);
     });
 
     await waitFor(() => {

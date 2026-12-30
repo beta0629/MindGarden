@@ -327,6 +327,37 @@ class AmountManagementServiceImplTest {
                 .containsEntry("pricePerSession", 30_000L);
     }
 
+    @Test
+    @DisplayName("통합 금액 정보 — 환불 EXPENSE 합을 refundedAmount 로 노출한다")
+    void integratedAmountInfo_exposesRefundedAmountFromLedger() {
+        ConsultantClientMapping mapping = mappingWithPrices(100_000L, 100_000L);
+        mapping.setTotalSessions(4);
+        lenient().when(mappingRepository.findByTenantIdAndId(eq(TENANT_ID), eq(MAPPING_ID)))
+                .thenReturn(Optional.of(mapping));
+        stubTransactions(List.of(
+                income(100_000L),
+                refund(40_000L, "CONSULTATION_PARTIAL_REFUND"),
+                refund(20_000L, "CONSULTATION_REFUND")));
+
+        Map<String, Object> info = service.getIntegratedAmountInfo(MAPPING_ID);
+
+        assertThat(info).containsEntry("refundedAmount", 60_000L);
+    }
+
+    @Test
+    @DisplayName("통합 금액 정보 — 환불 원장이 없으면 refundedAmount 키를 두지 않는다")
+    void integratedAmountInfo_omitsRefundedAmountWhenNoRefundLedger() {
+        ConsultantClientMapping mapping = mappingWithPrices(100_000L, 100_000L);
+        mapping.setTotalSessions(4);
+        lenient().when(mappingRepository.findByTenantIdAndId(eq(TENANT_ID), eq(MAPPING_ID)))
+                .thenReturn(Optional.of(mapping));
+        stubTransactions(List.of(income(100_000L)));
+
+        Map<String, Object> info = service.getIntegratedAmountInfo(MAPPING_ID);
+
+        assertThat(info).doesNotContainKey("refundedAmount");
+    }
+
     // =========================================================================
     // 테스트 헬퍼
     // =========================================================================

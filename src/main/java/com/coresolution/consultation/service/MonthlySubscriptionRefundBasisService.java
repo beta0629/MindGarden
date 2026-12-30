@@ -263,6 +263,9 @@ public class MonthlySubscriptionRefundBasisService {
         if (hasAssessmentLinkedSku(row)) {
             return false;
         }
+        if (ConsultationPackageExtraData.hasAssessmentCompositionItem(row.getExtraData())) {
+            return false;
+        }
         Long price = identity.unitPriceMinor();
         if (price == null || price <= 0) {
             return false;

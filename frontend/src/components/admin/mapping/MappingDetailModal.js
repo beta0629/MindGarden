@@ -13,7 +13,7 @@ import {
   formatUsagePeriod,
   isMappingRefundCompleted,
   isMonthlySubscription,
-  parseStoredRefundAmountFromNotes
+  resolveStoredRefundAmount
 } from '../../../utils/monthlySubscription';
 import { MONTHLY_SUBSCRIPTION_UI, PACKAGE_USAGE_TYPE_LABELS } from '../../../constants/monthlySubscription';
 import { buildErpMgButtonClassName, ERP_MG_BUTTON_LOADING_TEXT } from '../../erp/common/erpMgButtonProps';
@@ -84,7 +84,7 @@ const MappingDetailModal = ({ mapping, isOpen, onClose }) => {
     if (!isOpen) return null;
 
     const storedRefundAmount = isMappingRefundCompleted(mapping)
-      ? parseStoredRefundAmountFromNotes(mapping?.notes)
+      ? resolveStoredRefundAmount(detailInfo)
       : null;
 
     return (

@@ -81,26 +81,16 @@ export function isMappingRefundCompleted(mapping) {
 }
 
 /**
- * 매핑 notes 에 저장된 환불 금액을 읽는다. 없으면 null.
+ * amount-info 등 저장된 환불 원장 합을 읽는다. notes 문자열은 파싱하지 않는다.
+ * 저장 출처가 없거나 0 이하면 null(화면에서 금액을 숨김).
  *
- * @param {string|null|undefined} notes
+ * @param {{ refundedAmount?: number|string|null }|null|undefined} amountInfo
  * @returns {number|null}
  */
-export function parseStoredRefundAmountFromNotes(notes) {
-  if (!notes || typeof notes !== 'string') {
+export function resolveStoredRefundAmount(amountInfo) {
+  if (amountInfo == null || amountInfo.refundedAmount == null || amountInfo.refundedAmount === '') {
     return null;
   }
-  const amountMatches = [...notes.matchAll(/환불 금액:\s*([\d,]+)원/g)];
-  if (amountMatches.length > 0) {
-    const raw = amountMatches[amountMatches.length - 1][1].replace(/,/g, '');
-    const value = Number(raw);
-    return Number.isFinite(value) ? value : null;
-  }
-  const forceMatches = [...notes.matchAll(/\(환불:\s*\d+회기,\s*([\d,]+)원\)/g)];
-  if (forceMatches.length > 0) {
-    const raw = forceMatches[forceMatches.length - 1][1].replace(/,/g, '');
-    const value = Number(raw);
-    return Number.isFinite(value) ? value : null;
-  }
-  return null;
+  const value = Number(amountInfo.refundedAmount);
+  return Number.isFinite(value) && value > 0 ? value : null;
 }

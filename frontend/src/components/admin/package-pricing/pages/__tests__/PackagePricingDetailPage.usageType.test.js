@@ -63,7 +63,10 @@ const packageRow = (overrides = {}) => ({
 });
 
 const usageTypeSelect = () => screen.findByLabelText(MONTHLY_SUBSCRIPTION_UI.USAGE_TYPE_LABEL);
-const refundBasisSelect = () => screen.findByLabelText(MONTHLY_SUBSCRIPTION_UI.REFUND_BASIS_LABEL);
+const refundBasisSelect = async() => {
+  const select = await screen.findByRole('combobox', { name: new RegExp(MONTHLY_SUBSCRIPTION_UI.REFUND_BASIS_LABEL) });
+  return select;
+};
 const publicSwitch = () => screen.getByRole('switch', { name: LABELS.LABEL_PUBLIC_VISIBLE });
 
 const singleSessionCandidate = {
@@ -119,6 +122,40 @@ describe('PackagePricingDetailPage 편집', () => {
 
     await waitFor(() => expect(StandardizedApi.put).toHaveBeenCalled());
     expect(savedExtraData('put')).toMatchObject({ sessions: 10, price: 700000, publicVisible: true });
+  });
+
+  test('상품 구성 후보에는 판매 중지 상품이 나오지 않는다(편집 대상은 로드됨)', async() => {
+    StandardizedApi.get.mockResolvedValue({
+      codes: [
+        packageRow({
+          extraData: JSON.stringify({ sessions: 10, price: 700000 })
+        }),
+        {
+          id: 88,
+          codeValue: 'PACKAGE_STOPPED',
+          codeLabel: '중지상품',
+          koreanName: '중지상품',
+          isActive: false,
+          extraData: JSON.stringify({ sessions: 5, price: 250000 })
+        },
+        {
+          id: 89,
+          codeValue: 'PACKAGE_ACTIVE_ITEM',
+          codeLabel: '활성구성',
+          koreanName: '활성구성',
+          isActive: true,
+          extraData: JSON.stringify({ sessions: 3, price: 150000 })
+        }
+      ]
+    });
+
+    render(<PackagePricingDetailPage />);
+    expect(await usageTypeSelect()).toHaveValue(PASS);
+    const builder = document.querySelector('.mg-v2-package-pricing__builder-select');
+    expect(builder).not.toBeNull();
+    const optionLabels = Array.from(builder.options).map((o) => o.textContent);
+    expect(optionLabels.some((t) => t.includes('활성구성'))).toBe(true);
+    expect(optionLabels.some((t) => t.includes('중지상품'))).toBe(false);
   });
 
   test('월 정액을 회기권으로 바꾸면 회기권을 명시해 저장한다(키를 빼면 서버가 월 정액을 되살린다)', async() => {

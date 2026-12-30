@@ -112,8 +112,12 @@ function PackagePricingDetailPage({ isNew: isNewProp }) {
       setTenantPackageCodes(codes);
       setListLength(codes.length);
 
+      // 구성 후보: 활성·미삭제·월 정액 제외. 판매 중지만 편집 대상 로드용으로 codes 에 남긴다.
       const parsedItems = mapPackageCodesToCompositionOptions(
-        codes.filter((row) => resolvePackageUsageType(row?.extraData) !== EXTRA_DATA_USAGE_TYPE.MONTHLY_SUBSCRIPTION)
+        codes.filter((row) => row
+          && row.isActive !== false
+          && !row.isDeleted
+          && resolvePackageUsageType(row?.extraData) !== EXTRA_DATA_USAGE_TYPE.MONTHLY_SUBSCRIPTION)
       );
       setAvailableItems(parsedItems);
 

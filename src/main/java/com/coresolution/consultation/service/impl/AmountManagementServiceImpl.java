@@ -194,17 +194,28 @@ public class AmountManagementServiceImpl implements AmountManagementService {
         
         amountInfo.put("relatedTransactionCount", relatedTransactions.size());
         List<Map<String, Object>> transactionList = new java.util.ArrayList<>();
+        BigDecimal refundedSum = BigDecimal.ZERO;
         for (FinancialTransaction t : relatedTransactions) {
             Map<String, Object> txMap = new HashMap<>();
             txMap.put("id", t.getId());
             txMap.put("amount", t.getAmount());
             txMap.put("type", t.getTransactionType());
+            txMap.put("subcategory", t.getSubcategory());
             txMap.put("description", t.getDescription());
             txMap.put("createdAt", t.getCreatedAt());
             transactionList.add(txMap);
+            if (t.getTransactionType() == FinancialTransaction.TransactionType.EXPENSE
+                    && FinancialTransactionConstants.isRefundSubcategory(t.getSubcategory())
+                    && t.getAmount() != null) {
+                refundedSum = refundedSum.add(t.getAmount());
+            }
         }
         amountInfo.put("relatedTransactions", transactionList);
-        
+        // 저장된 환불 원장 합. 없으면 키를 두지 않아 화면이 notes 추정 금액을 쓰지 않게 한다.
+        if (refundedSum.compareTo(BigDecimal.ZERO) > 0) {
+            amountInfo.put("refundedAmount", refundedSum.longValue());
+        }
+
         // 회기당 단가 계산
         if (mapping.getTotalSessions() != null && accurateAmount != null) {
             long pricePerSession = mapping.getTotalSessions() > 0 ? accurateAmount / mapping.getTotalSessions() : accurateAmount;

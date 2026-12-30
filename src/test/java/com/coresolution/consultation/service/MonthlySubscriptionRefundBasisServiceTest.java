@@ -123,6 +123,22 @@ class MonthlySubscriptionRefundBasisServiceTest {
     }
 
     @Test
+    @DisplayName("extraData.items 구성에 ASSESSMENT 가 있으면 환불 기준 후보에서 제외한다")
+    void isRefundBasisCandidate_excludesAssessmentCompositionItem() {
+        when(packageOfferResolver.identityOf(singlePass))
+                .thenReturn(new ShopCatalogPackageIdentity(
+                        "PACKAGE_001", "1회기 번들", 90_000L, 1, true, true, "CONSULTATION"));
+        when(shopCatalogSkuRepository.findByTenantIdAndSourcePackageCodeAndIsDeletedFalseOrderByIdAsc(
+                TENANT, "PACKAGE_001"))
+                .thenReturn(List.of());
+        singlePass.setExtraData(
+                "{\"sessions\":1,\"price\":90000,\"usageType\":\"SESSION_PASS\","
+                        + "\"category\":\"CONSULTATION\","
+                        + "\"items\":[{\"category\":\"ASSESSMENT\",\"name\":\"검사\"}]}");
+        assertThat(service.isRefundBasisCandidate(singlePass)).isFalse();
+    }
+
+    @Test
     @DisplayName("월 정액 패키지에서 환불 기준 코드를 읽는다")
     void requireRefundBasisCodeFromMonthlyPackage_readsExtra() {
         CommonCode monthly = CommonCode.builder()

@@ -731,7 +731,7 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
             throw new IllegalStateException(ScheduleServiceUserFacingMessages.MSG_INSTITUTION_LINK_NOT_PROVISIONAL);
         }
         boolean effectiveTentative = resolveEffectiveTentativeBeforeDeposit(consultantId, clientId, date,
-                tentativeBeforeDeposit);
+                tentativeBeforeDeposit, bookingMappingId);
         log.info("📅 상담사 스케줄 생성: 상담사 {}, 내담자 {}, 날짜 {}, 가예약={} (요청={})", consultantId, clientId, date,
                 effectiveTentative, tentativeBeforeDeposit);
 
@@ -813,18 +813,56 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
      * 비-SAME_DAY_CARD PENDING_PAYMENT (= ADVANCE 입금 대기) 는 강제 분기하지 않으며 기존 가드로 차단된다.
      *
      * <p>동일 상담사·내담자 쌍에 remaining≥1 인 ACTIVE 매핑이 있으면 자동 강제 진입을 하지 않는다.
-     * (박혜선 케이스: ACTIVE 잔여가 있는데 PENDING 단회기 SAME_DAY_CARD 로 가예약이 붙는 재발 방지)</p>
+     * (박혜선 케이스: ACTIVE 잔여가 있는데 PENDING 단회기 SAME_DAY_CARD 로 가예약이 붙는 재발 방지).
+     * 관리자가 미결제 당일결제 카드를 명시하면 ACTIVE 잔여가 있어도 가예약으로 두고 다른 매핑에서 차감하지 않는다.</p>
      *
      * @param consultantId 상담사 사용자 ID
      * @param clientId 내담자 사용자 ID
      * @param date 상담일 (월 정액은 이용 기간이 맞는 매핑만 본다)
      * @param requestedTentative 요청 페이로드의 {@code tentativeBeforeDeposit} 값
+     * @param bookingMappingId 관리자가 고른 매핑 ID (없으면 null)
      * @return 실제 적용할 가예약 여부
      */
     private boolean resolveEffectiveTentativeBeforeDeposit(Long consultantId, Long clientId, LocalDate date,
-            boolean requestedTentative) {
-        // 요청이 false면 자동 가예약을 강제하지 않는다(#2099 이전: 미결제 당일결제에 차감 없는 확정 예약).
-        return requestedTentative;
+            boolean requestedTentative, Long bookingMappingId) {
+        if (requestedTentative) {
+            return true;
+        }
+        if (isExplicitUnpaidSameDayCardMapping(bookingMappingId)) {
+            log.info("⚙️ 명시 SAME_DAY_CARD pending — 가예약 유지: mappingId={}, 상담사 {}, 내담자 {}",
+                    bookingMappingId, consultantId, clientId);
+            return true;
+        }
+        if (hasActiveMappingWithRemainingSessions(consultantId, clientId, date)) {
+            log.info("⚙️ ACTIVE 잔여 회기 존재 — SAME_DAY_CARD 자동 가예약 강제 분기 생략: 상담사 {}, 내담자 {}",
+                    consultantId, clientId);
+            return false;
+        }
+        if (hasPendingPaymentSameDayCardMapping(consultantId, clientId, date)) {
+            log.info("⚙️ 옵션 B SAME_DAY_CARD 자동 가예약 분기 진입: 상담사 {}, 내담자 {} (요청 tentative=false)",
+                    consultantId, clientId);
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * 관리자가 고른 매핑이 미결제 당일결제 카드인지.
+     *
+     * @param bookingMappingId 명시 매핑 ID
+     * @return 미결제 SAME_DAY_CARD 이면 true
+     */
+    private boolean isExplicitUnpaidSameDayCardMapping(Long bookingMappingId) {
+        if (bookingMappingId == null) {
+            return false;
+        }
+        String tenantId = TenantContextHolder.getRequiredTenantId();
+        ConsultantClientMapping mapping = mappingRepository.findByTenantIdAndId(tenantId, bookingMappingId)
+                .orElse(null);
+        if (mapping == null) {
+            return false;
+        }
+        return mapping.getStatus() == MappingStatus.PENDING_PAYMENT && isSameDayCardPaymentTiming(mapping);
     }
 
     /**
@@ -845,7 +883,7 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
             throw new IllegalStateException(ScheduleServiceUserFacingMessages.MSG_INSTITUTION_LINK_NOT_PROVISIONAL);
         }
         boolean effectiveTentative = resolveEffectiveTentativeBeforeDeposit(consultantId, clientId, date,
-                tentativeBeforeDeposit);
+                tentativeBeforeDeposit, bookingMappingId);
         log.info("📅 상담사 스케줄 생성 (상담유형 포함): 상담사 {}, 내담자 {}, 날짜 {}, 상담유형 {}, tenantId={}, 가예약={} (요청={})",
                 consultantId, clientId, date, consultationType, tenantId, effectiveTentative, tentativeBeforeDeposit);
 

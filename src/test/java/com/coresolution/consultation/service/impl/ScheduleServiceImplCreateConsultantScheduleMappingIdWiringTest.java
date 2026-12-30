@@ -374,9 +374,9 @@ class ScheduleServiceImplCreateConsultantScheduleMappingIdWiringTest {
         verify(scheduleRepository, never()).save(any(Schedule.class));
     }
 
-    // ===== [22] tentative=false + 명시 SAME_DAY_CARD pending → 차감 없는 확정 예약 (가예약 강제 없음) =====
+    // ===== [22] tentative=false + 명시 SAME_DAY_CARD pending → 가예약 (다른 매핑 차감 없음) =====
     @Test
-    @DisplayName("[22] tentative=false + 명시 SAME_DAY_CARD pending → BOOKED + mapping_id, 회기 차감 없음")
+    @DisplayName("[22] tentative=false + 명시 SAME_DAY_CARD pending → TENTATIVE_PENDING_PAYMENT + mapping_id, 회기 차감 없음")
     void tentativeFalse_explicitSameDayPending_booksWithoutDeduction() {
         ConsultantClientMapping mapping = buildMapping(
                 701L, MappingStatus.PENDING_PAYMENT, PAYMENT_TIMING_SAME_DAY_CARD, 0,
@@ -394,7 +394,7 @@ class ScheduleServiceImplCreateConsultantScheduleMappingIdWiringTest {
         ArgumentCaptor<Schedule> captor = ArgumentCaptor.forClass(Schedule.class);
         verify(scheduleRepository).save(captor.capture());
         Schedule persisted = captor.getValue();
-        assertThat(persisted.getStatus()).isEqualTo(ScheduleStatus.BOOKED);
+        assertThat(persisted.getStatus()).isEqualTo(ScheduleStatus.TENTATIVE_PENDING_PAYMENT);
         assertThat(persisted.getMappingId()).isEqualTo(701L);
         verify(sessionSyncService, never()).syncAfterSessionUsage(anyLong(), anyLong(), anyLong());
     }

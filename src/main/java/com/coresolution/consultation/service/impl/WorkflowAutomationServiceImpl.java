@@ -1,12 +1,15 @@
 package com.coresolution.consultation.service.impl;
 
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import com.coresolution.consultation.constant.NotificationSchedulerFlagKeys;
 import com.coresolution.consultation.constant.ScheduleStatus;
@@ -25,6 +28,7 @@ import com.coresolution.consultation.service.StatisticsService;
 import com.coresolution.consultation.service.SystemConfigService;
 import com.coresolution.consultation.service.WorkflowAutomationService;
 import com.coresolution.consultation.util.MobilePushMessageFormatter;
+import com.coresolution.consultation.util.ReservationSmsBusinessHours;
 import com.coresolution.core.context.TenantContextHolder;
 import com.coresolution.core.service.TenantService;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
@@ -54,9 +58,24 @@ public class WorkflowAutomationServiceImpl implements WorkflowAutomationService 
     private final SystemConfigService systemConfigService;
     private final TenantService tenantService;
     private final ScheduleNotificationEligibility scheduleNotificationEligibility;
+
+    /** 리마인더 시각 판정용. 기본 Asia/Seoul. 테스트는 {@link #useClock(Clock)} 로 고정한다. */
+    private Clock clock = Clock.system(ReservationSmsBusinessHours.ZONE_SEOUL);
+
+    /** 리마인더 허용 오차(분). T60/T30 창이 스케줄러 주기(10분) 안에서도 잡히도록 둔다. */
+    private static final int REMINDER_TOLERANCE_MINUTES = 5;
     
     // 워크플로우 실행 로그 저장용 (실제 환경에서는 별도 테이블 사용 권장)
     private final List<Map<String, Object>> workflowLogs = new ArrayList<>();
+
+    /**
+     * 테스트에서 리마인더 판정 시각을 고정한다.
+     *
+     * @param clock 판정 시각 (보통 Asia/Seoul)
+     */
+    void useClock(Clock clock) {
+        this.clock = clock;
+    }
 
     /**
      * 런타임 DB 플래그 가드 — false 면 본문 진입 차단.
@@ -123,9 +142,9 @@ public class WorkflowAutomationServiceImpl implements WorkflowAutomationService 
         log.info("🔔 예약 리마인더 자동 발송 시작");
 
         try {
-            LocalDateTime now = LocalDateTime.now();
-            LocalDate today = now.toLocalDate();
-            LocalTime currentTime = now.toLocalTime();
+            LocalDateTime now = LocalDateTime.now(clock);
+            // T30/T60 ± 허용오차 안에 들어가는 상담 시작 시각의 날짜(자정 전후 포함)
+            Set<LocalDate> candidateDates = reminderCandidateDates(now);
 
             List<String> activeStatusNames = List.of("BOOKED", "CONFIRMED");
             List<ScheduleStatus> activeStatuses = getScheduleStatusCodesFromCommonCode(activeStatusNames).stream()
@@ -136,21 +155,29 @@ public class WorkflowAutomationServiceImpl implements WorkflowAutomationService 
             for (String tenantId : tenantIds) {
                 try {
                     TenantContextHolder.setTenantId(tenantId);
-                    List<Schedule> todaySchedules = scheduleRepository.findByTenantIdAndDateAndStatusIn(
-                        tenantId, today, activeStatuses);
-                    totalSchedules += todaySchedules.size();
+                    List<Schedule> candidateSchedules = new ArrayList<>();
+                    for (LocalDate candidateDate : candidateDates) {
+                        candidateSchedules.addAll(scheduleRepository.findByTenantIdAndDateAndStatusIn(
+                            tenantId, candidateDate, activeStatuses));
+                    }
+                    totalSchedules += candidateSchedules.size();
 
-                    for (Schedule schedule : todaySchedules) {
+                    for (Schedule schedule : candidateSchedules) {
+                        LocalDate scheduleDate = schedule.getDate();
                         LocalTime startTime = schedule.getStartTime();
-                        LocalTime reminderTime1Hour = startTime.minusHours(1);
-                        LocalTime reminderTime30Min = startTime.minusMinutes(30);
+                        if (scheduleDate == null || startTime == null) {
+                            continue;
+                        }
+                        LocalDateTime scheduleStart = LocalDateTime.of(scheduleDate, startTime);
+                        LocalDateTime reminderTime1Hour = scheduleStart.minusHours(1);
+                        LocalDateTime reminderTime30Min = scheduleStart.minusMinutes(30);
 
-                        if (isTimeInRange(currentTime, reminderTime1Hour, 5)) {
+                        if (isDateTimeInRange(now, reminderTime1Hour, REMINDER_TOLERANCE_MINUTES)) {
                             sendReminderMessage(schedule, "1시간 전 리마인더",
                                 "상담이 1시간 후에 시작됩니다. 준비해주세요.", "T60");
                         }
 
-                        if (isTimeInRange(currentTime, reminderTime30Min, 5)) {
+                        if (isDateTimeInRange(now, reminderTime30Min, REMINDER_TOLERANCE_MINUTES)) {
                             sendReminderMessage(schedule, "30분 전 리마인더",
                                 "상담이 30분 후에 시작됩니다. 곧 시작됩니다!", "T30");
                         }
@@ -530,10 +557,27 @@ public class WorkflowAutomationServiceImpl implements WorkflowAutomationService 
         return statusCodes;
     }
     
-    private boolean isTimeInRange(LocalTime currentTime, LocalTime targetTime, int toleranceMinutes) {
-        LocalTime lowerBound = targetTime.minusMinutes(toleranceMinutes);
-        LocalTime upperBound = targetTime.plusMinutes(toleranceMinutes);
-        return !currentTime.isBefore(lowerBound) && !currentTime.isAfter(upperBound);
+    /**
+     * T30/T60 창에 들어올 수 있는 상담 시작일의 집합.
+     * 자정 전후(예: 23:40 실행 → 다음날 00:10~01:45 일정)도 포함한다.
+     */
+    private static Set<LocalDate> reminderCandidateDates(LocalDateTime now) {
+        LocalDateTime earliestStart = now.plusMinutes(30L - REMINDER_TOLERANCE_MINUTES);
+        LocalDateTime latestStart = now.plusHours(1).plusMinutes(REMINDER_TOLERANCE_MINUTES);
+        Set<LocalDate> dates = new LinkedHashSet<>();
+        dates.add(earliestStart.toLocalDate());
+        dates.add(latestStart.toLocalDate());
+        return dates;
+    }
+
+    /**
+     * 날짜+시각을 함께 비교한다. LocalTime 만 쓰면 허용 창이 자정을 넘을 때
+     * upper/lower 가 래핑되어 발송이 누락된다.
+     */
+    private boolean isDateTimeInRange(LocalDateTime current, LocalDateTime target, int toleranceMinutes) {
+        LocalDateTime lowerBound = target.minusMinutes(toleranceMinutes);
+        LocalDateTime upperBound = target.plusMinutes(toleranceMinutes);
+        return !current.isBefore(lowerBound) && !current.isAfter(upperBound);
     }
     
     private void sendReminderMessage(Schedule schedule, String title, String message, String reminderSlotCode) {

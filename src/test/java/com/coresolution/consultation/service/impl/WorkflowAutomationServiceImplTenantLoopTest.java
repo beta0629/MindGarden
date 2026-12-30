@@ -21,9 +21,12 @@ import com.coresolution.consultation.service.MobilePushDispatchService;
 import com.coresolution.consultation.service.ScheduleNotificationEligibility;
 import com.coresolution.consultation.service.StatisticsService;
 import com.coresolution.consultation.service.SystemConfigService;
+import com.coresolution.consultation.util.ReservationSmsBusinessHours;
 import com.coresolution.core.context.TenantContextHolder;
 import com.coresolution.core.service.TenantService;
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -69,6 +72,11 @@ class WorkflowAutomationServiceImplTenantLoopTest {
                 scheduleRepository, userRepository, consultationMessageService,
                 statisticsService, commonCodeService, mobilePushDispatchService,
                 systemConfigService, tenantService, scheduleNotificationEligibility);
+        // 낮 시간 고정 — 자정 전후면 후보일이 2일이 되어 조회 횟수가 달라진다.
+        service.useClock(Clock.fixed(
+                LocalDateTime.of(2026, 6, 15, 14, 0)
+                        .atZone(ReservationSmsBusinessHours.ZONE_SEOUL).toInstant(),
+                ReservationSmsBusinessHours.ZONE_SEOUL));
         when(systemConfigService.getGlobalBoolean(
                 eq(NotificationSchedulerFlagKeys.WORKFLOW_AUTOMATION_ENABLED), anyBoolean()))
             .thenReturn(true);

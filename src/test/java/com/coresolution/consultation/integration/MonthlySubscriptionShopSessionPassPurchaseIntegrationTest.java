@@ -261,8 +261,8 @@ class MonthlySubscriptionShopSessionPassPurchaseIntegrationTest {
     }
 
     @Test
-    @DisplayName("월 정액만 있는 내담자의 회기권 buy-now checkout 은 라인에 월 정액 mapping 을 연결용으로 붙인다")
-    void checkoutBuyNowWithMonthlyOnlyBindsMonthlyMappingId() {
+    @DisplayName("월 정액만 있는 내담자의 회기권 buy-now checkout 은 라인에 spawn 회기권을 붙이고 월 정액은 건드리지 않는다")
+    void checkoutBuyNowWithMonthlyOnlyBindsSpawnedSessionPass() {
         ConsultantClientMapping monthly = saveMonthly();
         seedVerifiedPhoneWithoutSendingOtp();
         ShopCatalogSku sku = seedCheckoutSku();
@@ -284,7 +284,95 @@ class MonthlySubscriptionShopSessionPassPurchaseIntegrationTest {
                 .filter(row -> tenantId.equals(row.getTenantId()))
                 .findFirst()
                 .orElseThrow();
-        assertThat(lineOf(order).getConsultantClientMappingId()).isEqualTo(monthly.getId());
+        Long lineMappingId = lineOf(order).getConsultantClientMappingId();
+        assertThat(lineMappingId).isNotEqualTo(monthly.getId());
+        ConsultantClientMapping spawned = mappingRepository.findByTenantIdAndId(tenantId, lineMappingId).orElseThrow();
+        assertThat(spawned.isMonthlySubscription()).isFalse();
+        assertThat(spawned.getStatus()).isEqualTo(MappingStatus.PENDING_PAYMENT);
+        assertMonthlyUnchanged(reload(monthly));
+    }
+
+    @Test
+    @DisplayName("체크아웃 이탈 후 월 정액 입금 확인은 수입을 1회 기표한다")
+    void checkoutAbandonThenMonthlyDepositConfirmPostsIncomeOnce() {
+        ConsultantClientMapping monthly = savePendingMonthly();
+        seedVerifiedPhoneWithoutSendingOtp();
+        ShopCatalogSku sku = seedCheckoutSku();
+
+        checkoutService.checkout(
+                tenantId,
+                client.getId(),
+                ShopCheckoutRequest.builder()
+                        .idempotencyKey("idem-abandon-checkout")
+                        .pointsToRedeemMinor(0L)
+                        .consultantClientMappingId(monthly.getId())
+                        .lines(List.of(ShopCartLineRequest.builder()
+                                .skuCode(sku.getSkuCode())
+                                .quantity(1)
+                                .build()))
+                        .build());
+
+        assertThat(lineOf(orderRepository.findAll().stream()
+                .filter(row -> tenantId.equals(row.getTenantId()))
+                .findFirst()
+                .orElseThrow()).getConsultantClientMappingId())
+                .isNotEqualTo(monthly.getId());
+
+        monthly.setPaymentStatus(PaymentStatus.CONFIRMED);
+        mappingRepository.saveAndFlush(monthly);
+        adminService.confirmDeposit(monthly.getId(), "IT-DEPOSIT");
+        adminService.approveMapping(monthly.getId(), "it-admin");
+
+        ConsultantClientMapping monthlyAfter = reload(monthly);
+        assertThat(monthlyAfter.getPaymentStatus()).isEqualTo(PaymentStatus.APPROVED);
+        assertThat(monthlyAfter.getStatus()).isEqualTo(MappingStatus.ACTIVE);
+        List<FinancialTransaction> mappingIncomes = financialTransactionRepository.findAll().stream()
+                .filter(tx -> tenantId.equals(tx.getTenantId()))
+                .filter(tx -> tx.getTransactionType() == TransactionType.INCOME)
+                .filter(tx -> monthly.getId().equals(tx.getRelatedEntityId()))
+                .toList();
+        assertThat(mappingIncomes).hasSize(1);
+        assertThat(mappingIncomes.get(0).getAmount().longValue()).isEqualTo(MONTHLY_PAID);
+    }
+
+    @Test
+    @DisplayName("이행 실패 주문 환불은 spawn 회기권만 회수하고 월 정액은 그대로다")
+    void failedFulfillmentRefundDoesNotTouchMonthly() {
+        ConsultantClientMapping monthly = saveMonthly();
+        seedVerifiedPhoneWithoutSendingOtp();
+        ShopCatalogSku sku = seedCheckoutSku();
+        checkoutService.checkout(
+                tenantId,
+                client.getId(),
+                ShopCheckoutRequest.builder()
+                        .idempotencyKey("idem-fail-fulfill-refund")
+                        .pointsToRedeemMinor(0L)
+                        .consultantClientMappingId(monthly.getId())
+                        .lines(List.of(ShopCartLineRequest.builder()
+                                .skuCode(sku.getSkuCode())
+                                .quantity(1)
+                                .build()))
+                        .build());
+        ShopClientOrder order = orderRepository.findAll().stream()
+                .filter(row -> tenantId.equals(row.getTenantId()))
+                .findFirst()
+                .orElseThrow();
+        Long lineMappingId = lineOf(order).getConsultantClientMappingId();
+        assertThat(lineMappingId).isNotEqualTo(monthly.getId());
+        order.setStatus(ShopClientOrderStatus.PAID);
+        orderRepository.saveAndFlush(order);
+
+        try {
+            fulfillmentService.fulfillPaidOrder(tenantId, reloadOrder(order));
+        } catch (RuntimeException ignored) {
+            // 승인 Payment 없음 — 이행 실패
+        }
+
+        fulfillmentService.reversePaidOrderFulfillment(tenantId, reloadOrder(order));
+
+        ConsultantClientMapping spawned = mappingRepository.findByTenantIdAndId(tenantId, lineMappingId).orElseThrow();
+        assertThat(spawned.isMonthlySubscription()).isFalse();
+        assertMonthlyUnchanged(reload(monthly));
     }
 
     @Test
@@ -463,6 +551,30 @@ class MonthlySubscriptionShopSessionPassPurchaseIntegrationTest {
         mapping.setPackagePrice(MONTHLY_PAID);
         mapping.setPaymentAmount(MONTHLY_PAID);
         mapping.setDepositConfirmed(true);
+        mapping.setIsDeleted(false);
+        return mappingRepository.saveAndFlush(mapping);
+    }
+
+    private ConsultantClientMapping savePendingMonthly() {
+        ConsultantClientMapping mapping = new ConsultantClientMapping();
+        mapping.setTenantId(tenantId);
+        mapping.setConsultant(consultant);
+        mapping.setClient(client);
+        mapping.setStartDate(LocalDateTime.now());
+        mapping.setStatus(MappingStatus.PENDING_PAYMENT);
+        mapping.setPaymentStatus(PaymentStatus.PENDING);
+        mapping.setPaymentMethod("CARD");
+        mapping.setPaymentTiming(PaymentTimingConstants.ADVANCE);
+        mapping.setUsageType(ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION);
+        mapping.setUsagePeriodStart(today.minusDays(5));
+        mapping.setUsagePeriodEnd(today.plusDays(20));
+        mapping.setTotalSessions(4);
+        mapping.setUsedSessions(0);
+        mapping.setRemainingSessions(0);
+        mapping.setPackageName("월 정액 상담");
+        mapping.setPackagePrice(MONTHLY_PAID);
+        mapping.setPaymentAmount(MONTHLY_PAID);
+        mapping.setDepositConfirmed(false);
         mapping.setIsDeleted(false);
         return mappingRepository.saveAndFlush(mapping);
     }

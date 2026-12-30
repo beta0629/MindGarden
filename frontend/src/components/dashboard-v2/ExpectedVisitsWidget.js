@@ -34,6 +34,18 @@ import {
 } from '../../constants/visitPredictionConstants';
 import './ExpectedVisitsWidget.css';
 
+const USAGE_TYPE_MONTHLY = 'MONTHLY_SUBSCRIPTION';
+
+/** 월 정액과 회기권이 함께 있을 때만 선택을 강제한다. */
+function requiresMappingChoice(candidates) {
+  if (!Array.isArray(candidates) || candidates.length < 2) {
+    return false;
+  }
+  const hasMonthly = candidates.some((row) => row?.usageType === USAGE_TYPE_MONTHLY);
+  const hasSessionPass = candidates.some((row) => row?.usageType !== USAGE_TYPE_MONTHLY);
+  return hasMonthly && hasSessionPass;
+}
+
 /**
  * 기간 필터 값을 startDate/endDate 쿼리 파라미터로 변환
  * @param {string} period PERIOD_FILTER_OPTIONS value
@@ -194,7 +206,7 @@ const ExpectedVisitsWidget = () => {
       setMappingCandidates(candidates);
       if (candidates.length === 1 && candidates[0]?.mappingId != null) {
         setSelectedBookMappingId(candidates[0].mappingId);
-      } else if (candidates.length > 1) {
+      } else if (requiresMappingChoice(candidates)) {
         setSelectedBookMappingId(null);
       }
     } catch (err) {
@@ -205,7 +217,7 @@ const ExpectedVisitsWidget = () => {
   /* ── 예약 생성 ── */
   const handleBookSubmit = useCallback(async () => {
     if (!bookTarget) return;
-    if (mappingCandidates.length > 1 && selectedBookMappingId == null) {
+    if (requiresMappingChoice(mappingCandidates) && selectedBookMappingId == null) {
       notificationManager.error(S.MSG_MAPPING_CHOICE_REQUIRED);
       return;
     }
@@ -489,7 +501,7 @@ const ExpectedVisitsWidget = () => {
               onClick={handleBookSubmit}
               loading={bookSubmitting}
               disabled={bookSubmitting || !bookDate
-                || (mappingCandidates.length > 1 && selectedBookMappingId == null)}
+                || (requiresMappingChoice(mappingCandidates) && selectedBookMappingId == null)}
             >
               예약 생성
             </MGButton>
@@ -519,7 +531,7 @@ const ExpectedVisitsWidget = () => {
               aria-label={S.LABEL_EXPECTED_DATE}
             />
           </div>
-          {mappingCandidates.length > 1 && (
+          {requiresMappingChoice(mappingCandidates) && (
             <div className="mg-v2-expected-visits__modal-field">
               <span className="mg-v2-expected-visits__modal-label">{S.LABEL_MAPPING_CHOICE}</span>
               <CustomSelect

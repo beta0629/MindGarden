@@ -35,7 +35,10 @@ import com.coresolution.consultation.dto.shop.ShopOrderResponse;
 import com.coresolution.consultation.dto.shop.ShopOrderSummaryResponse;
 import com.coresolution.consultation.dto.shop.ShopPreparePaymentRequest;
 import com.coresolution.consultation.dto.shop.ShopPreparePaymentResponse;
+import com.coresolution.consultation.dto.ConsultantClientMappingCreateRequest;
 import com.coresolution.consultation.entity.ConsultantClientMapping;
+import com.coresolution.consultation.entity.ConsultantClientMapping.MappingStatus;
+import com.coresolution.consultation.entity.ConsultantClientMapping.PaymentStatus;
 import com.coresolution.consultation.entity.Payment;
 import com.coresolution.consultation.entity.ShopCart;
 import com.coresolution.consultation.entity.ShopCartLine;
@@ -45,6 +48,8 @@ import com.coresolution.consultation.entity.ShopClientOrder;
 import com.coresolution.consultation.entity.ShopClientOrderLine;
 import com.coresolution.consultation.entity.ShopOrderFulfillmentEvent;
 import com.coresolution.consultation.entity.User;
+import com.coresolution.consultation.repository.ConsultantClientMappingRepository;
+import com.coresolution.consultation.service.AdminService;
 import com.coresolution.consultation.util.ShopCatalogSkuEventPricing;
 import com.coresolution.consultation.util.ShopClientOfferSkuPolicy;
 import com.coresolution.consultation.util.ShopConsultantMappingBindUtil;
@@ -110,6 +115,8 @@ public class ClientShopCheckoutServiceImpl implements ClientShopCheckoutService 
     private final ShopCatalogSkuRepository shopCatalogSkuRepository;
     private final ShopClientOrderRepository shopClientOrderRepository;
     private final ShopClientOrderLineRepository shopClientOrderLineRepository;
+    private final ConsultantClientMappingRepository consultantClientMappingRepository;
+    private final AdminService adminService;
     private final ClientPointWalletService clientPointWalletService;
     private final PointTenantPolicyService pointTenantPolicyService;
     private final PaymentService paymentService;
@@ -283,6 +290,17 @@ public class ClientShopCheckoutServiceImpl implements ClientShopCheckoutService 
             ShopCatalogOffer offer = priced.offer();
             long lineTotal = priced.unitPriceMinor() * cl.quantity();
             Long lineMappingId = lineMappingIds.get(i);
+            if (isConsultationSku(sku) && lineMappingId != null) {
+                // 회기권 라인은 체크아웃 시점부터 월 정액 id 를 가리키지 않는다.
+                lineMappingId = ensureSessionPassMappingIdForConsultationLine(
+                        tenantId,
+                        publicId,
+                        lineMappingId,
+                        activeMappings,
+                        offer,
+                        sku,
+                        lineTotal);
+            }
             ShopClientOrderLine ol = ShopClientOrderLine.builder()
                     .clientOrder(order)
                     .lineNo(lineNo++)
@@ -533,6 +551,117 @@ public class ClientShopCheckoutServiceImpl implements ClientShopCheckoutService 
             best = ShopConsultantMappingBindUtil.resolveBestMappingForConsultant(forConsultant, List.of());
         }
         return best != null ? best.getId() : null;
+    }
+
+    /**
+     * 회기권 주문 라인이 월 정액 id 를 가리키지 않게, 필요하면 PENDING 회기권을 spawn 한다.
+     * 이행·환불·입금확인이 월 정액 금액·회기·수입에 손대지 않도록 체크아웃에서 한 번만 고친다.
+     *
+     * @param tenantId 테넌트 ID
+     * @param orderPublicId 주문 공개 ID
+     * @param mappingId 해석된 배정 id
+     * @param activeMappings 체크아웃 eligible 배정
+     * @param offer 카탈로그 오퍼
+     * @param sku 상담 SKU
+     * @param lineTotalMinor 라인 합계
+     * @return 라인에 붙일 회기권(또는 기존 비월정액) 배정 id
+     */
+    private Long ensureSessionPassMappingIdForConsultationLine(
+            String tenantId,
+            String orderPublicId,
+            Long mappingId,
+            List<ConsultantClientMapping> activeMappings,
+            ShopCatalogOffer offer,
+            ShopCatalogSku sku,
+            long lineTotalMinor) {
+        ConsultantClientMapping link = null;
+        if (activeMappings != null) {
+            for (ConsultantClientMapping mapping : activeMappings) {
+                if (mapping != null && mappingId.equals(mapping.getId())) {
+                    link = mapping;
+                    break;
+                }
+            }
+        }
+        if (link == null) {
+            link = consultantClientMappingRepository.findByTenantIdAndId(tenantId, mappingId).orElse(null);
+        }
+        if (link == null || !link.isMonthlySubscription()) {
+            return mappingId;
+        }
+        if (link.getConsultant() == null || link.getClient() == null) {
+            throw new IllegalArgumentException(ShopCheckoutConstants.MSG_CONSULTANT_MAPPING_REQUIRED_FOR_PURCHASE);
+        }
+        int sessions = offer != null && offer.sessionCount() > 0
+                ? offer.sessionCount()
+                : (sku.getSessionCount() != null ? sku.getSessionCount() : 0);
+        if (sessions < ShopSessionCountConstants.MIN_CONSULTATION_SESSION_COUNT) {
+            throw new IllegalStateException(MonthlySubscriptionMessages.MSG_MERGE_NOT_ALLOWED);
+        }
+        String packageName = offer != null && StringUtils.hasText(offer.title())
+                ? offer.title().trim()
+                : (StringUtils.hasText(sku.getTitle()) ? sku.getTitle().trim() : link.getPackageName());
+        String packageCode = StringUtils.hasText(sku.getSourcePackageCode())
+                ? sku.getSourcePackageCode().trim()
+                : null;
+        long packagePrice = Math.max(0L, lineTotalMinor);
+        ConsultantClientMapping reused = findCheckoutSpawnedSessionPass(
+                tenantId, link, orderPublicId);
+        if (reused != null) {
+            return reused.getId();
+        }
+        ConsultantClientMappingCreateRequest request = ConsultantClientMappingCreateRequest.builder()
+                .consultantId(link.getConsultant().getId())
+                .clientId(link.getClient().getId())
+                .status(MappingStatus.PENDING_PAYMENT.name())
+                .paymentStatus(PaymentStatus.PENDING.name())
+                .totalSessions(sessions)
+                .remainingSessions(0)
+                .packageName(packageName)
+                .packageCode(packageCode)
+                .packagePrice(packagePrice)
+                .paymentAmount(packagePrice)
+                .notes(ShopCheckoutConstants.NOTES_SPAWN_SESSION_PASS_FROM_MONTHLY
+                        + " — monthlyMappingId="
+                        + link.getId()
+                        + ", "
+                        + ShopCheckoutConstants.NOTES_SPAWN_ORDER_PUBLIC_ID_PREFIX
+                        + orderPublicId)
+                .build();
+        ConsultantClientMapping created = adminService.createSessionPassMappingWithoutAutoTerminate(request);
+        log.info(
+                "Checkout spawned session-pass from monthly link: tenantId={}, monthlyMappingId={}, newMappingId={}, orderPublicId={}",
+                tenantId,
+                link.getId(),
+                created.getId(),
+                orderPublicId);
+        return created.getId();
+    }
+
+    private ConsultantClientMapping findCheckoutSpawnedSessionPass(
+            String tenantId, ConsultantClientMapping monthlyLink, String orderPublicId) {
+        if (!StringUtils.hasText(orderPublicId)
+                || monthlyLink.getConsultant() == null
+                || monthlyLink.getClient() == null) {
+            return null;
+        }
+        String marker = ShopCheckoutConstants.NOTES_SPAWN_ORDER_PUBLIC_ID_PREFIX + orderPublicId.trim();
+        List<ConsultantClientMapping> pair = consultantClientMappingRepository
+                .findByTenantIdAndConsultantAndClient(
+                        tenantId, monthlyLink.getConsultant(), monthlyLink.getClient());
+        if (pair == null || pair.isEmpty()) {
+            return null;
+        }
+        for (ConsultantClientMapping candidate : pair) {
+            if (candidate == null || candidate.isMonthlySubscription() || candidate.getNotes() == null) {
+                continue;
+            }
+            if (candidate.getNotes().contains(marker)
+                    && candidate.getNotes().contains(ShopCheckoutConstants.NOTES_SPAWN_SESSION_PASS_FROM_MONTHLY)) {
+                return candidate;
+            }
+        }
+        return null;
     }
 
     /**

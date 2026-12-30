@@ -148,6 +148,10 @@ class ClientShopCheckoutServiceImplTest {
     @Mock
     private ShopClientOrderLineRepository shopClientOrderLineRepository;
     @Mock
+    private ConsultantClientMappingRepository consultantClientMappingRepository;
+    @Mock
+    private AdminService adminService;
+    @Mock
     private ClientPointWalletService clientPointWalletService;
     @Mock
     private PointTenantPolicyService pointTenantPolicyService;
@@ -1233,20 +1237,32 @@ class ClientShopCheckoutServiceImplTest {
     }
 
     @Test
-    @DisplayName("상담사에 묶인 상품 — 회기권이 없으면 요청한 월 정액 id 를 연결용으로 유지한다")
-    void checkout_boundConsultantSku_requestedMonthlyOnly_keepsMonthlyId() {
+    @DisplayName("상담사에 묶인 상품 — 회기권이 없으면 체크아웃에서 spawn 회기권을 붙인다")
+    void checkout_boundConsultantSku_requestedMonthlyOnly_spawnsSessionPass() {
         String idemKey = "idem-consult-bound-monthly-only";
         ShopCartLine line = consultationCartLine(30_000L);
         line.getSku().setConsultantId(201L);
+        line.getSku().setSessionCount(10);
         User consultant = consultantUser(201L);
+        User client = User.builder().name("내담자").build();
+        client.setId(CLIENT_ID);
         ConsultantClientMapping monthly = eligibleMapping(
                 22L, ConsultantClientMapping.MappingStatus.ACTIVE, consultant, "월 정액");
         monthly.setUsageType(ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION);
+        monthly.setClient(client);
+        ConsultantClientMapping spawned = eligibleMapping(
+                99L, ConsultantClientMapping.MappingStatus.PENDING_PAYMENT, consultant, "상품");
+        spawned.setClient(client);
 
         stubCheckoutUpToMappings(idemKey, line);
         stubConsultationVisible();
         when(clientShopConsultantMappingService.listActiveMappings(TENANT, CLIENT_ID))
                 .thenReturn(List.of(monthly));
+        when(consultantClientMappingRepository.findByTenantIdAndConsultantAndClient(
+                eq(TENANT), eq(consultant), eq(client)))
+                .thenReturn(List.of(monthly));
+        when(adminService.createSessionPassMappingWithoutAutoTerminate(any()))
+                .thenReturn(spawned);
 
         ArgumentCaptor<ShopClientOrder> orderCaptor = ArgumentCaptor.forClass(ShopClientOrder.class);
         when(shopClientOrderRepository.save(orderCaptor.capture())).thenAnswer(inv -> inv.getArgument(0));
@@ -1264,7 +1280,8 @@ class ClientShopCheckoutServiceImplTest {
                         .consultantClientMappingId(22L)
                         .build());
 
-        assertEquals(22L, lineCaptor.getValue().getConsultantClientMappingId());
+        assertEquals(99L, lineCaptor.getValue().getConsultantClientMappingId());
+        verify(adminService).createSessionPassMappingWithoutAutoTerminate(any());
     }
 
     @Test

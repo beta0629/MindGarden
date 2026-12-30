@@ -304,6 +304,23 @@ public class PackageSessionAllocationServiceImpl extends BaseTenantAwareService
         }
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public void requireRecipientShareAvailable(String tenantId, Long consultantId, Long mappingId) {
+        if (tenantId == null || tenantId.isBlank() || consultantId == null || mappingId == null) {
+            throw new IllegalStateException(PackageSessionAllocationConstants.MSG_ALLOCATION_EXHAUSTED);
+        }
+        Optional<ConsultantClientMapping> mappingOpt = mappingRepository.findByTenantIdAndId(tenantId, mappingId);
+        if (mappingOpt.isEmpty() || mappingOpt.get().isMonthlySubscription()) {
+            throw new IllegalStateException(PackageSessionAllocationConstants.MSG_ALLOCATION_EXHAUSTED);
+        }
+        Optional<PackageSessionAllocation> row = allocationRepository
+                .findByTenantIdAndMappingIdAndConsultantIdAndIsDeletedFalse(tenantId, mappingId, consultantId);
+        if (row.isEmpty() || safe(row.get().getAssignedSessions()) - countUsed(tenantId, row.get()) <= 0) {
+            throw new IllegalStateException(PackageSessionAllocationConstants.MSG_ALLOCATION_EXHAUSTED);
+        }
+    }
+
     private PackageSessionAllocationResponse buildResponse(String tenantId, ConsultantClientMapping mapping) {
         List<PackageSessionAllocation> rows =
                 allocationRepository.findByTenantIdAndMappingIdAndIsDeletedFalseOrderByIdAsc(tenantId, mapping.getId());

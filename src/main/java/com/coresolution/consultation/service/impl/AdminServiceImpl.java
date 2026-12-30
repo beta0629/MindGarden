@@ -8470,7 +8470,10 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
                     mapping, addonRefund, refundedSessions, alreadyPartialRefunded);
             refundAmount = ledgerRefundAmount + addonRefund.addonIncomeAmount();
         } else if (monthly) {
-            monthlySubscriptionRefundBasisService.persistRefundBasisSnapshotOnConfirm(mapping);
+            // 사용 0회면 기준가가 필요 없다. 미리보기·확정 모두 전액.
+            if (usedSessions > 0) {
+                monthlySubscriptionRefundBasisService.persistRefundBasisSnapshotOnConfirm(mapping);
+            }
             ledgerRefundAmount = monthlySubscriptionRefundCalculator.calculate(tenantId, mapping);
             refundAmount = ledgerRefundAmount;
         } else {
@@ -9133,7 +9136,10 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
                     addonRefund.addonMappingIds(), addonRefund.addonSessions(),
                     addonRefund.addonIncomeAmount(), ledgerRefundAmount);
         } else if (monthly) {
-            monthlySubscriptionRefundBasisService.persistRefundBasisSnapshotOnConfirm(mapping);
+            int monthlyUsed = mapping.getUsedSessions() != null ? mapping.getUsedSessions() : 0;
+            if (monthlyUsed > 0) {
+                monthlySubscriptionRefundBasisService.persistRefundBasisSnapshotOnConfirm(mapping);
+            }
             refundAmount = monthlySubscriptionRefundCalculator.calculate(tenantId, mapping);
             calculationMethod = "월 정액 사용분 차감";
         } else if (lastAddedSessions > 0 && lastAddedPrice > 0 && refundSessions <= lastAddedSessions) {

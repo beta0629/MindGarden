@@ -192,7 +192,8 @@ public class MonthlySubscriptionRefundBasisService {
     @Transactional(readOnly = true)
     public String resolveMonthlyPackageCodeForMapping(ConsultantClientMapping mapping) {
         if (mapping == null || !StringUtils.hasText(mapping.getTenantId())) {
-            throw new IllegalArgumentException(MonthlySubscriptionMessages.MSG_REFUND_BASIS_SNAPSHOT_ON_MAPPING_MISSING);
+            throw new IllegalArgumentException(
+                    MonthlySubscriptionMessages.MSG_REFUND_BASIS_MONTHLY_PRODUCT_UNIDENTIFIABLE);
         }
         try {
             String code = resolveMonthlyPackageCode(mapping.getTenantId(), null, mapping.getPackageName());
@@ -203,19 +204,21 @@ public class MonthlySubscriptionRefundBasisService {
                             code)
                     .filter(row -> !Boolean.TRUE.equals(row.getIsDeleted()))
                     .orElseThrow(() -> new IllegalArgumentException(
-                            MonthlySubscriptionMessages.MSG_REFUND_BASIS_SNAPSHOT_ON_MAPPING_MISSING));
+                            MonthlySubscriptionMessages.MSG_REFUND_BASIS_MONTHLY_PRODUCT_UNIDENTIFIABLE));
             if (ConsultationPackageExtraData.usageTypeOf(monthly.getExtraData())
                     != ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION) {
                 throw new IllegalArgumentException(
-                        MonthlySubscriptionMessages.MSG_REFUND_BASIS_SNAPSHOT_ON_MAPPING_MISSING);
+                        MonthlySubscriptionMessages.MSG_REFUND_BASIS_MONTHLY_PRODUCT_UNIDENTIFIABLE);
             }
             return code;
         } catch (IllegalArgumentException e) {
-            if (MonthlySubscriptionMessages.MSG_REFUND_BASIS_SNAPSHOT_ON_MAPPING_MISSING.equals(e.getMessage())) {
+            if (MonthlySubscriptionMessages.MSG_REFUND_BASIS_MONTHLY_PRODUCT_UNIDENTIFIABLE.equals(e.getMessage())
+                    || MonthlySubscriptionMessages.MSG_REFUND_BASIS_SNAPSHOT_ON_MAPPING_MISSING.equals(
+                            e.getMessage())) {
                 throw e;
             }
             throw new IllegalArgumentException(
-                    MonthlySubscriptionMessages.MSG_REFUND_BASIS_SNAPSHOT_ON_MAPPING_MISSING);
+                    MonthlySubscriptionMessages.MSG_REFUND_BASIS_MONTHLY_PRODUCT_UNIDENTIFIABLE);
         }
     }
 

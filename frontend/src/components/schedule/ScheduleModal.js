@@ -6,6 +6,17 @@ const API_SCHEDULES_CONSULTANT = '/api/v1/schedules/consultant';
 const API_SCHEDULES_CLIENT_MAPPING_CHECK = '/api/v1/schedules/client/mapping/check';
 const MAPPING_CHOICE_REQUIRED = '회기권과 월 정액이 함께 있습니다. 예약에 쓸 배정을 선택해 주세요.';
 const MAPPING_CHOICE_LABEL = '차감할 배정';
+const USAGE_TYPE_MONTHLY = 'MONTHLY_SUBSCRIPTION';
+
+/** 월 정액과 회기권이 함께 있을 때만 선택을 강제한다. 회기권만 여러 개면 기존처럼 자동. */
+const requiresMappingChoice = (candidates) => {
+    if (!Array.isArray(candidates) || candidates.length < 2) {
+        return false;
+    }
+    const hasMonthly = candidates.some((row) => row?.usageType === USAGE_TYPE_MONTHLY);
+    const hasSessionPass = candidates.some((row) => row?.usageType !== USAGE_TYPE_MONTHLY);
+    return hasMonthly && hasSessionPass;
+};
 
 
 const CheckIcon = ICONS.CHECK;
@@ -221,7 +232,7 @@ const ScheduleModalNew = ({
                 }
                 if (candidates.length === 1 && candidates[0]?.mappingId != null) {
                     setBookingMappingId(candidates[0].mappingId);
-                } else if (candidates.length !== 1) {
+                } else if (requiresMappingChoice(candidates)) {
                     setBookingMappingId(null);
                 }
             } catch (err) {
@@ -246,7 +257,7 @@ const ScheduleModalNew = ({
             notificationManager.error('모든 항목을 선택해주세요.');
             return;
         }
-        if (mappingCandidates.length > 1 && bookingMappingId == null) {
+        if (requiresMappingChoice(mappingCandidates) && bookingMappingId == null) {
             notificationManager.error(MAPPING_CHOICE_REQUIRED);
             return;
         }
@@ -495,6 +506,9 @@ const ScheduleModalNew = ({
             className="mg-v2-ad-b0kla"
             actions={renderActions()}
         >
+            <span data-testid="schedule-booking-mapping-id" hidden>
+                {bookingMappingId == null ? '' : String(bookingMappingId)}
+            </span>
             {/* 진행 단계 표시기 */}
             {renderStepper()}
 
@@ -538,7 +552,7 @@ const ScheduleModalNew = ({
                                 <h3 className="mg-v2-ad-section-block__title">시간 선택</h3>
                             </div>
                             <div className="mg-v2-ad-section-block__content">
-                                {mappingCandidates.length > 1 && (
+                                {requiresMappingChoice(mappingCandidates) && (
                                     <div className="mg-v2-ad-section-block__content">
                                         <p className="mg-v2-ad-section-block__title">{MAPPING_CHOICE_LABEL}</p>
                                         <CustomSelect

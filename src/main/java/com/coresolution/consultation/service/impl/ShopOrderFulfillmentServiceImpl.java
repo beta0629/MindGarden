@@ -809,6 +809,14 @@ public class ShopOrderFulfillmentServiceImpl implements ShopOrderFulfillmentServ
         if (mapping == null || grantSessions < ShopSessionCountConstants.MIN_SESSION_COUNT) {
             return false;
         }
+        // 체크아웃 spawn PENDING 은 total 만 채우고 remaining=0 — 아직 회기 부여 전이다.
+        if (mapping.getStatus() == ConsultantClientMapping.MappingStatus.PENDING_PAYMENT
+                || mapping.getStatus() == ConsultantClientMapping.MappingStatus.PAYMENT_CONFIRMED) {
+            int remainingPending = mapping.getRemainingSessions() != null ? mapping.getRemainingSessions() : 0;
+            if (remainingPending <= 0) {
+                return false;
+            }
+        }
         int remaining = mapping.getRemainingSessions() != null ? mapping.getRemainingSessions() : 0;
         int total = mapping.getTotalSessions() != null ? mapping.getTotalSessions() : 0;
         int used = mapping.getUsedSessions() != null ? mapping.getUsedSessions() : 0;

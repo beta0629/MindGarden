@@ -92,6 +92,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -174,6 +175,8 @@ public class ScheduleController extends BaseApiController {
     private final RoleCommonCodeAuthorizationService roleCommonCodeAuthorizationService;
     private final ConsultantAvailabilityService consultantAvailabilityService;
     private final DynamicPermissionService dynamicPermissionService;
+    private final com.coresolution.consultation.service.PackageSessionAllocationService
+            packageSessionAllocationService;
     private final com.coresolution.consultation.repository.UserRepository userRepository;
     private final ScheduleListUserFieldsResolver scheduleListUserFieldsResolver;
     private final ScheduleListBatchLoader scheduleListBatchLoader;
@@ -1209,11 +1212,12 @@ public class ScheduleController extends BaseApiController {
     }
     
     /**
-     /**
      * 내담자-상담사 매칭 확인
      */
     @PostMapping("/client/mapping/check")
-    public ResponseEntity<ApiResponse<Map<String, Object>>> checkClientMapping(@RequestBody Map<String, Object> request) {
+    public ResponseEntity<ApiResponse<Map<String, Object>>> checkClientMapping(
+            @RequestBody Map<String, Object> request,
+            HttpSession session) {
         log.info("매칭 확인 요청 받음");
         
         Long clientId = Long.valueOf(request.get("clientId").toString());
@@ -1222,27 +1226,28 @@ public class ScheduleController extends BaseApiController {
         log.info("매칭 확인 요청 파싱 완료: clientId={}, consultantId={}", clientId, consultantId);
         
         Map<String, Object> mappingData = new HashMap<>();
+        User currentUser = SessionUtils.getCurrentUser(session);
+        boolean canExposeBookingFields = currentUser != null
+                && currentUser.getRole() != null
+                && dynamicPermissionService.canRegisterScheduler(currentUser.getRole());
+        String sessionTenantId = SessionUtils.getTenantId(session);
         
         try {
             List<ConsultantClientMapping> mappings = adminService.getMappingsByClient(clientId);
             
-            List<ConsultantClientMapping> activeMappings = mappings.stream()
+            List<ConsultantClientMapping> activeMappings = new ArrayList<>(mappings.stream()
                 .filter(mapping -> mapping.getConsultant() != null && 
                         mapping.getConsultant().getId().equals(consultantId) &&
                         // ⚠️ 표준화 2025-12-05: 하드코딩된 상태값을 공통코드에서 동적 조회하세요. CommonCodeService 사용
                         mapping.getStatus() == ConsultantClientMapping.MappingStatus.ACTIVE)
-                .toList();
+                .toList());
+            appendAllocatedMappingsForCheck(activeMappings, consultantId, clientId, sessionTenantId);
             Optional<ConsultantClientMapping> activeMapping =
                     selectMappingForCheck(activeMappings, request.get("date"));
             
-            mappingData.put("candidates", buildBookingMappingCandidates(activeMappings, request.get("date")));
             if (activeMapping.isPresent()) {
                 ConsultantClientMapping mapping = activeMapping.get();
                 mappingData.put("hasMapping", true);
-                mappingData.put("mappingId", mapping.getId());
-                mappingData.put("usageType", mapping.getUsageType() != null
-                        ? mapping.getUsageType().name()
-                        : ConsultationPackageUsageType.SESSION_PASS.name());
                 mappingData.put("remainingSessions", mapping.getRemainingSessions());
                 String checkTenantId = mapping.getTenantId() != null
                         ? mapping.getTenantId()
@@ -1259,9 +1264,15 @@ public class ScheduleController extends BaseApiController {
                 mappingData.put("usedSessions", mapping.getUsedSessions());
                 mappingData.put("paymentStatus", mapping.getPaymentStatus() != null ? 
                     mapping.getPaymentStatus().toString() : "UNKNOWN");
+                if (canExposeBookingFields && sameTenantForMappingCheck(sessionTenantId, checkTenantId)) {
+                    mappingData.put("mappingId", mapping.getId());
+                    mappingData.put("usageType", mapping.getUsageType() != null
+                            ? mapping.getUsageType().name()
+                            : ConsultationPackageUsageType.SESSION_PASS.name());
+                    mappingData.put("candidates",
+                            buildBookingMappingCandidates(activeMappings, request.get("date")));
+                }
             } else {
-                mappingData.put("mappingId", null);
-                mappingData.put("usageType", null);
                 mappingData.put("hasMapping", false);
                 mappingData.put("remainingSessions", 0);
                 mappingData.put("packageName", null);
@@ -1272,6 +1283,12 @@ public class ScheduleController extends BaseApiController {
                 mappingData.put("totalSessions", 0);
                 mappingData.put("usedSessions", 0);
                 mappingData.put("paymentStatus", "NO_MAPPING");
+                if (canExposeBookingFields && StringUtils.hasText(sessionTenantId)) {
+                    mappingData.put("mappingId", null);
+                    mappingData.put("usageType", null);
+                    mappingData.put("candidates",
+                            buildBookingMappingCandidates(activeMappings, request.get("date")));
+                }
             }
             
             log.info("매칭 확인 완료: clientId={}, consultantId={}, hasMapping={}", 
@@ -1292,6 +1309,42 @@ public class ScheduleController extends BaseApiController {
         }
         
         return success("매칭 정보를 성공적으로 확인했습니다.", mappingData);
+    }
+
+    private void appendAllocatedMappingsForCheck(
+            List<ConsultantClientMapping> activeMappings,
+            Long consultantId,
+            Long clientId,
+            String tenantId) {
+        if (packageSessionAllocationService == null || consultantId == null || clientId == null
+                || !StringUtils.hasText(tenantId)) {
+            return;
+        }
+        Set<Long> seen = activeMappings.stream()
+                .map(ConsultantClientMapping::getId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toCollection(HashSet::new));
+        for (com.coresolution.consultation.dto.ConsultantPackageAllocationResponse alloc
+                : packageSessionAllocationService.getAllocationsForConsultant(consultantId)) {
+            if (alloc == null || alloc.getMappingId() == null || !clientId.equals(alloc.getClientId())
+                    || alloc.getRemainingSessions() <= 0 || seen.contains(alloc.getMappingId())) {
+                continue;
+            }
+            consultantClientMappingRepository.findByTenantIdAndId(tenantId, alloc.getMappingId())
+                    .filter(mapping -> mapping.getStatus() == ConsultantClientMapping.MappingStatus.ACTIVE
+                            || mapping.getStatus() == ConsultantClientMapping.MappingStatus.SESSIONS_EXHAUSTED)
+                    .filter(mapping -> !mapping.isMonthlySubscription())
+                    .ifPresent(mapping -> {
+                        activeMappings.add(mapping);
+                        seen.add(mapping.getId());
+                    });
+        }
+    }
+
+    private static boolean sameTenantForMappingCheck(String sessionTenantId, String mappingTenantId) {
+        return StringUtils.hasText(sessionTenantId)
+                && StringUtils.hasText(mappingTenantId)
+                && sessionTenantId.equals(mappingTenantId);
     }
     
     

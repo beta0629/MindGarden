@@ -73,8 +73,10 @@ test('이전으로 내담자를 바꾸면 mappingId를 비운다', () => {
       preFilledMapping={prefilled}
     />
   );
+  expect(screen.getByTestId('schedule-booking-mapping-id')).toHaveTextContent('474');
   fireEvent.click(screen.getByText('common.actions.prev'));
   expect(screen.getByTestId('client-selection-step')).toBeInTheDocument();
+  expect(screen.getByTestId('schedule-booking-mapping-id')).toHaveTextContent('');
 });
 
 test('상담사 고정 경로는 이전으로 상담사를 바꾸지 않는다', () => {

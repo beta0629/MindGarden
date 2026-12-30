@@ -823,20 +823,8 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
      */
     private boolean resolveEffectiveTentativeBeforeDeposit(Long consultantId, Long clientId, LocalDate date,
             boolean requestedTentative) {
-        if (requestedTentative) {
-            return true;
-        }
-        if (hasActiveMappingWithRemainingSessions(consultantId, clientId, date)) {
-            log.info("⚙️ ACTIVE 잔여 회기 존재 — SAME_DAY_CARD 자동 가예약 강제 분기 생략: 상담사 {}, 내담자 {}",
-                    consultantId, clientId);
-            return false;
-        }
-        if (hasPendingPaymentSameDayCardMapping(consultantId, clientId, date)) {
-            log.info("⚙️ 옵션 B SAME_DAY_CARD 자동 가예약 분기 진입: 상담사 {}, 내담자 {} (요청 tentative=false)",
-                    consultantId, clientId);
-            return true;
-        }
-        return false;
+        // 요청이 false면 자동 가예약을 강제하지 않는다(#2099 이전: 미결제 당일결제에 차감 없는 확정 예약).
+        return requestedTentative;
     }
 
     /**
@@ -2704,9 +2692,18 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         ConsultantClientMapping mapping = mappingRepository.findByTenantIdAndId(tenantId, mappingId)
                 .orElseThrow(() -> new IllegalStateException(
                         ScheduleServiceUserFacingMessages.MSG_NO_VALID_MAPPING));
-        if (mapping.getConsultant() == null || !consultantId.equals(mapping.getConsultant().getId())
-                || mapping.getClient() == null || !clientId.equals(mapping.getClient().getId())) {
+        if (mapping.getClient() == null || !clientId.equals(mapping.getClient().getId())) {
             throw new IllegalStateException(ScheduleServiceUserFacingMessages.MSG_NO_VALID_MAPPING);
+        }
+        boolean ownerConsultant = mapping.getConsultant() != null
+                && consultantId.equals(mapping.getConsultant().getId());
+        if (!ownerConsultant) {
+            // 배분받은 상담사는 원 매핑 id로 예약한다. 배분 행·몫이 없으면 거절.
+            if (packageSessionAllocationService == null) {
+                throw new IllegalStateException(ScheduleServiceUserFacingMessages.MSG_NO_VALID_MAPPING);
+            }
+            packageSessionAllocationService.requireRecipientShareAvailable(
+                    tenantId, consultantId, mappingId);
         }
         MappingStatus status = mapping.getStatus();
         if (status == MappingStatus.CANCELLED
@@ -2731,9 +2728,11 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
     private void assertNoAmbiguousMonthlyAndSessionPassChoice(
             Long consultantId, Long clientId, LocalDate date) {
         String tenantId = TenantContextHolder.getRequiredTenantId();
-        List<ConsultantClientMapping> candidates = mappingRepository
+        List<ConsultantClientMapping> candidates = new ArrayList<>(mappingRepository
                 .findActiveOrExhaustedListByTenantIdAndConsultantIdAndClientId(
-                        tenantId, consultantId, clientId);
+                        tenantId, consultantId, clientId));
+        // 다른 상담사에게서 배분받은 회기권도 공존 검사에 포함한다.
+        appendAllocatedSessionPassMappings(candidates, tenantId, consultantId, clientId);
         List<ConsultantClientMapping> usable = MonthlySubscriptionMappingResolver.usableOn(candidates, date);
         boolean hasMonthly = usable.stream()
                 .anyMatch(m -> m.isMonthlySubscription() && mappingHasRemainingSessions(m));
@@ -2742,6 +2741,35 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
                         && (isInstitutionLinkPaymentTiming(m) || mappingHasRemainingSessions(m)));
         if (hasMonthly && hasSessionPass) {
             throw new IllegalStateException(MonthlySubscriptionMessages.MSG_MAPPING_BOOKING_CHOICE_REQUIRED);
+        }
+    }
+
+    private void appendAllocatedSessionPassMappings(
+            List<ConsultantClientMapping> candidates,
+            String tenantId,
+            Long consultantId,
+            Long clientId) {
+        if (packageSessionAllocationService == null || consultantId == null || clientId == null) {
+            return;
+        }
+        Set<Long> seen = candidates.stream()
+                .map(ConsultantClientMapping::getId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toCollection(HashSet::new));
+        for (com.coresolution.consultation.dto.ConsultantPackageAllocationResponse alloc
+                : packageSessionAllocationService.getAllocationsForConsultant(consultantId)) {
+            if (alloc == null || alloc.getMappingId() == null || !clientId.equals(alloc.getClientId())) {
+                continue;
+            }
+            if (alloc.getRemainingSessions() <= 0 || seen.contains(alloc.getMappingId())) {
+                continue;
+            }
+            mappingRepository.findByTenantIdAndId(tenantId, alloc.getMappingId()).ifPresent(mapping -> {
+                if (!mapping.isMonthlySubscription()) {
+                    candidates.add(mapping);
+                    seen.add(mapping.getId());
+                }
+            });
         }
     }
 

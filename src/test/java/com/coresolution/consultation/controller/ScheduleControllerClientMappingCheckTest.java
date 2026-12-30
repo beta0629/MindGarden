@@ -1,6 +1,7 @@
 package com.coresolution.consultation.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDate;
@@ -9,12 +10,18 @@ import java.util.List;
 import java.util.Map;
 
 import com.coresolution.consultation.constant.ConsultationPackageUsageType;
+import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.entity.ConsultantClientMapping;
 import com.coresolution.consultation.entity.ConsultantClientMapping.MappingStatus;
 import com.coresolution.consultation.entity.User;
+import com.coresolution.consultation.repository.ConsultantClientMappingRepository;
 import com.coresolution.consultation.service.AdminService;
+import com.coresolution.consultation.service.DynamicPermissionService;
+import com.coresolution.consultation.service.PackageSessionAllocationService;
 import com.coresolution.consultation.util.ReservationSmsBusinessHours;
+import com.coresolution.consultation.utils.SessionUtils;
 import com.coresolution.core.context.TenantContextHolder;
+import jakarta.servlet.http.HttpSession;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -22,6 +29,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.MockedStatic;
+import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 /**
@@ -39,14 +48,27 @@ class ScheduleControllerClientMappingCheckTest {
     private static final Long CLIENT_ID = 22L;
 
     @Mock private AdminService adminService;
+    @Mock private DynamicPermissionService dynamicPermissionService;
+    @Mock private PackageSessionAllocationService packageSessionAllocationService;
+    @Mock private ConsultantClientMappingRepository consultantClientMappingRepository;
     @InjectMocks private ScheduleController controller;
 
     private LocalDate today;
+    private HttpSession session;
+    private User adminUser;
 
     @BeforeEach
     void setUp() {
         TenantContextHolder.setTenantId(TENANT_ID);
         today = LocalDate.now(ReservationSmsBusinessHours.ZONE_SEOUL);
+        session = mock(HttpSession.class);
+        adminUser = new User();
+        adminUser.setId(1L);
+        adminUser.setRole(UserRole.ADMIN);
+        adminUser.setTenantId(TENANT_ID);
+        when(dynamicPermissionService.canRegisterScheduler(UserRole.ADMIN)).thenReturn(true);
+        when(packageSessionAllocationService.getAllocationsForConsultant(CONSULTANT_ID))
+                .thenReturn(List.of());
     }
 
     @AfterEach
@@ -75,12 +97,55 @@ class ScheduleControllerClientMappingCheckTest {
         assertThat(check(today.plusDays(20))).containsEntry("remainingSessions", 0);
     }
 
+    @Test
+    @DisplayName("예약 권한이 없으면 mappingId·candidates 를 주지 않고 hasMapping 은 유지한다")
+    void withoutScheduleCreatePermission_omitsNewBookingFields() {
+        when(adminService.getMappingsByClient(CLIENT_ID)).thenReturn(List.of(mapping(1L, 3)));
+        when(dynamicPermissionService.canRegisterScheduler(UserRole.ADMIN)).thenReturn(false);
+
+        Map<String, Object> data = check(null);
+        assertThat(data).containsEntry("hasMapping", true);
+        assertThat(data).containsEntry("remainingSessions", 3);
+        assertThat(data).doesNotContainKeys("mappingId", "candidates", "usageType");
+    }
+
+    @Test
+    @DisplayName("배분받은 회기권도 candidates 에 넣는다")
+    void includesAllocatedSessionPassInCandidates() {
+        ConsultantClientMapping monthly = monthly(1L, 2, today.minusDays(1), today.plusDays(20));
+        ConsultantClientMapping allocated = mapping(99L, 5);
+        User other = new User();
+        other.setId(77L);
+        allocated.setConsultant(other);
+        when(adminService.getMappingsByClient(CLIENT_ID)).thenReturn(List.of(monthly));
+        when(packageSessionAllocationService.getAllocationsForConsultant(CONSULTANT_ID))
+                .thenReturn(List.of(com.coresolution.consultation.dto.ConsultantPackageAllocationResponse.builder()
+                        .mappingId(99L)
+                        .clientId(CLIENT_ID)
+                        .remainingSessions(5)
+                        .assignedSessions(5)
+                        .usedSessions(0)
+                        .build()));
+        when(consultantClientMappingRepository.findByTenantIdAndId(TENANT_ID, 99L))
+                .thenReturn(java.util.Optional.of(allocated));
+
+        Map<String, Object> data = check(null);
+        assertThat(data).containsKey("candidates");
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> candidates = (List<Map<String, Object>>) data.get("candidates");
+        assertThat(candidates).extracting(row -> row.get("mappingId")).contains(1L, 99L);
+    }
+
     private Map<String, Object> check(LocalDate date) {
         Map<String, Object> request = new HashMap<>(Map.of("clientId", CLIENT_ID, "consultantId", CONSULTANT_ID));
         if (date != null) {
             request.put("date", date.toString());
         }
-        return controller.checkClientMapping(request).getBody().getData();
+        try (MockedStatic<SessionUtils> sessions = Mockito.mockStatic(SessionUtils.class)) {
+            sessions.when(() -> SessionUtils.getCurrentUser(session)).thenReturn(adminUser);
+            sessions.when(() -> SessionUtils.getTenantId(session)).thenReturn(TENANT_ID);
+            return controller.checkClientMapping(request, session).getBody().getData();
+        }
     }
 
     private static ConsultantClientMapping monthly(Long id, int remaining, LocalDate start, LocalDate end) {

@@ -392,13 +392,7 @@ function AdminShopProductEditorPage({ isNew }) {
   const setField = (key, value) => setForm((prev) => ({ ...prev, [key]: value }));
 
   const refundBasisOptions = useMemo(
-    () => listRefundBasisPackageOptions(
-      products
-        .map((p) => (p.codeRow
-          ? { ...p.codeRow, category: p.category, catalogCategory: p.category }
-          : null))
-        .filter(Boolean)
-    ),
+    () => listRefundBasisPackageOptions(products.map((p) => p.codeRow).filter(Boolean)),
     [products]
   );
 

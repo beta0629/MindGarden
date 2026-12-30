@@ -408,62 +408,22 @@ describe('packagePricing', () => {
       codeValue: 'PACKAGE_001',
       koreanName: '1회기',
       isActive: true,
-      isDeleted: false,
-      extraData: JSON.stringify({
-        sessions: 1,
-        price: 90000,
-        usageType: EXTRA_DATA_USAGE_TYPE.SESSION_PASS,
-        category: EXTRA_DATA_CATEGORY.CONSULTATION
-      }),
+      extraData: JSON.stringify({ sessions: 1, price: 90000 }),
       ...overrides
     });
 
-    it('extraData.category=ASSESSMENT 후보는 제외한다', () => {
+    it('서버가 후보로 판정한 행만 보인다', () => {
       const options = listRefundBasisPackageOptions([
-        singlePass(),
-        singlePass({
-          codeValue: 'PACKAGE_ASSESS',
-          koreanName: '심리검사',
-          extraData: JSON.stringify({
-            sessions: 1,
-            price: 90000,
-            usageType: EXTRA_DATA_USAGE_TYPE.SESSION_PASS,
-            category: EXTRA_DATA_CATEGORY.ASSESSMENT
-          })
-        })
+        singlePass({ refundBasisCandidate: true }),
+        singlePass({ codeValue: 'PACKAGE_002', refundBasisCandidate: false }),
+        null
       ]);
-      expect(options.map((o) => o.value)).toEqual(['PACKAGE_001']);
+      expect(options).toEqual([{ value: 'PACKAGE_001', label: '1회기 (90,000원)', price: 90000 }]);
     });
 
-    it('구성 항목 category=ASSESSMENT 후보는 제외한다', () => {
-      const options = listRefundBasisPackageOptions([
-        singlePass({
-          codeValue: 'PACKAGE_BUNDLE',
-          extraData: JSON.stringify({
-            sessions: 1,
-            price: 90000,
-            usageType: EXTRA_DATA_USAGE_TYPE.SESSION_PASS,
-            category: EXTRA_DATA_CATEGORY.CONSULTATION,
-            items: [{ category: EXTRA_DATA_CATEGORY.ASSESSMENT, name: '검사' }]
-          })
-        })
-      ]);
-      expect(options).toEqual([]);
-    });
-
-    it('row.catalogCategory=ASSESSMENT 이면 제외한다', () => {
-      const options = listRefundBasisPackageOptions([
-        singlePass({
-          codeValue: 'PACKAGE_FEE_ASSESS',
-          catalogCategory: EXTRA_DATA_CATEGORY.ASSESSMENT,
-          extraData: JSON.stringify({
-            sessions: 1,
-            price: 90000,
-            usageType: EXTRA_DATA_USAGE_TYPE.SESSION_PASS
-          })
-        })
-      ]);
-      expect(options).toEqual([]);
+    it('서버 판정이 없으면 화면에서 후보를 추정하지 않는다', () => {
+      expect(listRefundBasisPackageOptions([singlePass()])).toEqual([]);
+      expect(listRefundBasisPackageOptions(null)).toEqual([]);
     });
   });
 

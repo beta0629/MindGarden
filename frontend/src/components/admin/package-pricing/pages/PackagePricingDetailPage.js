@@ -15,7 +15,8 @@ import {
   CODE_GROUP_CONSULTATION_PACKAGE,
   CODE_ISSUE_MODE,
   API,
-  LABELS
+  LABELS,
+  PACKAGE_EDITOR_CODES_QUERY
 } from '../../../../constants/packagePricingConstants';
 import {
   MONTHLY_SUBSCRIPTION_UI,
@@ -104,15 +105,12 @@ function PackagePricingDetailPage({ isNew: isNewProp }) {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await StandardizedApi.get(API.TENANT_CODES_LIST, {
-        codeGroup: CODE_GROUP_CONSULTATION_PACKAGE,
-        includeInactive: true
-      });
+      const data = await StandardizedApi.get(API.TENANT_CODES_LIST, { ...PACKAGE_EDITOR_CODES_QUERY });
       const codes = data?.codes ?? (Array.isArray(data) ? data : []);
       setTenantPackageCodes(codes);
       setListLength(codes.length);
 
-      // 구성 후보: 활성·미삭제·월 정액 제외. 판매 중지만 편집 대상 로드용으로 codes 에 남긴다.
+      // 판매 중지 상품은 편집 대상으로만 열고 구성 후보에서는 뺀다.
       const parsedItems = mapPackageCodesToCompositionOptions(
         codes.filter((row) => row
           && row.isActive !== false

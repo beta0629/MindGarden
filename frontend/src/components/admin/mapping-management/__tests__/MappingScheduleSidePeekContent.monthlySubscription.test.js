@@ -206,4 +206,45 @@ describe('MappingScheduleSidePeekContent 월 정액', () => {
     expect(screen.queryByTestId('side-peek-usage-period')).not.toBeInTheDocument();
     expect(await screen.findByTestId('side-peek-session-allocation')).toBeInTheDocument();
   });
+
+  describe('환불 금액', () => {
+    const AMOUNT_URL = API_ENDPOINTS.ADMIN.MAPPINGS.AMOUNT_INFO(monthlyMapping.id);
+    const refunded = {
+      ...monthlyMapping,
+      status: MAPPING_STATUS.CANCELLED,
+      paymentStatus: 'REFUNDED',
+      remainingSessions: 0,
+      notes: '환불 금액: 90,000원'
+    };
+    const renderAs = (userRole, overrides = {}) => render(
+      <MappingScheduleSidePeekContent mapping={{ ...refunded, ...overrides }} userRole={userRole} />
+    );
+
+    test('환불 완료 배정은 서버에 저장된 환불 금액을 보인다', async() => {
+      StandardizedApi.get.mockImplementation((url) => Promise.resolve(
+        url === AMOUNT_URL ? { mappingId: 101, refundedAmount: 270000 } : {}
+      ));
+      renderAs(USER_ROLES.ADMIN);
+
+      expect(await screen.findByTestId('side-peek-refunded-amount')).toHaveTextContent('270,000원');
+    });
+
+    test('저장된 환불 금액이 없으면 notes 에 금액이 있어도 숨긴다', async() => {
+      StandardizedApi.get.mockResolvedValue({ mappingId: 101 });
+      renderAs(USER_ROLES.STAFF);
+
+      await waitFor(() => expect(StandardizedApi.get).toHaveBeenCalledWith(AMOUNT_URL));
+      expect(screen.queryByTestId('side-peek-refunded-amount')).not.toBeInTheDocument();
+    });
+
+    test.each([
+      [USER_ROLES.CONSULTANT, 'REFUNDED'],
+      [USER_ROLES.ADMIN, 'APPROVED']
+    ])('%s · %s 이면 조회하지 않는다', async(userRole, paymentStatus) => {
+      renderAs(userRole, { paymentStatus });
+
+      await waitFor(() => expect(StandardizedApi.get).toHaveBeenCalled());
+      expect(StandardizedApi.get).not.toHaveBeenCalledWith(AMOUNT_URL);
+    });
+  });
 });

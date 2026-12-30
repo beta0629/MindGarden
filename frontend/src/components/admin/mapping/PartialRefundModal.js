@@ -12,6 +12,7 @@ import { useMonthlyRefundPreview } from '../../../hooks/useMonthlyRefundPreview'
 import { buildMonthlyRefundConfirmMessage, isMonthlySubscription } from '../../../utils/monthlySubscription';
 import { toErrorMessage } from '../../../utils/safeDisplay';
 import { useTranslation } from 'react-i18next';
+import './PartialRefundModal.css';
 
 /**
  * 부분 환불 모달 컴포넌트
@@ -206,7 +207,7 @@ const PartialRefundModal = ({ mapping, isOpen, onClose, onSuccess }) => {
       onClose={handleClose}
       title={t('admin:mapping.refund.modalTitle')}
       size="auto"
-      className="mg-v2-ad-b0kla mg-v2-partial-refund-modal"
+      className="mg-v2-ad-b0kla partial-refund-modal-scope"
       backdropClick
       showCloseButton
       loading={loading}

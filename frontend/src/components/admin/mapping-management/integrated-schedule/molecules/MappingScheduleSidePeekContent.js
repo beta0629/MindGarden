@@ -17,7 +17,11 @@ import { useTranslation } from 'react-i18next';
 import { toDisplayString, toErrorMessage } from '../../../../../utils/safeDisplay';
 import { getMappingStatusKoreanNameSync } from '../../../../../utils/codeHelper';
 import { parseCombinedPackageName } from '../../../../../utils/packagePricing';
-import { formatUsagePeriod, isMonthlySubscription } from '../../../../../utils/monthlySubscription';
+import {
+  formatUsagePeriod,
+  isMappingRefundCompleted,
+  isMonthlySubscription
+} from '../../../../../utils/monthlySubscription';
 import { MONTHLY_SUBSCRIPTION_UI } from '../../../../../constants/monthlySubscription';
 import ActionButton from '../../../../common/ActionButton';
 import CustomSelect from '../../../../common/CustomSelect';
@@ -58,6 +62,7 @@ import notificationManager from '../../../../../utils/notification';
 import { mapSessionSuccessionConsultantOptions } from '../../../../../utils/sessionSuccessionOptions';
 import VehiclePlateQuickRegisterModal from './VehiclePlateQuickRegisterModal';
 import PackageSessionAllocationFact from './PackageSessionAllocationFact';
+import SidePeekRefundedAmountFact from './SidePeekRefundedAmountFact';
 import MappingStatusCloseModal from './MappingStatusCloseModal';
 import SidePeekBillingScheduleAccordion from './SidePeekBillingScheduleAccordion';
 import SidePeekMonthlyBillingSummary from './SidePeekMonthlyBillingSummary';
@@ -497,6 +502,9 @@ const MappingScheduleSidePeekContent = ({
               <SafeText>{formatUsagePeriod(mapping) || '—'}</SafeText>
             </dd>
           </div>
+        ) : null}
+        {editable && mapping.id != null && isMappingRefundCompleted(mapping) ? (
+          <SidePeekRefundedAmountFact key={mapping.id} mappingId={mapping.id} />
         ) : null}
         <div className="integrated-schedule-side-peek-stub__fact">
           <dt>{t('admin:integratedSchedule.sidePeek.firstConsultationDateLabel')}</dt>

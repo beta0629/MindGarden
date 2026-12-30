@@ -84,7 +84,7 @@ describe('MappingDetailModal 월 정액', () => {
 
   test('환불 완료 배정은 결제 탭에 amount-info 저장 환불액을 보인다', async() => {
     const PAYMENT_TAB_KEY = 'admin:MappingDetailModal.t_cc4993c8';
-    mockApiGet.mockResolvedValue({ refundedAmount: 180000, isConsistent: true });
+    mockApiGet.mockResolvedValue({ mappingId: 501, refundedAmount: 270000, isConsistent: true });
     render(
       <MappingDetailModal
         isOpen
@@ -101,12 +101,12 @@ describe('MappingDetailModal 월 정액', () => {
       />
     );
     fireEvent.click(await screen.findByText(PAYMENT_TAB_KEY));
-    expect(await screen.findByTestId('mapping-detail-stored-refund-amount')).toHaveTextContent('180,000원');
+    expect(await screen.findByTestId('mapping-detail-stored-refund-amount')).toHaveTextContent('270,000원');
   });
 
   test('환불 완료여도 amount-info 환불액이 없으면 금액을 숨긴다(notes 미사용)', async() => {
     const PAYMENT_TAB_KEY = 'admin:MappingDetailModal.t_cc4993c8';
-    mockApiGet.mockResolvedValue({ isConsistent: true });
+    mockApiGet.mockResolvedValue({ mappingId: 502, isConsistent: true });
     render(
       <MappingDetailModal
         isOpen

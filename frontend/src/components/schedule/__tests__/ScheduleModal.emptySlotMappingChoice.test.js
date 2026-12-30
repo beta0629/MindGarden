@@ -2,9 +2,10 @@
  * 빈 칸 예약: 실제 ClientSelectionStep(API 모의) → 내담자 선택 → 「차감할 배정」.
  */
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import ScheduleModal from '../ScheduleModal';
 import StandardizedApi from '../../../utils/standardizedApi';
+import csrfTokenManager from '../../../utils/csrfTokenManager';
 
 jest.mock('react-i18next', () => ({
   __esModule: true,
@@ -37,26 +38,6 @@ jest.mock('../../common/modals/UnifiedModal', () => ({
   ) : null)
 }));
 
-jest.mock('../../common/CustomSelect', () => ({
-  __esModule: true,
-  default: ({ options, placeholder, value, onChange }) => (
-    <label>
-      차감할 배정
-      <select
-        data-testid="mapping-choice-select"
-        aria-label="차감할 배정"
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-      >
-        <option value="">{placeholder}</option>
-        {(options || []).map((opt) => (
-          <option key={opt.value} value={opt.value}>{opt.label}</option>
-        ))}
-      </select>
-    </label>
-  )
-}));
-
 jest.mock('../steps/ConsultantSelectionStep', () => ({
   __esModule: true,
   default: ({ onConsultantSelect }) => (
@@ -70,23 +51,9 @@ jest.mock('../steps/ConsultantSelectionStep', () => ({
   )
 }));
 
-jest.mock('../../ui/SpecialtyDisplay', () => ({
-  __esModule: true,
-  default: () => null
-}));
-
 jest.mock('../../admin/MappingCreationModal', () => ({
   __esModule: true,
   default: () => null
-}));
-
-jest.mock('../../ui/Card/ClientCard', () => ({
-  __esModule: true,
-  default: ({ client, onClick }) => (
-    <button type="button" data-testid={`pick-client-${client.originalId || client.id}`} onClick={() => onClick(client)}>
-      {client.name}
-    </button>
-  )
 }));
 
 jest.mock('../ScheduleTimeSelectionPanel', () => ({
@@ -98,8 +65,6 @@ jest.mock('../../../utils/csrfTokenManager', () => ({
   __esModule: true,
   default: { post: jest.fn() }
 }));
-
-import csrfTokenManager from '../../../utils/csrfTokenManager';
 
 const mappingCheckResponse = {
   ok: true,
@@ -134,6 +99,8 @@ const clientsPayload = {
   }
 };
 
+const originalFetch = global.fetch;
+
 describe('ScheduleModal — 빈 칸 → 실제 ClientSelectionStep → 차감할 배정', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -159,6 +126,10 @@ describe('ScheduleModal — 빈 칸 → 실제 ClientSelectionStep → 차감할
     });
   });
 
+  afterEach(() => {
+    global.fetch = originalFetch;
+  });
+
   test('빈 칸에서 상담사·내담자를 고르면 clients 조회 후 차감할 배정 드롭다운이 보인다', async() => {
     render(
       <ScheduleModal
@@ -171,6 +142,7 @@ describe('ScheduleModal — 빈 칸 → 실제 ClientSelectionStep → 차감할
       />
     );
 
+    expect(global.fetch).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId('pick-consultant'));
 
     await waitFor(() => {
@@ -181,25 +153,23 @@ describe('ScheduleModal — 빈 칸 → 실제 ClientSelectionStep → 차감할
     });
 
     expect(await screen.findByText('내담자를 선택하세요')).toBeInTheDocument();
-    const clientButton = await screen.findByTestId('pick-client-77');
-    expect(clientButton).toHaveTextContent('내담자B');
+    const selectButton = await screen.findByRole('button', { name: '내담자B 선택' });
+    await waitFor(() => expect(selectButton).toBeEnabled());
+    expect(screen.queryByText('차감할 배정')).not.toBeInTheDocument();
 
-    await act(async() => {
-      fireEvent.click(clientButton);
-    });
+    fireEvent.click(selectButton);
 
+    const expectedCheck = { consultantId: 130, clientId: 77, date: '2026-12-30' };
     await waitFor(() => {
-      expect(StandardizedApi.post).toHaveBeenCalledWith(
-        '/api/v1/schedules/client/mapping/check',
-        expect.objectContaining({
-          consultantId: 130,
-          clientId: 77
-        })
-      );
+      expect(StandardizedApi.post).toHaveBeenCalledWith('/api/v1/schedules/client/mapping/check', expectedCheck);
     });
+    expect(csrfTokenManager.post).toHaveBeenCalledWith('/api/v1/schedules/client/mapping/check', expectedCheck);
 
-    expect(await screen.findByTestId('mapping-choice-select')).toBeInTheDocument();
-    expect(screen.getByRole('option', { name: '월 정액' })).toBeInTheDocument();
-    expect(screen.getByRole('option', { name: '10회기' })).toBeInTheDocument();
+    expect(await screen.findByText('차감할 배정')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('회기권과 월 정액이 함께 있습니다. 예약에 쓸 배정을 선택해 주세요.'));
+    expect(await screen.findByText('월 정액')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('10회기'));
+
+    await waitFor(() => expect(screen.getByTestId('schedule-booking-mapping-id')).toHaveTextContent('502'));
   });
 });

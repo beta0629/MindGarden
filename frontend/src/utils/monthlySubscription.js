@@ -81,7 +81,7 @@ export function isMappingRefundCompleted(mapping) {
 }
 
 /**
- * amount-info 등 저장된 환불 원장 합을 읽는다. notes 문자열은 파싱하지 않는다.
+ * amount-info 가 내려 준 저장된 환불액을 읽는다. 화면에서 다시 계산하지 않는다.
  * 저장 출처가 없거나 0 이하면 null(화면에서 금액을 숨김).
  *
  * @param {{ refundedAmount?: number|string|null }|null|undefined} amountInfo

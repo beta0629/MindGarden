@@ -27,7 +27,8 @@ describe('listAdminShopProductSources', () => {
       '/api/v1/common-codes/tenant',
       expect.objectContaining({
         codeGroup: 'CONSULTATION_PACKAGE',
-        includeInactive: true
+        includeInactive: true,
+        includeRefundBasis: true
       })
     );
   });

@@ -83,7 +83,7 @@ const MappingDetailModal = ({ mapping, isOpen, onClose }) => {
 
     if (!isOpen) return null;
 
-    const storedRefundAmount = isMappingRefundCompleted(mapping)
+    const storedRefundAmount = isMappingRefundCompleted(mapping) && String(detailInfo?.mappingId) === String(mapping?.id)
       ? resolveStoredRefundAmount(detailInfo)
       : null;
 

@@ -81,6 +81,8 @@ export const API_ENDPOINTS = {
       MONTHLY_SUBSCRIPTION_REFUND_PREVIEW: (mappingId) =>
         `/api/v1/admin/mappings/monthly-subscription/${mappingId}/refund-preview`,
       DETAIL: (mappingId) => `/api/v1/admin/mappings/${mappingId}`,
+      /** 배정 금액 정보 (저장된 환불액 포함, ADMIN·STAFF) */
+      AMOUNT_INFO: (mappingId) => `/api/v1/admin/amount-management/mappings/${mappingId}/amount-info`,
       /**
        * desync-cleanup — 스케줄-only 미래 점유 일정 일괄 CANCELLED.
        * 매핑 terminate/환불과 무관. 이미 TERMINATED여도 스케줄만 취소.

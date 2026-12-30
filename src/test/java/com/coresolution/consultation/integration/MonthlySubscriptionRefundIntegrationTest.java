@@ -36,6 +36,7 @@ import com.coresolution.consultation.repository.ScheduleRepository;
 import com.coresolution.consultation.repository.UserRepository;
 import com.coresolution.consultation.repository.erp.financial.FinancialTransactionRepository;
 import com.coresolution.consultation.service.AdminService;
+import com.coresolution.consultation.service.AmountManagementService;
 import com.coresolution.consultation.service.MonthlySubscriptionRefundPreviewService;
 import com.coresolution.consultation.service.NotificationService;
 import com.coresolution.consultation.service.RefundAutoCancelNotificationService;
@@ -67,6 +68,7 @@ class MonthlySubscriptionRefundIntegrationTest {
     private static final int DAYS_AFTER_COOLING_OFF = 20;
 
     @Autowired private AdminService adminService;
+    @Autowired private AmountManagementService amountManagementService;
     @Autowired private MonthlySubscriptionRefundPreviewService refundPreviewService;
     @Autowired private UserRepository userRepository;
     @Autowired private CommonCodeRepository commonCodeRepository;
@@ -430,6 +432,35 @@ class MonthlySubscriptionRefundIntegrationTest {
         assertThat(expenseAmounts()).containsExactly(PAID * 2 / 10);
         assertThat(reload(recent).getRemainingSessions()).isEqualTo(5);
         assertThat(reload(old).getRemainingSessions()).isEqualTo(7);
+    }
+
+    @Test
+    @DisplayName("상세 환불 금액은 실제 환불 경로가 저장한 금액을 보여 주고, 저장값이 없으면 비운다")
+    void amountInfoShowsStoredRefundedAmount() {
+        ConsultantClientMapping partial = saveMonthly(4, 2, today.minusDays(10), today.plusDays(15));
+        ConsultantClientMapping whole = saveMonthly(4, 1, today.minusDays(10), today.plusDays(15));
+        ConsultantClientMapping unused = saveMonthly(4, 0, today.plusDays(5), today.plusDays(34));
+        ConsultantClientMapping overused = saveMonthly(6, 5, today.minusDays(25), today.plusDays(3));
+        ConsultantClientMapping pass = saveMapping(null, 10, 3, PAID, today.minusDays(10));
+        saveIncome(unused);
+        assertThat(storedRefund(partial)).isNull();
+
+        adminService.partialRefundMapping(partial.getId(), 2, "개인 사정");
+        adminService.terminateMapping(whole.getId(), "개인 사정");
+        adminService.terminateMapping(unused.getId(), "시작 전 취소");
+        adminService.terminateMapping(overused.getId(), "개인 사정");
+        adminService.partialRefundMapping(pass.getId(), 2, "개인 사정");
+        adminService.terminateMapping(pass.getId(), "개인 사정");
+
+        assertThat(storedRefund(partial)).isEqualTo(220_000L);
+        assertThat(storedRefund(whole)).isEqualTo(310_000L);
+        assertThat(storedRefund(unused)).isEqualTo(PAID);
+        assertThat(storedRefund(overused)).isNull();
+        assertThat(storedRefund(pass)).isEqualTo(PAID * 7 / 10);
+    }
+
+    private Object storedRefund(ConsultantClientMapping mapping) {
+        return amountManagementService.getIntegratedAmountInfo(mapping.getId()).get("refundedAmount");
     }
 
     private ConsultantClientMapping transfer(ConsultantClientMapping mapping) {

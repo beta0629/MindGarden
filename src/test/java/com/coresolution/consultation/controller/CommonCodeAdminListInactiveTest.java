@@ -2,6 +2,7 @@ package com.coresolution.consultation.controller;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
@@ -9,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import java.util.List;
 
+import com.coresolution.consultation.constant.ConsultationPackageCodeConstants;
 import com.coresolution.consultation.constant.SessionConstants;
 import com.coresolution.consultation.dto.CommonCodeListResponse;
 import com.coresolution.consultation.dto.CommonCodeResponse;
@@ -16,6 +18,8 @@ import com.coresolution.consultation.entity.CommonCode;
 import com.coresolution.consultation.entity.User;
 import com.coresolution.consultation.service.CommonCodePermissionService;
 import com.coresolution.consultation.service.CommonCodeService;
+import com.coresolution.consultation.service.MonthlySubscriptionRefundBasisService;
+import com.coresolution.core.context.TenantContextHolder;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -43,6 +47,9 @@ class CommonCodeAdminListInactiveTest {
 
     @Mock
     private CommonCodePermissionService permissionService;
+
+    @Mock
+    private MonthlySubscriptionRefundBasisService refundBasisService;
 
     @InjectMocks
     private CommonCodeController controller;
@@ -86,6 +93,36 @@ class CommonCodeAdminListInactiveTest {
         when(commonCodeService.getCurrentTenantCodesByGroup(GROUP, true)).thenReturn(List.of());
         controller.getTenantCodes(GROUP, true, loggedInSession());
         verify(commonCodeService).getCurrentTenantCodesByGroup(GROUP, true);
+    }
+
+    @Test
+    @DisplayName("테넌트 목록: includeRefundBasis 요청 시 서버 판정을 행마다 담는다")
+    void tenantCodes_includeRefundBasis_marksServerVerdict() {
+        String group = ConsultationPackageCodeConstants.CODE_GROUP;
+        CommonCode candidate = activeTenantCode();
+        candidate.setId(1L);
+        CommonCode excluded = activeTenantCode();
+        excluded.setId(2L);
+        when(commonCodeService.getCurrentTenantCodesByGroup(group, true)).thenReturn(List.of(candidate, excluded));
+        when(refundBasisService.listRefundBasisCandidates(TENANT)).thenReturn(List.of(candidate));
+        TenantContextHolder.setTenantId(TENANT);
+        try {
+            List<CommonCodeResponse> codes = controller.getTenantCodes(group, true, true, loggedInSession())
+                    .getBody().getData().getCodes();
+            assertEquals(Boolean.TRUE, codes.get(0).getRefundBasisCandidate());
+            assertEquals(Boolean.FALSE, codes.get(1).getRefundBasisCandidate());
+
+            List<CommonCodeResponse> plain = controller.getTenantCodes(group, true, loggedInSession())
+                    .getBody().getData().getCodes();
+            assertNull(plain.get(0).getRefundBasisCandidate());
+
+            when(commonCodeService.getCurrentTenantCodesByGroup(group, false)).thenReturn(List.of(candidate));
+            List<CommonCodeResponse> anonymous = controller.getTenantCodes(group, true, true, new MockHttpSession())
+                    .getBody().getData().getCodes();
+            assertNull(anonymous.get(0).getRefundBasisCandidate());
+        } finally {
+            TenantContextHolder.clear();
+        }
     }
 
     @Test

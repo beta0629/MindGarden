@@ -265,7 +265,7 @@ class ScheduleControllerPastTimeGateTest {
             .extracting(e -> ((SchedulePastTimeException) e).getErrorCode())
             .isEqualTo("SCHEDULE_CREATE_IN_PAST");
         verify(scheduleService, never()).createConsultantSchedule(
-            any(), any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean());
+            any(), any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean(), any());
     }
 
     @Test
@@ -277,7 +277,7 @@ class ScheduleControllerPastTimeGateTest {
         assertThatThrownBy(() -> controller.createConsultantSchedule(createRequest(PAST_DATE, true), session))
             .isInstanceOf(SchedulePastTimeException.class);
         verify(scheduleService, never()).createConsultantSchedule(
-            any(), any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean());
+            any(), any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean(), any());
     }
 
     @Test
@@ -306,7 +306,7 @@ class ScheduleControllerPastTimeGateTest {
         Schedule created = new Schedule();
         created.setId(9101L);
         when(scheduleService.createConsultantSchedule(
-            any(), any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean()))
+            any(), any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean(), any()))
             .thenReturn(created);
 
         ResponseEntity<ApiResponse<Map<String, Object>>> response =
@@ -315,7 +315,7 @@ class ScheduleControllerPastTimeGateTest {
         assertThat(response.getStatusCode().is2xxSuccessful()).isTrue();
         verify(scheduleService).requireCreateStartNotInPast(FUTURE_DATE, START);
         verify(scheduleService).createConsultantSchedule(
-            any(), any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean());
+            any(), any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean(), any());
     }
 
     private Map<String, Object> slotBody(LocalDate date, String start, String end) {

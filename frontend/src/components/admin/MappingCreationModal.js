@@ -69,6 +69,9 @@ import {
 import {
   formatConsultationWeekday,
   formatUsagePeriod,
+  hasRemainingSessionPass,
+  isDeferredMonthlyMapping,
+  isDeferredStartPreview,
   isMonthlySubscription,
   isoWeekdayOf
 } from '../../utils/monthlySubscription';
@@ -180,12 +183,14 @@ const MappingCreationModal = ({ isOpen, onClose, onMappingCreated }) => {
     usagePeriodStart: monthlyInput.usagePeriodStart,
     consultationWeekday: monthlyInput.pickedWeekday,
     consultantId: selectedConsultant?.id,
-    clientId: selectedClient?.id
+    clientId: selectedClient?.id,
+    checkDeferredStart: hasRemainingSessionPass(mappings, selectedClient?.id)
   });
+  const isDeferredMonthly = isDeferredStartPreview(monthlyPreview.plan);
   const consultationWeekday = monthlyInput.pickedWeekday
-    ?? monthlyPreview.plan?.consultationWeekday
+    ?? (isDeferredMonthly ? null : monthlyPreview.plan?.consultationWeekday)
     ?? isoWeekdayOf(monthlyInput.usagePeriodStart);
-  const isMonthlyInputReady = Boolean(monthlyInput.usagePeriodStart && consultationWeekday);
+  const isMonthlyInputReady = Boolean((isDeferredMonthly || monthlyInput.usagePeriodStart) && consultationWeekday);
 
   const generateReferenceNumber = (method) => generatePaymentReferenceNumber(method);
 
@@ -522,7 +527,9 @@ const MappingCreationModal = ({ isOpen, onClose, onMappingCreated }) => {
       return;
     }
     if (isMonthlyPackage && !isMonthlyInputReady) {
-      notificationManager.error(MONTHLY_SUBSCRIPTION_UI.INPUT_REQUIRED);
+      notificationManager.error(isDeferredMonthly
+        ? MONTHLY_SUBSCRIPTION_UI.DEFERRED_WEEKDAY_REQUIRED
+        : MONTHLY_SUBSCRIPTION_UI.INPUT_REQUIRED);
       return;
     }
     const allowedTimings = allowedPaymentTimingsForClient(selectedClient);
@@ -635,9 +642,13 @@ const MappingCreationModal = ({ isOpen, onClose, onMappingCreated }) => {
         mappingData.packageCode = selectedPackagesForConfirm[0].value;
       }
       if (isMonthlyPackage) {
-        mappingData.usagePeriodStart = monthlyInput.usagePeriodStart;
-        if (monthlyInput.pickedWeekday != null) {
-          mappingData.consultationWeekday = monthlyInput.pickedWeekday;
+        if (isDeferredMonthly) {
+          mappingData.consultationWeekday = consultationWeekday;
+        } else {
+          mappingData.usagePeriodStart = monthlyInput.usagePeriodStart;
+          if (monthlyInput.pickedWeekday != null) {
+            mappingData.consultationWeekday = monthlyInput.pickedWeekday;
+          }
         }
       }
       const response = await apiPost(API_ENDPOINTS.ADMIN.MAPPINGS.LIST, mappingData);
@@ -674,7 +685,11 @@ const MappingCreationModal = ({ isOpen, onClose, onMappingCreated }) => {
           : (isInstitutionLink ? 0 : paymentInfo.totalSessions),
         ...(isMonthlyPackage && {
           usagePeriodStart: createdMapping?.usagePeriodStart,
-          usagePeriodEnd: createdMapping?.usagePeriodEnd
+          usagePeriodEnd: createdMapping?.usagePeriodEnd,
+          ...(isDeferredMonthlyMapping(createdMapping) && {
+            usageType: createdMapping.usageType,
+            consultationWeekday: createdMapping.consultationWeekday
+          })
         })
       });
     } catch (apiError) {
@@ -845,21 +860,26 @@ const MappingCreationModal = ({ isOpen, onClose, onMappingCreated }) => {
   const renderMonthlyFields = () => (
     <div className="mg-v2-mapping-creation-modal__monthly" data-testid="mapping-creation-monthly-fields">
       <p className="mg-v2-mapping-creation-modal__monthly-hint">{MONTHLY_SUBSCRIPTION_UI.SINGLE_ONLY_HINT}</p>
+      {isDeferredMonthly && (
+        <p className="mg-v2-mapping-creation-modal__monthly-hint">{MONTHLY_SUBSCRIPTION_UI.DEFERRED_GUIDE}</p>
+      )}
       <div className="mg-v2-mapping-creation-modal__form-row">
-        <div className="mg-v2-mapping-creation-modal__form-group">
-          <label htmlFor="mapping-creation-usage-period-start">{MONTHLY_SUBSCRIPTION_UI.PERIOD_START_LABEL}</label>
-          <input
-            id="mapping-creation-usage-period-start"
-            type="date"
-            required
-            value={monthlyInput.usagePeriodStart}
-            onChange={(e) => {
-              const usagePeriodStart = e.target.value;
-              setMonthlyInput((prev) => ({ ...prev, usagePeriodStart }));
-            }}
-            className="mg-v2-mapping-creation-modal__monthly-control"
-          />
-        </div>
+        {!isDeferredMonthly && (
+          <div className="mg-v2-mapping-creation-modal__form-group">
+            <label htmlFor="mapping-creation-usage-period-start">{MONTHLY_SUBSCRIPTION_UI.PERIOD_START_LABEL}</label>
+            <input
+              id="mapping-creation-usage-period-start"
+              type="date"
+              required
+              value={monthlyInput.usagePeriodStart}
+              onChange={(e) => {
+                const usagePeriodStart = e.target.value;
+                setMonthlyInput((prev) => ({ ...prev, usagePeriodStart }));
+              }}
+              className="mg-v2-mapping-creation-modal__monthly-control"
+            />
+          </div>
+        )}
         <div className="mg-v2-mapping-creation-modal__form-group">
           <label htmlFor="mapping-creation-consultation-weekday">{MONTHLY_SUBSCRIPTION_UI.WEEKDAY_LABEL}</label>
           <select
@@ -872,7 +892,11 @@ const MappingCreationModal = ({ isOpen, onClose, onMappingCreated }) => {
             className="mg-v2-mapping-creation-modal__monthly-control"
           >
             {consultationWeekday == null && (
-              <option value="" disabled>{MONTHLY_SUBSCRIPTION_UI.WEEKDAY_PLACEHOLDER}</option>
+              <option value="" disabled>
+                {isDeferredMonthly
+                  ? MONTHLY_SUBSCRIPTION_UI.DEFERRED_WEEKDAY_PLACEHOLDER
+                  : MONTHLY_SUBSCRIPTION_UI.WEEKDAY_PLACEHOLDER}
+              </option>
             )}
             {CONSULTATION_WEEKDAY_OPTIONS.map(({ value, label }) => (
               <option key={value} value={value}>{label}</option>
@@ -881,7 +905,19 @@ const MappingCreationModal = ({ isOpen, onClose, onMappingCreated }) => {
         </div>
       </div>
       <div aria-live="polite" data-testid="mapping-creation-monthly-preview">
-        {monthlyPreview.plan ? (
+        {isDeferredMonthly && (
+          <dl className="mg-v2-mapping-creation-modal__monthly-plan">
+            <div>
+              <dt>{MONTHLY_SUBSCRIPTION_UI.PERIOD_LABEL}</dt>
+              <dd>{formatUsagePeriod(monthlyPreview.plan)}</dd>
+            </div>
+            <div>
+              <dt>{MONTHLY_SUBSCRIPTION_UI.SESSIONS_LABEL}</dt>
+              <dd>{MONTHLY_SUBSCRIPTION_UI.DEFERRED_SESSIONS_LABEL}</dd>
+            </div>
+          </dl>
+        )}
+        {!isDeferredMonthly && (monthlyPreview.plan ? (
           <dl className="mg-v2-mapping-creation-modal__monthly-plan">
             <div>
               <dt>{MONTHLY_SUBSCRIPTION_UI.PERIOD_LABEL}</dt>
@@ -899,14 +935,16 @@ const MappingCreationModal = ({ isOpen, onClose, onMappingCreated }) => {
                 ? MONTHLY_SUBSCRIPTION_UI.PREVIEW_LOADING
                 : MONTHLY_SUBSCRIPTION_UI.PREVIEW_GUIDE)}
           </p>
-        )}
+        ))}
       </div>
     </div>
   );
 
-  const monthlySessionsText = monthlyPreview.plan
-    ? `${monthlyPreview.plan.totalSessions}회`
-    : MONTHLY_SUBSCRIPTION_UI.PREVIEW_PENDING;
+  const monthlySessionsText = isDeferredMonthly
+    ? MONTHLY_SUBSCRIPTION_UI.DEFERRED_SESSIONS_LABEL
+    : monthlyPreview.plan
+      ? `${monthlyPreview.plan.totalSessions}회`
+      : MONTHLY_SUBSCRIPTION_UI.PREVIEW_PENDING;
 
   const renderActions = () => (
     <ActionBar align="end" gap="md" className="mg-v2-mapping-creation-modal__actions">
@@ -1480,7 +1518,9 @@ const MappingCreationModal = ({ isOpen, onClose, onMappingCreated }) => {
                   <strong>{MONTHLY_SUBSCRIPTION_UI.PERIOD_LABEL}:</strong> {formatUsagePeriod(createdMappingResult)}
                 </p>
               )}
-              <p><strong>{t('admin:mappingCreation.sessionPrice')}:</strong> {isMonthlyPackage ? createdMappingResult?.totalSessions : paymentInfo.totalSessions}{t('admin:mappingCreation.sessionUnitShort')} · {paymentInfo.packagePrice?.toLocaleString()}{t('admin:mappingCreation.currency')}</p>
+              <p><strong>{t('admin:mappingCreation.sessionPrice')}:</strong> {isDeferredMonthlyMapping(createdMappingResult)
+                ? MONTHLY_SUBSCRIPTION_UI.DEFERRED_SESSIONS_LABEL
+                : <>{isMonthlyPackage ? createdMappingResult?.totalSessions : paymentInfo.totalSessions}{t('admin:mappingCreation.sessionUnitShort')}</>} · {paymentInfo.packagePrice?.toLocaleString()}{t('admin:mappingCreation.currency')}</p>
             </div>
             {paymentInfo.paymentTiming === PAYMENT_TIMING_SAME_DAY_CARD && (
               <p className="mg-v2-mapping-creation-modal__completion-notice">

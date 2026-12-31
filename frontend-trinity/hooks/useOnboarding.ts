@@ -682,6 +682,11 @@ export const useOnboarding = () => {
   // 온보딩 제출
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    // 이중 방어: 대시보드 설정(최종) 단계에서만 실제 신청 API 호출
+    if (step !== TRINITY_CONSTANTS.ONBOARDING_STEP.DASHBOARD_SETUP) {
+      return;
+    }
     
     if (
       !formData.tenantName ||

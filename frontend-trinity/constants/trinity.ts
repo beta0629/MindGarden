@@ -286,9 +286,13 @@ export const TRINITY_CONSTANTS = {
     LOADING_PRICING: '요금제 정보를 불러오는 중...',
     LOADING_PRICING_HOMEPAGE: '요금제 정보를 불러오는 중...',
     LOADING_CATEGORIES: '업종 정보를 불러오는 중...',
+    LOADING_REGION: '지역 정보를 불러오는 중...',
     ERROR_PRICING: '요금제 정보를 불러오는데 실패했습니다.',
     WARNING_PRICING_PARTIAL: '일부 요금제 정보를 불러오지 못했습니다.',
     ERROR_CATEGORIES: '업종 정보를 불러오는데 실패했습니다.',
+    ERROR_REGION: '지역 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.',
+    NO_REGION: '지역 정보가 없습니다',
+
     ERROR_PAYMENT: '결제 수단 등록 중 오류가 발생했습니다.',
     NO_PRICING_PLANS: '현재 활성화된 요금제가 없습니다.',
     NO_CATEGORY_ITEMS: '선택한 카테고리에 세부 업종이 없습니다.',

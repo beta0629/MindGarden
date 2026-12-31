@@ -64,11 +64,13 @@ class PublicApiPathPolicyTest {
     @DisplayName("공통코드 공개 조회: 화이트리스트 그룹만 허용")
     void publicCommonCodeRead_whitelistedGroups() {
         assertThat(PublicApiPathPolicy.isPublicCommonCodeRead(get(BASE, "codeGroup", "RISK_LEVEL"))).isTrue();
+        assertThat(PublicApiPathPolicy.isPublicCommonCodeRead(get(BASE, "codeGroup", "REGION"))).isTrue();
         assertThat(PublicApiPathPolicy.isPublicCommonCodeRead(get(BASE + "/groups/ONBOARDING_STATUS"))).isTrue();
+        assertThat(PublicApiPathPolicy.isPublicCommonCodeRead(get(BASE + "/groups/REGION"))).isTrue();
         assertThat(PublicApiPathPolicy.isPublicCommonCodeRead(get(LEGACY_BASE + "/by-group/RISK_LEVEL"))).isTrue();
         assertThat(PublicApiPathPolicy.isPublicCommonCodeRead(get(BASE + "/group/RISK_LEVEL/active"))).isTrue();
         assertThat(PublicApiPathPolicy.isPublicCommonCodeRead(
-                get(BASE + "/groups", "groups", "RISK_LEVEL,ONBOARDING_STATUS"))).isTrue();
+                get(BASE + "/groups", "groups", "RISK_LEVEL,ONBOARDING_STATUS,REGION"))).isTrue();
     }
 
     @Test
@@ -81,6 +83,8 @@ class PublicApiPathPolicyTest {
         assertThat(PublicApiPathPolicy.isPublicCommonCodeRead(get(BASE + "/tenant"))).isFalse();
         assertThat(PublicApiPathPolicy.isPublicCommonCodeRead(
                 get(BASE + "/groups", "groups", "RISK_LEVEL,USER_ROLE"))).isFalse();
+        assertThat(PublicApiPathPolicy.isPublicCommonCodeRead(
+                get(BASE + "/groups", "groups", "REGION,USER_ROLE"))).isFalse();
         assertThat(PublicApiPathPolicy.isPublicCommonCodeRead(get(BASE + "/groups", "groups", ""))).isFalse();
         assertThat(PublicApiPathPolicy.isPublicCommonCodeRead(get(BASE + "/groups/RISK_LEVEL;x=1"))).isFalse();
         assertThat(PublicApiPathPolicy.isPublicCommonCodeRead(get(BASE + "/groups/%52ISK_LEVEL"))).isFalse();

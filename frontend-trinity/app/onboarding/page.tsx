@@ -4,7 +4,7 @@
 /* eslint-disable no-magic-numbers */
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, type FormEvent, type MouseEvent } from "react";
 import { useRouter } from "next/navigation";
 import { COMPONENT_CSS } from "../../constants/css-variables";
 import { TRINITY_CONSTANTS } from "../../constants/trinity";
@@ -25,6 +25,7 @@ import OnboardingCaptchaSection, {
 import OnboardingLogin from "../../components/onboarding/OnboardingLogin";
 import OnboardingWelcome from "../../components/onboarding/OnboardingWelcome";
 import OnboardingContentShell from "../../components/onboarding/OnboardingContentShell";
+import { resolveIllustrationStep } from "../../components/onboarding/OnboardingStepIllustration";
 import {
   resolveDisplayStep,
   useOnboardingLayout,
@@ -36,6 +37,11 @@ import {
 } from "../../utils/businessRegistrationNumber";
 import { openingDateError, representativeNameError } from "../../utils/merchantLegalFields";
 import { fetchPublicCapabilities, searchPublicAddresses } from "../../utils/krPublicDataApi";
+import {
+  canProceedOnboardingFinalSubmit,
+  ONBOARDING_FINAL_SUBMIT_ACTION,
+  ONBOARDING_NEXT_ACTION,
+} from "../../utils/onboardingSubmitGuard";
 
 function getStepHeader(step: number): { title: string; subtitle: string } {
   const headers = TRINITY_CONSTANTS.ONBOARDING_V2.STEP_HEADERS as Record<
@@ -108,6 +114,8 @@ export default function OnboardingPage() {
     loadBusinessCategoryItems,
     loadRegionCodes,
     regionCodes,
+    regionCodesLoading,
+    regionCodesError,
     handleSubmit,
     sendPhoneVerificationCode,
     verifyPhoneCode,
@@ -163,6 +171,7 @@ export default function OnboardingPage() {
       panelMode: "flow",
       showStepIndicator: true,
       displayStep: resolveDisplayStep(step),
+      illustration: resolveIllustrationStep(step),
       totalDisplaySteps,
     });
   }, [step, showWelcome, setLayoutState, totalDisplaySteps]);
@@ -176,6 +185,9 @@ export default function OnboardingPage() {
     }
     prevStepRef.current = newStep;
     setStepInternal(newStep);
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+    }
   };
 
   // 요금제 정보 로드 (step 3 진입 시)
@@ -550,7 +562,12 @@ export default function OnboardingPage() {
       <div className={COMPONENT_CSS.ONBOARDING.FORM}>
         <ErrorMessage message={error} />
 
-        <form onSubmit={handleSubmit}>
+        <form
+          onSubmit={(e) => {
+            // Enter/네이티브 submit은 최종 제출로 쓰지 않는다. 제출은 명시적 버튼 클릭만.
+            e.preventDefault();
+          }}
+        >
             <StepTransition step={1} currentStep={step} direction={transitionDirection}>
               {step === 1 && (
                 <Step1BasicInfoProgressive
@@ -584,6 +601,8 @@ export default function OnboardingPage() {
                 checkSubdomainDuplicate={checkSubdomainDuplicate}
                 setError={setError}
                 regionCodes={regionCodes}
+                regionCodesLoading={regionCodesLoading}
+                regionCodesError={regionCodesError}
                 loadRegionCodes={loadRegionCodes}
               />
               )}
@@ -676,6 +695,7 @@ export default function OnboardingPage() {
                 <div className="trinity-progressive-fields__navigation">
                 {step > 1 && (
                   <button
+                    key={`onboarding-nav-prev-${step}`}
                     type="button"
                     onClick={goToPreviousStep}
                     className="trinity-progressive-fields__nav-button trinity-progressive-fields__nav-button--previous"
@@ -683,43 +703,72 @@ export default function OnboardingPage() {
                     ← {TRINITY_CONSTANTS.MESSAGES.PREVIOUS}
                   </button>
                 )}
-                <button
-                  type={step === dashboardStep ? "submit" : "button"}
-                  onClick={() => {
-                    if (step === dashboardStep) {
-                      return;
+                {step === dashboardStep ? (
+                  <button
+                    key="onboarding-nav-final-submit"
+                    type="button"
+                    data-onboarding-action={ONBOARDING_FINAL_SUBMIT_ACTION}
+                    onClick={(event: MouseEvent<HTMLButtonElement>) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      if (
+                        !canProceedOnboardingFinalSubmit({
+                          currentStep: step,
+                          submitterAction: event.currentTarget.getAttribute(
+                            "data-onboarding-action"
+                          ),
+                          explicitSubmitClick: true,
+                        })
+                      ) {
+                        return;
+                      }
+                      void handleSubmit(event as unknown as FormEvent);
+                    }}
+                    className="trinity-progressive-fields__nav-button trinity-progressive-fields__nav-button--next"
+                    aria-describedby={
+                      captchaRequired && !captchaToken
+                        ? ONBOARDING_CAPTCHA_STATUS_ELEMENT_ID
+                        : undefined
                     }
-                    if (
-                      step === merchantLegalStep ||
-                      step === TRINITY_CONSTANTS.ONBOARDING_STEP.BUSINESS_TYPE ||
-                      step === TRINITY_CONSTANTS.ONBOARDING_STEP.PRICING_PLAN
-                    ) {
-                      goToNextStep();
+                    disabled={
+                      loading ||
+                      captchaConfigLoading ||
+                      (captchaRequired && !captchaToken)
                     }
-                  }}
-                  className="trinity-progressive-fields__nav-button trinity-progressive-fields__nav-button--next"
-                  aria-describedby={
-                    step === dashboardStep && captchaRequired && !captchaToken
-                      ? ONBOARDING_CAPTCHA_STATUS_ELEMENT_ID
-                      : undefined
-                  }
-                  disabled={
-                    loading ||
-                    (step === merchantLegalStep && !isMerchantLegalComplete()) ||
-                    (step === TRINITY_CONSTANTS.ONBOARDING_STEP.BUSINESS_TYPE &&
-                      !formData.businessType) ||
-                    (step === TRINITY_CONSTANTS.ONBOARDING_STEP.PRICING_PLAN &&
-                      !formData.planId) ||
-                    (step === dashboardStep &&
-                      (captchaConfigLoading || (captchaRequired && !captchaToken)))
-                  }
-                >
-                  {loading
-                    ? TRINITY_CONSTANTS.MESSAGES.PROCESSING
-                    : step === dashboardStep
-                      ? `${TRINITY_CONSTANTS.MESSAGES.SUBMIT} →`
+                  >
+                    {loading
+                      ? TRINITY_CONSTANTS.MESSAGES.PROCESSING
+                      : `${TRINITY_CONSTANTS.MESSAGES.SUBMIT} →`}
+                  </button>
+                ) : (
+                  <button
+                    key={`onboarding-nav-next-${step}`}
+                    type="button"
+                    data-onboarding-action={ONBOARDING_NEXT_ACTION}
+                    onClick={() => {
+                      if (
+                        step === merchantLegalStep ||
+                        step === TRINITY_CONSTANTS.ONBOARDING_STEP.BUSINESS_TYPE ||
+                        step === TRINITY_CONSTANTS.ONBOARDING_STEP.PRICING_PLAN
+                      ) {
+                        goToNextStep();
+                      }
+                    }}
+                    className="trinity-progressive-fields__nav-button trinity-progressive-fields__nav-button--next"
+                    disabled={
+                      loading ||
+                      (step === merchantLegalStep && !isMerchantLegalComplete()) ||
+                      (step === TRINITY_CONSTANTS.ONBOARDING_STEP.BUSINESS_TYPE &&
+                        !formData.businessType) ||
+                      (step === TRINITY_CONSTANTS.ONBOARDING_STEP.PRICING_PLAN &&
+                        !formData.planId)
+                    }
+                  >
+                    {loading
+                      ? TRINITY_CONSTANTS.MESSAGES.PROCESSING
                       : `${TRINITY_CONSTANTS.MESSAGES.NEXT} →`}
-                </button>
+                  </button>
+                )}
               </div>
             )}
           </form>

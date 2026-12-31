@@ -50,7 +50,9 @@ interface Step1BasicInfoProgressiveProps {
   checkSubdomainDuplicate: (subdomain: string) => Promise<void>;
   setError: (error: string | null) => void;
   regionCodes: Array<{ codeValue: string; koreanName: string; codeLabel?: string }>;
-  loadRegionCodes: () => Promise<void>;
+  regionCodesLoading?: boolean;
+  regionCodesError?: string | null;
+  loadRegionCodes: (options?: { force?: boolean }) => Promise<void>;
 }
 
 export default function Step1BasicInfoProgressive({
@@ -84,6 +86,8 @@ export default function Step1BasicInfoProgressive({
   checkSubdomainDuplicate,
   setError,
   regionCodes,
+  regionCodesLoading = false,
+  regionCodesError = null,
   loadRegionCodes,
 }: Step1BasicInfoProgressiveProps) {
   const [currentFieldIndex, setCurrentFieldIndex] = useState(0);
@@ -94,10 +98,11 @@ export default function Step1BasicInfoProgressive({
   const pendingFieldCompleteRef = useRef<{ fieldId: string; value: string; fieldIdx: number } | null>(null);
 
   useEffect(() => {
-    if (regionCodes.length === 0) {
-      loadRegionCodes();
+    if (regionCodes.length > 0 || regionCodesLoading || regionCodesError) {
+      return;
     }
-  }, [regionCodes.length, loadRegionCodes]);
+    void loadRegionCodes();
+  }, [regionCodes.length, regionCodesLoading, regionCodesError, loadRegionCodes]);
 
   const getFieldValue = (fieldId: string): string => {
     return String((formData as unknown as Record<string, unknown>)[fieldId] ?? '');
@@ -457,6 +462,7 @@ export default function Step1BasicInfoProgressive({
               )}
               </>
             ) : field.id === 'regionCode' ? (
+              <>
               <select
                 value={getFieldValue(field.id)}
                 onChange={(e) => {
@@ -478,10 +484,30 @@ export default function Step1BasicInfoProgressive({
                   ))
                 ) : (
                   <option value="" disabled>
-                    {regionCodes.length === 0 ? '지역 정보를 불러오는 중...' : '지역 정보가 없습니다'}
+                    {regionCodesLoading
+                      ? TRINITY_CONSTANTS.MESSAGES.LOADING_REGION
+                      : regionCodesError
+                        ? regionCodesError
+                        : TRINITY_CONSTANTS.MESSAGES.NO_REGION}
                   </option>
                 )}
               </select>
+              {regionCodesError && !regionCodesLoading && (
+                <div className={COMPONENT_CSS.ONBOARDING.ERROR_TEXT}>
+                  <span>{regionCodesError}</span>
+                  {' '}
+                  <button
+                    type="button"
+                    className={COMPONENT_CSS.ONBOARDING.RETRY_BUTTON}
+                    onClick={() => {
+                      void loadRegionCodes({ force: true });
+                    }}
+                  >
+                    {TRINITY_CONSTANTS.MESSAGES.RETRY}
+                  </button>
+                </div>
+              )}
+              </>
             ) : field.id === 'subdomain' ? (
               <div className="trinity-onboarding__subdomain-field">
                 <div className="trinity-onboarding__subdomain-row">

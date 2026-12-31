@@ -119,11 +119,15 @@
 /* PricingCard */
 .trinity-pricing-card {
   position: relative;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
   background-color: var(--bg-primary);
   border: 1px solid var(--trinity-v2-chip-border);
   border-radius: var(--trinity-v2-radius-xl);
   box-shadow: var(--trinity-v2-pricing-shadow);
   transition: transform var(--transition-normal), box-shadow var(--transition-normal);
+  overflow: hidden;
 }
 
 .trinity-pricing-card:hover {
@@ -169,12 +173,15 @@
   align-items: center;
   gap: var(--spacing-md);
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   padding: var(--spacing-xl);
   background: transparent;
   border: none;
   text-align: center;
   cursor: pointer;
   color: inherit;
+  white-space: normal;
 }
 
 .trinity-pricing-card__icon {
@@ -207,18 +214,18 @@
 
 .trinity-pricing-card__period {
   font-size: var(--font-size-sm);
-  color: var(--text-secondary);
+  color: var(--cs-slate-600);
 }
 
 .trinity-pricing-card--enterprise .trinity-pricing-card__period,
 .trinity-pricing-card--enterprise .trinity-pricing-card__sub-text,
 .trinity-pricing-card--enterprise .trinity-pricing-card__feature {
-  color: var(--trinity-v2-text-muted-on-panel);
+  color: var(--cs-slate-300);
 }
 
 .trinity-pricing-card__sub-text {
   font-size: var(--font-size-sm);
-  color: var(--text-secondary);
+  color: var(--cs-slate-600);
   margin: var(--spacing-sm) 0 0;
 }
 
@@ -230,6 +237,8 @@
   flex-direction: column;
   gap: var(--spacing-sm);
   text-align: left;
+  width: 100%;
+  min-width: 0;
 }
 
 .trinity-pricing-card__feature {
@@ -237,13 +246,34 @@
   align-items: flex-start;
   gap: var(--spacing-sm);
   font-size: var(--font-size-sm);
-  color: var(--text-secondary);
+  color: var(--cs-slate-600);
   line-height: 1.5;
+  min-width: 0;
+  width: 100%;
+  white-space: normal;
+}
+
+.trinity-pricing-card__select .trinity-pricing-card__feature,
+.trinity-pricing-card__select .trinity-pricing-card__feature > span {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+  white-space: normal;
+}
+
+.trinity-pricing-card__select .trinity-pricing-card__check {
+  flex: 0 0 auto;
 }
 
 .trinity-pricing-card__check {
-  color: var(--color-success);
+  color: var(--cs-slate-700);
   flex-shrink: 0;
+}
+
+.trinity-pricing-card--enterprise .trinity-pricing-card__check {
+  color: var(--cs-slate-300);
 }
 
 .trinity-pricing-card__selected-label {
@@ -258,7 +288,7 @@
   color: var(--trinity-v2-accent);
 }
 
-@media (max-width: 1023px) {
+@media (max-width: 1279px) {
   .trinity-onboarding-pricing-v2__grid {
     grid-template-columns: 1fr;
   }
@@ -269,6 +299,12 @@
 
   .trinity-pricing-card:hover {
     transform: none;
+  }
+}
+
+@media (min-width: 1280px) {
+  .trinity-onboarding-pricing-v2__grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 

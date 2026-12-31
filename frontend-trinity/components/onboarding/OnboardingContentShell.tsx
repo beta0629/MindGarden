@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { TRINITY_CONSTANTS } from "../../constants/trinity";
 import OnboardingStepDots from "./OnboardingStepDots";
+import OnboardingMobileIllustrationBanner from "./OnboardingMobileIllustrationBanner";
 
 interface OnboardingContentShellProps {
   children: React.ReactNode;
@@ -26,12 +27,17 @@ export default function OnboardingContentShell({
   const displayStep = TRINITY_CONSTANTS.ONBOARDING_STEPS_V2.find(
     (s) => s.stepKey === currentStep
   )?.displayId ?? 1;
+  const hasSteps = showStepper && currentStep > 0;
 
   return (
-    <div className="flex flex-col min-h-screen px-6 py-12 md:px-12 lg:px-16 xl:px-24 relative bg-white">
+    <div
+      className={`flex flex-col min-h-screen px-6 py-12 md:px-12 lg:px-16 xl:px-24 relative bg-white${
+        hasSteps ? " onboarding-shell--flow" : ""
+      }`}
+    >
       <div className="w-full max-w-[560px] mx-auto flex flex-col flex-1">
         
-        <div className="flex justify-end mb-12">
+        <div className="onboarding-shell__help flex justify-end mb-12">
           <Link
             href={`mailto:${TRINITY_CONSTANTS.COMPANY.EMAIL}`}
             className="text-sm font-medium text-slate-500 hover:text-blue-600 transition-colors flex items-center gap-1"
@@ -43,13 +49,16 @@ export default function OnboardingContentShell({
           </Link>
         </div>
 
-        {showStepper && currentStep > 0 && (
-          <div className="mb-12">
-            <OnboardingStepDots totalSteps={totalDisplaySteps} currentStep={displayStep - 1} />
-          </div>
+        {hasSteps && (
+          <>
+            <div className="onboarding-shell__dots mb-12">
+              <OnboardingStepDots totalSteps={totalDisplaySteps} currentStep={displayStep - 1} />
+            </div>
+            <OnboardingMobileIllustrationBanner currentStep={currentStep} />
+          </>
         )}
 
-        <header className="mb-10">
+        <header className="onboarding-shell__header mb-10">
           <span className="block text-xs font-semibold uppercase tracking-[0.08em] text-slate-500 mb-3">
             {eyebrow}
           </span>

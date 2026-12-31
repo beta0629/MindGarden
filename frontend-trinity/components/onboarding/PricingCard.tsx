@@ -59,6 +59,7 @@ export default function PricingCard({
       <button
         type="button"
         className="trinity-pricing-card__select"
+        data-gnb-chrome-free="true"
         onClick={onSelect}
         aria-pressed={selected}
       >

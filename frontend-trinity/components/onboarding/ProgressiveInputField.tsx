@@ -39,20 +39,25 @@ export default function ProgressiveInputField({
   isCompleted = false,
 }: ProgressiveInputFieldProps) {
   const [isVisible, setIsVisible] = useState(index === 0 || index <= currentIndex);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const fieldRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     // 현재 인덱스까지 모두 표시 (수정 가능하도록)
     if (currentIndex >= index) {
       setIsVisible(true);
       
-      // 자동 포커스
-      if (currentIndex === index && autoFocus && inputRef.current) {
-        setTimeout(() => {
-          inputRef.current?.focus();
+      // 자동 포커스 — preventScroll로 상단 배너가 밀리지 않게 함
+      if (currentIndex === index && autoFocus) {
+        const timer = window.setTimeout(() => {
+          const focusable = fieldRef.current?.querySelector<HTMLElement>(
+            "input, select, textarea, button, [tabindex]:not([tabindex='-1'])"
+          );
+          focusable?.focus({ preventScroll: true });
         }, 300);
+        return () => window.clearTimeout(timer);
       }
     }
+    return undefined;
   }, [currentIndex, index, autoFocus]);
 
 
@@ -65,6 +70,7 @@ export default function ProgressiveInputField({
 
   return (
     <div
+      ref={fieldRef}
       className={`trinity-progressive-field ${
         isActive ? "trinity-progressive-field--active" : ""
       } ${isPast ? "trinity-progressive-field--completed" : ""}`}
@@ -86,4 +92,3 @@ export default function ProgressiveInputField({
     </div>
   );
 }
-

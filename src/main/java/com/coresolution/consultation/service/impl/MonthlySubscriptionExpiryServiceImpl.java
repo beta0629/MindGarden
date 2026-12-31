@@ -12,14 +12,12 @@ import com.coresolution.consultation.entity.ConsultantClientMapping;
 import com.coresolution.consultation.entity.ConsultantClientMapping.MappingStatus;
 import com.coresolution.consultation.repository.ConsultantClientMappingRepository;
 import com.coresolution.consultation.repository.ScheduleRepository;
-import com.coresolution.consultation.service.MonthlySubscriptionDeferredStartService;
 import com.coresolution.consultation.service.MonthlySubscriptionExpiryService;
 import com.coresolution.consultation.service.support.ClientEventWriteSupport;
 import com.coresolution.consultation.service.support.MonthlySubscriptionTransferFamily;
 import com.coresolution.core.context.TenantContextHolder;
 import com.coresolution.core.service.TenantService;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -52,9 +50,6 @@ public class MonthlySubscriptionExpiryServiceImpl implements MonthlySubscription
     private final TenantService tenantService;
     private final ClientEventWriteSupport clientEventWriteSupport;
     private final TransactionTemplate requiresNewTransaction;
-
-    @Autowired(required = false)
-    private MonthlySubscriptionDeferredStartService deferredStartService;
 
     public MonthlySubscriptionExpiryServiceImpl(
             ConsultantClientMappingRepository mappingRepository,
@@ -92,7 +87,7 @@ public class MonthlySubscriptionExpiryServiceImpl implements MonthlySubscription
         String previousTenantId = TenantContextHolder.getTenantId();
         TenantContextHolder.setTenantId(tenantId);
         try {
-            ExpiryResult total = reconcileDeferredStarts(tenantId);
+            ExpiryResult total = ExpiryResult.EMPTY;
             List<Long> mappingIds = mappingRepository.findIdsWithEndedUsagePeriod(
                     tenantId, ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION, EXPIRABLE_STATUSES, today);
             for (Long mappingId : mappingIds) {
@@ -106,27 +101,6 @@ public class MonthlySubscriptionExpiryServiceImpl implements MonthlySubscription
                 TenantContextHolder.clear();
             }
         }
-    }
-
-    /**
-     * 회기권이 끝났는데 대기로 남은 월 정액의 기간을 확정한다. 실패 건수만 집계에 더한다.
-     */
-    private ExpiryResult reconcileDeferredStarts(String tenantId) {
-        ExpiryResult total = ExpiryResult.EMPTY;
-        if (deferredStartService == null) {
-            return total;
-        }
-        for (Long clientId : deferredStartService.findClientIdsWithDeferred(tenantId)) {
-            try {
-                requiresNewTransaction.executeWithoutResult(
-                        status -> deferredStartService.reconcile(tenantId, clientId));
-            } catch (Exception e) {
-                log.error("대기 월 정액 기간 확정 실패: tenantId={}, clientId={}, error={}",
-                        tenantId, clientId, e.getMessage(), e);
-                total = total.plus(new ExpiryResult(0, 0, 0, 1));
-            }
-        }
-        return total;
     }
 
     private ExpiryResult expireIsolated(String tenantId, Long mappingId, LocalDate today) {

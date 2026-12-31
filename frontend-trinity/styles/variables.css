@@ -27,6 +27,16 @@
   /* Trinity v2 — 온보딩 Dark Panel */
   --trinity-v2-panel-bg: #0f172a;
 
+  /* 온보딩 단계 일러스트 v2 (레이아웃·모션; 면 색은 SVG --ill-*) */
+  --onboarding-ill-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --onboarding-ill-max-width: 33.75rem;
+  --onboarding-ill-min-width: 15rem;
+  --onboarding-ill-mobile-banner-height: 6.5rem;
+  --onboarding-ill-mobile-banner-radius: 0.875rem;
+  --onboarding-ill-mobile-slot-width: 8.25rem;
+  --onboarding-ill-mobile-slot-height: 5.75rem;
+  --onboarding-ill-warning-font-size: 0.8125rem;
+
   /* Trinity 로고 크기 */
   --logo-height-header: 2rem;
   --logo-max-width-header: 11.25rem;

@@ -1,0 +1,246 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 340" width="440" height="340" fill="none" aria-hidden="true" focusable="false" data-step-svg="03-business-type">
+<style>
+  svg {
+    --ill-wall: #162033;
+    --ill-floor: #1e293b;
+    --ill-shadow: #090e1a;
+    --ill-light-beam: #23334d;
+    --ill-surface-lit: #4e6078;
+    --ill-surface-mid: #334155;
+    --ill-surface-shade: #223044;
+    --ill-paper: #e2e8f0;
+    --ill-paper-shade: #cbd5e1;
+    --ill-warm-lit: #ebe2d8;
+    --ill-warm-mid: #cbbba9;
+    --ill-warm-shade: #998572;
+    --ill-fig-lit: #94a3b8;
+    --ill-fig-shade: #64748b;
+    --ill-fig-hair: #0f172a;
+    --ill-detail: #cbd5e1;
+    --ill-detail-soft: #64748b;
+    --ill-accent: #3b82f6;
+    --ill-accent-deep: #1d4ed8;
+    --ill-accent-soft: #1e3a5f;
+    --ill-accent-ink: #ffffff;
+  }
+  svg.theme-light, .theme-light svg {
+    --ill-wall: #eef2f7;
+    --ill-floor: #e2e8f0;
+    --ill-shadow: #cbd5e1;
+    --ill-light-beam: #ffffff;
+    --ill-surface-lit: #ffffff;
+    --ill-surface-mid: #d6e0ec;
+    --ill-surface-shade: #b8c6d8;
+    --ill-paper: #ffffff;
+    --ill-paper-shade: #e2e8f0;
+    --ill-warm-lit: #ebe2d8;
+    --ill-warm-mid: #cbbba9;
+    --ill-warm-shade: #998572;
+    --ill-fig-lit: #475569;
+    --ill-fig-shade: #334155;
+    --ill-fig-hair: #1e293b;
+    --ill-detail: #334155;
+    --ill-detail-soft: #94a3b8;
+    --ill-accent: #2563eb;
+    --ill-accent-deep: #1d4ed8;
+    --ill-accent-soft: #dbeafe;
+    --ill-accent-ink: #ffffff;
+  }
+  .f-wall { fill: var(--ill-wall); }
+  .f-floor { fill: var(--ill-floor); }
+  .f-shd { fill: var(--ill-shadow); }
+  .f-beam { fill: var(--ill-light-beam); }
+  .f-lit { fill: var(--ill-surface-lit); }
+  .f-mid { fill: var(--ill-surface-mid); }
+  .f-shade { fill: var(--ill-surface-shade); }
+  .f-paper { fill: var(--ill-paper); }
+  .f-paper2 { fill: var(--ill-paper-shade); }
+  .f-wlit { fill: var(--ill-warm-lit); }
+  .f-wmid { fill: var(--ill-warm-mid); }
+  .f-wshd { fill: var(--ill-warm-shade); }
+  .f-flit { fill: var(--ill-fig-lit); }
+  .f-fshd { fill: var(--ill-fig-shade); }
+  .f-hair { fill: var(--ill-fig-hair); }
+  .f-acc { fill: var(--ill-accent); }
+  .f-accd { fill: var(--ill-accent-deep); }
+  .f-accs { fill: var(--ill-accent-soft); }
+  .f-acci { fill: var(--ill-accent-ink); }
+  .d1 { stroke: var(--ill-detail); stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round; fill: none; }
+  .d2 { stroke: var(--ill-detail-soft); stroke-width: 0.9; stroke-linecap: round; stroke-linejoin: round; fill: none; }
+  .d-acc { stroke: var(--ill-accent); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; fill: none; }
+  .d-acci { stroke: var(--ill-accent-ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; fill: none; }
+</style>
+<defs>
+  <!-- Sculptural warm-stone planter with non-green clay/stone botanical leaves -->
+  <symbol id="sym-planter" viewBox="0 0 64 88">
+    <ellipse cx="34" cy="83" rx="18" ry="4" class="f-shd" opacity="0.55"/>
+    <!-- Back shaded leaves -->
+    <path d="M31 54 C28 36 16 26 8 23 C14 33 21 43 29 55 Z" class="f-wshd"/>
+    <path d="M34 54 C39 36 50 25 58 22 C52 33 44 43 35 55 Z" class="f-wshd"/>
+    <!-- Center lit leaves -->
+    <path d="M31 54 C27 32 23 16 28 5 C35 16 36 33 33 54 Z" class="f-wlit"/>
+    <path d="M32 54 C24 41 14 36 6 38 C13 45 22 49 31 55 Z" class="f-wmid"/>
+    <path d="M34 54 C42 40 52 34 60 36 C53 43 44 49 35 55 Z" class="f-wmid"/>
+    <!-- Leaf center veins -->
+    <path d="M30 51 C28 35 27 21 29 10" class="d2"/>
+    <path d="M30 52 C24 42 17 34 11 27" class="d2"/>
+    <path d="M34 52 C41 42 48 33 55 26" class="d2"/>
+    <!-- Ceramic pot with lit left face and shaded right face -->
+    <path d="M18 54 H46 L42 81 Q32 85 22 81 Z" class="f-wmid"/>
+    <path d="M32 54 H46 L42 81 Q37 83 32 83 Z" class="f-wshd"/>
+    <rect x="16" y="50" width="32" height="6" rx="2.5" class="f-wlit"/>
+    <path d="M32 50 H45.5 A2.5 2.5 0 0 1 48 52.5 V53.5 A2.5 2.5 0 0 1 45.5 56 H32 Z" class="f-wmid"/>
+  </symbol>
+
+  <!-- Tall sunlit arched counseling-center window -->
+  <symbol id="sym-window" viewBox="0 0 110 156">
+    <!-- Outer recessed frame -->
+    <path d="M4 150 V56 A51 51 0 0 1 106 56 V150 Z" class="f-shade"/>
+    <!-- Glass pane lit from top-left -->
+    <path d="M11 146 V56 A44 44 0 0 1 99 56 V146 Z" class="f-beam"/>
+    <!-- Soft sky highlight band -->
+    <path d="M11 94 L72 22 A44 44 0 0 1 99 56 V66 L26 146 H11 Z" class="f-lit" opacity="0.22"/>
+    <!-- Window mullions -->
+    <rect x="53.5" y="10" width="3" height="136" class="f-mid"/>
+    <rect x="11" y="84" width="88" height="3" class="f-mid"/>
+    <!-- Sill with lit top & shaded lip -->
+    <rect x="0" y="146" width="110" height="5" rx="2" class="f-lit"/>
+    <rect x="2" y="151" width="106" height="4" rx="1.5" class="f-shade"/>
+  </symbol>
+
+  <!-- Ceramic warm tea mug -->
+  <symbol id="sym-mug" viewBox="0 0 28 26">
+    <ellipse cx="12" cy="24" rx="8" ry="2" class="f-shd" opacity="0.45"/>
+    <rect x="4" y="8" width="14" height="15" rx="3" class="f-wlit"/>
+    <path d="M12 8 H15 A3 3 0 0 1 18 11 V20 A3 3 0 0 1 15 23 H12 Z" class="f-wmid"/>
+    <path d="M18 11 H21 A3 3 0 0 1 21 18 H18" class="d1"/>
+    <path d="M9 5 C9 2.5 11 2.5 11 5 M13.5 5 C13.5 2.5 15.5 2.5 15.5 5" class="d2"/>
+  </symbol>
+
+  <!-- Completion cobalt badge -->
+  <symbol id="sym-check" viewBox="0 0 32 32">
+    <circle cx="16" cy="17" r="14" class="f-shd" opacity="0.35"/>
+    <circle cx="16" cy="15" r="14" class="f-acc"/>
+    <path d="M16 1 A14 14 0 0 1 30 15 A14 14 0 0 1 16 29 Z" class="f-accd" opacity="0.35"/>
+    <path d="M10.2 15.2 L14.2 19.2 L22.2 11.2" class="d-acci"/>
+  </symbol>
+</defs>
+
+  <g id="배경" data-layer="배경">
+    <rect x="18" y="18" width="404" height="252" rx="20" class="f-wall"/>
+    <path d="M18 270 H422 V298 A18 18 0 0 1 404 316 H36 A18 18 0 0 1 18 298 Z" class="f-floor"/>
+    <!-- Natural sunlight entering arched center window -->
+    <polygon points="168,54 272,54 342,270 156,270" class="f-beam" opacity="0.5"/>
+  </g>
+  <g id="그리드" data-layer="그리드">
+    <rect x="18" y="264" width="404" height="6" class="f-shade"/>
+    <!-- Warm woven oval counseling-room rug -->
+    <ellipse cx="222" cy="292" rx="146" ry="16" class="f-wmid" opacity="0.45"/>
+    <ellipse cx="222" cy="292" rx="124" ry="11" class="f-wlit" opacity="0.28"/>
+    <line x1="126" y1="292" x2="318" y2="292" class="d2" stroke-dasharray="4 6"/>
+  </g>
+  <g id="컨테이너" data-layer="컨테이너">
+    <!-- Center tall arched window -->
+    <use href="#sym-window" x="165" y="34" width="110" height="154"/>
+    <!-- Left warm timber bookshelf with books & ceramic objects -->
+    <polygon points="36,272 96,272 104,282 44,282" class="f-shd" opacity="0.45"/>
+    <rect x="36" y="138" width="58" height="134" rx="5" class="f-mid"/>
+    <rect x="86" y="138" width="8" height="134" rx="2" class="f-shade"/>
+    <rect x="42" y="146" width="42" height="34" rx="2" class="f-wall"/>
+    <rect x="42" y="186" width="42" height="34" rx="2" class="f-wall"/>
+    <rect x="42" y="226" width="42" height="36" rx="2" class="f-wall"/>
+    <!-- Books (slate, warm stone, single cobalt spine) -->
+    <rect x="46" y="156" width="8" height="24" rx="1.5" class="f-wlit"/>
+    <rect x="55" y="160" width="7" height="20" rx="1.5" class="f-wmid"/>
+    <rect x="63" y="153" width="9" height="27" rx="1.5" class="f-acc"/>
+    <rect x="73" y="162" width="7" height="18" rx="1.5" class="f-lit"/>
+    <!-- Ceramic vase & stacked books on middle shelf -->
+    <rect x="47" y="206" width="24" height="6" rx="1.5" class="f-wmid"/>
+    <rect x="49" y="212" width="22" height="6" rx="1.5" class="f-lit"/>
+    <ellipse cx="75" cy="212" rx="5" ry="7" class="f-wlit"/>
+  </g>
+  <g id="컴포넌트" data-layer="컴포넌트">
+    <!-- Floor lamp behind right armchair -->
+    <g class="anim-lamp">
+      <ellipse cx="340" cy="276" rx="14" ry="3.5" class="f-shd" opacity="0.45"/>
+      <rect x="338" y="116" width="4" height="160" class="f-wshd"/>
+      <polygon points="322,120 331,94 349,94 358,120" class="f-wlit"/>
+      <polygon points="340,94 349,94 358,120 340,120" class="f-wmid"/>
+    </g>
+
+    <!-- Left armchair (counselor seated) -->
+    <g class="anim-chair-l">
+      <ellipse cx="144" cy="284" rx="44" ry="7" class="f-shd" opacity="0.45"/>
+      <!-- Wooden splayed legs -->
+      <path d="M116 254 L110 284 H116 L122 254 Z" class="f-wshd"/>
+      <path d="M168 254 L174 284 H168 L162 254 Z" class="f-wshd"/>
+      <!-- Sculpted upholstered chair back & arm -->
+      <path d="M104 188 C104 176 118 176 122 188 L128 232 H178 C184 232 186 242 182 254 H112 A8 8 0 0 1 104 246 Z" class="f-mid"/>
+      <path d="M104 188 C104 178 114 177 118 184 L122 232 H112 A8 8 0 0 1 104 224 Z" class="f-shade"/>
+      <!-- Plush warm seat cushion -->
+      <rect x="122" y="226" width="60" height="16" rx="7" class="f-wlit"/>
+      <path d="M124 236 H180 A5 5 0 0 1 175 242 H129 A5 5 0 0 1 124 236 Z" class="f-wmid"/>
+    </g>
+
+    <!-- Right inviting empty armchair (client face intentionally omitted) -->
+    <g class="anim-chair-r">
+      <ellipse cx="298" cy="284" rx="44" ry="7" class="f-shd" opacity="0.45"/>
+      <path d="M326 254 L332 284 H326 L320 254 Z" class="f-wshd"/>
+      <path d="M274 254 L268 284 H274 L280 254 Z" class="f-wshd"/>
+      <path d="M338 188 C338 176 324 176 320 188 L314 232 H264 C258 232 256 242 260 254 H330 A8 8 0 0 0 338 246 Z" class="f-mid"/>
+      <path d="M338 188 C338 178 328 177 324 184 L320 232 H330 A8 8 0 0 0 338 224 Z" class="f-shade"/>
+      <!-- Accent cobalt throw pillow resting on empty chair -->
+      <path d="M300 202 C308 196 318 200 318 212 L314 228 H294 Z" class="f-acc"/>
+      <path d="M310 200 C316 202 318 207 318 212 L314 228 H306 Z" class="f-accd" opacity="0.4"/>
+      <rect x="260" y="226" width="60" height="16" rx="7" class="f-wlit"/>
+      <path d="M262 236 H318 A5 5 0 0 1 313 242 H267 A5 5 0 0 1 262 236 Z" class="f-wmid"/>
+    </g>
+
+    <!-- Center round timber tea table with mug & tissue box -->
+    <g class="anim-sub">
+      <ellipse cx="221" cy="284" rx="22" ry="4.5" class="f-shd" opacity="0.45"/>
+      <rect x="218" y="242" width="6" height="40" class="f-wshd"/>
+      <ellipse cx="221" cy="282" rx="16" ry="3.5" class="f-wmid"/>
+      <rect x="193" y="234" width="56" height="9" rx="4.5" class="f-wlit"/>
+      <rect x="195" y="239" width="52" height="4" rx="2" class="f-wmid"/>
+      <use href="#sym-mug" x="198" y="212" width="22" height="22"/>
+      <!-- Soft tissue box -->
+      <rect x="224" y="222" width="18" height="12" rx="2.5" class="f-paper"/>
+      <path d="M231 222 C231 215 236 214 238 218 C236 219 235 221 235 222 Z" class="f-paper2"/>
+    </g>
+  </g>
+  <g id="이미지" data-layer="이미지">
+    <use href="#sym-planter" x="352" y="204" width="58" height="82"/>
+    <!-- Anonymized counselor seated in left armchair, side profile, holding notebook -->
+    <g class="anim-person">
+      <!-- Head & sculpted bun/hair -->
+      <path d="M132 162 C134 148 152 148 154 162 C155 171 148 179 141 179 C134 179 131 171 132 162 Z" class="f-wlit"/>
+      <path d="M128 164 C126 150 144 144 153 154 C147 153 139 156 135 163 C133 167 130 168 128 164 Z" class="f-hair"/>
+      <circle cx="127" cy="158" r="5.5" class="f-hair"/>
+      <!-- Seated torso & shoulder -->
+      <path d="M124 228 C122 202 128 184 142 184 C154 184 162 195 166 214 L184 218 L182 228 Z" class="f-flit"/>
+      <path d="M124 228 C122 206 126 190 136 186 C134 200 135 214 138 228 Z" class="f-fshd"/>
+      <!-- Legs & shoes resting calmly on rug -->
+      <path d="M154 226 H182 C190 226 194 232 194 242 L192 276 H181 L179 242 H154 Z" class="f-fshd"/>
+      <ellipse cx="189" cy="278" rx="9" ry="4" class="f-hair"/>
+      <!-- Forearm & hand holding counseling notebook -->
+      <path d="M144 198 L166 216 L160 222 L138 206 Z" class="f-fshd"/>
+      <circle cx="166" cy="217" r="4.5" class="f-wlit"/>
+      <path d="M160 212 L184 206 L186 219 L162 224 Z" class="f-paper"/>
+    </g>
+  </g>
+  <g id="텍스트" data-layer="텍스트">
+    <line x1="50" y1="242" x2="78" y2="242" class="d2"/>
+    <line x1="50" y1="250" x2="72" y2="250" class="d2"/>
+  </g>
+  <g id="아이콘" data-layer="아이콘">
+    <circle cx="220" cy="76" r="5" class="f-acc" opacity="0.8"/>
+  </g>
+  <g id="효과" data-layer="효과">
+    <g class="anim-accent">
+      <!-- Warm floor lamp light cone -->
+      <polygon points="324,120 356,120 378,214 298,214" class="f-accs" opacity="0.34"/>
+    </g>
+  </g>
+
+</svg>

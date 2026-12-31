@@ -1,0 +1,270 @@
+/**
+ * 입점 온보딩 단계별 모션 일러스트 v2
+ * - transform / opacity 만 사용 (MOTION.md)
+ * - 색은 SVG 내부 --ill-* 및 .theme-light (TOKENS.md)
+ */
+
+@keyframes ill-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ill-fade-down {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ill-slide-left {
+  from {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes ill-slide-right {
+  from {
+    opacity: 0;
+    transform: translateX(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes ill-settle {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes ill-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes ill-plan-settle {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.ill-host {
+  width: 100%;
+  height: auto;
+  line-height: 0;
+  pointer-events: none;
+}
+
+.ill-host svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.onboarding-ill-slot {
+  width: 82%;
+  max-width: var(--onboarding-ill-max-width, 33.75rem);
+  min-width: var(--onboarding-ill-min-width, 15rem);
+  aspect-ratio: 440 / 340;
+  margin: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* Motion — is-playing 일 때만 1회 */
+.ill-host.is-playing .anim-hero {
+  animation: ill-fade-down 420ms var(--onboarding-ill-ease-out) 120ms both;
+}
+
+.ill-host.is-playing .anim-sub {
+  animation: ill-fade-up 360ms var(--onboarding-ill-ease-out) 200ms both;
+}
+
+.ill-host.is-playing .anim-person {
+  animation: ill-fade-up 400ms var(--onboarding-ill-ease-out) 160ms both;
+}
+
+.ill-host.is-playing .anim-accent {
+  animation: ill-settle 280ms var(--onboarding-ill-ease-out) 400ms both;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.ill-host.is-playing .anim-check-1 {
+  animation: ill-settle 220ms var(--onboarding-ill-ease-out) 380ms both;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.ill-host.is-playing .anim-check-2 {
+  animation: ill-settle 220ms var(--onboarding-ill-ease-out) 440ms both;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.ill-host.is-playing .anim-check-3 {
+  animation: ill-settle 220ms var(--onboarding-ill-ease-out) 500ms both;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.ill-host.is-playing .anim-chair-l {
+  animation: ill-slide-left 420ms var(--onboarding-ill-ease-out) 180ms both;
+}
+
+.ill-host.is-playing .anim-chair-r {
+  animation: ill-slide-right 420ms var(--onboarding-ill-ease-out) 220ms both;
+}
+
+.ill-host.is-playing .anim-lamp {
+  animation: ill-fade 320ms var(--onboarding-ill-ease-out) 300ms both;
+}
+
+.ill-host.is-playing[data-step="4"] svg {
+  animation: ill-fade 220ms var(--onboarding-ill-ease-out) 0ms both;
+}
+
+.ill-host.is-playing[data-step="4"] .anim-plan-focus {
+  animation: ill-plan-settle 260ms var(--onboarding-ill-ease-out) 0ms both;
+}
+
+.ill-host.is-playing .anim-w1 {
+  animation: ill-fade-up 300ms var(--onboarding-ill-ease-out) 200ms both;
+}
+
+.ill-host.is-playing .anim-w2 {
+  animation: ill-fade-up 300ms var(--onboarding-ill-ease-out) 260ms both;
+}
+
+.ill-host.is-playing .anim-w3 {
+  animation: ill-fade-up 300ms var(--onboarding-ill-ease-out) 320ms both;
+}
+
+.ill-host.is-playing .anim-glow {
+  animation: ill-fade 360ms var(--onboarding-ill-ease-out) 140ms both;
+}
+
+.ill-host.is-playing .anim-door {
+  animation: ill-settle 400ms var(--onboarding-ill-ease-out) 200ms both;
+  transform-box: fill-box;
+  transform-origin: left center;
+}
+
+/* 입력·IME·끝 상태·reduced-motion: 움직임 없이 끝 그림 유지 */
+.ill-host.is-typing *,
+.ill-host.is-static * {
+  animation: none !important;
+  opacity: 1 !important;
+  transform: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ill-host,
+  .ill-host * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* 모바일 상단 배너 — 고정 높이 104px, 입력 위 문서 흐름 (가림/오버레이 금지) */
+.onboarding-mobile-ill-banner {
+  display: flex;
+  width: 100%;
+  height: var(--onboarding-ill-mobile-banner-height);
+  border-radius: var(--onboarding-ill-mobile-banner-radius);
+  padding: var(--spacing-xs) var(--spacing-md) var(--spacing-xs) var(--spacing-md);
+  margin-bottom: var(--spacing-md);
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-sm);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.onboarding-mobile-ill-banner__copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.onboarding-mobile-ill-banner__step {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-bold);
+  color: var(--trinity-v2-accent, var(--color-primary));
+  letter-spacing: 0.06em;
+  margin-bottom: var(--spacing-xs);
+}
+
+.onboarding-mobile-ill-banner__label {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-bold);
+  color: var(--trinity-v2-title-color, var(--text-primary));
+  line-height: 1.3;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+
+.onboarding-mobile-ill-banner__slot {
+  width: var(--onboarding-ill-mobile-slot-width);
+  height: var(--onboarding-ill-mobile-slot-height);
+  flex-shrink: 0;
+  border-radius: var(--border-radius-lg);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.onboarding-mobile-ill-banner__host {
+  width: calc(var(--onboarding-ill-mobile-slot-width) + 0.375rem);
+}
+
+/* 보조 표시: 제목·설명 keep-all, 요금제 안내 13px */
+.onboarding-content-shell__title,
+.onboarding-content-shell__subtitle {
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+
+.trinity-onboarding__warning-title,
+.trinity-onboarding__warning-text {
+  font-size: var(--onboarding-ill-warning-font-size);
+}
+
+@media (max-width: 1024px) and (min-width: 768px) {
+  .onboarding-ill-slot {
+    width: 90%;
+  }
+}

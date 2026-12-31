@@ -61,6 +61,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -78,8 +80,10 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * POST /api/v1/admin/mapping/payment/{confirm,cancel} — H2 실제 트랜잭션·행 잠금·원장으로 돈 반례를 고정한다.
  *
  * <p>테스트 트랜잭션을 두지 않아 운영처럼 매칭마다 커밋된다. 일정 저장소는 실제 빈을 감싸(spy) 특정 매칭 처리 중에만
- * 실패를 주입한다. 외부 알림 빈만 목으로 바꿔 호출 시점의
- * 트랜잭션·커넥션 점유(Hikari active)를 기록한다. PortOne 취소·쇼핑 주문 환불 빈은 호출되지 않아야 한다.</p>
+ * 실패를 주입한다. 외부 알림 빈만 목으로 바꿔 호출 시점의 트랜잭션·스레드 로컬 커넥션/EM 바인딩을 기록한다.
+ * Hikari pool-global {@code activeConnections} 는 다른 스레드·직전 REQUIRES_NEW 반환 race 에도 올라가므로
+ * 단언 SSOT 가 아니다({@code AdminShopOrderRefundOutsideTxIntegrationTest} 와 동일).
+ * PortOne 취소·쇼핑 주문 환불 빈은 호출되지 않아야 한다.</p>
  *
  * @author CoreSolution
  * @since 2026-10-04
@@ -91,6 +95,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @DisplayName("일괄 결제 확인·취소 — 원장 환불 1회·매칭별 원자성·매칭별 결과·외부 알림은 커넥션 반환 뒤")
 class AdminBulkMappingPaymentIntegrationTest {
 
+    private static final Logger log = LoggerFactory.getLogger(AdminBulkMappingPaymentIntegrationTest.class);
+
     private static final String CANCEL_URL = "/api/v1/admin/mapping/payment/cancel";
     private static final String CONFIRM_URL = "/api/v1/admin/mapping/payment/confirm";
     private static final long PACKAGE_PRICE = 100_000L;
@@ -98,7 +104,7 @@ class AdminBulkMappingPaymentIntegrationTest {
     private static final String FULL_REFUND_SUBCATEGORY = "CONSULTATION_REFUND";
 
     private record CallBoundary(String call, boolean actualTransaction, boolean synchronization,
-            boolean entityManagerBound, int activeConnections) {
+            boolean entityManagerBound, boolean connectionBound, int activeConnections) {
     }
 
     @Autowired private MockMvc mockMvc;
@@ -414,20 +420,31 @@ class AdminBulkMappingPaymentIntegrationTest {
     }
 
     private void record(String call) {
-        boundaries.add(new CallBoundary(call,
-                TransactionSynchronizationManager.isActualTransactionActive(),
-                TransactionSynchronizationManager.isSynchronizationActive(),
-                TransactionSynchronizationManager.hasResource(entityManagerFactory),
-                activeConnections()));
+        boolean actualTransaction = TransactionSynchronizationManager.isActualTransactionActive();
+        boolean synchronization = TransactionSynchronizationManager.isSynchronizationActive();
+        boolean entityManagerBound = TransactionSynchronizationManager.hasResource(entityManagerFactory);
+        boolean connectionBound = TransactionSynchronizationManager.hasResource(dataSource);
+        int active = activeConnections();
+        boundaries.add(new CallBoundary(call, actualTransaction, synchronization, entityManagerBound,
+                connectionBound, active));
     }
 
+    /**
+     * 외부 알림 호출 시 이 스레드에 TX·EM·DataSource 커넥션이 바인딩되지 않았음을 단언한다.
+     * Hikari pool-global active&gt;0 은 다른 스레드·직전 {@code REQUIRES_NEW} 반환 race 로도 올라가므로
+     * warn 만 하고 실패시키지 않는다({@code AdminShopOrderRefundOutsideTxIntegrationTest} 와 동일).
+     */
     private void assertExternalCallsOutsideTransaction() {
         assertThat(boundaries).isNotEmpty();
         assertThat(boundaries).allSatisfy(b -> {
             assertThat(b.actualTransaction()).as(b.call() + " actualTransaction").isFalse();
             assertThat(b.synchronization()).as(b.call() + " synchronization").isFalse();
             assertThat(b.entityManagerBound()).as(b.call() + " entityManagerBound").isFalse();
-            assertThat(b.activeConnections()).as(b.call() + " activeConnections").isZero();
+            assertThat(b.connectionBound()).as(b.call() + " connectionBound").isFalse();
+            if (b.activeConnections() > 0) {
+                log.warn("{}: Hikari pool-global activeConnections={} (soft check; thread-local unbound is SSOT)",
+                        b.call(), b.activeConnections());
+            }
         });
     }
 

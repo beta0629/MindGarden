@@ -86,8 +86,8 @@
 .ill-host .ill-d-acci { stroke: var(--ill-accent-ink); stroke-width: 2; }
 
 /* 데스크톱·태블릿 왼쪽 패널: 긴 폼을 스크롤해도 그림이 화면 안에 남는다. */
-div:has(> .onboarding-panel--flow),
-aside.onboarding-panel--flow {
+div:has(> aside > .onboarding-panel__flow),
+aside:has(> .onboarding-panel__flow) {
   overflow: clip;
 }
 

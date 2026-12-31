@@ -19,9 +19,7 @@ export default function OnboardingSidePanel() {
 
   return (
     <aside
-      className={`hidden md:flex flex-col w-full md:w-2/5 lg:w-[40%] min-h-screen bg-[#0f172a] p-8 md:p-12 lg:p-16 text-white justify-between relative overflow-hidden shrink-0${
-        isFlow ? " onboarding-panel--flow" : ""
-      }`}
+      className="hidden md:flex flex-col w-full md:w-2/5 lg:w-[40%] min-h-screen bg-[#0f172a] p-8 md:p-12 lg:p-16 text-white justify-between relative overflow-hidden shrink-0"
       aria-label={PANEL.ARIA_LABEL}
     >
       {/* Background ambient glow */}

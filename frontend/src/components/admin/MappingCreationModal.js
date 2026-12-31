@@ -70,6 +70,7 @@ import {
   formatConsultationWeekday,
   formatUsagePeriod,
   hasRemainingSessionPass,
+  isDeferredMonthlyMapping,
   isDeferredStartPreview,
   isMonthlySubscription,
   isoWeekdayOf
@@ -685,7 +686,10 @@ const MappingCreationModal = ({ isOpen, onClose, onMappingCreated }) => {
         ...(isMonthlyPackage && {
           usagePeriodStart: createdMapping?.usagePeriodStart,
           usagePeriodEnd: createdMapping?.usagePeriodEnd,
-          ...(createdMapping?.usagePeriodDeferred && { usagePeriodDeferred: true })
+          ...(isDeferredMonthlyMapping(createdMapping) && {
+            usageType: createdMapping.usageType,
+            consultationWeekday: createdMapping.consultationWeekday
+          })
         })
       });
     } catch (apiError) {
@@ -1514,7 +1518,7 @@ const MappingCreationModal = ({ isOpen, onClose, onMappingCreated }) => {
                   <strong>{MONTHLY_SUBSCRIPTION_UI.PERIOD_LABEL}:</strong> {formatUsagePeriod(createdMappingResult)}
                 </p>
               )}
-              <p><strong>{t('admin:mappingCreation.sessionPrice')}:</strong> {createdMappingResult?.usagePeriodDeferred
+              <p><strong>{t('admin:mappingCreation.sessionPrice')}:</strong> {isDeferredMonthlyMapping(createdMappingResult)
                 ? MONTHLY_SUBSCRIPTION_UI.DEFERRED_SESSIONS_LABEL
                 : <>{isMonthlyPackage ? createdMappingResult?.totalSessions : paymentInfo.totalSessions}{t('admin:mappingCreation.sessionUnitShort')}</>} · {paymentInfo.packagePrice?.toLocaleString()}{t('admin:mappingCreation.currency')}</p>
             </div>

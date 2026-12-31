@@ -277,7 +277,9 @@ describe('MappingCreationModal 월 정액 — 회기권 소진 후 시작', () =
       }
     ] : []));
     StandardizedApi.post.mockResolvedValue(DEFERRED_PLAN);
-    apiPost.mockResolvedValue({ id: 9002, totalSessions: 4, usagePeriodDeferred: true });
+    apiPost.mockResolvedValue({
+      id: 9002, totalSessions: 4, usageType: 'MONTHLY_SUBSCRIPTION', consultationWeekday: 3
+    });
   });
 
   test('서버가 센 남은 회기를 보여 주고, 시작일 없이 요일만 보내 등록한다', async() => {

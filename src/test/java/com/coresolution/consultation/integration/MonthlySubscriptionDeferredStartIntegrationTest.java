@@ -29,7 +29,6 @@ import com.coresolution.consultation.constant.PaymentTimingConstants;
 import com.coresolution.consultation.constant.ScheduleStatus;
 import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.dto.ConsultantClientMappingCreateRequest;
-import com.coresolution.consultation.dto.ConsultantClientMappingResponse;
 import com.coresolution.consultation.dto.ConsultantTransferRequest;
 import com.coresolution.consultation.dto.MonthlySubscriptionPreviewRequest;
 import com.coresolution.consultation.dto.MonthlySubscriptionPreviewResponse;
@@ -147,7 +146,6 @@ class MonthlySubscriptionDeferredStartIntegrationTest {
 
         ConsultantClientMapping monthly = registerPaid(null, WEDNESDAY);
         assertDeferred(monthly);
-        assertThat(ConsultantClientMappingResponse.fromEntity(reload(monthly)).getUsagePeriodDeferred()).isTrue();
 
         Schedule first = book(FIRST, null);
         Schedule second = book(SECOND, null);
@@ -432,7 +430,6 @@ class MonthlySubscriptionDeferredStartIntegrationTest {
         ConsultantClientMapping monthly = registerPaid(FIRST, null);
         assertThat(monthly.getUsagePeriodStart()).isEqualTo(FIRST);
         assertThat(monthly.getTotalSessions()).isEqualTo(plan.totalSessions());
-        assertThat(ConsultantClientMappingResponse.fromEntity(monthly).getUsagePeriodDeferred()).isNull();
         assertThat(book(FIRST, null).getMappingId()).isEqualTo(monthly.getId());
     }
 

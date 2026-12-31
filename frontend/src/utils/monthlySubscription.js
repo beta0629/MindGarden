@@ -75,8 +75,20 @@ export function isDeferredStartPreview(preview) {
 }
 
 /**
- * @param {{ usagePeriodStart?: string|null, usagePeriodEnd?: string|null, usagePeriodDeferred?: boolean,
- *   deferredStart?: boolean, remainingSessionPassSessions?: number }|null|undefined} source
+ * 회기권을 다 쓴 뒤 시작하는 대기 월 정액 배정인지. BE isUsagePeriodDeferred 와 같이 상담 요일만 있고 기간이 없다.
+ *
+ * @param {object|null|undefined} mapping 배정
+ * @returns {boolean}
+ */
+export function isDeferredMonthlyMapping(mapping) {
+  return isMonthlySubscription(mapping) && !mapping.usagePeriodStart && !mapping.usagePeriodEnd
+    && mapping.consultationWeekday != null;
+}
+
+/**
+ * @param {{ usageType?: string, usagePeriodStart?: string|null, usagePeriodEnd?: string|null,
+ *   consultationWeekday?: number|null, deferredStart?: boolean,
+ *   remainingSessionPassSessions?: number }|null|undefined} source
  * @returns {string} 「시작일 ~ 종료일」. 회기 소진 대기면 대기 안내, 둘 중 하나라도 없으면 빈 문자열
  */
 export function formatUsagePeriod(source) {
@@ -88,7 +100,7 @@ export function formatUsagePeriod(source) {
     const remaining = Number(source.remainingSessionPassSessions) || 0;
     return `${MONTHLY_SUBSCRIPTION_UI.DEFERRED_START_PREFIX}${remaining}${MONTHLY_SUBSCRIPTION_UI.DEFERRED_START_SUFFIX}`;
   }
-  return source?.usagePeriodDeferred === true ? MONTHLY_SUBSCRIPTION_UI.DEFERRED_PERIOD_LABEL : '';
+  return isDeferredMonthlyMapping(source) ? MONTHLY_SUBSCRIPTION_UI.DEFERRED_PERIOD_LABEL : '';
 }
 
 /**

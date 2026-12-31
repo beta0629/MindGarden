@@ -8,7 +8,6 @@ import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.entity.ConsultantClientMapping;
 import com.coresolution.consultation.service.support.MergedPackageDisplayResolver.MergedPackageDisplay;
 import com.coresolution.consultation.util.PaymentReferenceVisibility;
-import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -75,9 +74,6 @@ public class ConsultantClientMappingResponse {
     private Integer consultationWeekday;
     /** 기간 만료로 소멸한 회기 수 (사용 회기와 구분, 소멸 처리 전에는 null). */
     private Integer expiredSessions;
-    /** 회기권을 다 쓴 뒤 시작하는 대기 월 정액이면 true. 아니면 싣지 않는다. */
-    @JsonInclude(JsonInclude.Include.NON_NULL)
-    private Boolean usagePeriodDeferred;
 
     /** 단건 상세 전용: 복호화된 상담사 이름 (목록 응답에서는 null). */
     private String consultantName;
@@ -201,7 +197,6 @@ public class ConsultantClientMappingResponse {
             .usagePeriodAnchorDay(mapping.getUsagePeriodAnchorDay())
             .consultationWeekday(mapping.getConsultationWeekday())
             .expiredSessions(mapping.getExpiredSessions())
-            .usagePeriodDeferred(mapping.isUsagePeriodDeferred() ? Boolean.TRUE : null)
             .assignedAt(mapping.getAssignedAt())
             .createdAt(mapping.getCreatedAt())
             .build();

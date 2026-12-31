@@ -41,14 +41,14 @@ describe('admin shop suite screens (v3.2)', () => {
     expect(ADMIN_SHOP_PRODUCTS_COPY.CREATE).toBe('＋ 상품 등록');
   });
 
-  test('products page CSS: mobile keeps name/price readable and menu visible without page scroll', () => {
+  test('products page CSS: mobile uses card rows so name stays readable and menu stays inside card', () => {
     expect(PRODUCTS_CSS).toMatch(/@media \(max-width: 767px\)/);
-    expect(PRODUCTS_CSS).toMatch(/table-layout:\s*fixed/);
-    expect(PRODUCTS_CSS).toMatch(/overflow-wrap:\s*normal/);
-    expect(PRODUCTS_CSS).toMatch(/text-overflow:\s*ellipsis/);
+    expect(PRODUCTS_CSS).toMatch(/grid-template-areas:/);
+    expect(PRODUCTS_CSS).toMatch(/-webkit-line-clamp:\s*2/);
     expect(PRODUCTS_CSS).toMatch(/\[data-column='menu'\]/);
-    expect(PRODUCTS_CSS).toMatch(/\[data-column='price'\]/);
-    expect(PRODUCTS_CSS).toMatch(/overflow-x:\s*hidden/);
+    expect(PRODUCTS_CSS).toMatch(/\[data-column='name'\]/);
+    expect(PRODUCTS_CSS).toMatch(/overflow:\s*visible/);
+    expect(PRODUCTS_CSS).toMatch(/\.mg-v2-list-block__table thead/);
     expect(PRODUCTS_CSS).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
   });
 

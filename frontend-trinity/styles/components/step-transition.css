@@ -17,7 +17,7 @@
   animation: slideInFromRight var(--animation-duration-slower) var(--animation-ease-out);
 }
 
-.trinity-step-transition--slide-forward:not(.trinity-step-transition--animating)[data-step][data-current-step] {
+.trinity-step-transition--slide-forward.trinity-step-transition--leaving {
   animation: slideOutToLeft var(--animation-duration-normal) var(--animation-ease-out);
 }
 
@@ -26,8 +26,15 @@
   animation: slideInFromLeft var(--animation-duration-slower) var(--animation-ease-out);
 }
 
-.trinity-step-transition--slide-backward:not(.trinity-step-transition--animating)[data-step][data-current-step] {
+.trinity-step-transition--slide-backward.trinity-step-transition--leaving {
   animation: slideOutToRight var(--animation-duration-normal) var(--animation-ease-out);
+}
+
+/* 현재 단계는 퇴장 애니메이션을 적용하지 않는다 */
+.trinity-step-transition[data-active="true"]:not(.trinity-step-transition--animating) {
+  animation: none;
+  opacity: 1;
+  transform: none;
 }
 
 /* 오른쪽에서 슬라이드 인 (다음 단계) */

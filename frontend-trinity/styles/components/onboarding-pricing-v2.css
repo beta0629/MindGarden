@@ -242,8 +242,12 @@
 }
 
 .trinity-pricing-card__check {
-  color: var(--color-success);
+  color: var(--cs-slate-700);
   flex-shrink: 0;
+}
+
+.trinity-pricing-card--enterprise .trinity-pricing-card__check {
+  color: var(--cs-slate-300);
 }
 
 .trinity-pricing-card__selected-label {

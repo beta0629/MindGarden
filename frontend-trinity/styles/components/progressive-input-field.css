@@ -107,7 +107,7 @@
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  background-color: var(--color-success);
+  background-color: var(--cs-slate-700);
   color: var(--text-inverse);
   display: flex;
   align-items: center;

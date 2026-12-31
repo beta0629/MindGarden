@@ -29,3 +29,72 @@
   justify-content: space-between;
   gap: var(--mg-v2-space-3);
 }
+
+/*
+ * 모바일(≤767): SettingsSuite 가 settings-table 에 min-width:0 + overflow-wrap:anywhere 를
+ * 걸어 상품명·회기·가격이 한 글자씩 세로로 쌓이고 메뉴가 잘린다.
+ * 이 페이지만 table-layout:fixed + 말줄임·열 최소폭으로 읽히게 한다. 전역 CSS는 건드리지 않는다.
+ * 820px(>767) 는 ListBlockView min-width 600px + 가로 스크롤 경로를 유지한다.
+ */
+@media (max-width: 767px) {
+  .admin-shop-products-page .mg-v2-settings-table .mg-v2-list-block__table-wrapper {
+    overflow-x: hidden;
+  }
+
+  .admin-shop-products-page .mg-v2-settings-table .mg-v2-list-block__table-wrapper .mg-v2-list-block__table {
+    min-width: 0;
+    width: 100%;
+    table-layout: fixed;
+  }
+
+  .admin-shop-products-page .mg-v2-settings-table .mg-v2-list-block__table th,
+  .admin-shop-products-page .mg-v2-settings-table .mg-v2-list-block__table td {
+    overflow-wrap: normal;
+    word-break: keep-all;
+  }
+
+  .admin-shop-products-page .mg-v2-list-block__table [data-column='name'] {
+    width: auto;
+    overflow: hidden;
+  }
+
+  .admin-shop-products-page .mg-v2-list-block__table [data-column='name'] .mg-v2-settings-table__cell-stack {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .admin-shop-products-page .mg-v2-list-block__table [data-column='name'] .mg-v2-settings-table__cell-stack strong,
+  .admin-shop-products-page .mg-v2-list-block__table [data-column='name'] .mg-v2-settings-table__cell-stack .mg-v2-settings-mono {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 100%;
+  }
+
+  .admin-shop-products-page .admin-shop-products-page__sale-status {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .admin-shop-products-page .mg-v2-list-block__table [data-column='status'] {
+    width: calc(var(--mg-v2-touch-target-min) + var(--mg-v2-space-6));
+    white-space: normal;
+  }
+
+  .admin-shop-products-page .mg-v2-list-block__table [data-column='sessions'] {
+    width: var(--mg-timeline-col-session);
+    white-space: nowrap;
+  }
+
+  .admin-shop-products-page .mg-v2-list-block__table [data-column='price'] {
+    width: calc(var(--mg-v2-space-16) + var(--mg-v2-space-2));
+    white-space: nowrap;
+  }
+
+  .admin-shop-products-page .mg-v2-list-block__table [data-column='menu'] {
+    width: var(--mg-v2-touch-target-min);
+    white-space: nowrap;
+    overflow: visible;
+  }
+}

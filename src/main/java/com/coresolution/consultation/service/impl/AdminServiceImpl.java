@@ -31,6 +31,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import com.coresolution.consultation.service.MonthlySubscriptionDeferredStartService;
 import com.coresolution.consultation.service.MonthlySubscriptionRefundCalculator;
 import com.coresolution.consultation.util.MonthlySubscriptionPlan;
 import com.coresolution.consultation.util.ReservationSmsBusinessHours;
@@ -258,6 +259,10 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
 
     @Autowired
     private com.coresolution.consultation.service.MonthlySubscriptionRefundBasisService monthlySubscriptionRefundBasisService;
+
+    /** 회기권 소진 후 시작하는 월 정액. 생성자 DI 호환 유지용 필드 주입. 단위 테스트에서 빈이 없으면 skip. */
+    @Autowired(required = false)
+    private MonthlySubscriptionDeferredStartService monthlySubscriptionDeferredStartService;
 
     private final UserRepository userRepository;
     private final ConsultantRepository consultantRepository;
@@ -943,6 +948,28 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
     }
 
     /**
+     * 내담자에게 회기권이 남아 있으면 대기 월 정액의 임시 계획을 돌려준다.
+     */
+    private MonthlySubscriptionPlan resolveDeferredMonthlyPlanForNewMapping(
+            String tenantId, User consultant, User client, ConsultantClientMappingCreateRequest dto) {
+        if (monthlySubscriptionDeferredStartService == null) {
+            return null;
+        }
+        userRepository.lockClientRowForMappingCreate(tenantId, client.getId());
+        return monthlySubscriptionDeferredStartService.planDeferredAssignment(tenantId, consultant.getId(),
+                client.getId(), dto.getUsagePeriodStart(), dto.getConsultationWeekday()).orElse(null);
+    }
+
+    /**
+     * 회기권 잔여가 없어졌으면 대기 중인 월 정액의 이용 기간을 확정한다.
+     */
+    private void confirmDeferredMonthlyStart(ConsultantClientMapping sessionPass) {
+        if (monthlySubscriptionDeferredStartService != null) {
+            monthlySubscriptionDeferredStartService.confirmAfterSessionPassClosed(getTenantId(), sessionPass);
+        }
+    }
+
+    /**
      * 상담사 이전·삭제 이전 시 대상 상담사에게 같은 내담자·이용 기간의 월 정액이 겹치지 않는지 확인한다.
      */
     private void requireNoMonthlyOverlapForTransfer(
@@ -1001,9 +1028,15 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         // 표준화 2025-12-06: 브랜치 코드 사용 금지 - branchCode는 null로 설정
         String branchCode = null;
 
-        MonthlySubscriptionPlan monthlyPlan = ConsultationPackageUsageTypeResolver.resolve(
+        boolean monthlyPackage = ConsultationPackageUsageTypeResolver.resolve(
                 commonCodeRepository, tenantId, dto.getPackageCode(), dto.getPackageName())
-                == ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION
+                == ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION;
+        MonthlySubscriptionPlan deferredMonthlyPlan = monthlyPackage
+                ? resolveDeferredMonthlyPlanForNewMapping(tenantId, consultant, clientUser, dto)
+                : null;
+        MonthlySubscriptionPlan monthlyPlan = deferredMonthlyPlan != null
+                ? deferredMonthlyPlan
+                : monthlyPackage
                         ? resolveMonthlyPlanForNewMapping(tenantId, consultant, clientUser, dto)
                         : null;
         
@@ -1118,7 +1151,11 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         mapping.setTotalSessions(totalSessionsValue);
         mapping.setUsageType(ConsultationPackageUsageType.SESSION_PASS);
         if (monthlyPlan != null) {
-            monthlyPlan.applyTo(mapping);
+            if (deferredMonthlyPlan != null) {
+                MonthlySubscriptionDeferredStartService.applyDeferredAssignment(mapping, deferredMonthlyPlan);
+            } else {
+                monthlyPlan.applyTo(mapping);
+            }
             applyMonthlyRefundBasisSnapshot(tenantId, dto, mapping);
         }
         // 신규 매칭: 입금 확인 전까지 사용 가능 회기는 0 (입금 확인 시 confirmDeposit에서 채움)
@@ -5161,6 +5198,7 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         mapping.setTerminatedAt(LocalDateTime.now());
         
         ConsultantClientMapping saved = mappingRepository.save(mapping);
+        confirmDeferredMonthlyStart(saved);
         return ConsultantClientMappingResponse.fromEntity(saved);
     }
 
@@ -5178,9 +5216,13 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
                 ? clientEventWriteSupport.toMappingSessionJson(mapping) : null;
         Long clientId = mapping.getClient() != null ? mapping.getClient().getId() : null;
 
+        if (mapping.isUsagePeriodDeferred()) {
+            throw new IllegalStateException(MonthlySubscriptionMessages.MSG_DEFERRED_NOT_BOOKABLE);
+        }
         mapping.useSession();
 
         ConsultantClientMapping saved = mappingRepository.save(mapping);
+        confirmDeferredMonthlyStart(saved);
         if (clientEventWriteSupport != null && clientId != null) {
             clientEventWriteSupport.recordSessionDeducted(
                     getTenantId(),
@@ -7514,6 +7556,9 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         if (statusChanging) {
             recordClientMappingStatusChanged(savedMapping, previousStatusName);
         }
+        if (sessionAdjusting || statusChanging) {
+            confirmDeferredMonthlyStart(savedMapping);
+        }
         
         boolean packageChanged = (dto.getPackageName() != null && oldPackageName != null && !dto.getPackageName().equals(oldPackageName)) ||
                                 (dto.getPackageName() != null && oldPackageName == null) ||
@@ -8388,6 +8433,7 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         mapping.setTerminatedAt(LocalDateTime.now());
         ConsultantClientMapping saved = mappingRepository.save(mapping);
         recordClientMappingStatusChanged(saved, previousStatusName);
+        confirmDeferredMonthlyStart(saved);
     }
 
     @Override
@@ -8551,6 +8597,8 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
             refundCompletedNotice.run();
         }
         
+        confirmDeferredMonthlyStart(mapping);
+
         log.info("✅ 매칭 강제 종료(취소) 완료: ID={}, status={}, paymentStatus={}, 환불 회기={}, 환불 금액={}", 
                 id, mapping.getStatus(), mapping.getPaymentStatus(), refundedSessions, refundAmount);
     }
@@ -8606,6 +8654,8 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
 
         int cancelledScheduleCount = cancelFutureSchedulesForExhaustedMappingFailClosed(
                 mapping, tenantId, AdminServiceUserFacingMessages.STATUS_CLOSE_AUTO_CANCEL_REASON_CODE);
+
+        confirmDeferredMonthlyStart(mapping);
 
         log.info("✅ 매칭 상태-only 종료 완료: ID={}, status={}, remaining={}, used={}, paymentStatus={}, 취소일정={}건",
                 id, mapping.getStatus(), mapping.getRemainingSessions(), mapping.getUsedSessions(),
@@ -8922,6 +8972,9 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         }
         int cancelled = cancelFutureSchedulesForExhaustedMapping(
                 mapping, tenantId, AdminServiceUserFacingMessages.DESYNC_CLEANUP_REASON_CODE);
+        if (cancelled > 0) {
+            confirmDeferredMonthlyStart(mapping);
+        }
         log.info("✅ desync-cleanup 완료: MappingID={}, 취소={}건, mappingStatus={}",
                 mappingId, cancelled, mapping.getStatus());
         return cancelled;
@@ -9261,6 +9314,10 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
             partialRefundNotice.run();
         }
         
+        if (sessionsExhaustedAfterRefund) {
+            confirmDeferredMonthlyStart(mapping);
+        }
+
         log.info("✅ 부분 환불 완료: ID={}, 환불회기={}, 환불금액={}, 남은회기={}, 총회기={}", 
                 id, refundSessions, refundAmount, mapping.getRemainingSessions(), mapping.getTotalSessions());
     }

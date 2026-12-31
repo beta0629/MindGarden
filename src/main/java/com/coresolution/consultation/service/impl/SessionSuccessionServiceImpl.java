@@ -31,6 +31,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.hibernate.Hibernate;
+import com.coresolution.consultation.service.MonthlySubscriptionDeferredStartService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -47,6 +49,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class SessionSuccessionServiceImpl extends BaseTenantAwareService implements SessionSuccessionService {
+
+    /** 승계로 회기권이 끝나면 대기 월 정액의 기간을 확정한다. 생성자 호환을 위한 필드 주입. */
+    @Autowired(required = false)
+    private MonthlySubscriptionDeferredStartService monthlySubscriptionDeferredStartService;
 
     private final ConsultantClientMappingRepository mappingRepository;
     private final ScheduleRepository scheduleRepository;
@@ -124,6 +130,10 @@ public class SessionSuccessionServiceImpl extends BaseTenantAwareService impleme
                 sessionCount,
                 metrics.occupyingScheduleCount(),
                 request.getReason());
+
+        if (monthlySubscriptionDeferredStartService != null) {
+            monthlySubscriptionDeferredStartService.confirmAfterSessionPassClosed(tenantId, source);
+        }
 
         log.info("회기 승계 완료: sourceMappingId={}, targetMappingId={}, N={}, occupying={}",
                 source.getId(), target.getId(), sessionCount, metrics.occupyingScheduleCount());

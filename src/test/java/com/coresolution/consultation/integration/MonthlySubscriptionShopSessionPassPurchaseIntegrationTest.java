@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -44,6 +45,7 @@ import com.coresolution.consultation.repository.UserRepository;
 import com.coresolution.consultation.repository.auth.PhoneOtpAttemptRepository;
 import com.coresolution.consultation.repository.erp.financial.FinancialTransactionRepository;
 import com.coresolution.consultation.service.AdminService;
+import com.coresolution.consultation.service.MonthlySubscriptionDeferredStartService;
 import com.coresolution.consultation.service.ClientShopCheckoutService;
 import com.coresolution.consultation.service.ClientShopConsultantMappingService;
 import com.coresolution.consultation.service.NotificationService;
@@ -92,6 +94,7 @@ class MonthlySubscriptionShopSessionPassPurchaseIntegrationTest {
     @Autowired private UserRepository userRepository;
     @Autowired private CommonCodeRepository commonCodeRepository;
     @Autowired private ConsultantClientMappingRepository mappingRepository;
+    @Autowired private MonthlySubscriptionDeferredStartService deferredStartService;
     @Autowired private ShopCatalogSkuRepository skuRepository;
     @Autowired private ShopClientOrderRepository orderRepository;
     @Autowired private ShopClientOrderLineRepository lineRepository;
@@ -218,6 +221,32 @@ class MonthlySubscriptionShopSessionPassPurchaseIntegrationTest {
         assertThat(spawned.getRemainingSessions()).isZero();
         assertMonthlyUnchanged(reload(monthly));
         assertThat(reload(monthly).getPaymentStatus()).isEqualTo(PaymentStatus.APPROVED);
+    }
+
+    @Test
+    @DisplayName("온라인 회기권 환불로 잔여가 0이 되면 대기 월 정액이 다음 날 시작한다")
+    void shopRefundConfirmsDeferredMonthlyStart() {
+        ConsultantClientMapping monthly = saveMonthly();
+        ShopClientOrder order = seedPaidOrder(monthly.getId());
+        fulfillmentService.fulfillPaidOrder(tenantId, reloadOrder(order));
+        monthly.setUsagePeriodStart(null);
+        monthly.setUsagePeriodEnd(null);
+        monthly.setConsultationWeekday(2);
+        mappingRepository.saveAndFlush(monthly);
+        deferredStartService.useClock(Clock.fixed(
+                LocalDate.of(2099, 3, 10).atTime(23, 59).atZone(ReservationSmsBusinessHours.ZONE_SEOUL).toInstant(),
+                ReservationSmsBusinessHours.ZONE_SEOUL));
+        try {
+            fulfillmentService.reversePaidOrderFulfillment(tenantId, reloadOrder(order));
+        } finally {
+            deferredStartService.useClock(Clock.system(ReservationSmsBusinessHours.ZONE_SEOUL));
+        }
+
+        ConsultantClientMapping confirmed = reload(monthly);
+        assertThat(confirmed.getUsagePeriodStart()).isEqualTo(LocalDate.of(2099, 3, 11));
+        assertThat(confirmed.getUsagePeriodEnd()).isEqualTo(LocalDate.of(2099, 4, 10));
+        assertThat(confirmed.getConsultationWeekday()).isEqualTo(2);
+        assertThat(confirmed.getPaymentStatus()).isEqualTo(PaymentStatus.APPROVED);
     }
 
     @Test

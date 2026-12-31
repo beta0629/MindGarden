@@ -46,6 +46,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.beans.factory.annotation.Autowired;
+import com.coresolution.consultation.service.MonthlySubscriptionDeferredStartService;
 import org.springframework.util.StringUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -81,6 +83,10 @@ public class ShopOrderFulfillmentServiceImpl implements ShopOrderFulfillmentServ
     private final PaymentRepository paymentRepository;
     /** CONSULTATION 훅(confirmAndActivate) 격리용 — 부모 PAID/fulfill TX rollback-only 방지 */
     private final PlatformTransactionManager transactionManager;
+
+    /** 환불로 회기권이 끝나면 대기 월 정액의 기간을 확정한다. 생성자 호환을 위한 필드 주입. */
+    @Autowired(required = false)
+    private MonthlySubscriptionDeferredStartService monthlySubscriptionDeferredStartService;
 
     /** FAILED 메시지에 붙이는 root-cause 최대 길이 */
     private static final int FAILURE_CAUSE_MAX_LENGTH = 180;
@@ -380,6 +386,12 @@ public class ShopOrderFulfillmentServiceImpl implements ShopOrderFulfillmentServ
             if (isConsultationOrderLine(line) && orderHasConsultationErpRefundEvidence) {
                 enqueueShopMappingErpRefund(
                         tenantId, mappingId, mappingIdsErpRefundQueued, refundDisplayByMappingId.get(mappingId));
+            }
+        }
+
+        if (monthlySubscriptionDeferredStartService != null) {
+            for (Long refundedMappingId : mappingIdsMarkedRefunded) {
+                monthlySubscriptionDeferredStartService.confirmAfterSessionPassClosed(tenantId, refundedMappingId);
             }
         }
 

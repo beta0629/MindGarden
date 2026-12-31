@@ -485,6 +485,19 @@ public class ConsultantClientMapping extends BaseEntity {
     }
 
     /**
+     * 회기권을 다 쓴 뒤 시작하기로 배정해 이용 기간이 아직 없는 월 정액(대기)인지.
+     *
+     * <p>일반 월 정액은 배정할 때 이용 기간과 상담 요일을 함께 저장하므로, 요일만 있고 기간이 없으면 대기다.</p>
+     *
+     * @return 대기 중이면 true
+     */
+    @JsonIgnore
+    public boolean isUsagePeriodDeferred() {
+        return isMonthlySubscription() && this.usagePeriodStart == null && this.usagePeriodEnd == null
+                && this.consultationWeekday != null;
+    }
+
+    /**
      * 기간 만료 소멸 처리가 끝난 월 정액인지. 소멸할 회기가 없었던 경우(0회)도 포함한다.
      *
      * @return 소멸 처리가 끝났으면 true

@@ -31,6 +31,7 @@ import {
   shouldSkipPhoneVerification,
 } from "../constants/trinity";
 import { getDefaultRiskLevel, getRegionCodes, type CommonCode } from "../utils/commonCodeUtils";
+import { retryWithBackoff } from "../utils/retryWithBackoff";
 import {
   buildOtpSentMessage,
   normalizeKoreanMobileDigits,
@@ -41,6 +42,9 @@ import {
   isLoginPasswordValid,
 } from "../constants/passwordPolicy";
 import { formatBusinessRegistrationNumber } from "../utils/businessRegistrationNumber";
+
+const REGION_LOAD_MAX_ATTEMPTS = 3;
+const REGION_LOAD_BASE_DELAY_MS = 1000;
 
 export interface OnboardingFormData {
   tenantName: string;
@@ -137,6 +141,10 @@ export const useOnboarding = () => {
   const [resendCooldown, setResendCooldown] = useState(0);
   const [defaultRiskLevel, setDefaultRiskLevel] = useState<string>("LOW"); // 기본값 (공통 코드 로드 전)
   const [regionCodes, setRegionCodes] = useState<CommonCode[]>([]); // 지역 코드 목록
+  const [regionCodesLoading, setRegionCodesLoading] = useState(false);
+  const [regionCodesError, setRegionCodesError] = useState<string | null>(null);
+  const regionLoadInFlightRef = useRef(false);
+  const regionLoadSettledRef = useRef(false);
   const [captchaSiteKey, setCaptchaSiteKey] = useState<string | null>(null);
   const [captchaConfigLoading, setCaptchaConfigLoading] = useState(false);
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
@@ -427,16 +435,46 @@ export const useOnboarding = () => {
     }
   }, []); // 의존성 배열 비움 - 함수는 한 번만 생성
 
-  // 지역 코드 로드
-  const loadRegionCodes = async () => {
+  // 지역 코드 로드 — 실패 시 제한된 지수 백오프 재시도 후 안내 (무한 폴링 금지)
+  const loadRegionCodes = useCallback(async (options?: { force?: boolean }) => {
+    if (regionLoadInFlightRef.current) {
+      return;
+    }
+    if (!options?.force && regionLoadSettledRef.current) {
+      return;
+    }
+    if (!options?.force && regionCodes.length > 0) {
+      return;
+    }
+
+    if (options?.force) {
+      regionLoadSettledRef.current = false;
+    }
+
+    regionLoadInFlightRef.current = true;
+    setRegionCodesLoading(true);
+    setRegionCodesError(null);
+
     try {
-      const codes = await getRegionCodes();
+      const codes = await retryWithBackoff(() => getRegionCodes(), {
+        maxAttempts: REGION_LOAD_MAX_ATTEMPTS,
+        baseDelayMs: REGION_LOAD_BASE_DELAY_MS,
+      });
       setRegionCodes(codes);
+      setRegionCodesError(
+        codes.length === 0 ? TRINITY_CONSTANTS.MESSAGES.NO_REGION : null
+      );
+      regionLoadSettledRef.current = true;
     } catch (err) {
       console.error("지역 코드 로드 실패:", err);
-      // 에러는 조용히 처리 (기본값 사용)
+      setRegionCodes([]);
+      setRegionCodesError(TRINITY_CONSTANTS.MESSAGES.ERROR_REGION);
+      regionLoadSettledRef.current = true;
+    } finally {
+      regionLoadInFlightRef.current = false;
+      setRegionCodesLoading(false);
     }
-  };
+  }, [regionCodes.length]);
 
   // 개발/로컬 환경 체크
   const isDevelopment = () => {
@@ -840,6 +878,8 @@ export const useOnboarding = () => {
     loadBusinessCategoryItems,
     loadRegionCodes,
     regionCodes,
+    regionCodesLoading,
+    regionCodesError,
     handleSubmit,
     checkEmailDuplicate,
     sendEmailVerificationCode: handleSendEmailVerificationCode,

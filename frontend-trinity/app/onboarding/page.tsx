@@ -109,6 +109,8 @@ export default function OnboardingPage() {
     loadBusinessCategoryItems,
     loadRegionCodes,
     regionCodes,
+    regionCodesLoading,
+    regionCodesError,
     handleSubmit,
     sendPhoneVerificationCode,
     verifyPhoneCode,
@@ -586,6 +588,8 @@ export default function OnboardingPage() {
                 checkSubdomainDuplicate={checkSubdomainDuplicate}
                 setError={setError}
                 regionCodes={regionCodes}
+                regionCodesLoading={regionCodesLoading}
+                regionCodesError={regionCodesError}
                 loadRegionCodes={loadRegionCodes}
               />
               )}

@@ -23,14 +23,21 @@ export default function OnboardingContentShell({
   subtitle = TRINITY_CONSTANTS.ONBOARDING_V2.DEFAULT_SUBTITLE,
 }: OnboardingContentShellProps) {
   const totalDisplaySteps = TRINITY_CONSTANTS.ONBOARDING_STEPS_V2.length;
+  // Map internal step (1,2,3,6,5) to displayStep (1,2,3,4,5)
   const displayStep = TRINITY_CONSTANTS.ONBOARDING_STEPS_V2.find(
     (s) => s.stepKey === currentStep
   )?.displayId ?? 1;
+  const hasSteps = showStepper && currentStep > 0;
 
   return (
-    <div className="flex flex-col min-h-screen px-4 py-8 md:px-12 lg:px-16 xl:px-24 md:py-12 relative bg-white">
-      <div className="w-full max-w-[560px] mx-auto flex flex-col flex-1 min-w-0">
-        <div className="flex justify-end mb-6 md:mb-12">
+    <div
+      className={`flex flex-col min-h-screen px-6 py-12 md:px-12 lg:px-16 xl:px-24 relative bg-white${
+        hasSteps ? " onboarding-shell--flow" : ""
+      }`}
+    >
+      <div className="w-full max-w-[560px] mx-auto flex flex-col flex-1">
+        
+        <div className="onboarding-shell__help flex justify-end mb-12">
           <Link
             href={`mailto:${TRINITY_CONSTANTS.COMPANY.EMAIL}`}
             className="text-sm font-medium text-slate-500 hover:text-blue-600 transition-colors flex items-center gap-1"
@@ -42,22 +49,23 @@ export default function OnboardingContentShell({
           </Link>
         </div>
 
-        {showStepper && currentStep > 0 && (
-          <div className="mb-3 md:mb-12">
-            <OnboardingStepDots totalSteps={totalDisplaySteps} currentStep={displayStep - 1} />
-          </div>
+        {hasSteps && (
+          <>
+            <div className="onboarding-shell__dots mb-12">
+              <OnboardingStepDots totalSteps={totalDisplaySteps} currentStep={displayStep - 1} />
+            </div>
+            <OnboardingMobileIllustrationBanner currentStep={currentStep} />
+          </>
         )}
 
-        {showStepper && currentStep > 0 ? <OnboardingMobileIllustrationBanner /> : null}
-
-        <header className="mb-6 md:mb-10">
+        <header className="onboarding-shell__header mb-10">
           <span className="block text-xs font-semibold uppercase tracking-[0.08em] text-slate-500 mb-3">
             {eyebrow}
           </span>
-          <h1 className="onboarding-content-shell__title text-2xl lg:text-[32px] font-bold text-slate-900 mb-3 md:mb-4 tracking-tight leading-[1.25]">
+          <h1 className="text-3xl lg:text-[32px] font-bold text-slate-900 mb-4 tracking-tight leading-[1.25]">
             {title}
           </h1>
-          <p className="onboarding-content-shell__subtitle text-sm lg:text-lg text-slate-500 leading-[1.6] font-normal">
+          <p className="text-base lg:text-lg text-slate-500 leading-[1.6] font-normal">
             {subtitle}
           </p>
         </header>
@@ -65,6 +73,7 @@ export default function OnboardingContentShell({
         <div className="flex-1 w-full min-w-0 pb-20">
           {children}
         </div>
+
       </div>
     </div>
   );

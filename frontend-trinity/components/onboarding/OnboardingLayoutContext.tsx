@@ -15,6 +15,7 @@ export interface OnboardingLayoutState {
   totalDisplaySteps: number;
   showStepIndicator: boolean;
   panelMode: "welcome" | "flow";
+  illustration?: { displayStep: number; still: boolean };
 }
 
 interface OnboardingLayoutContextValue extends OnboardingLayoutState {

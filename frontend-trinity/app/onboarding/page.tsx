@@ -25,6 +25,7 @@ import OnboardingCaptchaSection, {
 import OnboardingLogin from "../../components/onboarding/OnboardingLogin";
 import OnboardingWelcome from "../../components/onboarding/OnboardingWelcome";
 import OnboardingContentShell from "../../components/onboarding/OnboardingContentShell";
+import { resolveIllustrationStep } from "../../components/onboarding/OnboardingStepIllustration";
 import {
   resolveDisplayStep,
   useOnboardingLayout,
@@ -163,6 +164,7 @@ export default function OnboardingPage() {
       panelMode: "flow",
       showStepIndicator: true,
       displayStep: resolveDisplayStep(step),
+      illustration: resolveIllustrationStep(step),
       totalDisplaySteps,
     });
   }, [step, showWelcome, setLayoutState, totalDisplaySteps]);

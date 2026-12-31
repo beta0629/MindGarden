@@ -1,57 +1,57 @@
-/**
- * @jest-environment jsdom
- */
-import { render, screen } from "@testing-library/react";
-import OnboardingMobileIllustrationBanner from "../../components/onboarding/OnboardingMobileIllustrationBanner";
-import { OnboardingLayoutProvider } from "../../components/onboarding/OnboardingLayoutContext";
 import { useEffect } from "react";
-import { useOnboardingLayout } from "../../components/onboarding/OnboardingLayoutContext";
+import { render, screen } from "@testing-library/react";
+import OnboardingContentShell from "../../components/onboarding/OnboardingContentShell";
+import OnboardingSidePanel from "../../components/onboarding/OnboardingSidePanel";
+import {
+  OnboardingLayoutProvider,
+  useOnboardingLayout,
+  type OnboardingLayoutState,
+} from "../../components/onboarding/OnboardingLayoutContext";
+import { TRINITY_CONSTANTS } from "../../constants/trinity";
 
-function FlowLayout({ children }: { children: React.ReactNode }) {
+function PanelWithState({ state }: { state: Partial<OnboardingLayoutState> }) {
   const { setLayoutState } = useOnboardingLayout();
-  useEffect(() => {
-    setLayoutState({
-      panelMode: "flow",
-      showStepIndicator: true,
-      displayStep: 1,
-      totalDisplaySteps: 6,
-    });
-  }, [setLayoutState]);
-  return <>{children}</>;
+  useEffect(() => setLayoutState(state), [setLayoutState, state]);
+  return <OnboardingSidePanel />;
 }
 
-describe("OnboardingMobileIllustrationBanner", () => {
-  beforeEach(() => {
-    Object.defineProperty(window, "matchMedia", {
-      writable: true,
-      configurable: true,
-      value: jest.fn().mockImplementation((query: string) => ({
-        matches: false,
-        media: query,
-        onchange: null,
-        addListener: jest.fn(),
-        removeListener: jest.fn(),
-        addEventListener: jest.fn(),
-        removeEventListener: jest.fn(),
-        dispatchEvent: jest.fn(),
-      })),
-    });
+const NETWORK_LABEL = TRINITY_CONSTANTS.ONBOARDING_V2.PANEL.NETWORK_ARIA;
+
+describe("온보딩 일러스트 배치", () => {
+  test("모바일 배너는 첫 렌더부터 단계 번호·이름·라이트 그림을 보여 준다", () => {
+    render(<OnboardingContentShell currentStep={7}>form</OnboardingContentShell>);
+    const banner = screen.getByTestId("onboarding-mobile-ill-banner");
+    expect(banner).toHaveAttribute("aria-hidden", "true");
+    expect(banner).toHaveTextContent("STEP 2 / 6");
+    expect(banner).toHaveTextContent("사업자·약관");
+    expect(screen.getByTestId("onboarding-step-illustration")).toHaveClass("theme-light");
+    expect(banner.previousElementSibling).toContainElement(screen.getByRole("navigation"));
   });
 
-  test("flow 모드에서 STEP 라벨과 일러스트 슬롯을 렌더한다", async () => {
+  test("단계 표시가 없는 화면에는 배너를 넣지 않는다", () => {
+    render(<OnboardingContentShell showStepper={false}>form</OnboardingContentShell>);
+    expect(screen.queryByTestId("onboarding-mobile-ill-banner")).toBeNull();
+  });
+
+  test("환영 화면 패널은 기존 네트워크 그림을 유지한다", () => {
     render(
       <OnboardingLayoutProvider>
-        <FlowLayout>
-          <OnboardingMobileIllustrationBanner />
-        </FlowLayout>
+        <OnboardingSidePanel />
       </OnboardingLayoutProvider>
     );
+    expect(screen.getByLabelText(NETWORK_LABEL)).toBeInTheDocument();
+    expect(screen.queryByTestId("onboarding-step-illustration")).toBeNull();
+  });
 
-    const banner = await screen.findByTestId("onboarding-mobile-ill-banner");
-    expect(banner).toBeInTheDocument();
-    expect(banner).toHaveAttribute("aria-hidden", "true");
-    expect(banner.textContent).toMatch(/STEP\s*1\s*\/\s*6/);
-    expect(banner.textContent).toContain("기본 정보");
-    expect(screen.getByTestId("onboarding-step-illustration")).toBeInTheDocument();
+  test("입력 단계 패널은 다크 일러스트로 바뀐다", () => {
+    render(
+      <OnboardingLayoutProvider>
+        <PanelWithState state={{ panelMode: "flow", showStepIndicator: true, displayStep: 3 }} />
+      </OnboardingLayoutProvider>
+    );
+    const host = screen.getByTestId("onboarding-step-illustration");
+    expect(host).toHaveClass("theme-dark");
+    expect(host).toHaveAttribute("data-step", "3");
+    expect(screen.queryByLabelText(NETWORK_LABEL)).toBeNull();
   });
 });

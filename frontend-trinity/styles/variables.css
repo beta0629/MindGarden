@@ -27,15 +27,43 @@
   /* Trinity v2 — 온보딩 Dark Panel */
   --trinity-v2-panel-bg: #0f172a;
 
-  /* 온보딩 단계 일러스트 v2 (레이아웃·모션; 면 색은 SVG --ill-*) */
-  --onboarding-ill-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-  --onboarding-ill-max-width: 33.75rem;
-  --onboarding-ill-min-width: 15rem;
-  --onboarding-ill-mobile-banner-height: 6.5rem;
-  --onboarding-ill-mobile-banner-radius: 0.875rem;
-  --onboarding-ill-mobile-slot-width: 8.25rem;
-  --onboarding-ill-mobile-slot-height: 5.75rem;
-  --onboarding-ill-warning-font-size: 0.8125rem;
+  /* 온보딩 단계 일러스트 v2 팔레트 (기존 토큰에 없는 면 색만 정의) */
+  --trinity-ill-navy-900: #162033;
+  --trinity-ill-navy-950: #090e1a;
+  --trinity-ill-navy-700: #23334d;
+  --trinity-ill-navy-500: #4e6078;
+  --trinity-ill-navy-800: #223044;
+  --trinity-ill-cobalt-900: #1e3a5f;
+  --trinity-ill-cobalt-700: #1d4ed8;
+  --trinity-ill-mist-50: #eef2f7;
+  --trinity-ill-mist-200: #d6e0ec;
+  --trinity-ill-mist-300: #b8c6d8;
+  --trinity-ill-stone-100: #ebe2d8;
+  --trinity-ill-stone-300: #cbbba9;
+  --trinity-ill-stone-500: #998572;
+
+  /* 온보딩 단계 일러스트 v2 배치·모션 */
+  --trinity-ill-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --trinity-ill-shift: 8px;
+  --trinity-ill-shift-min: 4px;
+  --trinity-ill-scale: 0.92;
+  --trinity-ill-panel-width: calc(32.8vw - 4.1rem);
+  --trinity-ill-panel-width-tablet: calc(36vw - 2.7rem);
+  --trinity-ill-panel-max-width: 33.75rem;
+  --trinity-ill-panel-min-width: 12rem;
+  --trinity-ill-panel-reserved-height: 30rem;
+  --trinity-ill-panel-reserved-height-tablet: 28rem;
+  --trinity-ill-banner-height: 6.5rem;
+  --trinity-ill-banner-radius: 0.875rem;
+  --trinity-ill-banner-slot-width: 8.25rem;
+  --trinity-ill-banner-slot-height: 5.75rem;
+  --trinity-ill-banner-slot-radius: 0.625rem;
+  --trinity-ill-banner-art-width: 8.625rem;
+  --trinity-ill-banner-tracking: 0.06em;
+  --trinity-ill-banner-line-height: 1.3;
+  --trinity-ill-space-3: 0.75rem;
+  --trinity-ill-space-5: 1.25rem;
+  --trinity-ill-space-16: 4rem;
 
   /* Trinity 로고 크기 */
   --logo-height-header: 2rem;

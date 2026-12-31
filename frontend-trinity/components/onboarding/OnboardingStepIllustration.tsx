@@ -1,159 +1,150 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  ONBOARDING_ILLUSTRATION_PLAY_MS,
-  ONBOARDING_STEP_ILLUSTRATION_SVGS,
-  uniquifySvgIds,
-} from "./illustrationSvgMap";
+import { useEffect, useState } from "react";
+import { TRINITY_CONSTANTS } from "../../constants/trinity";
+import { ONBOARDING_ILLUSTRATION_SCENES } from "./onboardingIllustrationScenes";
 
 export type OnboardingIllustrationTheme = "dark" | "light";
 
 export interface OnboardingStepIllustrationProps {
   displayStep: number;
   theme?: OnboardingIllustrationTheme;
-  /** 동일 페이지에 두 인스턴스(패널/모바일)가 있을 때 id 충돌 방지 */
-  instanceId?: string;
-  className?: string;
+  /** true면 재생 없이 끝 상태만 표시 (숨김 결제 단계) */
+  still?: boolean;
 }
 
-function prefersReducedMotion(): boolean {
+type PlaybackState = "playing" | "done" | "typing" | "static";
+
+interface Playback {
+  step: number;
+  state: PlaybackState;
+}
+
+const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
+const EDITABLE_SELECTOR =
+  'main input, main textarea, main select, main [contenteditable]:not([contenteditable="false"])';
+const VIEW_BOX = "0 0 440 340";
+const FIRST_STEP = 1;
+
+/** MOTION.md 단계별 총 재생 시간(ms). CSS 키프레임이 모두 끝난 뒤 정지 상태로 바꾼다. */
+const PLAY_DURATION_MS: Record<number, number> = {
+  1: 680,
+  2: 720,
+  3: 760,
+  4: 260,
+  5: 740,
+  6: 780,
+};
+
+const STATE_CLASS: Record<PlaybackState, string> = {
+  playing: "is-playing",
+  done: "is-static",
+  typing: "is-static is-typing",
+  static: "is-static",
+};
+
+const THEME_CLASS: Record<OnboardingIllustrationTheme, string> = {
+  dark: "theme-dark",
+  light: "theme-light",
+};
+
+/** 숨김 결제 단계는 요금제 그림을 정지 상태로 보여 준다. */
+export function resolveIllustrationStep(currentStep: number): {
+  displayStep: number;
+  still: boolean;
+} {
+  const still = currentStep === TRINITY_CONSTANTS.ONBOARDING_STEP.PAYMENT_METHOD;
+  const stepKey = still ? TRINITY_CONSTANTS.ONBOARDING_STEP.PRICING_PLAN : currentStep;
+  const match = TRINITY_CONSTANTS.ONBOARDING_STEPS_V2.find((s) => s.stepKey === stepKey);
+  return { displayStep: match?.displayId ?? FIRST_STEP, still };
+}
+
+function getReducedMotionQuery(): MediaQueryList | null {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
-    return false;
+    return null;
   }
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  return window.matchMedia(REDUCED_MOTION_QUERY);
 }
 
 function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) {
-    return false;
-  }
-  if (target.isContentEditable) {
-    return true;
-  }
-  const tag = target.tagName;
-  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+  return target instanceof Element && target.matches(EDITABLE_SELECTOR);
+}
+
+function entryState(canPlay: boolean): PlaybackState {
+  return canPlay && !getReducedMotionQuery()?.matches ? "playing" : "static";
 }
 
 /**
  * 입점 온보딩 단계별 모션 일러스트 (v2).
- * - 앞으로 진입 시 1회 재생 후 정지
- * - 이전 단계 복귀·reduced-motion·입력/IME 중에는 끝 상태 정지 이미지
+ * 앞으로 진입할 때 1회만 재생하고, 그 밖에는 끝 상태 그림을 정지해 보여 준다.
  */
 export default function OnboardingStepIllustration({
   displayStep,
   theme = "dark",
-  instanceId = "desktop",
-  className = "",
+  still = false,
 }: OnboardingStepIllustrationProps) {
-  const maxDisplayStep = 6;
-  const playEndBufferMs = 40;
-  const fallbackPlayMs = 780;
-  const clampedStep = Math.min(maxDisplayStep, Math.max(1, displayStep || 1));
-  // 0으로 시작해 환영→1단계 첫 진입도 forward 1회 재생
-  const prevStepRef = useRef<number>(0);
-  const stoppedThisStepRef = useRef(false);
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [isTyping, setIsTyping] = useState(false);
-  const [holdStatic, setHoldStatic] = useState(false);
-  const [reducedMotion, setReducedMotion] = useState(() => prefersReducedMotion());
+  const step = ONBOARDING_ILLUSTRATION_SCENES[displayStep] ? displayStep : FIRST_STEP;
+  const Scene = ONBOARDING_ILLUSTRATION_SCENES[step];
 
-  const svgHtml = useMemo(() => {
-    const raw = ONBOARDING_STEP_ILLUSTRATION_SVGS[clampedStep] ?? ONBOARDING_STEP_ILLUSTRATION_SVGS[1];
-    return uniquifySvgIds(raw, `${instanceId}-s${clampedStep}`);
-  }, [clampedStep, instanceId]);
+  const [playback, setPlayback] = useState<Playback>(() => ({
+    step,
+    state: entryState(!still),
+  }));
 
-  useEffect(() => {
-    const updateReduced = () => setReducedMotion(prefersReducedMotion());
-    updateReduced();
-    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
-    if (typeof media.addEventListener === "function") {
-      media.addEventListener("change", updateReduced);
-      return () => media.removeEventListener("change", updateReduced);
-    }
-    media.addListener(updateReduced);
-    return () => media.removeListener(updateReduced);
-  }, []);
+  // 첫 페인트 전에 재생 여부를 정해 끝 그림이 먼저 번쩍이지 않게 한다.
+  if (playback.step !== step) {
+    setPlayback({ step, state: entryState(step > playback.step && !still) });
+  } else if (still && playback.state === "playing") {
+    setPlayback({ step, state: "static" });
+  }
+
+  const isPlaying = playback.step === step && playback.state === "playing";
 
   useEffect(() => {
-    const prev = prevStepRef.current;
-    const isForward = clampedStep > prev;
-    prevStepRef.current = clampedStep;
-    stoppedThisStepRef.current = false;
-    setIsTyping(false);
-
-    if (reducedMotion || !isForward) {
-      setIsPlaying(false);
-      setHoldStatic(true);
-      return;
+    if (!isPlaying) {
+      return undefined;
     }
+    const stop = (state: PlaybackState) =>
+      setPlayback((prev) =>
+        prev.step === step && prev.state === "playing" ? { step, state } : prev
+      );
 
-    setHoldStatic(false);
-    setIsPlaying(true);
-    const playMs = ONBOARDING_ILLUSTRATION_PLAY_MS[clampedStep] ?? fallbackPlayMs;
-    const timer = window.setTimeout(() => {
-      setIsPlaying(false);
-      setHoldStatic(true);
-    }, playMs + playEndBufferMs);
-
-    return () => window.clearTimeout(timer);
-  }, [clampedStep, reducedMotion]);
-
-  useEffect(() => {
-    const main = document.querySelector("main");
-    if (!main) {
-      return;
-    }
-
-    const freezeToEnd = () => {
-      if (stoppedThisStepRef.current) {
-        return;
-      }
-      stoppedThisStepRef.current = true;
-      setIsTyping(true);
-      setIsPlaying(false);
-    };
-
+    const timer = window.setTimeout(() => stop("done"), PLAY_DURATION_MS[step]);
     const onInput = (event: Event) => {
-      if (!isEditableTarget(event.target)) {
-        return;
+      if (isEditableTarget(event.target)) {
+        stop("typing");
       }
-      freezeToEnd();
     };
-
-    const onCompositionStart = (event: Event) => {
-      if (!isEditableTarget(event.target)) {
-        return;
+    const onMotionPreferenceChange = () => {
+      if (getReducedMotionQuery()?.matches) {
+        stop("static");
       }
-      freezeToEnd();
     };
+    const media = getReducedMotionQuery();
 
-    main.addEventListener("input", onInput, true);
-    main.addEventListener("compositionstart", onCompositionStart, true);
+    document.addEventListener("input", onInput, true);
+    document.addEventListener("compositionstart", onInput, true);
+    document.addEventListener("compositionupdate", onInput, true);
+    media?.addEventListener?.("change", onMotionPreferenceChange);
     return () => {
-      main.removeEventListener("input", onInput, true);
-      main.removeEventListener("compositionstart", onCompositionStart, true);
+      window.clearTimeout(timer);
+      document.removeEventListener("input", onInput, true);
+      document.removeEventListener("compositionstart", onInput, true);
+      document.removeEventListener("compositionupdate", onInput, true);
+      media?.removeEventListener?.("change", onMotionPreferenceChange);
     };
-  }, [clampedStep]);
-
-  const hostClass = [
-    "ill-host",
-    theme === "light" ? "theme-light" : "",
-    isPlaying && !isTyping && !reducedMotion ? "is-playing" : "",
-    isTyping || reducedMotion || holdStatic ? "is-static" : "",
-    isTyping ? "is-typing" : "",
-    className,
-  ]
-    .filter(Boolean)
-    .join(" ");
+  }, [isPlaying, step]);
 
   return (
     <div
-      className={hostClass}
-      data-step={clampedStep}
+      className={`ill-host ${THEME_CLASS[theme]} ${STATE_CLASS[playback.state]}`}
+      data-step={step}
       data-testid="onboarding-step-illustration"
       aria-hidden="true"
-      dangerouslySetInnerHTML={{ __html: svgHtml }}
-    />
+    >
+      <svg key={step} viewBox={VIEW_BOX} fill="none" aria-hidden="true" focusable="false">
+        <Scene />
+      </svg>
+    </div>
   );
 }

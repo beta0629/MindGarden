@@ -73,7 +73,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
  *   <li>/api/v1/auth/** — 로그인·회원가입·OTP·소셜 callback</li>
  *   <li>POST PortOne V2 웹훅 경로 — PortOne 콘솔 서명 검증 웹훅</li>
  *   <li>POST 계정통합 3경로 — 온보딩 이메일 인증·통합</li>
- *   <li>PublicCommonCodeRequestMatcher — 온보딩 비로그인 화면용 RISK_LEVEL/ONBOARDING_STATUS 화이트리스트 GET
+ *   <li>PublicCommonCodeRequestMatcher — 온보딩 비로그인 화면용 RISK_LEVEL/ONBOARDING_STATUS/REGION 화이트리스트 GET
  *       (그룹 미지정·ID·groups/list·/tenant 쿼리 조회는 인증)</li>
  *   <li>/api/v1/business-categories/** — 온보딩 업종 카탈로그</li>
  *   <li>/api/business-categories/** — 동일 업종 레거시 경로</li>

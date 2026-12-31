@@ -103,7 +103,6 @@ import com.coresolution.consultation.util.ScheduleSessionStartGate;
 import com.coresolution.consultation.util.ScheduleSlotGuard;
 import com.coresolution.consultation.service.support.ClientEventWriteSupport;
 import com.coresolution.consultation.service.support.DeferredExternalCalls;
-import com.coresolution.consultation.service.MonthlySubscriptionDeferredStartService;
 import com.coresolution.consultation.service.support.MonthlySubscriptionBookingGuard;
 import com.coresolution.consultation.service.support.MonthlySubscriptionTransferFamily;
 import com.coresolution.consultation.util.ScheduleStatusTransitionPolicy;
@@ -219,12 +218,6 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
      */
     @Autowired(required = false)
     private com.coresolution.consultation.service.PackageSessionAllocationService packageSessionAllocationService;
-
-    /**
-     * 회기권 소진 후 시작하는 월 정액의 기간 확정. 생성자 호환을 위해 필드 주입하며, 빈이 없으면 건너뛴다.
-     */
-    @Autowired(required = false)
-    private MonthlySubscriptionDeferredStartService monthlySubscriptionDeferredStartService;
 
     /**
      * 옵션 B 결제 의도 코드 — 매핑 {@code payment_timing} 컬럼 값.
@@ -506,7 +499,6 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
                 restoreSessionForMappingIfDeducted(saved);
             }
             syncCancelLinkedMappingOnScheduleCancelled(saved);
-            confirmDeferredMonthlyAfterCancel(saved);
         }
 
         boolean slotChanged = !Objects.equals(previousDate, saved.getDate())
@@ -2162,7 +2154,6 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
                 restoreSessionForMappingIfDeducted(schedule);
             }
             syncCancelLinkedMappingOnScheduleCancelled(saved);
-            confirmDeferredMonthlyAfterCancel(saved);
             recordClientScheduleCancelled(saved,
                     previousStatus != null ? previousStatus.name() : null, reason);
         }
@@ -2705,10 +2696,6 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
      */
     private Long resolveBookingMappingIdForCreate(
             Long explicitMappingId, Long consultantId, Long clientId, LocalDate date) {
-        if (monthlySubscriptionDeferredStartService != null && clientId != null) {
-            // 다른 경로로 회기권이 끝나 대기로 남은 월 정액이 있으면 예약 전에 확정한다.
-            monthlySubscriptionDeferredStartService.reconcile(TenantContextHolder.getRequiredTenantId(), clientId);
-        }
         if (explicitMappingId != null) {
             requireValidatedBookingMapping(explicitMappingId, consultantId, clientId, date);
             if (packageSessionAllocationService != null) {
@@ -2770,9 +2757,6 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
                 && !isInstitutionLinkPaymentTiming(mapping)
                 && !mappingHasRemainingSessions(mapping)) {
             throw new IllegalStateException(ScheduleServiceUserFacingMessages.MSG_NO_REMAINING_SESSIONS);
-        }
-        if (mapping.isUsagePeriodDeferred()) {
-            throw new IllegalStateException(MonthlySubscriptionMessages.MSG_DEFERRED_NOT_BOOKABLE);
         }
         if (mapping.isMonthlySubscription() && !MonthlySubscriptionMappingResolver.isUsableOn(mapping, date)) {
             throw new IllegalStateException(MonthlySubscriptionMessages.MSG_DATE_OUT_OF_PERIOD);
@@ -2872,13 +2856,9 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         if (usable.stream().anyMatch(m -> isInstitutionLinkPaymentTiming(m) || mappingHasRemainingSessions(m))) {
             return;
         }
-        if (MonthlySubscriptionMappingResolver.hasMonthlySubscription(usable)) {
-            throw new IllegalStateException(ScheduleServiceUserFacingMessages.MSG_NO_REMAINING_SESSIONS);
-        }
-        throw new IllegalStateException(
-                candidates.stream().anyMatch(ConsultantClientMapping::isUsagePeriodDeferred)
-                        ? MonthlySubscriptionMessages.MSG_DEFERRED_NOT_BOOKABLE
-                        : MonthlySubscriptionMessages.MSG_DATE_OUT_OF_PERIOD);
+        throw new IllegalStateException(MonthlySubscriptionMappingResolver.hasMonthlySubscription(usable)
+                ? ScheduleServiceUserFacingMessages.MSG_NO_REMAINING_SESSIONS
+                : MonthlySubscriptionMessages.MSG_DATE_OUT_OF_PERIOD);
     }
 
     /**
@@ -4449,9 +4429,6 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
                 || status == MappingStatus.INACTIVE) {
             return ScheduleServiceUserFacingMessages.MSG_REASSIGN_CANDIDATE_EXHAUSTED;
         }
-        if (mapping != null && mapping.isUsagePeriodDeferred()) {
-            return MonthlySubscriptionMessages.MSG_DEFERRED_NOT_BOOKABLE;
-        }
         if (mapping != null && !MonthlySubscriptionMappingResolver.isUsableOn(mapping, scheduleDate)) {
             return MonthlySubscriptionMessages.MSG_DATE_OUT_OF_PERIOD;
         }
@@ -5046,15 +5023,6 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         if (!isConsultationScheduleForSessionDeduction(schedule)) {
             return;
         }
-        deductSessionAtCompletion(schedule);
-        // 모든 완료 경로가 이 메서드를 거치므로 여기서 대기 월 정액의 시작일을 확정한다.
-        if (monthlySubscriptionDeferredStartService != null) {
-            monthlySubscriptionDeferredStartService.confirmAfterCompletion(
-                    resolveTenantIdForLifecycleNotification(schedule), schedule);
-        }
-    }
-
-    private void deductSessionAtCompletion(Schedule schedule) {
         if (schedule.getSessionSequence() != null) {
             exhaustLeftoverOccupyingAtCompletion(schedule);
             deductUnconsumedSingleSessionAtCompletion(schedule);
@@ -5532,13 +5500,6 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
      * @author MindGarden
      * @since 2026-09-08
      */
-    private void confirmDeferredMonthlyAfterCancel(Schedule schedule) {
-        if (monthlySubscriptionDeferredStartService != null && schedule != null && schedule.getClientId() != null) {
-            monthlySubscriptionDeferredStartService.confirmAfterBookingCancelled(
-                    resolveTenantIdForLifecycleNotification(schedule), schedule.getClientId());
-        }
-    }
-
     private void syncCancelLinkedMappingOnScheduleCancelled(Schedule schedule) {
         if (schedule == null) {
             return;

@@ -130,9 +130,6 @@ public final class MonthlySubscriptionBookingGuard {
             mappingRepository.refreshWithLock(first);
         }
         mappingRepository.refreshWithLock(mapping);
-        if (mapping.isUsagePeriodDeferred()) {
-            return new Decision(MonthlySubscriptionMessages.MSG_DEFERRED_NOT_BOOKABLE, null);
-        }
         if (!MonthlySubscriptionMappingResolver.isUsableOn(mapping, date)) {
             return new Decision(MonthlySubscriptionMessages.MSG_DATE_OUT_OF_PERIOD, null);
         }

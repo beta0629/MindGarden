@@ -10,6 +10,7 @@
 # 스크립트: origin/release/dev 체크아웃 후
 #   - scripts/database/sync/upsert-dev-test-fixture-secrets.sh
 #   - 서버에 이미 배포된 prod-to-dev-daily.sh (PROD_TO_DEV_FIXTURES_ONLY=1)
+# 로그인 검증: ubuntu-latest (jq 기본 제공). self-hosted 에는 jq 없음.
 # 시크릿: .dev 전용만 (운영 시크릿·운영 호스트 참조 0)
 # 실패 정책: warning+continue 없음. 픽스처·로그인 실패 시 exit 1.
 #   자동 재시도·heal·수동 SQL 없음. set -x 금지. 응답 본문·토큰·비밀번호 echo 금지.
@@ -32,7 +33,7 @@ concurrency:
 
 jobs:
   restore-dev-test-fixtures:
-    name: .dev 테스트 픽스처 upsert + only + 로그인 검증
+    name: .dev 테스트 픽스처 upsert + only
     runs-on: [self-hosted, linux, deploy]
     timeout-minutes: 15
     steps:
@@ -121,6 +122,14 @@ jobs:
             || { echo "::error::픽스처-only 실행 실패"; exit 1; }
           echo "✅ 픽스처-only 완료"
 
+  # self-hosted runner 에 jq 없음(run 53053207221: jq: command not found).
+  # ubuntu-latest 는 jq 기본 제공 + HTTPS 만 필요.
+  verify-dev-test-login:
+    name: .dev 테스트 계정 로그인 검증
+    needs: restore-dev-test-fixtures
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
       - name: 🧪 DEV 테스트 계정 로그인 검증
         env:
           DEV_TEST_ADMIN_LOGIN: ${{ secrets.DEV_TEST_ADMIN_LOGIN }}

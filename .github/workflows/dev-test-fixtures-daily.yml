@@ -48,7 +48,6 @@ jobs:
         run: |
           set -euo pipefail
           [[ -n "${DEV_SERVER_HOST:-}" ]] || { echo "::error::DEV_SERVER_HOST 가 비어 있습니다."; exit 1; }
-          echo "::add-mask::${DEV_SERVER_HOST}"
           mkdir -p ~/.ssh
           chmod 700 ~/.ssh
           ssh-keyscan -H "${DEV_SERVER_HOST}" >> ~/.ssh/known_hosts 2>/dev/null || true
@@ -80,10 +79,6 @@ jobs:
           [[ -n "${DEV_SERVER_HOST:-}" ]] || { echo "::error::DEV_SERVER_HOST 비어 있음"; exit 1; }
           [[ -n "${DEV_SERVER_USER:-}" ]] || { echo "::error::DEV_SERVER_USER 비어 있음"; exit 1; }
           [[ -n "${DEV_SERVER_SSH_KEY:-}" ]] || { echo "::error::DEV_SERVER_SSH_KEY 비어 있음"; exit 1; }
-
-          echo "::add-mask::${DEV_SERVER_HOST}"
-          echo "::add-mask::${DEV_SERVER_USER}"
-          echo "::add-mask::${DEV_SERVER_SSH_KEY}"
 
           key_file=$(mktemp)
           trap 'rm -f "$key_file"' EXIT
@@ -132,8 +127,7 @@ jobs:
           DEV_TEST_ADMIN_PASSWORD: ${{ secrets.DEV_TEST_ADMIN_PASSWORD }}
         run: |
           set -euo pipefail
-          echo "::add-mask::${DEV_TEST_ADMIN_LOGIN}"
-          echo "::add-mask::${DEV_TEST_ADMIN_PASSWORD}"
+          # secrets.* 는 GitHub 자동 마스킹. 여러 줄 SSH 키 등에 ::add-mask:: 금지.
 
           [[ -n "${DEV_TEST_ADMIN_LOGIN:-}" ]] || { echo "::error::DEV_TEST_ADMIN_LOGIN 비어 있음"; exit 1; }
           [[ -n "${DEV_TEST_ADMIN_PASSWORD:-}" ]] || { echo "::error::DEV_TEST_ADMIN_PASSWORD 비어 있음"; exit 1; }
@@ -151,11 +145,9 @@ jobs:
             --connect-timeout 15 --max-time 60 \
             -d "$BODY")"
 
-          # 토큰 등 민감 필드가 있으면 마스킹만 하고 본문은 출력하지 않음
+          # 응답 토큰·세션만 마스킹 (본문 미출력). 구조: data.{accessToken,refreshToken,sessionId,user}
           for _path in \
-            '.token' '.accessToken' '.access_token' '.refreshToken' '.refresh_token' \
-            '.data.token' '.data.accessToken' '.data.access_token' \
-            '.data.refreshToken' '.data.refresh_token'; do
+            '.data.accessToken' '.data.refreshToken' '.data.sessionId'; do
             _val="$(jq -r "${_path} // empty" "$RESP_FILE" 2>/dev/null || true)"
             if [[ -n "${_val:-}" ]]; then
               echo "::add-mask::${_val}"
@@ -164,8 +156,8 @@ jobs:
           unset _path _val
 
           SUCCESS="$(jq -r '.success // empty' "$RESP_FILE")"
-          USER_ID="$(jq -r '.user.id // empty' "$RESP_FILE")"
-          USER_ROLE="$(jq -r '.user.role // empty' "$RESP_FILE")"
+          USER_ID="$(jq -r '.data.user.id // empty' "$RESP_FILE")"
+          USER_ROLE="$(jq -r '.data.user.role // empty' "$RESP_FILE")"
 
           echo "HTTP ${HTTP_CODE}"
           echo "success=${SUCCESS}"

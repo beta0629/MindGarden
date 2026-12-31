@@ -315,7 +315,7 @@ public class CommonCodeController extends BaseApiController {
             content = @Content(schema = @Schema(implementation = CommonCodeListResponse.class))),
         @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "500", description = "서버 오류")
     })
-    @PublicEndpoint(reason = "온보딩 비로그인 화면용 codeGroup=RISK_LEVEL/ONBOARDING_STATUS 화이트리스트 GET만 공개(그룹 미지정 전체 조회는 인증)")
+    @PublicEndpoint(reason = "온보딩 비로그인 화면용 codeGroup=RISK_LEVEL/ONBOARDING_STATUS/REGION 화이트리스트 GET만 공개(그룹 미지정 전체 조회는 인증)")
     @GetMapping
     public ResponseEntity<ApiResponse<CommonCodeListResponse>> findAll(
             @RequestParam(required = false) String codeGroup,
@@ -431,7 +431,7 @@ public class CommonCodeController extends BaseApiController {
      * @param groups 쉼표로 구분된 그룹 목록 (예: "USER_ROLE,BRANCH_STATUS")
      * @return 그룹별 공통코드 맵
      */
-    @PublicEndpoint(reason = "groups 쿼리의 모든 그룹이 RISK_LEVEL/ONBOARDING_STATUS 화이트리스트일 때만 비로그인 GET 공개")
+    @PublicEndpoint(reason = "groups 쿼리의 모든 그룹이 RISK_LEVEL/ONBOARDING_STATUS/REGION 화이트리스트일 때만 비로그인 GET 공개")
     @GetMapping("/groups")
     public ResponseEntity<ApiResponse<Map<String, List<CommonCode>>>> getCommonCodesByGroups(
             @RequestParam(required = false) String groups) {
@@ -486,7 +486,7 @@ public class CommonCodeController extends BaseApiController {
      * @param groupCode 그룹 코드
      * @return 공통코드 목록
      */
-    @PublicEndpoint(reason = "경로 그룹이 RISK_LEVEL/ONBOARDING_STATUS 화이트리스트일 때만 비로그인 GET 공개(레거시 경로)")
+    @PublicEndpoint(reason = "경로 그룹이 RISK_LEVEL/ONBOARDING_STATUS/REGION 화이트리스트일 때만 비로그인 GET 공개(레거시 경로)")
     @GetMapping("/by-group/{groupCode}")
     @Deprecated
     public ResponseEntity<ApiResponse<List<CommonCode>>> getCommonCodesByGroup(
@@ -521,7 +521,7 @@ public class CommonCodeController extends BaseApiController {
      * @param codeGroup 코드 그룹
      * @return 코어솔루션 코드 목록
      */
-    @PublicEndpoint(reason = "코어 코드 그룹이 RISK_LEVEL/ONBOARDING_STATUS 화이트리스트일 때만 비로그인 GET 공개")
+    @PublicEndpoint(reason = "코어 코드 그룹이 RISK_LEVEL/ONBOARDING_STATUS/REGION 화이트리스트일 때만 비로그인 GET 공개")
     @GetMapping("/core/groups/{codeGroup}")
     public ResponseEntity<ApiResponse<List<CommonCode>>> getCoreCodesByGroup(@PathVariable String codeGroup) {
         log.info("코어솔루션 코드 그룹 조회 요청: {}", codeGroup);
@@ -599,7 +599,7 @@ public class CommonCodeController extends BaseApiController {
      * @param codeGroup 코드 그룹
      * @return 테넌트별 코드 목록 (코어 코드 폴백 없음)
      */
-    @PublicEndpoint(reason = "테넌트 코드 그룹이 RISK_LEVEL/ONBOARDING_STATUS 화이트리스트일 때만 비로그인 GET 공개")
+    @PublicEndpoint(reason = "테넌트 코드 그룹이 RISK_LEVEL/ONBOARDING_STATUS/REGION 화이트리스트일 때만 비로그인 GET 공개")
     @GetMapping("/tenant/groups/{codeGroup}")
     public ResponseEntity<ApiResponse<List<CommonCode>>> getTenantCodesByGroup(@PathVariable String codeGroup) {
         log.info("테넌트별 코드 그룹 조회 요청 (독립성 보장): {}", codeGroup);
@@ -617,7 +617,7 @@ public class CommonCodeController extends BaseApiController {
      * @param codeGroup 코드 그룹
      * @return 공통코드 목록
      */
-    @PublicEndpoint(reason = "온보딩 비로그인 화면용 RISK_LEVEL/ONBOARDING_STATUS 화이트리스트 그룹 GET만 공개")
+    @PublicEndpoint(reason = "온보딩 비로그인 화면용 RISK_LEVEL/ONBOARDING_STATUS/REGION 화이트리스트 그룹 GET만 공개")
     @GetMapping("/groups/{codeGroup}")
     public ResponseEntity<ApiResponse<List<CommonCode>>> getCodesByGroup(@PathVariable String codeGroup) {
         log.info("코드 그룹 조회 요청 (통합): {}", codeGroup);
@@ -632,7 +632,7 @@ public class CommonCodeController extends BaseApiController {
      * @param groupCode 그룹 코드
      * @return 활성 공통코드 목록
      */
-    @PublicEndpoint(reason = "활성 코드 조회 — 그룹이 RISK_LEVEL/ONBOARDING_STATUS 화이트리스트일 때만 비로그인 GET 공개")
+    @PublicEndpoint(reason = "활성 코드 조회 — 그룹이 RISK_LEVEL/ONBOARDING_STATUS/REGION 화이트리스트일 때만 비로그인 GET 공개")
     @GetMapping("/group/{groupCode}/active")
     public ResponseEntity<ApiResponse<List<CommonCode>>> getActiveCommonCodesByGroup(
             @PathVariable String groupCode) {
@@ -652,7 +652,7 @@ public class CommonCodeController extends BaseApiController {
      * @param codeValue 코드 값
      * @return 공통코드 상세 정보
      */
-    @PublicEndpoint(reason = "단건 조회 — 그룹이 RISK_LEVEL/ONBOARDING_STATUS 화이트리스트일 때만 비로그인 GET 공개(레거시 경로)")
+    @PublicEndpoint(reason = "단건 조회 — 그룹이 RISK_LEVEL/ONBOARDING_STATUS/REGION 화이트리스트일 때만 비로그인 GET 공개(레거시 경로)")
     @GetMapping("/by-group-value/{groupCode}/{codeValue}")
     @Deprecated
     public ResponseEntity<ApiResponse<CommonCode>> getCommonCode(
@@ -677,7 +677,7 @@ public class CommonCodeController extends BaseApiController {
      * @param groups 쉼표로 구분된 그룹 목록
      * @return 활성 공통코드 맵
      */
-    @PublicEndpoint(reason = "groups 쿼리의 모든 그룹이 RISK_LEVEL/ONBOARDING_STATUS 화이트리스트일 때만 비로그인 활성 코드 GET 공개")
+    @PublicEndpoint(reason = "groups 쿼리의 모든 그룹이 RISK_LEVEL/ONBOARDING_STATUS/REGION 화이트리스트일 때만 비로그인 활성 코드 GET 공개")
     @GetMapping("/active")
     public ResponseEntity<ApiResponse<Map<String, List<CommonCode>>>> getActiveCommonCodes(
             @RequestParam String groups) {

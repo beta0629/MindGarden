@@ -29,7 +29,7 @@ public final class PublicApiPathPolicy {
 
     /** 비로그인 GET 으로 허용하는 공통코드 그룹 (로그인 전 온보딩 화면). */
     public static final Set<String> PUBLIC_COMMON_CODE_GROUPS =
-            Set.of("RISK_LEVEL", "ONBOARDING_STATUS");
+            Set.of("RISK_LEVEL", "ONBOARDING_STATUS", "REGION");
 
     /** 비-API 경로는 테넌트 강제 검증에서 제외한다. */
     private static final String API_PREFIX = "/api/";

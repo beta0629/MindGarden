@@ -38,10 +38,12 @@ class CommonCodeReadWhitelistMvcTest {
     }
 
     @Test
-    @DisplayName("화이트리스트 그룹(RISK_LEVEL·ONBOARDING_STATUS) 조회는 401 이 아니다")
+    @DisplayName("화이트리스트 그룹(RISK_LEVEL·ONBOARDING_STATUS·REGION) 조회는 401 이 아니다")
     void anonymousWhitelistedReads_notUnauthorized() throws Exception {
         assertThat(status(BASE + "?codeGroup=RISK_LEVEL")).isNotEqualTo(401);
         assertThat(status(BASE + "/groups/ONBOARDING_STATUS")).isNotEqualTo(401);
+        assertThat(status(BASE + "?codeGroup=REGION")).isNotEqualTo(401);
+        assertThat(status(BASE + "/groups/REGION")).isNotEqualTo(401);
     }
 
     private int status(String uri) throws Exception {

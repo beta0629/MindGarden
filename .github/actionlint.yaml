@@ -1,0 +1,5 @@
+# Self-hosted runner labels used by deploy/ops workflows.
+# See docs/deployment/CURSOR_CLOUD_SELF_HOSTED_RUNNER_SSOT.md
+self-hosted-runner:
+  labels:
+    - deploy

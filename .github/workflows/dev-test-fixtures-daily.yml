@@ -1,0 +1,171 @@
+# =============================================================================
+# DEV 테스트 픽스처 일일 복구 (해시 upsert → fixtures-only → 로그인 검증)
+# -----------------------------------------------------------------------------
+# 배경: 매일 03:30 KST 서버 cron(prod-to-dev-daily.sh)이 운영 DB를 .dev로
+#       복원·익명화하면 [TEST] 계정 비밀번호 해시가 덮어써져 401이 날 수 있다.
+#       release/dev 의 deploy-procedures-dev.yml 픽스처 2단계와 동일 스크립트로
+#       04:45 KST에 재적용하고, admin 로그인으로 성공을 확인한다.
+#
+# 트리거: schedule 45 19 * * * (UTC = 04:45 KST) + workflow_dispatch
+# 스크립트: origin/release/dev 체크아웃 후
+#   - scripts/database/sync/upsert-dev-test-fixture-secrets.sh
+#   - 서버에 이미 배포된 prod-to-dev-daily.sh (PROD_TO_DEV_FIXTURES_ONLY=1)
+# 시크릿: .dev 전용만 (운영 시크릿·운영 호스트 참조 0)
+# 실패 정책: warning+continue 없음. 픽스처·로그인 실패 시 exit 1.
+#   자동 재시도·heal·수동 SQL 없음. set -x 금지. 응답 본문·토큰·비밀번호 echo 금지.
+# =============================================================================
+
+name: 🧪 DEV 테스트 픽스처 일일 복구
+
+on:
+  schedule:
+    # 04:45 KST = 19:45 UTC (전일). 야간 prod→dev cron(03:30 KST) 이후.
+    - cron: '45 19 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dev-test-fixtures-daily
+  cancel-in-progress: false
+
+jobs:
+  restore-dev-test-fixtures:
+    name: .dev 테스트 픽스처 upsert + only + 로그인 검증
+    runs-on: [self-hosted, linux, deploy]
+    timeout-minutes: 15
+    steps:
+      - name: 📥 코드 체크아웃 (release/dev — 픽스처 스크립트)
+        uses: actions/checkout@v4
+        with:
+          ref: release/dev
+          fetch-depth: 1
+
+      - name: 🔑 known_hosts 추가
+        env:
+          DEV_SERVER_HOST: ${{ secrets.DEV_SERVER_HOST }}
+        run: |
+          set -euo pipefail
+          [[ -n "${DEV_SERVER_HOST:-}" ]] || { echo "::error::DEV_SERVER_HOST 가 비어 있습니다."; exit 1; }
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          ssh-keyscan -H "${DEV_SERVER_HOST}" >> ~/.ssh/known_hosts 2>/dev/null || true
+
+      # deploy-procedures-dev.yml 「🔐 DEV 테스트 픽스처 해시 upsert」와 동일 스크립트.
+      # 운영 시크릿(PRODUCTION_HOST/PROD_SERVER_HOST)은 주입하지 않음 (참조 0).
+      # 일일 복구이므로 빈/비-bcrypt 해시는 skip 하지 않고 REQUIRE_ALL_HASHES=1 로 실패.
+      - name: 🔐 DEV 테스트 픽스처 해시 upsert
+        env:
+          DEV_SERVER_HOST: ${{ secrets.DEV_SERVER_HOST }}
+          DEV_SERVER_USER: ${{ secrets.DEV_SERVER_USER }}
+          DEV_SERVER_SSH_KEY: ${{ secrets.DEV_SERVER_SSH_KEY }}
+          DEV_TEST_ADMIN_PW_HASH: ${{ secrets.DEV_TEST_ADMIN_PW_HASH }}
+          DEV_TEST_STAFF_PW_HASH: ${{ secrets.DEV_TEST_STAFF_PW_HASH }}
+          DEV_TEST_CONSULTANT_PW_HASH: ${{ secrets.DEV_TEST_CONSULTANT_PW_HASH }}
+          DEV_TEST_CLIENT_PW_HASH: ${{ secrets.DEV_TEST_CLIENT_PW_HASH }}
+          REQUIRE_ALL_HASHES: '1'
+        run: bash scripts/database/sync/upsert-dev-test-fixture-secrets.sh
+
+      # deploy-procedures-dev.yml 「🧪 DEV 테스트 픽스처 only」와 동일 서버 스크립트 호출.
+      # 배포 WF와 달리 실패 시 warning 후 continue 하지 않고 exit 1.
+      - name: 🧪 DEV 테스트 픽스처 only
+        env:
+          DEV_SERVER_HOST: ${{ secrets.DEV_SERVER_HOST }}
+          DEV_SERVER_USER: ${{ secrets.DEV_SERVER_USER }}
+          DEV_SERVER_SSH_KEY: ${{ secrets.DEV_SERVER_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          [[ -n "${DEV_SERVER_HOST:-}" ]] || { echo "::error::DEV_SERVER_HOST 비어 있음"; exit 1; }
+          [[ -n "${DEV_SERVER_USER:-}" ]] || { echo "::error::DEV_SERVER_USER 비어 있음"; exit 1; }
+          [[ -n "${DEV_SERVER_SSH_KEY:-}" ]] || { echo "::error::DEV_SERVER_SSH_KEY 비어 있음"; exit 1; }
+
+          key_file=$(mktemp)
+          trap 'rm -f "$key_file"' EXIT
+          printf '%s\n' "$DEV_SERVER_SSH_KEY" > "$key_file"
+          chmod 600 "$key_file"
+
+          # crontab 배포 루트 우선, 없으면 /opt/mindgarden 기본 (서버에 이미 배포된 스크립트)
+          script_path="$(ssh -i "$key_file" -o IdentitiesOnly=yes \
+            "${DEV_SERVER_USER}@${DEV_SERVER_HOST}" \
+            'bash -s' <<'REMOTE'
+          set -euo pipefail
+          DEFAULT_SCRIPT=/opt/mindgarden/scripts/database/sync/prod-to-dev-daily.sh
+          cron="$(crontab -l 2>/dev/null || true)"
+          path="$(printf '%s\n' "$cron" | grep -v '^[[:space:]]*#' | grep -oE "[^[:space:]\"']*/scripts/database/sync/prod-to-dev-daily\.sh" | head -n 1 || true)"
+          if [ -n "$path" ] && [ -f "$path" ]; then
+            printf '%s\n' "$path"
+            exit 0
+          fi
+          if [ -f "$DEFAULT_SCRIPT" ]; then
+            printf '%s\n' "$DEFAULT_SCRIPT"
+            exit 0
+          fi
+          echo "::error::prod-to-dev-daily.sh 경로를 찾지 못함" >&2
+          exit 1
+          REMOTE
+          )" || {
+            echo "::error::픽스처-only 스크립트 경로 조회 실패"
+            exit 1
+          }
+
+          if [ -z "${script_path:-}" ]; then
+            echo "::error::픽스처-only 스크립트 경로 비어 있음"
+            exit 1
+          fi
+
+          echo "픽스처-only 실행: script present (path length=${#script_path})"
+          ssh -i "$key_file" -o IdentitiesOnly=yes \
+            "${DEV_SERVER_USER}@${DEV_SERVER_HOST}" \
+            "PROD_TO_DEV_FIXTURES_ONLY=1 NON_INTERACTIVE=1 bash $(printf '%q' "$script_path")" \
+            || { echo "::error::픽스처-only 실행 실패"; exit 1; }
+          echo "✅ 픽스처-only 완료"
+
+      - name: 🧪 DEV 테스트 계정 로그인 검증
+        env:
+          DEV_TEST_ADMIN_LOGIN: ${{ secrets.DEV_TEST_ADMIN_LOGIN }}
+          DEV_TEST_ADMIN_PASSWORD: ${{ secrets.DEV_TEST_ADMIN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          # secrets.* 는 GitHub 자동 마스킹. 여러 줄 SSH 키 등에 ::add-mask:: 금지.
+
+          [[ -n "${DEV_TEST_ADMIN_LOGIN:-}" ]] || { echo "::error::DEV_TEST_ADMIN_LOGIN 비어 있음"; exit 1; }
+          [[ -n "${DEV_TEST_ADMIN_PASSWORD:-}" ]] || { echo "::error::DEV_TEST_ADMIN_PASSWORD 비어 있음"; exit 1; }
+
+          BODY="$(jq -n --arg email "$DEV_TEST_ADMIN_LOGIN" --arg password "$DEV_TEST_ADMIN_PASSWORD" \
+            '{email:$email, password:$password}')"
+
+          RESP_FILE="$(mktemp)"
+          trap 'rm -f "$RESP_FILE"' EXIT
+
+          HTTP_CODE="$(curl -sS -o "$RESP_FILE" -w '%{http_code}' \
+            -X POST 'https://mindgarden.dev.core-solution.co.kr/api/v1/auth/login' \
+            -H 'Content-Type: application/json' \
+            -H 'X-Tenant-Id: tenant-incheon-counseling-001' \
+            --connect-timeout 15 --max-time 60 \
+            -d "$BODY")"
+
+          # 응답 토큰·세션만 마스킹 (본문 미출력). 구조: data.{accessToken,refreshToken,sessionId,user}
+          for _path in \
+            '.data.accessToken' '.data.refreshToken' '.data.sessionId'; do
+            _val="$(jq -r "${_path} // empty" "$RESP_FILE" 2>/dev/null || true)"
+            if [[ -n "${_val:-}" ]]; then
+              echo "::add-mask::${_val}"
+            fi
+          done
+          unset _path _val
+
+          SUCCESS="$(jq -r '.success // empty' "$RESP_FILE")"
+          USER_ID="$(jq -r '.data.user.id // empty' "$RESP_FILE")"
+          USER_ROLE="$(jq -r '.data.user.role // empty' "$RESP_FILE")"
+
+          echo "HTTP ${HTTP_CODE}"
+          echo "success=${SUCCESS}"
+          echo "user.id=${USER_ID}"
+          echo "user.role=${USER_ROLE}"
+
+          if [[ "${HTTP_CODE}" != "200" || "${SUCCESS}" != "true" ]]; then
+            echo "::error::로그인 검증 FAIL (HTTP=${HTTP_CODE}, success=${SUCCESS})"
+            exit 1
+          fi
+          echo "PASS"

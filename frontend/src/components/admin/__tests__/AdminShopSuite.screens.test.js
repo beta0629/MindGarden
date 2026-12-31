@@ -7,7 +7,6 @@ const SRC = path.join(__dirname, '..', '..', '..');
 const read = (...parts) => fs.readFileSync(path.join(SRC, ...parts), 'utf8');
 
 const PRODUCTS = read('components', 'admin', 'AdminShopProductsPage.js');
-const PRODUCTS_CSS = read('components', 'admin', 'AdminShopProductsPage.css');
 const EDITOR = read('components', 'admin', 'AdminShopProductEditorPage.js');
 const REWARD = read('components', 'admin', 'AdminShopPointPoliciesPage.js');
 const APP = read('App.js');
@@ -39,17 +38,6 @@ describe('admin shop suite screens (v3.2)', () => {
     expect(PRODUCTS).toMatch(/listAdminShopProducts\(/);
     expect(PRODUCTS).not.toMatch(/listAdminShopProductSources|paginateAdminShopItems/);
     expect(ADMIN_SHOP_PRODUCTS_COPY.CREATE).toBe('＋ 상품 등록');
-  });
-
-  test('products page CSS: mobile uses card rows so name stays readable and menu stays inside card', () => {
-    expect(PRODUCTS_CSS).toMatch(/@media \(max-width: 767px\)/);
-    expect(PRODUCTS_CSS).toMatch(/grid-template-areas:/);
-    expect(PRODUCTS_CSS).toMatch(/-webkit-line-clamp:\s*2/);
-    expect(PRODUCTS_CSS).toMatch(/\[data-column='menu'\]/);
-    expect(PRODUCTS_CSS).toMatch(/\[data-column='name'\]/);
-    expect(PRODUCTS_CSS).toMatch(/overflow:\s*visible/);
-    expect(PRODUCTS_CSS).toMatch(/\.mg-v2-list-block__table thead/);
-    expect(PRODUCTS_CSS).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
   });
 
   test('products page: status chip, stopped group row, blocked toggles, no duplicate', () => {

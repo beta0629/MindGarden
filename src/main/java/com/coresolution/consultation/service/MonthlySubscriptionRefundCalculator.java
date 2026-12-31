@@ -40,10 +40,10 @@ public class MonthlySubscriptionRefundCalculator {
     private final MonthlySubscriptionRefundBasisService refundBasisService;
 
     /**
-     * 환불할 수 있는 상태인지 확인한다. 이용 시작 전·회기권 소진 대기 중에도 환불할 수 있다.
+     * 환불할 수 있는 상태인지 확인한다. 이용 시작 전에도 환불할 수 있다.
      *
      * <p>예약은 등록할 때 사용 회기로 차감된다. 오늘 이후 예약이 남아 있으면 받지 않은 상담까지 사용분으로 계산되므로
-     * 먼저 정리하게 한다. 시작일이 아직 없는 대기 월 정액은 이용 기간 종료 검사를 하지 않는다.</p>
+     * 먼저 정리하게 한다.</p>
      *
      * @param tenantId 테넌트 ID
      * @param mapping  월 정액 매핑
@@ -52,10 +52,10 @@ public class MonthlySubscriptionRefundCalculator {
     @Transactional(readOnly = true, noRollbackFor = IllegalStateException.class)
     public void requireRefundable(String tenantId, ConsultantClientMapping mapping) {
         LocalDate today = LocalDate.now(ReservationSmsBusinessHours.ZONE_SEOUL);
-        if (!mapping.isUsagePeriodDeferred()) {
-            if (mapping.getUsagePeriodEnd() == null || today.isAfter(mapping.getUsagePeriodEnd())) {
-                throw new IllegalStateException(MonthlySubscriptionMessages.MSG_REFUND_PERIOD_ENDED);
-            }
+        // 회기권 소진을 기다리는 월 정액은 아직 시작 전이므로 기간 종료 검사를 하지 않는다.
+        if (!mapping.isUsagePeriodDeferred()
+                && (mapping.getUsagePeriodEnd() == null || today.isAfter(mapping.getUsagePeriodEnd()))) {
+            throw new IllegalStateException(MonthlySubscriptionMessages.MSG_REFUND_PERIOD_ENDED);
         }
         long openBookings = scheduleRepository.countByMappingIdsAndStatusesFrom(
                 tenantId, MonthlySubscriptionTransferFamily.idsOf(mappingRepository, tenantId, mapping),

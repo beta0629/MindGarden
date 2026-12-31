@@ -98,10 +98,7 @@ public final class MonthlySubscriptionMappingResolver {
     }
 
     /**
-     * 상담일에 회기를 차감할 매핑.
-     *
-     * <p>회기권 잔여가 있으면 회기권을 먼저 쓰고, 없으면 상담일에 맞는 월 정액을 쓴다.
-     * 둘 다 없으면 기존 회기권 선택 규칙을 따른다.</p>
+     * 상담일에 회기를 차감할 매핑. 상담일에 맞는 월 정액이 먼저이고, 없으면 기존 회기권 규칙을 따른다.
      *
      * @param candidates       ACTIVE/SESSIONS_EXHAUSTED 후보 (null 허용)
      * @param consultationDate 상담일
@@ -109,17 +106,8 @@ public final class MonthlySubscriptionMappingResolver {
      */
     public static Optional<ConsultantClientMapping> selectForSessionUse(
             List<ConsultantClientMapping> candidates, LocalDate consultationDate) {
-        List<ConsultantClientMapping> usable = usableOn(candidates, consultationDate);
-        Optional<ConsultantClientMapping> sessionPass = ScheduleMappingContextResolver
-                .selectLatestActiveWithRemainingSessions(usable.stream()
-                        .filter(m -> !m.isMonthlySubscription())
-                        .toList());
-        if (sessionPass.isPresent()
-                && sessionPass.get().getRemainingSessions() != null
-                && sessionPass.get().getRemainingSessions() > 0) {
-            return sessionPass;
-        }
-        return resolveForDate(usable, consultationDate)
-                .or(() -> ScheduleMappingContextResolver.selectLatestActiveWithRemainingSessions(usable));
+        return resolveForDate(candidates, consultationDate)
+                .or(() -> ScheduleMappingContextResolver.selectLatestActiveWithRemainingSessions(
+                        usableOn(candidates, consultationDate)));
     }
 }

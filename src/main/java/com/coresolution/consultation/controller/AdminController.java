@@ -1486,6 +1486,9 @@ public class AdminController extends BaseApiController {
                 data.put("usagePeriodEnd", mapping.getUsagePeriodEnd());
                 data.put("consultationWeekday", mapping.getConsultationWeekday());
                 data.put("expiredSessions", mapping.getExpiredSessions());
+                if (mapping.isUsagePeriodDeferred()) {
+                    data.put("usagePeriodDeferred", true);
+                }
 
                 Long cid = (Long) data.get("consultantId");
                 Long clid = (Long) data.get("clientId");

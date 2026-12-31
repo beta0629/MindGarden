@@ -5,7 +5,12 @@
  * @since 2026-12-29
  */
 
-import { CONSULTATION_WEEKDAY_OPTIONS, PACKAGE_USAGE_TYPE } from '../constants/monthlySubscription';
+import {
+  CONSULTATION_WEEKDAY_OPTIONS,
+  DEFERRING_SESSION_PASS_STATUS,
+  MONTHLY_SUBSCRIPTION_UI,
+  PACKAGE_USAGE_TYPE
+} from '../constants/monthlySubscription';
 
 const ISO_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 const ISO_SUNDAY = 7;
@@ -62,12 +67,45 @@ export function formatConsultationWeekday(weekday) {
 }
 
 /**
- * @param {{ usagePeriodStart?: string|null, usagePeriodEnd?: string|null }|null|undefined} source
- * @returns {string} 「시작일 ~ 종료일」. 둘 중 하나라도 없으면 빈 문자열
+ * @param {{ deferredStart?: boolean }|null|undefined} preview 서버 미리보기
+ * @returns {boolean} 회기권을 다 쓴 뒤 시작하는 배정이면 true
+ */
+export function isDeferredStartPreview(preview) {
+  return preview?.deferredStart === true;
+}
+
+/**
+ * @param {{ usagePeriodStart?: string|null, usagePeriodEnd?: string|null, usagePeriodDeferred?: boolean,
+ *   deferredStart?: boolean, remainingSessionPassSessions?: number }|null|undefined} source
+ * @returns {string} 「시작일 ~ 종료일」. 회기 소진 대기면 대기 안내, 둘 중 하나라도 없으면 빈 문자열
  */
 export function formatUsagePeriod(source) {
   const { usagePeriodStart: start, usagePeriodEnd: end } = source || {};
-  return start && end ? `${start} ~ ${end}` : '';
+  if (start && end) {
+    return `${start} ~ ${end}`;
+  }
+  if (isDeferredStartPreview(source)) {
+    const remaining = Number(source.remainingSessionPassSessions) || 0;
+    return `${MONTHLY_SUBSCRIPTION_UI.DEFERRED_START_PREFIX}${remaining}${MONTHLY_SUBSCRIPTION_UI.DEFERRED_START_SUFFIX}`;
+  }
+  return source?.usagePeriodDeferred === true ? MONTHLY_SUBSCRIPTION_UI.DEFERRED_PERIOD_LABEL : '';
+}
+
+/**
+ * 내담자에게 남은 회기권이 있어 보이는지. 서버에 대기 여부를 물어볼지만 정하고, 판정과 회기 수는 서버 값을 쓴다.
+ *
+ * @param {Array<object>} mappings 배정 목록
+ * @param {number|null|undefined} clientId 내담자 ID
+ * @returns {boolean}
+ */
+export function hasRemainingSessionPass(mappings, clientId) {
+  if (clientId == null || !Array.isArray(mappings)) {
+    return false;
+  }
+  return mappings.some((m) => (m.clientId ?? m.client?.id) === clientId
+    && m.status === DEFERRING_SESSION_PASS_STATUS
+    && !isMonthlySubscription(m)
+    && Number(m.remainingSessions) > 0);
 }
 
 /**

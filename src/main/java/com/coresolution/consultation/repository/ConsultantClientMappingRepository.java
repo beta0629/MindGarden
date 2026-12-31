@@ -141,51 +141,41 @@ public interface ConsultantClientMappingRepository extends BaseRepository<Consul
             @Param("to") LocalDate to);
 
     /**
-     * 같은 테넌트·내담자의 ACTIVE 회기권 잔여 합. 월 정액은 제외한다.
+     * 이용 기간이 아직 정해지지 않은 월 정액(회기권 소진 대기). 환불된 배정은 제외한다.
      *
-     * @param tenantId 테넌트 ID
-     * @param clientId 내담자 사용자 ID
-     * @return 잔여 합 (없으면 0)
+     * @param tenantId  테넌트 ID (필수)
+     * @param clientId  내담자 사용자 ID
+     * @param usageType 이용 방식 (월 정액)
+     * @param statuses  대상 상태
+     * @return 매핑 목록 (먼저 배정한 순)
      */
-    @Query("SELECT COALESCE(SUM(m.remainingSessions), 0) FROM ConsultantClientMapping m "
-            + "WHERE m.tenantId = :tenantId AND m.isDeleted = false "
-            + "AND m.client.id = :clientId AND m.status = 'ACTIVE' "
-            + "AND m.remainingSessions IS NOT NULL AND m.remainingSessions > 0 "
-            + "AND (m.usageType IS NULL OR m.usageType = 'SESSION_PASS')")
-    Long sumActiveSessionPassRemainingSessions(
-            @Param("tenantId") String tenantId, @Param("clientId") Long clientId);
-
-    /**
-     * 내담자의 회기권 매핑 ID (월 정액 제외). 점유 일정 집계용.
-     *
-     * @param tenantId 테넌트 ID
-     * @param clientId 내담자 사용자 ID
-     * @return 매핑 ID 목록
-     */
-    @Query("SELECT m.id FROM ConsultantClientMapping m "
-            + "WHERE m.tenantId = :tenantId AND m.isDeleted = false "
-            + "AND m.client.id = :clientId "
-            + "AND (m.usageType IS NULL OR m.usageType = 'SESSION_PASS')")
-    List<Long> findSessionPassMappingIdsByTenantIdAndClientId(
-            @Param("tenantId") String tenantId, @Param("clientId") Long clientId);
-
-    /**
-     * 이용 시작일이 아직 없는 월 정액(회기권 소진 대기).
-     *
-     * @param tenantId 테넌트 ID
-     * @param clientId 내담자 사용자 ID
-     * @param statuses 대상 상태
-     * @return 대기 중 월 정액 (오래된 순)
-     */
-    @Query("SELECT m FROM ConsultantClientMapping m "
-            + "WHERE m.tenantId = :tenantId AND m.isDeleted = false "
-            + "AND m.client.id = :clientId AND m.usageType = 'MONTHLY_SUBSCRIPTION' "
-            + "AND m.usagePeriodStart IS NULL AND m.status IN :statuses "
+    @Query("SELECT m FROM ConsultantClientMapping m WHERE m.tenantId = :tenantId AND m.isDeleted = false "
+            + "AND m.client.id = :clientId AND m.usageType = :usageType AND m.status IN :statuses "
+            + "AND m.usagePeriodStart IS NULL AND m.usagePeriodEnd IS NULL AND m.consultationWeekday IS NOT NULL "
             + "AND (m.paymentStatus IS NULL OR m.paymentStatus <> 'REFUNDED') "
             + "ORDER BY m.id ASC")
-    List<ConsultantClientMapping> findDeferredMonthlySubscriptions(
+    List<ConsultantClientMapping> findDeferredUsagePeriodMappings(
             @Param("tenantId") String tenantId,
             @Param("clientId") Long clientId,
+            @Param("usageType") ConsultationPackageUsageType usageType,
+            @Param("statuses") Collection<ConsultantClientMapping.MappingStatus> statuses);
+
+    /**
+     * 대기 월 정액이 있는 내담자 ID (보정 배치 대상).
+     *
+     * @param tenantId  테넌트 ID (필수)
+     * @param usageType 이용 방식 (월 정액)
+     * @param statuses  대상 상태
+     * @return 내담자 사용자 ID
+     */
+    @Query("SELECT DISTINCT m.client.id FROM ConsultantClientMapping m "
+            + "WHERE m.tenantId = :tenantId AND m.isDeleted = false "
+            + "AND m.usageType = :usageType AND m.status IN :statuses "
+            + "AND m.usagePeriodStart IS NULL AND m.usagePeriodEnd IS NULL AND m.consultationWeekday IS NOT NULL "
+            + "AND (m.paymentStatus IS NULL OR m.paymentStatus <> 'REFUNDED')")
+    List<Long> findClientIdsWithDeferredUsagePeriod(
+            @Param("tenantId") String tenantId,
+            @Param("usageType") ConsultationPackageUsageType usageType,
             @Param("statuses") Collection<ConsultantClientMapping.MappingStatus> statuses);
 
     List<ConsultantClientMapping> findByTenantIdAndConsultantAndClientAndStatusIn(String tenantId, User consultant,

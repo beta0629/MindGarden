@@ -4,6 +4,8 @@ import java.time.LocalDate;
 
 import com.coresolution.consultation.constant.MonthlySubscriptionConstants;
 import com.coresolution.consultation.constant.MonthlySubscriptionMessages;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -26,9 +28,7 @@ public class MonthlySubscriptionPreviewRequest {
     @NotBlank(message = MonthlySubscriptionMessages.MSG_PREVIEW_PACKAGE_REQUIRED)
     private String packageCode;
 
-    /**
-     * 이용 시작일. 회기권 잔여로 시작을 미루는 미리보기에서는 null 일 수 있다.
-     */
+    /** 이용 시작일. 내담자를 함께 보내 회기권 소진 후 시작인지 확인할 때만 비울 수 있다. */
     private LocalDate usagePeriodStart;
 
     /** 상담 요일. ISO 1=월 .. 7=일. null 이면 이어지는 직전 월 정액의 요일, 없으면 시작일의 요일. */
@@ -43,4 +43,13 @@ public class MonthlySubscriptionPreviewRequest {
 
     /** 내담자 사용자 ID. */
     private Long clientId;
+
+    /**
+     * @return 시작일이 있거나, 대기 여부를 확인할 내담자가 있으면 true
+     */
+    @JsonIgnore
+    @AssertTrue(message = MonthlySubscriptionMessages.MSG_PERIOD_START_REQUIRED)
+    public boolean isUsagePeriodStartPresent() {
+        return usagePeriodStart != null || clientId != null;
+    }
 }

@@ -38,6 +38,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.http.MediaType;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.test.web.servlet.MockMvc;
@@ -76,11 +77,8 @@ class AdminMonthlySubscriptionControllerMvcTest {
         TenantContextHolder.setTenantId(TENANT);
         givenPackage(MONTHLY_CODE, "{\"sessions\":0,\"price\":320000,\"usageType\":\"MONTHLY_SUBSCRIPTION\"}");
         givenPackage(PASS_CODE, "{\"sessions\":10,\"price\":700000}");
-        MonthlySubscriptionDeferredStartService deferredStartService =
-                new MonthlySubscriptionDeferredStartService(mappingRepository, null);
         mockMvc = MockMvcBuilders.standaloneSetup(new AdminMonthlySubscriptionController(
-                        new MonthlySubscriptionPreviewService(
-                                commonCodeRepository, mappingRepository, deferredStartService),
+                        new MonthlySubscriptionPreviewService(commonCodeRepository, mappingRepository),
                         refundPreviewService, resourceOwnerAccessGuard))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(
@@ -134,6 +132,32 @@ class AdminMonthlySubscriptionControllerMvcTest {
     }
 
     @Test
+    @DisplayName("회기권이 남은 내담자는 시작일 없이 대기 미리보기를 받고, 없으면 시작일을 요구한다")
+    void deferredPreviewWithoutStart() throws Exception {
+        MonthlySubscriptionPreviewService service =
+                new MonthlySubscriptionPreviewService(commonCodeRepository, mappingRepository);
+        ReflectionTestUtils.setField(service, "deferredStartService",
+                new MonthlySubscriptionDeferredStartService(mappingRepository, null));
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(new AdminMonthlySubscriptionController(
+                service, refundPreviewService, resourceOwnerAccessGuard))
+                .setControllerAdvice(new GlobalExceptionHandler()).build();
+        ConsultantClientMapping pass = new ConsultantClientMapping();
+        pass.setStatus(ConsultantClientMapping.MappingStatus.ACTIVE);
+        pass.setRemainingSessions(2);
+        when(mappingRepository.findAllByTenantIdAndClientIdWithDetails(TENANT, 22L)).thenReturn(List.of(pass));
+        String body = "{\"packageCode\":\"" + MONTHLY_CODE + "\",\"consultantId\":11,\"clientId\":%d}";
+
+        mvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content(String.format(body, 22)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.deferredStart").value(true))
+                .andExpect(jsonPath("$.data.remainingSessionPassSessions").value(2));
+        mvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content(String.format(body, 23)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(MonthlySubscriptionMessages.MSG_PERIOD_START_REQUIRED));
+        preview(MONTHLY_CODE, "2027-03-01", 1).andExpect(jsonPath("$.data.deferredStart").doesNotExist());
+    }
+
+    @Test
     @DisplayName("회기권 패키지는 400")
     void sessionPass_400() throws Exception {
         preview(PASS_CODE, "2027-03-01", 1)
@@ -151,15 +175,12 @@ class AdminMonthlySubscriptionControllerMvcTest {
     }
 
     @Test
-    @DisplayName("요일 범위를 벗어나면 조회 전에 400, 시작일 없으면 서비스에서 안내")
+    @DisplayName("요일 범위를 벗어나거나 시작일이 없으면 조회 전에 400")
     void invalidInput_400() throws Exception {
         preview(MONTHLY_CODE, "2027-03-01", 8).andExpect(status().isBadRequest());
-        verifyNoInteractions(commonCodeRepository);
         mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"packageCode\":\"" + MONTHLY_CODE + "\"}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message")
-                        .value(MonthlySubscriptionMessages.MSG_PERIOD_START_REQUIRED));
+                .content("{\"packageCode\":\"" + MONTHLY_CODE + "\"}")).andExpect(status().isBadRequest());
+        verifyNoInteractions(commonCodeRepository);
     }
 
     private ResultActions preview(String code, String start, Integer weekday) throws Exception {

@@ -55,14 +55,6 @@ class MonthlySubscriptionMappingResolverTest {
     }
 
     @Test
-    @DisplayName("회기권 잔여가 있으면 이용 기간 안의 월 정액보다 회기권을 먼저 쓴다")
-    void prefersSessionPassWhenRemaining() {
-        assertThat(MonthlySubscriptionMappingResolver.selectForSessionUse(
-                List.of(march, april, pass), MARCH_START))
-                .contains(pass);
-    }
-
-    @Test
     @DisplayName("기간이 겹치면 먼저 끝나는 월 정액부터 쓴다")
     void prefersEarliestExpiry() {
         ConsultantClientMapping overlapping = monthly(9L, LocalDate.of(2027, 3, 15), LocalDate.of(2027, 4, 14), 4);

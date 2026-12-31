@@ -1,5 +1,7 @@
 package com.coresolution.consultation.constant;
 
+import java.time.ZoneId;
+
 /**
  * 월 정액 패키지 상수.
  *
@@ -29,6 +31,20 @@ public final class MonthlySubscriptionConstants {
     public static final int MIN_CONSULTATION_WEEKDAY = 1;
     /** ISO 요일 (일요일). */
     public static final int MAX_CONSULTATION_WEEKDAY = 7;
+
+    // ---- 회기권 소진 후 시작하는 월 정액(대기) 기본 정책 ----
+
+    /** 대기 월 정액의 날짜 판정 시간대. */
+    public static final ZoneId DEFERRED_START_ZONE = SystemTimeConstants.ZONE;
+
+    /** 회기권이 끝난 날로부터 며칠 뒤에 시작하는지 (1 = 다음 날). */
+    public static final int DEFERRED_START_OFFSET_DAYS = 1;
+
+    /**
+     * true 면 마지막 회기의 상담일을, false 면 완료 처리한 날을 소진일로 본다.
+     * 자정 뒤 자동 완료나 늦은 일지 작성에도 실제로 상담한 날을 기준으로 한다.
+     */
+    public static final boolean DEFERRED_START_USES_CONSULTATION_DATE = true;
 
     private MonthlySubscriptionConstants() {
     }

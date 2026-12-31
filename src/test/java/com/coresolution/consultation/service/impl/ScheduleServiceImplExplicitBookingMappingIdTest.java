@@ -164,8 +164,8 @@ class ScheduleServiceImplExplicitBookingMappingIdTest {
     }
 
     @Test
-    @DisplayName("월 정액·회기권 공존 시 mappingId 없으면 회기권을 자동 선택한다")
-    void ambiguousMonthlyAndSessionPass_autoSelectsSessionPass() {
+    @DisplayName("월 정액·회기권 공존 시 mappingId 없으면 선택을 요구한다")
+    void ambiguousMonthlyAndSessionPass_requiresExplicitChoice() {
         ConsultantClientMapping monthly = mapping(MONTHLY_MAPPING_ID,
                 ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION, 4, 0);
         ConsultantClientMapping session = mapping(SESSION_MAPPING_ID,
@@ -173,15 +173,12 @@ class ScheduleServiceImplExplicitBookingMappingIdTest {
         when(mappingRepository.findActiveOrExhaustedListByTenantIdAndConsultantIdAndClientId(
                 TENANT_ID, CONSULTANT_ID, CLIENT_ID))
                 .thenReturn(List.of(monthly, session));
-        when(mappingRepository.findByTenantIdAndId(TENANT_ID, SESSION_MAPPING_ID))
-                .thenReturn(Optional.of(session));
 
-        Schedule saved = book(null);
+        assertThatThrownBy(() -> book(null))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage(MonthlySubscriptionMessages.MSG_MAPPING_BOOKING_CHOICE_REQUIRED);
 
-        assertThat(saved.getMappingId()).isEqualTo(SESSION_MAPPING_ID);
-        assertThat(session.getRemainingSessions()).isEqualTo(9);
-        assertThat(monthly.getRemainingSessions()).isEqualTo(4);
-        verify(mappingRepository).save(session);
+        verify(scheduleRepository, never()).save(any(Schedule.class));
     }
 
     @Test

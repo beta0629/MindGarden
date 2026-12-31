@@ -260,7 +260,7 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
     @Autowired
     private com.coresolution.consultation.service.MonthlySubscriptionRefundBasisService monthlySubscriptionRefundBasisService;
 
-    /** 회기권 잔여 시 월 정액 시작일 대기·확정. 생성자 DI 호환 유지용 필드 주입. */
+    /** 회기권 소진 후 시작하는 월 정액. 생성자 DI 호환 유지용 필드 주입. 단위 테스트에서 빈이 없으면 skip. */
     @Autowired(required = false)
     private MonthlySubscriptionDeferredStartService monthlySubscriptionDeferredStartService;
 
@@ -948,6 +948,28 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
     }
 
     /**
+     * 내담자에게 회기권이 남아 있으면 대기 월 정액의 임시 계획을 돌려준다.
+     */
+    private MonthlySubscriptionPlan resolveDeferredMonthlyPlanForNewMapping(
+            String tenantId, User consultant, User client, ConsultantClientMappingCreateRequest dto) {
+        if (monthlySubscriptionDeferredStartService == null) {
+            return null;
+        }
+        userRepository.lockClientRowForMappingCreate(tenantId, client.getId());
+        return monthlySubscriptionDeferredStartService.planDeferredAssignment(tenantId, consultant.getId(),
+                client.getId(), dto.getUsagePeriodStart(), dto.getConsultationWeekday()).orElse(null);
+    }
+
+    /**
+     * 회기권 잔여가 없어졌으면 대기 중인 월 정액의 이용 기간을 확정한다.
+     */
+    private void confirmDeferredMonthlyStart(ConsultantClientMapping sessionPass) {
+        if (monthlySubscriptionDeferredStartService != null) {
+            monthlySubscriptionDeferredStartService.confirmAfterSessionPassClosed(getTenantId(), sessionPass);
+        }
+    }
+
+    /**
      * 상담사 이전·삭제 이전 시 대상 상담사에게 같은 내담자·이용 기간의 월 정액이 겹치지 않는지 확인한다.
      */
     private void requireNoMonthlyOverlapForTransfer(
@@ -1009,23 +1031,14 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         boolean monthlyPackage = ConsultationPackageUsageTypeResolver.resolve(
                 commonCodeRepository, tenantId, dto.getPackageCode(), dto.getPackageName())
                 == ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION;
-        boolean deferMonthlyStart = monthlyPackage
-                && monthlySubscriptionDeferredStartService != null
-                && monthlySubscriptionDeferredStartService.shouldDeferPeriodStart(tenantId, clientUser.getId());
-        MonthlySubscriptionPlan monthlyPlan = null;
-        Integer deferredConsultationWeekday = null;
-        if (monthlyPackage && deferMonthlyStart) {
-            if (dto.getConsultationWeekday() == null) {
-                throw new IllegalArgumentException(MonthlySubscriptionMessages.MSG_DEFERRED_WEEKDAY_REQUIRED);
-            }
-            if (!monthlySubscriptionDeferredStartService.findDeferredMonthlies(tenantId, clientUser.getId())
-                    .isEmpty()) {
-                throw new IllegalArgumentException(MonthlySubscriptionMessages.MSG_DEFERRED_ALREADY_EXISTS);
-            }
-            deferredConsultationWeekday = dto.getConsultationWeekday();
-        } else if (monthlyPackage) {
-            monthlyPlan = resolveMonthlyPlanForNewMapping(tenantId, consultant, clientUser, dto);
-        }
+        MonthlySubscriptionPlan deferredMonthlyPlan = monthlyPackage
+                ? resolveDeferredMonthlyPlanForNewMapping(tenantId, consultant, clientUser, dto)
+                : null;
+        MonthlySubscriptionPlan monthlyPlan = deferredMonthlyPlan != null
+                ? deferredMonthlyPlan
+                : monthlyPackage
+                        ? resolveMonthlyPlanForNewMapping(tenantId, consultant, clientUser, dto)
+                        : null;
         
         Set<ConsultantClientMapping.MappingStatus> existingLookupStatuses =
                 EnumSet.copyOf(ConsultantClientMapping.MappingStatus.AUTO_TERMINATE_ON_NEW_MAPPING);
@@ -1039,7 +1052,7 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         List<ConsultantClientMapping> activeMappings = existingMappings.stream()
                 .filter(m -> m.getStatus() == ConsultantClientMapping.MappingStatus.ACTIVE)
                 .collect(Collectors.toList());
-        ConsultantClientMapping activeExisting = monthlyPackage ? null : activeMappings.stream()
+        ConsultantClientMapping activeExisting = monthlyPlan != null ? null : activeMappings.stream()
                 .filter(m -> !m.isMonthlySubscription())
                 .findFirst()
                 .orElse(null);
@@ -1056,7 +1069,7 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         // 월 정액은 이번 기간 회기가 남아 있어도 다음 기간을 등록할 수 있어야 하므로 제외한다.
         String resolvedPaymentTimingEarly = resolvePaymentTimingForNewMapping(
                 tenantId, clientUser.getId(), dto.getPaymentTiming());
-        if (!monthlyPackage
+        if (monthlyPlan == null
                 && PaymentTimingConstants.isSameDayCard(resolvedPaymentTimingEarly)
                 && activeMappings.stream()
                         .filter(m -> m == activeExisting || m.isMonthlySubscription())
@@ -1076,7 +1089,7 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
                         .contains(existingMapping.getStatus())) {
                     continue;
                 }
-                if (monthlyPackage || existingMapping.isMonthlySubscription()) {
+                if (monthlyPlan != null || existingMapping.isMonthlySubscription()) {
                     // 월 정액은 서로 대체하는 배정이 아니다. 결제한 회기를 소진 처리하지 않고 둘 다 유지한다.
                     continue;
                 }
@@ -1138,11 +1151,11 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         mapping.setTotalSessions(totalSessionsValue);
         mapping.setUsageType(ConsultationPackageUsageType.SESSION_PASS);
         if (monthlyPlan != null) {
-            monthlyPlan.applyTo(mapping);
-            applyMonthlyRefundBasisSnapshot(tenantId, dto, mapping);
-        } else if (deferredConsultationWeekday != null) {
-            MonthlySubscriptionDeferredStartService.applyDeferredAssignment(
-                    mapping, deferredConsultationWeekday);
+            if (deferredMonthlyPlan != null) {
+                MonthlySubscriptionDeferredStartService.applyDeferredAssignment(mapping, deferredMonthlyPlan);
+            } else {
+                monthlyPlan.applyTo(mapping);
+            }
             applyMonthlyRefundBasisSnapshot(tenantId, dto, mapping);
         }
         // 신규 매칭: 입금 확인 전까지 사용 가능 회기는 0 (입금 확인 시 confirmDeposit에서 채움)
@@ -5185,6 +5198,7 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         mapping.setTerminatedAt(LocalDateTime.now());
         
         ConsultantClientMapping saved = mappingRepository.save(mapping);
+        confirmDeferredMonthlyStart(saved);
         return ConsultantClientMappingResponse.fromEntity(saved);
     }
 
@@ -5202,9 +5216,13 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
                 ? clientEventWriteSupport.toMappingSessionJson(mapping) : null;
         Long clientId = mapping.getClient() != null ? mapping.getClient().getId() : null;
 
+        if (mapping.isUsagePeriodDeferred()) {
+            throw new IllegalStateException(MonthlySubscriptionMessages.MSG_DEFERRED_NOT_BOOKABLE);
+        }
         mapping.useSession();
 
         ConsultantClientMapping saved = mappingRepository.save(mapping);
+        confirmDeferredMonthlyStart(saved);
         if (clientEventWriteSupport != null && clientId != null) {
             clientEventWriteSupport.recordSessionDeducted(
                     getTenantId(),
@@ -7538,6 +7556,9 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         if (statusChanging) {
             recordClientMappingStatusChanged(savedMapping, previousStatusName);
         }
+        if (sessionAdjusting || statusChanging) {
+            confirmDeferredMonthlyStart(savedMapping);
+        }
         
         boolean packageChanged = (dto.getPackageName() != null && oldPackageName != null && !dto.getPackageName().equals(oldPackageName)) ||
                                 (dto.getPackageName() != null && oldPackageName == null) ||
@@ -8412,6 +8433,7 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         mapping.setTerminatedAt(LocalDateTime.now());
         ConsultantClientMapping saved = mappingRepository.save(mapping);
         recordClientMappingStatusChanged(saved, previousStatusName);
+        confirmDeferredMonthlyStart(saved);
     }
 
     @Override
@@ -8574,12 +8596,9 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         if (!DeferredExternalCalls.deferIfActive(refundCompletedNotice)) {
             refundCompletedNotice.run();
         }
-
-        if (!monthly && monthlySubscriptionDeferredStartService != null && refundClient != null) {
-            monthlySubscriptionDeferredStartService.confirmDeferredStartsFromTomorrow(
-                    tenantId, refundClient.getId());
-        }
         
+        confirmDeferredMonthlyStart(mapping);
+
         log.info("✅ 매칭 강제 종료(취소) 완료: ID={}, status={}, paymentStatus={}, 환불 회기={}, 환불 금액={}", 
                 id, mapping.getStatus(), mapping.getPaymentStatus(), refundedSessions, refundAmount);
     }
@@ -8635,6 +8654,8 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
 
         int cancelledScheduleCount = cancelFutureSchedulesForExhaustedMappingFailClosed(
                 mapping, tenantId, AdminServiceUserFacingMessages.STATUS_CLOSE_AUTO_CANCEL_REASON_CODE);
+
+        confirmDeferredMonthlyStart(mapping);
 
         log.info("✅ 매칭 상태-only 종료 완료: ID={}, status={}, remaining={}, used={}, paymentStatus={}, 취소일정={}건",
                 id, mapping.getStatus(), mapping.getRemainingSessions(), mapping.getUsedSessions(),
@@ -8782,13 +8803,6 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         // usedSessions 는 기존 값(통상 0) 유지 — 회기 사용 이력 없음.
 
         mappingRepository.save(mapping);
-
-        if (!mapping.isMonthlySubscription()
-                && monthlySubscriptionDeferredStartService != null
-                && mapping.getClient() != null) {
-            monthlySubscriptionDeferredStartService.confirmDeferredStartsFromTomorrow(
-                    tenantId, mapping.getClient().getId());
-        }
 
         log.info("✅ R4 결제 대기 매칭 취소 완료: MappingID={}, status={}, 취소 일정={}건",
                 mappingId,
@@ -8958,6 +8972,9 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         }
         int cancelled = cancelFutureSchedulesForExhaustedMapping(
                 mapping, tenantId, AdminServiceUserFacingMessages.DESYNC_CLEANUP_REASON_CODE);
+        if (cancelled > 0) {
+            confirmDeferredMonthlyStart(mapping);
+        }
         log.info("✅ desync-cleanup 완료: MappingID={}, 취소={}건, mappingStatus={}",
                 mappingId, cancelled, mapping.getStatus());
         return cancelled;
@@ -9296,12 +9313,11 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         if (!DeferredExternalCalls.deferIfActive(partialRefundNotice)) {
             partialRefundNotice.run();
         }
-
-        if (!monthly && monthlySubscriptionDeferredStartService != null && mapping.getClient() != null) {
-            monthlySubscriptionDeferredStartService.confirmDeferredStartsFromTomorrow(
-                    tenantId, mapping.getClient().getId());
-        }
         
+        if (sessionsExhaustedAfterRefund) {
+            confirmDeferredMonthlyStart(mapping);
+        }
+
         log.info("✅ 부분 환불 완료: ID={}, 환불회기={}, 환불금액={}, 남은회기={}, 총회기={}", 
                 id, refundSessions, refundAmount, mapping.getRemainingSessions(), mapping.getTotalSessions());
     }

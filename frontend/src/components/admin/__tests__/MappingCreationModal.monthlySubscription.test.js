@@ -121,11 +121,7 @@ describe('MappingCreationModal 월 정액', () => {
 
     fireEvent.click(option(MONTHLY_OPTION));
     expect(nextButton()).toBeDisabled();
-    // 내담자가 있으면 회기권 잔여 대기 여부를 시작일 없이 먼저 묻는다.
-    await waitFor(() => expect(StandardizedApi.post).toHaveBeenCalledWith(
-      API_ENDPOINTS.ADMIN.MAPPINGS.MONTHLY_SUBSCRIPTION_PREVIEW,
-      { packageCode: 'PACKAGE_010', consultantId: 11, clientId: 22 }
-    ));
+    expect(StandardizedApi.post).not.toHaveBeenCalled();
 
     StandardizedApi.post.mockResolvedValue({ ...SERVER_PLAN, consultationWeekday: 5 });
     fireEvent.change(startInput(), { target: { value: '2027-03-03' } });
@@ -241,27 +237,6 @@ describe('MappingCreationModal 월 정액', () => {
     await screen.findByText('admin:mappingCreation.completionTitle');
   });
 
-  test('회기권 잔여가 있으면 시작일 대신 대기 안내를 보이고 요일만 보내 등록한다', async() => {
-    StandardizedApi.post.mockResolvedValue({
-      deferredStart: true,
-      remainingSessionPassSessions: 2,
-      consultationWeekday: 0,
-      totalSessions: 0
-    });
-    await openPackageStep();
-    fireEvent.click(option(MONTHLY_OPTION));
-    await waitFor(() => expect(screen.getByTestId('mapping-creation-monthly-deferred-hint'))
-      .toHaveTextContent('남은 회기 2회 사용 후 시작'));
-    expect(screen.queryByLabelText(MONTHLY_SUBSCRIPTION_UI.PERIOD_START_LABEL)).not.toBeInTheDocument();
-    fireEvent.change(weekdaySelect(), { target: { value: '2' } });
-    await waitFor(() => expect(nextButton()).toBeEnabled());
-    fireEvent.click(nextButton());
-    fireEvent.click(createButton());
-    await waitFor(() => expect(apiPost).toHaveBeenCalled());
-    expect(apiPost.mock.calls[0][1]).toMatchObject({ consultationWeekday: 2, totalSessions: 0 });
-    expect(apiPost.mock.calls[0][1]).not.toHaveProperty('usagePeriodStart');
-  });
-
   test('회기권 배정이 진행 중이어도 월 정액을 고르면 합산 안내를 보이지 않는다', async() => {
     adminMappingsListGetAll.mockResolvedValue({
       mappings: [{ id: 1, consultantId: 11, clientId: 22, status: 'ACTIVE', packageName: '예전 패키지', remainingSessions: 3 }]
@@ -272,5 +247,76 @@ describe('MappingCreationModal 월 정액', () => {
 
     fireEvent.click(option(MONTHLY_OPTION));
     expect(dialog.queryByTestId('active-mapping-merge-hint')).not.toBeInTheDocument();
+  });
+});
+
+describe('MappingCreationModal 월 정액 — 회기권 소진 후 시작', () => {
+  const DEFERRED_PLAN = {
+    usagePeriodStart: null,
+    usagePeriodEnd: null,
+    consultationWeekday: 0,
+    totalSessions: 0,
+    deferredStart: true,
+    remainingSessionPassSessions: 2
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    getAllConsultantsWithStats.mockResolvedValue([
+      { consultant: { id: 11, name: '상담사A', email: 'a@example.com', role: 'CONSULTANT' } }
+    ]);
+    adminClientsWithMappingGetAll.mockResolvedValue({ clients: [{ id: 22, name: '내담자A', email: 'c@example.com' }] });
+    adminMappingsListGetAll.mockResolvedValue({
+      mappings: [{ id: 1, consultantId: 99, clientId: 22, status: 'ACTIVE', packageName: '회기권', remainingSessions: 5 }]
+    });
+    getTenantCodes.mockImplementation((group) => Promise.resolve(group === 'CONSULTATION_PACKAGE' ? [
+      {
+        codeValue: 'PACKAGE_010',
+        koreanName: '주 1회 월 정액',
+        extraData: JSON.stringify({ price: 320000, sessions: 4, usageType: 'MONTHLY_SUBSCRIPTION' })
+      }
+    ] : []));
+    StandardizedApi.post.mockResolvedValue(DEFERRED_PLAN);
+    apiPost.mockResolvedValue({ id: 9002, totalSessions: 4, usagePeriodDeferred: true });
+  });
+
+  test('서버가 센 남은 회기를 보여 주고, 시작일 없이 요일만 보내 등록한다', async() => {
+    await openPackageStep();
+    fireEvent.click(option(MONTHLY_OPTION));
+
+    const preview = screen.getByTestId('mapping-creation-monthly-preview');
+    await waitFor(() => expect(preview).toHaveTextContent('남은 회기 2회 사용 후 시작'));
+    expect(StandardizedApi.post).toHaveBeenCalledWith(
+      API_ENDPOINTS.ADMIN.MAPPINGS.MONTHLY_SUBSCRIPTION_PREVIEW,
+      { packageCode: 'PACKAGE_010', consultantId: 11, clientId: 22 }
+    );
+    expect(screen.queryByLabelText(MONTHLY_SUBSCRIPTION_UI.PERIOD_START_LABEL)).not.toBeInTheDocument();
+    expect(nextButton()).toBeDisabled();
+
+    fireEvent.change(weekdaySelect(), { target: { value: '3' } });
+    await flush();
+    expect(StandardizedApi.post).toHaveBeenCalledTimes(1);
+    fireEvent.click(nextButton());
+    expect(screen.getByTestId('mapping-creation-monthly-summary')).toHaveTextContent('남은 회기 2회 사용 후 시작');
+    fireEvent.click(createButton());
+
+    const period = await screen.findByTestId('mapping-creation-completion-period');
+    expect(period).toHaveTextContent(MONTHLY_SUBSCRIPTION_UI.DEFERRED_PERIOD_LABEL);
+    expect(apiPost.mock.calls[0][1]).toMatchObject({ consultationWeekday: 3, totalSessions: 0 });
+    expect(apiPost.mock.calls[0][1]).not.toHaveProperty('usagePeriodStart');
+  });
+
+  test('서버가 대기가 아니라고 하면 평소처럼 시작일을 받는다', async() => {
+    StandardizedApi.post.mockImplementation((url, body) => (body.usagePeriodStart
+      ? Promise.resolve(SERVER_PLAN)
+      : Promise.reject(new Error('이용 시작일을 입력해 주세요.'))));
+    await openPackageStep();
+    fireEvent.click(option(MONTHLY_OPTION));
+    await flush();
+
+    const preview = screen.getByTestId('mapping-creation-monthly-preview');
+    expect(preview).toHaveTextContent(MONTHLY_SUBSCRIPTION_UI.PREVIEW_GUIDE);
+    fireEvent.change(startInput(), { target: { value: '2027-03-01' } });
+    await waitFor(() => expect(preview).toHaveTextContent('2027-03-01 ~ 2027-04-17'));
   });
 });

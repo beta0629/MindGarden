@@ -1761,6 +1761,21 @@ public interface ScheduleRepository extends BaseRepository<Schedule, Long> {
             @Param("from") LocalDate from);
 
     /**
+     * 여러 매핑에 묶인 상담 일정 중 주어진 상태인 일정 수 (날짜 제한 없음).
+     *
+     * @param tenantId   테넌트 ID
+     * @param mappingIds 매핑 ID 목록
+     * @param statuses   상태 목록
+     * @return 일정 수
+     */
+    @Query("SELECT COUNT(s) FROM Schedule s WHERE s.tenantId = :tenantId AND s.isDeleted = false "
+            + "AND s.mappingId IN :mappingIds AND s.status IN :statuses")
+    long countByMappingIdsAndStatuses(
+            @Param("tenantId") String tenantId,
+            @Param("mappingIds") Collection<Long> mappingIds,
+            @Param("statuses") Collection<ScheduleStatus> statuses);
+
+    /**
      * 날짜 구간(양 끝 포함) 안의 매핑 상담 일정 수. mapping_id 가 없는 같은 상담사·내담자 일정도 센다.
      *
      * @param tenantId     테넌트 ID (필수)

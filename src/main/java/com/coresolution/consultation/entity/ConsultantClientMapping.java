@@ -300,7 +300,9 @@ public class ConsultantClientMapping extends BaseEntity {
         this.approvedBy = adminName;
         this.startDate = LocalDateTime.now();
         // 입금 단계에서 DEPOSIT_PENDING 중 차감된 rem=0 은 규칙상 소진되지 않음 → 승인 직후 ACTIVE에서 소진 전이
-        if (MappingSessionsExhaustedRule.shouldMarkExhausted(this.status, this.remainingSessions)) {
+        // 회기권 소진 대기 월 정액은 시작일·회기 수가 아직 없어 rem=0 이어도 소진으로 보지 않는다.
+        if (!isUsagePeriodDeferred()
+                && MappingSessionsExhaustedRule.shouldMarkExhausted(this.status, this.remainingSessions)) {
             this.status = MappingStatus.SESSIONS_EXHAUSTED;
             this.endDate = LocalDateTime.now();
         }
@@ -482,6 +484,16 @@ public class ConsultantClientMapping extends BaseEntity {
     @JsonIgnore
     public boolean isMonthlySubscription() {
         return this.usageType == ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION;
+    }
+
+    /**
+     * 회기권 소진 후 시작하기로 배정해 이용 시작일이 아직 없는 월 정액(대기)인지.
+     *
+     * @return 월 정액이고 이용 시작일이 없으면 true
+     */
+    @JsonIgnore
+    public boolean isUsagePeriodDeferred() {
+        return isMonthlySubscription() && this.usagePeriodStart == null;
     }
 
     /**

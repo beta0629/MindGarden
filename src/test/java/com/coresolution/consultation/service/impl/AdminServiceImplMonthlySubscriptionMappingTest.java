@@ -34,6 +34,7 @@ import com.coresolution.consultation.repository.ScheduleRepository;
 import com.coresolution.consultation.repository.UserRepository;
 import com.coresolution.consultation.service.BatchNotificationDispatchService;
 import com.coresolution.consultation.service.MappingSettlementNotificationHelper;
+import com.coresolution.consultation.service.MonthlySubscriptionDeferredStartService;
 import com.coresolution.consultation.service.MonthlySubscriptionRefundBasisService;
 import com.coresolution.consultation.service.PaymentMethodSsotService;
 import com.coresolution.consultation.service.RealTimeStatisticsService;
@@ -94,6 +95,7 @@ class AdminServiceImplMonthlySubscriptionMappingTest {
     @Mock private MappingSettlementNotificationHelper mappingSettlementNotificationHelper;
     @Mock private BatchNotificationDispatchService batchNotificationDispatchService;
     @Mock private MonthlySubscriptionRefundBasisService monthlySubscriptionRefundBasisService;
+    @Mock private MonthlySubscriptionDeferredStartService monthlySubscriptionDeferredStartService;
 
     @InjectMocks private AdminServiceImpl adminService;
 
@@ -106,6 +108,12 @@ class AdminServiceImplMonthlySubscriptionMappingTest {
         // @Autowired 필드 — @InjectMocks 생성자 주입만으로는 채워지지 않는다.
         ReflectionTestUtils.setField(
                 adminService, "monthlySubscriptionRefundBasisService", monthlySubscriptionRefundBasisService);
+        ReflectionTestUtils.setField(
+                adminService, "monthlySubscriptionDeferredStartService", monthlySubscriptionDeferredStartService);
+        when(monthlySubscriptionDeferredStartService.shouldDeferPeriodStart(anyString(), anyLong()))
+                .thenReturn(false);
+        when(monthlySubscriptionDeferredStartService.findDeferredMonthlies(anyString(), anyLong()))
+                .thenReturn(List.of());
         when(mappingRepository.findOverlappingUsagePeriodForUpdate(
                 anyString(), anyLong(), anyLong(), any(), anyCollection(), any(), any()))
                 .thenReturn(List.of());
@@ -184,6 +192,43 @@ class AdminServiceImplMonthlySubscriptionMappingTest {
         assertThatThrownBy(() -> adminService.createMappingFromAdmin(request))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage(MonthlySubscriptionMessages.MSG_PERIOD_START_REQUIRED);
+        verify(mappingRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("회기권 잔여가 있으면 시작일 없이 대기 월 정액을 만들고 요일만 저장한다")
+    void deferredMonthlyWhenSessionPassRemaining() {
+        when(monthlySubscriptionDeferredStartService.shouldDeferPeriodStart(TENANT, CLIENT_ID))
+                .thenReturn(true);
+        ConsultantClientMappingCreateRequest request = monthlyRequest();
+        request.setUsagePeriodStart(null);
+        request.setConsultationWeekday(3);
+
+        ConsultantClientMapping saved = adminService.createMappingFromAdmin(request);
+
+        assertThat(saved.isMonthlySubscription()).isTrue();
+        assertThat(saved.isUsagePeriodDeferred()).isTrue();
+        assertThat(saved.getUsagePeriodStart()).isNull();
+        assertThat(saved.getUsagePeriodEnd()).isNull();
+        assertThat(saved.getConsultationWeekday()).isEqualTo(3);
+        assertThat(saved.getTotalSessions()).isZero();
+        assertThat(saved.getRemainingSessions()).isZero();
+        assertThat(saved.getStatus()).isEqualTo(MappingStatus.PENDING_PAYMENT);
+        assertThat(saved.getRefundSingleSessionCode()).isEqualTo(REFUND_BASIS_CODE);
+    }
+
+    @Test
+    @DisplayName("대기 월 정액은 요일이 없으면 거절한다")
+    void deferredMonthlyRequiresWeekday() {
+        when(monthlySubscriptionDeferredStartService.shouldDeferPeriodStart(TENANT, CLIENT_ID))
+                .thenReturn(true);
+        ConsultantClientMappingCreateRequest request = monthlyRequest();
+        request.setUsagePeriodStart(null);
+        request.setConsultationWeekday(null);
+
+        assertThatThrownBy(() -> adminService.createMappingFromAdmin(request))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(MonthlySubscriptionMessages.MSG_DEFERRED_WEEKDAY_REQUIRED);
         verify(mappingRepository, never()).save(any());
     }
 

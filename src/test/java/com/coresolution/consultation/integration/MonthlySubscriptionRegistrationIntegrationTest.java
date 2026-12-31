@@ -345,7 +345,7 @@ class MonthlySubscriptionRegistrationIntegrationTest {
         ConsultantClientMapping mapping = adminService.createMapping(dto);
         assertThat(preview).isEqualTo(new MonthlySubscriptionPreviewResponse(
                 mapping.getUsagePeriodStart(), mapping.getUsagePeriodEnd(),
-                mapping.getConsultationWeekday(), mapping.getTotalSessions()));
+                mapping.getConsultationWeekday(), mapping.getTotalSessions(), false, null));
         return mapping;
     }
 
@@ -355,7 +355,7 @@ class MonthlySubscriptionRegistrationIntegrationTest {
         ConsultantClientMapping mapping = adminService.createMapping(request(start, weekday));
         assertThat(preview).isEqualTo(new MonthlySubscriptionPreviewResponse(
                 mapping.getUsagePeriodStart(), mapping.getUsagePeriodEnd(),
-                mapping.getConsultationWeekday(), mapping.getTotalSessions()));
+                mapping.getConsultationWeekday(), mapping.getTotalSessions(), false, null));
         assertThat(mapping.getRefundSingleSessionCode()).isEqualTo(SINGLE_SESSION_PACKAGE);
         assertThat(mapping.getRefundSingleSessionPrice()).isEqualTo(SINGLE_PRICE);
         return mapping;

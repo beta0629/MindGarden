@@ -1,11 +1,8 @@
 package com.coresolution.consultation.service.impl;
 
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDate;
@@ -14,7 +11,6 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 
-import com.coresolution.consultation.constant.MonthlySubscriptionMessages;
 import com.coresolution.consultation.dto.ConsultantPackageAllocationResponse;
 import com.coresolution.consultation.entity.ConsultantClientMapping;
 import com.coresolution.consultation.entity.ConsultantClientMapping.MappingStatus;
@@ -57,7 +53,7 @@ import org.mockito.quality.Strictness;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
- * C5: 배분받은 회기권이 월 정액과 공존하면 명시 mappingId 없이 예약할 때 선택을 요구한다.
+ * C5: 배분받은 회기권이 월 정액과 공존하면 명시 mappingId 없이 회기권을 자동 선택한다.
  */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -118,8 +114,8 @@ class ScheduleServiceImplAllocatedCoexistenceTest {
     }
 
     @Test
-    @DisplayName("본인 월 정액 + 배분 회기권 공존 → 명시 mappingId 없으면 선택 요구")
-    void allocatedPassWithOwnMonthly_requiresExplicitChoice() {
+    @DisplayName("본인 월 정액 + 배분 회기권 공존 → 명시 mappingId 없으면 배분 회기권으로 예약")
+    void allocatedPassWithOwnMonthly_autoSelectsAllocatedPass() {
         ConsultantClientMapping monthly = mapping(MONTHLY_ID, CONSULTANT_ID, true, 4);
         ConsultantClientMapping allocatedPass = mapping(ALLOCATED_PASS_ID, OWNER_ID, false, 5);
         when(mappingRepository.findActiveOrExhaustedListByTenantIdAndConsultantIdAndClientId(
@@ -138,14 +134,22 @@ class ScheduleServiceImplAllocatedCoexistenceTest {
                 .thenReturn(Optional.of(ALLOCATED_PASS_ID));
         when(mappingRepository.findByTenantIdAndId(TENANT_ID, ALLOCATED_PASS_ID))
                 .thenReturn(Optional.of(allocatedPass));
+        when(scheduleRepository.save(any(Schedule.class))).thenAnswer(inv -> {
+            Schedule s = inv.getArgument(0);
+            if (s.getId() == null) {
+                s.setId(999L);
+            }
+            return s;
+        });
 
-        assertThatThrownBy(() -> scheduleService.createConsultantSchedule(
+        Schedule saved = scheduleService.createConsultantSchedule(
                 CONSULTANT_ID, CLIENT_ID, DATE,
                 LocalTime.of(10, 0), LocalTime.of(11, 0),
-                "제목", "설명", "VIDEO", null, false))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage(MonthlySubscriptionMessages.MSG_MAPPING_BOOKING_CHOICE_REQUIRED);
-        verify(scheduleRepository, never()).save(any(Schedule.class));
+                "제목", "설명", "VIDEO", null, false);
+
+        assertThat(saved.getMappingId()).isEqualTo(ALLOCATED_PASS_ID);
+        assertThat(allocatedPass.getRemainingSessions()).isEqualTo(4);
+        assertThat(monthly.getRemainingSessions()).isEqualTo(4);
     }
 
     private static ConsultantClientMapping mapping(Long id, Long consultantId, boolean monthly, int remaining) {

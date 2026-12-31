@@ -220,6 +220,14 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
     private com.coresolution.consultation.service.PackageSessionAllocationService packageSessionAllocationService;
 
     /**
+     * 회기권 소진 후 대기 중 월 정액 시작일 확정.
+     * 생성자 인자를 늘리면 기존 {@code @InjectMocks} 단위 테스트가 깨지므로 필드 주입한다.
+     */
+    @Autowired(required = false)
+    private com.coresolution.consultation.service.MonthlySubscriptionDeferredStartService
+            monthlySubscriptionDeferredStartService;
+
+    /**
      * 옵션 B 결제 의도 코드 — 매핑 {@code payment_timing} 컬럼 값.
      * <ul>
      *   <li>{@code "ADVANCE"} — 선납 입금 (기본/현행 흐름)</li>
@@ -487,6 +495,7 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         if (previousStatus != ScheduleStatus.COMPLETED
                 && saved.getStatus() == ScheduleStatus.COMPLETED) {
             deductSessionAtCompletionIfNeeded(saved);
+            confirmDeferredMonthlyAfterSessionPassCompletion(saved);
             salaryLateSessionAutoSyncService.syncAfterScheduleCompleted(saved);
             dispatchSessionLifecycleAfterCompletion(saved);
         }
@@ -2503,6 +2512,7 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         schedule.setStatus(ScheduleStatus.COMPLETED);
         
         Schedule completedSchedule = scheduleRepository.save(schedule);
+        confirmDeferredMonthlyAfterSessionPassCompletion(completedSchedule);
         salaryLateSessionAutoSyncService.syncAfterScheduleCompleted(completedSchedule);
         dispatchSessionLifecycleAfterCompletion(completedSchedule);
         
@@ -2704,12 +2714,19 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
             }
             return explicitMappingId;
         }
-        assertNoAmbiguousMonthlyAndSessionPassChoice(consultantId, clientId, date);
+        // 회기권 잔여가 있으면 배분·selectForSessionUse 가 회기권을 고른다.
         Long allocated = resolveAllocatedBookingMappingId(consultantId, clientId, date);
         if (allocated != null) {
             return allocated;
         }
-        return null;
+        String tenantId = TenantContextHolder.getRequiredTenantId();
+        return MonthlySubscriptionMappingResolver.selectForSessionUse(
+                        mappingRepository.findActiveOrExhaustedListByTenantIdAndConsultantIdAndClientId(
+                                tenantId, consultantId, clientId),
+                        date)
+                .filter(m -> mappingHasRemainingSessions(m) || isInstitutionLinkPaymentTiming(m))
+                .map(ConsultantClientMapping::getId)
+                .orElse(null);
     }
 
     private ConsultantClientMapping resolveTentativeMappingForCreate(
@@ -2763,51 +2780,27 @@ public class ScheduleServiceImpl extends BaseTenantEntityServiceImpl<Schedule, L
         }
     }
 
-    private void assertNoAmbiguousMonthlyAndSessionPassChoice(
-            Long consultantId, Long clientId, LocalDate date) {
-        String tenantId = TenantContextHolder.getRequiredTenantId();
-        List<ConsultantClientMapping> candidates = new ArrayList<>(mappingRepository
-                .findActiveOrExhaustedListByTenantIdAndConsultantIdAndClientId(
-                        tenantId, consultantId, clientId));
-        // 다른 상담사에게서 배분받은 회기권도 공존 검사에 포함한다.
-        appendAllocatedSessionPassMappings(candidates, tenantId, consultantId, clientId);
-        List<ConsultantClientMapping> usable = MonthlySubscriptionMappingResolver.usableOn(candidates, date);
-        boolean hasMonthly = usable.stream()
-                .anyMatch(m -> m.isMonthlySubscription() && mappingHasRemainingSessions(m));
-        boolean hasSessionPass = usable.stream()
-                .anyMatch(m -> !m.isMonthlySubscription()
-                        && (isInstitutionLinkPaymentTiming(m) || mappingHasRemainingSessions(m)));
-        if (hasMonthly && hasSessionPass) {
-            throw new IllegalStateException(MonthlySubscriptionMessages.MSG_MAPPING_BOOKING_CHOICE_REQUIRED);
-        }
-    }
-
-    private void appendAllocatedSessionPassMappings(
-            List<ConsultantClientMapping> candidates,
-            String tenantId,
-            Long consultantId,
-            Long clientId) {
-        if (packageSessionAllocationService == null || consultantId == null || clientId == null) {
+    /**
+     * 회기권 일정이 완료돼 잔여·점유가 없으면 대기 중 월 정액 시작일을 확정한다.
+     */
+    private void confirmDeferredMonthlyAfterSessionPassCompletion(Schedule schedule) {
+        if (monthlySubscriptionDeferredStartService == null || schedule == null
+                || schedule.getClientId() == null) {
             return;
         }
-        Set<Long> seen = candidates.stream()
-                .map(ConsultantClientMapping::getId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toCollection(HashSet::new));
-        for (com.coresolution.consultation.dto.ConsultantPackageAllocationResponse alloc
-                : packageSessionAllocationService.getAllocationsForConsultant(consultantId)) {
-            if (alloc == null || alloc.getMappingId() == null || !clientId.equals(alloc.getClientId())) {
-                continue;
-            }
-            if (alloc.getRemainingSessions() <= 0 || seen.contains(alloc.getMappingId())) {
-                continue;
-            }
-            mappingRepository.findByTenantIdAndId(tenantId, alloc.getMappingId()).ifPresent(mapping -> {
-                if (!mapping.isMonthlySubscription()) {
-                    candidates.add(mapping);
-                    seen.add(mapping.getId());
-                }
-            });
+        String tenantId = schedule.getTenantId();
+        if (tenantId == null || tenantId.isBlank()) {
+            tenantId = TenantContextHolder.getTenantId();
+        }
+        if (tenantId == null || tenantId.isBlank()) {
+            return;
+        }
+        try {
+            monthlySubscriptionDeferredStartService.confirmDeferredStartsAfterCompletion(
+                    tenantId, schedule.getClientId(), schedule.getDate());
+        } catch (RuntimeException ex) {
+            log.warn("대기 월 정액 시작일 확정 실패(완료 후): scheduleId={}, reason={}",
+                    schedule.getId(), ex.getMessage());
         }
     }
 

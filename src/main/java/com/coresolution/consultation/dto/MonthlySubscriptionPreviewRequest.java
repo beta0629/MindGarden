@@ -7,7 +7,6 @@ import com.coresolution.consultation.constant.MonthlySubscriptionMessages;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -27,7 +26,9 @@ public class MonthlySubscriptionPreviewRequest {
     @NotBlank(message = MonthlySubscriptionMessages.MSG_PREVIEW_PACKAGE_REQUIRED)
     private String packageCode;
 
-    @NotNull(message = MonthlySubscriptionMessages.MSG_PERIOD_START_REQUIRED)
+    /**
+     * 이용 시작일. 회기권 잔여로 시작을 미루는 미리보기에서는 null 일 수 있다.
+     */
     private LocalDate usagePeriodStart;
 
     /** 상담 요일. ISO 1=월 .. 7=일. null 이면 이어지는 직전 월 정액의 요일, 없으면 시작일의 요일. */

@@ -31,6 +31,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import com.coresolution.consultation.service.MonthlySubscriptionDeferredStartService;
 import com.coresolution.consultation.service.MonthlySubscriptionRefundCalculator;
 import com.coresolution.consultation.util.MonthlySubscriptionPlan;
 import com.coresolution.consultation.util.ReservationSmsBusinessHours;
@@ -258,6 +259,10 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
 
     @Autowired
     private com.coresolution.consultation.service.MonthlySubscriptionRefundBasisService monthlySubscriptionRefundBasisService;
+
+    /** 회기권 잔여 시 월 정액 시작일 대기·확정. 생성자 DI 호환 유지용 필드 주입. */
+    @Autowired(required = false)
+    private MonthlySubscriptionDeferredStartService monthlySubscriptionDeferredStartService;
 
     private final UserRepository userRepository;
     private final ConsultantRepository consultantRepository;
@@ -1001,11 +1006,26 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         // 표준화 2025-12-06: 브랜치 코드 사용 금지 - branchCode는 null로 설정
         String branchCode = null;
 
-        MonthlySubscriptionPlan monthlyPlan = ConsultationPackageUsageTypeResolver.resolve(
+        boolean monthlyPackage = ConsultationPackageUsageTypeResolver.resolve(
                 commonCodeRepository, tenantId, dto.getPackageCode(), dto.getPackageName())
-                == ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION
-                        ? resolveMonthlyPlanForNewMapping(tenantId, consultant, clientUser, dto)
-                        : null;
+                == ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION;
+        boolean deferMonthlyStart = monthlyPackage
+                && monthlySubscriptionDeferredStartService != null
+                && monthlySubscriptionDeferredStartService.shouldDeferPeriodStart(tenantId, clientUser.getId());
+        MonthlySubscriptionPlan monthlyPlan = null;
+        Integer deferredConsultationWeekday = null;
+        if (monthlyPackage && deferMonthlyStart) {
+            if (dto.getConsultationWeekday() == null) {
+                throw new IllegalArgumentException(MonthlySubscriptionMessages.MSG_DEFERRED_WEEKDAY_REQUIRED);
+            }
+            if (!monthlySubscriptionDeferredStartService.findDeferredMonthlies(tenantId, clientUser.getId())
+                    .isEmpty()) {
+                throw new IllegalArgumentException(MonthlySubscriptionMessages.MSG_DEFERRED_ALREADY_EXISTS);
+            }
+            deferredConsultationWeekday = dto.getConsultationWeekday();
+        } else if (monthlyPackage) {
+            monthlyPlan = resolveMonthlyPlanForNewMapping(tenantId, consultant, clientUser, dto);
+        }
         
         Set<ConsultantClientMapping.MappingStatus> existingLookupStatuses =
                 EnumSet.copyOf(ConsultantClientMapping.MappingStatus.AUTO_TERMINATE_ON_NEW_MAPPING);
@@ -1019,7 +1039,7 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         List<ConsultantClientMapping> activeMappings = existingMappings.stream()
                 .filter(m -> m.getStatus() == ConsultantClientMapping.MappingStatus.ACTIVE)
                 .collect(Collectors.toList());
-        ConsultantClientMapping activeExisting = monthlyPlan != null ? null : activeMappings.stream()
+        ConsultantClientMapping activeExisting = monthlyPackage ? null : activeMappings.stream()
                 .filter(m -> !m.isMonthlySubscription())
                 .findFirst()
                 .orElse(null);
@@ -1036,7 +1056,7 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         // 월 정액은 이번 기간 회기가 남아 있어도 다음 기간을 등록할 수 있어야 하므로 제외한다.
         String resolvedPaymentTimingEarly = resolvePaymentTimingForNewMapping(
                 tenantId, clientUser.getId(), dto.getPaymentTiming());
-        if (monthlyPlan == null
+        if (!monthlyPackage
                 && PaymentTimingConstants.isSameDayCard(resolvedPaymentTimingEarly)
                 && activeMappings.stream()
                         .filter(m -> m == activeExisting || m.isMonthlySubscription())
@@ -1056,7 +1076,7 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
                         .contains(existingMapping.getStatus())) {
                     continue;
                 }
-                if (monthlyPlan != null || existingMapping.isMonthlySubscription()) {
+                if (monthlyPackage || existingMapping.isMonthlySubscription()) {
                     // 월 정액은 서로 대체하는 배정이 아니다. 결제한 회기를 소진 처리하지 않고 둘 다 유지한다.
                     continue;
                 }
@@ -1119,6 +1139,10 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         mapping.setUsageType(ConsultationPackageUsageType.SESSION_PASS);
         if (monthlyPlan != null) {
             monthlyPlan.applyTo(mapping);
+            applyMonthlyRefundBasisSnapshot(tenantId, dto, mapping);
+        } else if (deferredConsultationWeekday != null) {
+            MonthlySubscriptionDeferredStartService.applyDeferredAssignment(
+                    mapping, deferredConsultationWeekday);
             applyMonthlyRefundBasisSnapshot(tenantId, dto, mapping);
         }
         // 신규 매칭: 입금 확인 전까지 사용 가능 회기는 0 (입금 확인 시 confirmDeposit에서 채움)
@@ -8550,6 +8574,11 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         if (!DeferredExternalCalls.deferIfActive(refundCompletedNotice)) {
             refundCompletedNotice.run();
         }
+
+        if (!monthly && monthlySubscriptionDeferredStartService != null && refundClient != null) {
+            monthlySubscriptionDeferredStartService.confirmDeferredStartsFromTomorrow(
+                    tenantId, refundClient.getId());
+        }
         
         log.info("✅ 매칭 강제 종료(취소) 완료: ID={}, status={}, paymentStatus={}, 환불 회기={}, 환불 금액={}", 
                 id, mapping.getStatus(), mapping.getPaymentStatus(), refundedSessions, refundAmount);
@@ -8753,6 +8782,13 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         // usedSessions 는 기존 값(통상 0) 유지 — 회기 사용 이력 없음.
 
         mappingRepository.save(mapping);
+
+        if (!mapping.isMonthlySubscription()
+                && monthlySubscriptionDeferredStartService != null
+                && mapping.getClient() != null) {
+            monthlySubscriptionDeferredStartService.confirmDeferredStartsFromTomorrow(
+                    tenantId, mapping.getClient().getId());
+        }
 
         log.info("✅ R4 결제 대기 매칭 취소 완료: MappingID={}, status={}, 취소 일정={}건",
                 mappingId,
@@ -9259,6 +9295,11 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         };
         if (!DeferredExternalCalls.deferIfActive(partialRefundNotice)) {
             partialRefundNotice.run();
+        }
+
+        if (!monthly && monthlySubscriptionDeferredStartService != null && mapping.getClient() != null) {
+            monthlySubscriptionDeferredStartService.confirmDeferredStartsFromTomorrow(
+                    tenantId, mapping.getClient().getId());
         }
         
         log.info("✅ 부분 환불 완료: ID={}, 환불회기={}, 환불금액={}, 남은회기={}, 총회기={}", 

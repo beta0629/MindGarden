@@ -316,6 +316,9 @@ public class SessionSyncServiceImpl extends BaseTenantAwareService implements Se
      * 매핑 상태 검증. 회기 소진 전이는 {@link MappingSessionsExhaustedRule} 판정(활성 매핑만)으로만 한다.
      */
     private void validateMappingStatus(ConsultantClientMapping mapping) {
+        if (mapping.isUsagePeriodDeferred()) {
+            return;
+        }
         if (MappingSessionsExhaustedRule.shouldMarkExhausted(mapping.getStatus(), mapping.getRemainingSessions())) {
             log.warn("⚠️ 매핑 상태 불일치: mappingId={}, remainingSessions={}, status={}", 
                     mapping.getId(), mapping.getRemainingSessions(), mapping.getStatus());

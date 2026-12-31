@@ -1,5 +1,5 @@
 /**
- * 월 정액 배정 미리보기 — 종료일·회기 수를 서버에서 받아 온다.
+ * 월 정액 배정 미리보기 — 종료일·회기 수 또는 회기권 소진 후 시작 안내를 서버에서 받아 온다.
  *
  * @author CoreSolution
  * @since 2026-12-29
@@ -19,18 +19,25 @@ const IDLE = Object.freeze({ plan: null, loading: false, error: '' });
  *   usagePeriodStart: string,
  *   consultationWeekday: number|null,
  *   consultantId?: number|null,
- *   clientId?: number|null
- * }} input 패키지나 시작일이 비어 있으면 요청하지 않는다. 요일은 직접 고른 값만 넘긴다 — 비우면 서버가 이어지는 직전
- *   월 정액의 요일이나 시작일의 요일을 정한다
+ *   clientId?: number|null,
+ *   allowDeferredWithoutStart?: boolean
+ * }} input 패키지가 비어 있으면 요청하지 않는다. 회기권 잔여 대기 미리보기는 시작일 없이 clientId 만으로
+ *   요청할 수 있다({@code allowDeferredWithoutStart}). 요일은 직접 고른 값만 넘긴다.
  * @returns {{ plan: object|null, loading: boolean, error: string }}
  */
 export function useMonthlySubscriptionPreview({
-  packageCode, usagePeriodStart, consultationWeekday, consultantId, clientId
+  packageCode,
+  usagePeriodStart,
+  consultationWeekday,
+  consultantId,
+  clientId,
+  allowDeferredWithoutStart = false
 }) {
   const [state, setState] = useState(IDLE);
 
   useEffect(() => {
-    if (!packageCode || !usagePeriodStart) {
+    const canPreviewWithoutStart = Boolean(allowDeferredWithoutStart && clientId);
+    if (!packageCode || (!usagePeriodStart && !canPreviewWithoutStart)) {
       setState(IDLE);
       return undefined;
     }
@@ -38,9 +45,10 @@ export function useMonthlySubscriptionPreview({
     setState({ plan: null, loading: true, error: '' });
     StandardizedApi.post(API_ENDPOINTS.ADMIN.MAPPINGS.MONTHLY_SUBSCRIPTION_PREVIEW, {
       packageCode,
-      usagePeriodStart,
+      ...(usagePeriodStart && { usagePeriodStart }),
       ...(consultationWeekday && { consultationWeekday }),
-      ...(consultantId && clientId && { consultantId, clientId })
+      ...(consultantId && clientId && { consultantId, clientId }),
+      ...(!consultantId && clientId && { clientId })
     }).then((response) => {
       if (!stale) {
         setState({ plan: response?.data ?? response ?? null, loading: false, error: '' });
@@ -57,7 +65,14 @@ export function useMonthlySubscriptionPreview({
     return () => {
       stale = true;
     };
-  }, [packageCode, usagePeriodStart, consultationWeekday, consultantId, clientId]);
+  }, [
+    packageCode,
+    usagePeriodStart,
+    consultationWeekday,
+    consultantId,
+    clientId,
+    allowDeferredWithoutStart
+  ]);
 
   return state;
 }

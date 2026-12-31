@@ -20,6 +20,7 @@ import com.coresolution.consultation.entity.ConsultantClientMapping;
 import com.coresolution.consultation.exception.GlobalExceptionHandler;
 import com.coresolution.consultation.repository.CommonCodeRepository;
 import com.coresolution.consultation.repository.ConsultantClientMappingRepository;
+import com.coresolution.consultation.service.MonthlySubscriptionDeferredStartService;
 import com.coresolution.consultation.service.MonthlySubscriptionPreviewService;
 import com.coresolution.consultation.service.MonthlySubscriptionRefundPreviewService;
 import com.coresolution.consultation.service.support.ResourceOwnerAccessGuard;
@@ -75,8 +76,11 @@ class AdminMonthlySubscriptionControllerMvcTest {
         TenantContextHolder.setTenantId(TENANT);
         givenPackage(MONTHLY_CODE, "{\"sessions\":0,\"price\":320000,\"usageType\":\"MONTHLY_SUBSCRIPTION\"}");
         givenPackage(PASS_CODE, "{\"sessions\":10,\"price\":700000}");
+        MonthlySubscriptionDeferredStartService deferredStartService =
+                new MonthlySubscriptionDeferredStartService(mappingRepository, null);
         mockMvc = MockMvcBuilders.standaloneSetup(new AdminMonthlySubscriptionController(
-                        new MonthlySubscriptionPreviewService(commonCodeRepository, mappingRepository),
+                        new MonthlySubscriptionPreviewService(
+                                commonCodeRepository, mappingRepository, deferredStartService),
                         refundPreviewService, resourceOwnerAccessGuard))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(
@@ -147,12 +151,15 @@ class AdminMonthlySubscriptionControllerMvcTest {
     }
 
     @Test
-    @DisplayName("요일 범위를 벗어나거나 시작일이 없으면 조회 전에 400")
+    @DisplayName("요일 범위를 벗어나면 조회 전에 400, 시작일 없으면 서비스에서 안내")
     void invalidInput_400() throws Exception {
         preview(MONTHLY_CODE, "2027-03-01", 8).andExpect(status().isBadRequest());
-        mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"packageCode\":\"" + MONTHLY_CODE + "\"}")).andExpect(status().isBadRequest());
         verifyNoInteractions(commonCodeRepository);
+        mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"packageCode\":\"" + MONTHLY_CODE + "\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message")
+                        .value(MonthlySubscriptionMessages.MSG_PERIOD_START_REQUIRED));
     }
 
     private ResultActions preview(String code, String start, Integer weekday) throws Exception {

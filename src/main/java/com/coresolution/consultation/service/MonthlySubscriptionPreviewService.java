@@ -25,9 +25,12 @@ public class MonthlySubscriptionPreviewService {
 
     private final CommonCodeRepository commonCodeRepository;
     private final ConsultantClientMappingRepository mappingRepository;
+    private final MonthlySubscriptionDeferredStartService deferredStartService;
 
     /**
      * 현재 테넌트의 월 정액 패키지로 배정할 때의 이용 기간과 회기 수.
+     *
+     * <p>같은 내담자에게 회기권 잔여가 있으면 시작일 없이 대기 미리보기를 반환한다.</p>
      *
      * @param request 패키지 코드·이용 시작일·상담 요일·상담사·내담자
      * @return 계산 결과
@@ -40,6 +43,14 @@ public class MonthlySubscriptionPreviewService {
                 commonCodeRepository, tenantId, request.getPackageCode(), null);
         if (usageType != ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION) {
             throw new IllegalArgumentException(MonthlySubscriptionMessages.MSG_PREVIEW_PACKAGE_REQUIRED);
+        }
+        if (request.getClientId() != null
+                && deferredStartService.shouldDeferPeriodStart(tenantId, request.getClientId())) {
+            int remaining = deferredStartService.sumActiveSessionPassRemaining(tenantId, request.getClientId());
+            return MonthlySubscriptionPreviewResponse.deferred(request.getConsultationWeekday(), remaining);
+        }
+        if (request.getUsagePeriodStart() == null) {
+            throw new IllegalArgumentException(MonthlySubscriptionMessages.MSG_PERIOD_START_REQUIRED);
         }
         return MonthlySubscriptionPreviewResponse.from(MonthlySubscriptionPlanResolver.resolve(
                 mappingRepository, tenantId, request.getConsultantId(), request.getClientId(),

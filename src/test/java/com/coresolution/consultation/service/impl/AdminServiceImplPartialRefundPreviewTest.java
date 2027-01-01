@@ -82,6 +82,8 @@ class AdminServiceImplPartialRefundPreviewTest {
 
         assertThat(preview.refundSessions()).isEqualTo(1);
         assertThat(preview.refundAmount()).isEqualTo(50_000L);
+        // 결제액 100,000 ÷ 원래 총회기 2 → 회기당 단가 50,000 (줄어든 totalSessions=1로 나누면 안 됨)
+        assertThat(preview.perSessionPrice()).isEqualTo(50_000L);
         assertThat(AdminServiceImpl.calculateRefundableAmount(100_000L, 1, 2, 1, 50_000L))
                 .isEqualTo(50_000L);
     }

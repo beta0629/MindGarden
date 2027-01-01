@@ -172,7 +172,7 @@ class AdminControllerWriteAndSingleReadRoleGuardTest {
         when(adminBulkMappingPaymentService.confirmMappings(any(), any(), any())).thenReturn(completed);
         when(adminBulkMappingPaymentService.cancelMappings(any(), any())).thenReturn(completed);
         when(adminService.previewPartialRefund(anyLong(), anyInt()))
-                .thenReturn(new PartialRefundPreviewResponse(1, 50_000L));
+                .thenReturn(new PartialRefundPreviewResponse(1, 50_000L, 50_000L));
     }
 
     @AfterEach

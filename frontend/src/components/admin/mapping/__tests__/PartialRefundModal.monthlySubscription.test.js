@@ -157,12 +157,12 @@ describe('PartialRefundModal 월 정액', () => {
   test.each([['SESSION_PASS'], [null]])('회기권(usageType=%s)은 서버 미리보기 금액을 쓰고 요청한다', async(usageType) => {
     mockGet.mockImplementation((url) => {
       if (url === SESSION_PASS_PREVIEW_URL(1)) {
-        return Promise.resolve({ refundSessions: 1, refundAmount: 100000 });
+        return Promise.resolve({ refundSessions: 1, refundAmount: 100000, perSessionPrice: 100000 });
       }
       if (url === SESSION_PASS_PREVIEW_URL(3)) {
-        return Promise.resolve({ refundSessions: 3, refundAmount: 300000 });
+        return Promise.resolve({ refundSessions: 3, refundAmount: 300000, perSessionPrice: 100000 });
       }
-      return Promise.resolve({ refundSessions: 1, refundAmount: 0 });
+      return Promise.resolve({ refundSessions: 1, refundAmount: 0, perSessionPrice: 100000 });
     });
     renderModal(buildMapping({ usageType, packagePrice: 1000000, totalSessions: 10, remainingSessions: 7 }));
 
@@ -183,7 +183,7 @@ describe('PartialRefundModal 월 정액', () => {
   });
 
   test('회기권 축소 후 서버 미리보기를 쓰고 로컬 packagePrice/회기 비례를 쓰지 않는다', async() => {
-    mockGet.mockResolvedValue({ refundSessions: 1, refundAmount: 50000 });
+    mockGet.mockResolvedValue({ refundSessions: 1, refundAmount: 50000, perSessionPrice: 50000 });
     renderModal(buildMapping({
       usageType: 'SESSION_PASS',
       packagePrice: 100000,
@@ -192,10 +192,25 @@ describe('PartialRefundModal 월 정액', () => {
       remainingSessions: 1
     }));
 
-    expect(await screen.findByText('50,000원')).toBeInTheDocument();
-    const preview = screen.getByTestId('session-pass-refund-preview');
-    expect(preview).toHaveTextContent('50,000원');
+    const preview = await screen.findByTestId('session-pass-refund-preview');
+    await waitFor(() => expect(preview).toHaveTextContent('50,000원'));
     expect(mockGet).toHaveBeenCalledWith(SESSION_PASS_PREVIEW_URL(1));
     expect(preview).not.toHaveTextContent('100,000원');
+  });
+
+  test('부분 환불 후 회기당 단가는 서버 perSessionPrice를 쓰고 로컬 비례(100,000)를 쓰지 않는다', async() => {
+    mockGet.mockResolvedValue({ refundSessions: 1, refundAmount: 50000, perSessionPrice: 50000 });
+    renderModal(buildMapping({
+      usageType: 'SESSION_PASS',
+      packagePrice: 100000,
+      totalSessions: 1,
+      usedSessions: 0,
+      remainingSessions: 1
+    }));
+
+    const unitPrice = await screen.findByTestId('session-pass-per-session-price');
+    await waitFor(() => expect(unitPrice).toHaveTextContent('50,000원'));
+    expect(unitPrice).not.toHaveTextContent('100,000원');
+    expect(mockGet).toHaveBeenCalledWith(SESSION_PASS_PREVIEW_URL(1));
   });
 });

@@ -71,6 +71,8 @@ const PartialRefundModal = ({ mapping, isOpen, onClose, onSuccess }) => {
 
   const lastAddedPackage = getLastAddedPackageInfo();
   const refundAmount = isMonthly ? monthlyRefund?.refundAmount : passRefund?.refundAmount;
+  // 회기당 단가: 서버 preview SSOT(결제액÷원래 총회기). 로컬 packagePrice/현재 totalSessions 금지.
+  const perSessionPrice = isMonthly ? null : passRefund?.perSessionPrice;
   const sessionsToRefund = isMonthly ? monthlyRefund?.refundSessions : refundSessions;
   const hasRefundPreview = isMonthly ? Boolean(monthlyRefund) : Boolean(passRefund);
 
@@ -81,9 +83,7 @@ const PartialRefundModal = ({ mapping, isOpen, onClose, onSuccess }) => {
       packageName: lastAddedPackage.packageName,
       packageSessions: lastAddedPackage.sessions,
       amount: Number(refundAmount ?? 0).toLocaleString(),
-      perSession: refundSessions > 0
-        ? Math.round(Number(refundAmount ?? 0) / refundSessions).toLocaleString()
-        : 0,
+      perSession: Number(perSessionPrice ?? 0).toLocaleString(),
       remainingAfter: mapping.remainingSessions - refundSessions,
       reason: reason.trim()
     }
@@ -299,7 +299,14 @@ const PartialRefundModal = ({ mapping, isOpen, onClose, onSuccess }) => {
                   <div><strong>{t('admin:mapping.refund.packageName')}</strong> <SafeText>{lastAddedPackage.packageName}</SafeText></div>
                   <div><strong>{t('admin:mapping.refund.packageSessions')}</strong> {lastAddedPackage.sessions}{t('admin:mapping.page.modal.sessionUnit')}</div>
                   <div><strong>{t('admin:mapping.refund.packagePrice')}</strong> {t('admin:mapping.refund.refundAmount', { amount: (lastAddedPackage.price ?? 0).toLocaleString() })}</div>
-                  <div><strong>{t('admin:mapping.refund.perSessionPrice')}</strong> {t('admin:mapping.refund.refundAmount', { amount: lastAddedPackage.sessions > 0 ? Math.round(lastAddedPackage.price / lastAddedPackage.sessions).toLocaleString() : 0 })}</div>
+                  <div data-testid="session-pass-per-session-price">
+                    <strong>{t('admin:mapping.refund.perSessionPrice')}</strong>{' '}
+                    {passRefund && perSessionPrice != null
+                      ? t('admin:mapping.refund.refundAmount', {
+                        amount: Number(perSessionPrice).toLocaleString()
+                      })
+                      : (passRefundError || MONTHLY_SUBSCRIPTION_UI.REFUND_LOADING)}
+                  </div>
                 </div>
                 <div className="mg-v2-refund-target-warning">
                   {t('admin:mapping.refund.warningRecent')}

@@ -9112,16 +9112,22 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         }
         long alreadyPartialRefunded = sumActivePartialRefundAmount(tenantId, id);
         int totalSessions = mapping.getTotalSessions() != null ? mapping.getTotalSessions() : 0;
+        int originalTotalSessions = resolveOriginalTotalSessions(mapping);
         long refundAmount = calculateRefundableAmount(
                 mapping.getPackagePrice(),
                 totalSessions,
-                resolveOriginalTotalSessions(mapping),
+                originalTotalSessions,
                 refundSessions,
                 alreadyPartialRefunded);
         if (mapping.getPackagePrice() != null && mapping.getPackagePrice() > 0) {
             refundAmount = Math.min(refundAmount, Math.max(0L, mapping.getPackagePrice() - alreadyPartialRefunded));
         }
-        return new PartialRefundPreviewResponse(refundSessions, refundAmount);
+        // 회기당 단가 = 결제액 ÷ 원래 총회기. 부분 환불 후 줄어든 totalSessions 로 나누면 단가가 부푼다.
+        Long perSessionPrice = null;
+        if (mapping.getPackagePrice() != null && mapping.getPackagePrice() > 0 && originalTotalSessions > 0) {
+            perSessionPrice = mapping.getPackagePrice() / originalTotalSessions;
+        }
+        return new PartialRefundPreviewResponse(refundSessions, refundAmount, perSessionPrice);
     }
 
     @Override

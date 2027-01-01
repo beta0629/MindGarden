@@ -17,8 +17,9 @@ const IDLE = Object.freeze({ preview: null, error: '' });
 /**
  * @param {number|null|undefined} mappingId 회기권 매핑 ID. 비어 있으면 요청하지 않는다
  * @param {number|null|undefined} refundSessions 환불 회기 수. 1 미만이면 요청하지 않는다
- * @returns {{ preview: { refundSessions: number, refundAmount: number }|null, error: string }}
- *   preview 는 조회 성공 시에만 있고, error 는 조회 실패 사유이다. 둘 다 비면 확인 중이다
+ * @returns {{ preview: { refundSessions: number, refundAmount: number, perSessionPrice?: number }|null, error: string }}
+ *   preview 는 조회 성공 시에만 있고, error 는 조회 실패 사유이다. 둘 다 비면 확인 중이다.
+ *   perSessionPrice 는 결제액÷원래 총회기 단가(서버 SSOT)이다
  */
 export function useSessionPassRefundPreview(mappingId, refundSessions) {
   const [state, setState] = useState(IDLE);

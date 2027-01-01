@@ -40,6 +40,12 @@ public class MappingStatusConstants {
     public static final String REJECTED = "REJECTED";
     public static final String REFUNDED = "REFUNDED";
     public static final String PARTIAL_REFUND = "PARTIAL_REFUND";
+
+    /**
+     * 회기권 잔여 전량 부분 환불로 종료된 매핑의 {@code termination_reason}.
+     * 월 정액 {@code MONTHLY_REFUNDED} 와 구분하는 내부 값이며 화면 notes 파싱에 쓰지 않는다.
+     */
+    public static final String TERMINATION_REASON_PARTIAL_REFUND_EXHAUSTED = "PARTIAL_REFUND_EXHAUSTED";
     
     // 스케줄 상태 공통코드 그룹
     public static final String SCHEDULE_STATUS_GROUP = "SCHEDULE_STATUS";

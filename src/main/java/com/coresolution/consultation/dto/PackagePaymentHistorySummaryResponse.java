@@ -33,9 +33,9 @@ public class PackagePaymentHistorySummaryResponse {
     /** ACTIVE 매핑 잔여 회기 합 */
     private Integer remainingSessions;
 
-    /** 타임라인 금액 합(없으면 0) */
+    /** 타임라인 순결제액 합 (전액 환불 0, 부분 환불은 gross − 활성 환불 EXPENSE). 없으면 0 */
     private BigDecimal totalAmount;
 
-    /** 타임라인 건수 */
+    /** 금액이 0보다 큰 타임라인 건수 */
     private Integer itemCount;
 }

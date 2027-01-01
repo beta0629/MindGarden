@@ -14,6 +14,7 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import com.coresolution.consultation.constant.FinancialTransactionConstants;
 import com.coresolution.consultation.constant.admin.AdminServiceUserFacingMessages;
 import com.coresolution.consultation.dto.ClientPackagePaymentHistoryResponse;
 import com.coresolution.consultation.dto.PackagePaymentHistoryItemResponse;
@@ -24,11 +25,15 @@ import com.coresolution.consultation.entity.ConsultantClientMapping;
 import com.coresolution.consultation.entity.Payment;
 import com.coresolution.consultation.entity.SessionExtensionRequest;
 import com.coresolution.consultation.entity.User;
+import com.coresolution.consultation.entity.erp.financial.FinancialTransaction;
 import com.coresolution.consultation.repository.ConsultantClientMappingRepository;
 import com.coresolution.consultation.repository.PaymentRepository;
 import com.coresolution.consultation.repository.SessionExtensionRequestRepository;
+import com.coresolution.consultation.repository.erp.financial.FinancialTransactionRepository;
 import com.coresolution.consultation.service.ClientPackagePaymentHistoryService;
 import com.coresolution.consultation.service.UserPersonalDataCacheService;
+import com.coresolution.consultation.util.ClientPaymentHistorySsotUtils;
+import com.coresolution.consultation.util.MappingPartialRefundLedger;
 import com.coresolution.consultation.util.PaymentSourceResolver;
 import com.coresolution.consultation.util.SessionTransferHistoryMapper;
 import com.coresolution.core.context.TenantContextHolder;
@@ -42,7 +47,10 @@ import org.springframework.util.StringUtils;
  * 내담자별 패키지 결제 이력 조회 구현.
  *
  * <p>매핑(TERMINATED 포함) + 회기추가 요청을 타임라인으로 정규화한다.
- * ACTIVE packageName 덮어쓰기·이중 ACTIVE를 유발하지 않는 읽기 전용 경로이다.</p>
+ * ACTIVE packageName 덮어쓰기·이중 ACTIVE를 유발하지 않는 읽기 전용 경로이다.
+ * 타임라인 금액은 순결제액이다: 전액 REFUNDED/CANCELLED=0, APPROVED 부분 환불은
+ * gross − 활성 환불 EXPENSE. 요약 totalAmount 는 항목 금액 합,
+ * itemCount 는 {@code amount > 0} 건수.</p>
  *
  * @author MindGarden
  * @since 2026-07-28
@@ -60,6 +68,7 @@ public class ClientPackagePaymentHistoryServiceImpl implements ClientPackagePaym
     private final ConsultantClientMappingRepository mappingRepository;
     private final SessionExtensionRequestRepository sessionExtensionRequestRepository;
     private final PaymentRepository paymentRepository;
+    private final FinancialTransactionRepository financialTransactionRepository;
     private final UserPersonalDataCacheService userPersonalDataCacheService;
 
     /**
@@ -85,13 +94,16 @@ public class ClientPackagePaymentHistoryServiceImpl implements ClientPackagePaym
                 sessionExtensionRequestRepository.findByTenantIdAndClientIdWithDetails(tenantId, clientId);
         Map<String, Payment> paymentByOrderId = loadPaymentsByOrderId(
                 tenantId, collectPaymentReferences(mappings, extensions));
+        Map<Long, List<FinancialTransaction>> refundExpensesByMappingId =
+                loadRefundExpensesByMappingId(tenantId, mappings);
 
         List<PackagePaymentHistoryItemResponse> items = new ArrayList<>();
         for (ConsultantClientMapping mapping : mappings) {
             if (isTransferTerminationOnly(mapping)) {
                 continue;
             }
-            items.add(toMappingItem(mapping, mappings, extensions, paymentByOrderId));
+            items.add(toMappingItem(mapping, mappings, extensions, paymentByOrderId,
+                    refundExpensesByMappingId.getOrDefault(mapping.getId(), List.of())));
         }
         for (SessionExtensionRequest extension : extensions) {
             items.add(toExtensionItem(extension, paymentByOrderId));
@@ -126,7 +138,8 @@ public class ClientPackagePaymentHistoryServiceImpl implements ClientPackagePaym
             ConsultantClientMapping mapping,
             List<ConsultantClientMapping> allMappings,
             List<SessionExtensionRequest> extensions,
-            Map<String, Payment> paymentByOrderId) {
+            Map<String, Payment> paymentByOrderId,
+            List<FinancialTransaction> refundExpenses) {
         String notes = mapping.getNotes();
         PackagePaymentHistoryType type = isAdditionalPackageNotes(notes)
                 ? PackagePaymentHistoryType.ADDITIONAL_PACKAGE
@@ -160,7 +173,7 @@ public class ClientPackagePaymentHistoryServiceImpl implements ClientPackagePaym
                 .sessions(sessions)
                 .remainingSessions(resolveDisplayRemainingSessions(mapping, type))
                 .mergedIntoActive(mergedIntoActive ? Boolean.TRUE : null)
-                .amount(toBigDecimal(resolveMappingAmount(mapping)))
+                .amount(resolveNetMappingAmount(mapping, refundExpenses))
                 .status(mapping.getStatus() != null ? mapping.getStatus().name() : null)
                 .paymentStatus(mapping.getPaymentStatus() != null
                         ? mapping.getPaymentStatus().name() : null)
@@ -384,6 +397,10 @@ public class ClientPackagePaymentHistoryServiceImpl implements ClientPackagePaym
                 .map(PackagePaymentHistoryItemResponse::getAmount)
                 .filter(a -> a != null)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
+        int paidItemCount = (int) items.stream()
+                .map(PackagePaymentHistoryItemResponse::getAmount)
+                .filter(a -> a != null && a.compareTo(BigDecimal.ZERO) > 0)
+                .count();
 
         String clientName = AdminServiceUserFacingMessages.DISPLAY_NAME_UNKNOWN;
         String consultantName = null;
@@ -404,7 +421,7 @@ public class ClientPackagePaymentHistoryServiceImpl implements ClientPackagePaym
                 .totalSessions(totalSessions)
                 .remainingSessions(remainingSessions)
                 .totalAmount(totalAmount)
-                .itemCount(items.size())
+                .itemCount(paidItemCount)
                 .build();
     }
 
@@ -451,6 +468,83 @@ public class ClientPackagePaymentHistoryServiceImpl implements ClientPackagePaym
         return null;
     }
 
+    private Map<Long, List<FinancialTransaction>> loadRefundExpensesByMappingId(
+            String tenantId, List<ConsultantClientMapping> mappings) {
+        if (!StringUtils.hasText(tenantId) || mappings == null || mappings.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<Long> mappingIds = mappings.stream()
+                .map(ConsultantClientMapping::getId)
+                .filter(id -> id != null)
+                .distinct()
+                .collect(Collectors.toList());
+        if (mappingIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<FinancialTransaction> rows = financialTransactionRepository
+                .findByTenantIdAndTransactionTypeAndRelatedEntityIdInAndIsDeletedFalse(
+                        tenantId, FinancialTransaction.TransactionType.EXPENSE, mappingIds);
+        if (rows == null || rows.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Map<Long, List<FinancialTransaction>> byMappingId = new HashMap<>();
+        for (FinancialTransaction ft : rows) {
+            if (ft == null || ft.getRelatedEntityId() == null) {
+                continue;
+            }
+            byMappingId.computeIfAbsent(ft.getRelatedEntityId(), key -> new ArrayList<>()).add(ft);
+        }
+        return byMappingId;
+    }
+
+    /**
+     * 매핑 타임라인 순결제액. 전액 환불·취소는 0, 그 외는 총액 − 활성 환불 EXPENSE.
+     *
+     * @param mapping        매핑
+     * @param refundExpenses 해당 매핑 ID 의 EXPENSE 전표
+     * @return 순결제액 (총액이 없으면 null)
+     */
+    private BigDecimal resolveNetMappingAmount(
+            ConsultantClientMapping mapping,
+            List<FinancialTransaction> refundExpenses) {
+        if (ClientPaymentHistorySsotUtils.isRefundedOrCancelledPaymentStatus(mapping.getPaymentStatus())) {
+            return BigDecimal.ZERO;
+        }
+        Long gross = resolveMappingAmount(mapping);
+        if (gross == null) {
+            return null;
+        }
+        long refunded = sumActiveRefundExpenses(refundExpenses);
+        return BigDecimal.valueOf(Math.max(0L, gross - refunded));
+    }
+
+    /**
+     * 활성 부분 환불 + 전액 CONSULTATION_REFUND EXPENSE 합.
+     *
+     * @param rows 매핑 EXPENSE 전표
+     * @return 환불액 (0 이상)
+     */
+    static long sumActiveRefundExpenses(List<FinancialTransaction> rows) {
+        if (rows == null || rows.isEmpty()) {
+            return 0L;
+        }
+        long partial = MappingPartialRefundLedger.sumActivePartialRefundAmount(rows, null);
+        long full = rows.stream()
+                .filter(ft -> ft != null
+                        && !Boolean.TRUE.equals(ft.getIsDeleted())
+                        && FinancialTransaction.TransactionType.EXPENSE.equals(ft.getTransactionType())
+                        && FinancialTransactionConstants.RELATED_ENTITY_CONSULTANT_CLIENT_MAPPING_REFUND
+                                .equals(ft.getRelatedEntityType())
+                        && ft.getStatus() != FinancialTransaction.TransactionStatus.CANCELLED
+                        && ft.getStatus() != FinancialTransaction.TransactionStatus.REJECTED)
+                .map(FinancialTransaction::getAmount)
+                .filter(amount -> amount != null)
+                .mapToLong(BigDecimal::longValue)
+                .filter(amount -> amount > 0L)
+                .sum();
+        return partial + full;
+    }
+
     private Long resolveMappingAmount(ConsultantClientMapping mapping) {
         if (mapping.getPaymentAmount() != null) {
             return mapping.getPaymentAmount();
@@ -459,10 +553,6 @@ public class ClientPackagePaymentHistoryServiceImpl implements ClientPackagePaym
             return mapping.getFinalAmount();
         }
         return mapping.getPackagePrice();
-    }
-
-    private BigDecimal toBigDecimal(Long value) {
-        return value != null ? BigDecimal.valueOf(value) : null;
     }
 
     private String resolveUserName(User user) {

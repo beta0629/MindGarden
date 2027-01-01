@@ -20,6 +20,7 @@ import com.coresolution.consultation.constant.admin.AdminBulkMappingConstants;
 import com.coresolution.consultation.constant.admin.AdminServiceUserFacingMessages;
 import com.coresolution.consultation.constant.UserRole;
 import com.coresolution.consultation.dto.ConsultantClientMappingResponse;
+import com.coresolution.consultation.dto.PartialRefundPreviewResponse;
 import com.coresolution.consultation.dto.ConsultantRegistrationRequest;
 import com.coresolution.consultation.dto.ConsultantTransferRequest;
 import com.coresolution.consultation.dto.admin.BulkMappingPaymentResult;
@@ -170,6 +171,8 @@ class AdminControllerWriteAndSingleReadRoleGuardTest {
                 bulkItem(MAPPING_ID, BulkMappingPaymentResult.ItemStatus.SUCCEEDED, null));
         when(adminBulkMappingPaymentService.confirmMappings(any(), any(), any())).thenReturn(completed);
         when(adminBulkMappingPaymentService.cancelMappings(any(), any())).thenReturn(completed);
+        when(adminService.previewPartialRefund(anyLong(), anyInt()))
+                .thenReturn(new PartialRefundPreviewResponse(1, 50_000L));
     }
 
     @AfterEach
@@ -220,6 +223,7 @@ class AdminControllerWriteAndSingleReadRoleGuardTest {
         verify(adminBulkMappingPaymentService).confirmMappings(List.of(MAPPING_ID), "CARD", null);
         verify(adminBulkMappingPaymentService, never()).cancelMappings(any(), any());
         verify(adminService, never()).partialRefundMapping(anyLong(), anyInt(), any());
+        verify(adminService, never()).previewPartialRefund(anyLong(), anyInt());
         verify(mappingTerminationService, never()).terminate(anyLong(), any());
     }
 
@@ -232,6 +236,7 @@ class AdminControllerWriteAndSingleReadRoleGuardTest {
         }
         verify(adminService).rejectMapping(MAPPING_ID, "reason");
         verify(adminService).partialRefundMapping(MAPPING_ID, 1, "reason");
+        verify(adminService).previewPartialRefund(MAPPING_ID, 1);
         verify(mappingTerminationService).terminate(MAPPING_ID, "reason");
         verify(adminService).deleteConsultantWithTransfer(CONSULTANT_ID, NEW_CONSULTANT_ID, "reason");
         verify(adminBulkMappingPaymentService).confirmMappings(List.of(MAPPING_ID), "CARD", null);
@@ -450,6 +455,8 @@ class AdminControllerWriteAndSingleReadRoleGuardTest {
                 new Case("POST mappings/{id}/partial-refund", Access.ADMIN,
                         (s, f) -> controller.partialRefundMapping(mappingId(f),
                                 Map.of("refundSessions", 1, "reason", "reason"), s)),
+                new Case("GET mappings/{id}/partial-refund-preview", Access.ADMIN,
+                        (s, f) -> controller.previewPartialRefund(mappingId(f), 1, s)),
                 new Case("POST mappings/transfer", Access.MANAGER,
                         (s, f) -> controller.transferConsultant(ConsultantTransferRequest.builder()
                                 .currentMappingId(mappingId(f)).newConsultantId(NEW_CONSULTANT_ID).build(), s)),

@@ -80,6 +80,9 @@ export const API_ENDPOINTS = {
       /** 월 정액 환불액 서버 계산 미리보기 (저장하지 않음, ADMIN 전용) */
       MONTHLY_SUBSCRIPTION_REFUND_PREVIEW: (mappingId) =>
         `/api/v1/admin/mappings/monthly-subscription/${mappingId}/refund-preview`,
+      /** 회기권 부분 환불 예상액 서버 계산 미리보기 (저장하지 않음, 환불 권한) */
+      PARTIAL_REFUND_PREVIEW: (mappingId, refundSessions) =>
+        `/api/v1/admin/mappings/${mappingId}/partial-refund-preview?refundSessions=${refundSessions}`,
       DETAIL: (mappingId) => `/api/v1/admin/mappings/${mappingId}`,
       /** 배정 금액 정보 (저장된 환불액 포함, ADMIN·STAFF) */
       AMOUNT_INFO: (mappingId) => `/api/v1/admin/amount-management/mappings/${mappingId}/amount-info`,

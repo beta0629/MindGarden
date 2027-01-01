@@ -11,6 +11,7 @@ import com.coresolution.consultation.dto.ConsultantClientMappingCreateRequest;
 import com.coresolution.consultation.dto.ConsultantClientMappingResponse;
 import com.coresolution.consultation.dto.ConsultantRegistrationRequest;
 import com.coresolution.consultation.dto.MappingStatusCloseResponse;
+import com.coresolution.consultation.dto.PartialRefundPreviewResponse;
 import com.coresolution.consultation.dto.PendingPaymentPackageUpdateRequest;
 import com.coresolution.consultation.dto.StaffRegistrationRequest;
 import com.coresolution.consultation.dto.ConsultantTransferRequest;
@@ -434,7 +435,18 @@ public interface AdminService {
      *         이미 환불 완료·종료된 배정에 대한 재요청 (HTTP 409)
      */
     void partialRefundMapping(Long id, int refundSessions, String reason);
-    
+
+    /**
+     * 회기권 부분 환불 예상액 미리보기. 전표 기록 없이
+     * {@code calculateRefundableAmount} + 기환불액 + 원래 총회기로 계산한다.
+     * 월 정액은 월 정액 환불 미리보기 API를 사용해야 한다.
+     *
+     * @param id             매핑 ID
+     * @param refundSessions 환불할 회기수
+     * @return 예상 환불액
+     */
+    PartialRefundPreviewResponse previewPartialRefund(Long id, int refundSessions);
+
     /**
      * 환불 통계 조회
      */

@@ -9,6 +9,7 @@ import SafeText from '../../common/SafeText';
 import { buildErpMgButtonClassName, ERP_MG_BUTTON_LOADING_TEXT } from '../../erp/common/erpMgButtonProps';
 import { MONTHLY_SUBSCRIPTION_UI } from '../../../constants/monthlySubscription';
 import { useMonthlyRefundPreview } from '../../../hooks/useMonthlyRefundPreview';
+import { useSessionPassRefundPreview } from '../../../hooks/useSessionPassRefundPreview';
 import { buildMonthlyRefundConfirmMessage, isMonthlySubscription } from '../../../utils/monthlySubscription';
 import { toErrorMessage } from '../../../utils/safeDisplay';
 import { useTranslation } from 'react-i18next';
@@ -27,6 +28,10 @@ const PartialRefundModal = ({ mapping, isOpen, onClose, onSuccess }) => {
   const isMonthly = isMonthlySubscription(mapping);
   const { preview: monthlyRefund, error: monthlyRefundError } = useMonthlyRefundPreview(
     isOpen && isMonthly ? mapping.id : null
+  );
+  const { preview: passRefund, error: passRefundError } = useSessionPassRefundPreview(
+    isOpen && !isMonthly ? mapping?.id : null,
+    refundSessions
   );
 
   // 최근 추가된 패키지 정보 추정
@@ -65,12 +70,9 @@ const PartialRefundModal = ({ mapping, isOpen, onClose, onSuccess }) => {
   };
 
   const lastAddedPackage = getLastAddedPackageInfo();
-  
-  // 환불 금액 계산 (최근 추가 패키지 기준)
-  const passRefundAmount = lastAddedPackage.sessions > 0 ? 
-    Math.round((lastAddedPackage.price * refundSessions) / lastAddedPackage.sessions) : 0;
-  const refundAmount = isMonthly ? monthlyRefund?.refundAmount : passRefundAmount;
+  const refundAmount = isMonthly ? monthlyRefund?.refundAmount : passRefund?.refundAmount;
   const sessionsToRefund = isMonthly ? monthlyRefund?.refundSessions : refundSessions;
+  const hasRefundPreview = isMonthly ? Boolean(monthlyRefund) : Boolean(passRefund);
 
   const buildPassConfirmMessage = () => t('admin:mapping.refund.confirmMessage',
     {
@@ -78,8 +80,10 @@ const PartialRefundModal = ({ mapping, isOpen, onClose, onSuccess }) => {
       sessions: refundSessions,
       packageName: lastAddedPackage.packageName,
       packageSessions: lastAddedPackage.sessions,
-      amount: refundAmount.toLocaleString(),
-      perSession: Math.round(lastAddedPackage.price / lastAddedPackage.sessions).toLocaleString(),
+      amount: Number(refundAmount ?? 0).toLocaleString(),
+      perSession: refundSessions > 0
+        ? Math.round(Number(refundAmount ?? 0) / refundSessions).toLocaleString()
+        : 0,
       remainingAfter: mapping.remainingSessions - refundSessions,
       reason: reason.trim()
     }
@@ -108,7 +112,7 @@ const PartialRefundModal = ({ mapping, isOpen, onClose, onSuccess }) => {
       return;
     }
 
-    if (isMonthly && !monthlyRefund) {
+    if (!hasRefundPreview) {
       return;
     }
 
@@ -235,7 +239,7 @@ const PartialRefundModal = ({ mapping, isOpen, onClose, onSuccess }) => {
               size: 'md',
               loading
             })}
-            disabled={loading || !reason.trim() || reason.trim().length < 5 || (isMonthly && !monthlyRefund)}
+            disabled={loading || !reason.trim() || reason.trim().length < 5 || !hasRefundPreview}
             loading={loading}
             loadingText={ERP_MG_BUTTON_LOADING_TEXT}
             title={isSpecialRefund ? t('admin:mapping.refund.tooltipExpired') : ''}
@@ -344,15 +348,19 @@ const PartialRefundModal = ({ mapping, isOpen, onClose, onSuccess }) => {
                 </small>
               </div>
 
-              {/* 환불 금액 미리보기 */}
-              <div className="mg-v2-refund-preview">
+              {/* 환불 금액 미리보기 — 서버 SSOT (로컬 packagePrice/회기 비례 금지) */}
+              <div className="mg-v2-refund-preview" aria-live="polite" data-testid="session-pass-refund-preview">
                 <div className="mg-v2-refund-preview-title">
                   <DollarSign size={20} className="mg-v2-icon-inline" />
                   {t('admin:mapping.refund.expectedRefundLabel')}
                 </div>
-                <div className="mg-v2-refund-preview-amount">
-                  {t('admin:mapping.refund.refundAmount', { amount: refundAmount.toLocaleString() })}
-                </div>
+                {passRefund ? (
+                  <div className="mg-v2-refund-preview-amount">
+                    {t('admin:mapping.refund.refundAmount', { amount: Number(refundAmount ?? 0).toLocaleString() })}
+                  </div>
+                ) : (
+                  <SafeText>{passRefundError || MONTHLY_SUBSCRIPTION_UI.REFUND_LOADING}</SafeText>
+                )}
                 <small className="mg-v2-refund-preview-detail">
                   {t('admin:mapping.refund.refundAfter', { count: mapping.remainingSessions - refundSessions })}
                 </small>

@@ -101,17 +101,34 @@ public final class MonthlySubscriptionPlanResolver {
             Long clientId,
             MonthlySubscriptionPlan plan,
             Set<Long> excludeMappingIds) {
+        List<ConsultantClientMapping> overlapping =
+                findOverlapping(mappingRepository, tenantId, consultantId, clientId, plan, excludeMappingIds);
+        if (!overlapping.isEmpty()) {
+            ConsultantClientMapping mapping = overlapping.get(0);
+            throw new IllegalArgumentException(String.format(MonthlySubscriptionMessages.MSG_PERIOD_OVERLAP_FMT,
+                    mapping.getUsagePeriodStart(), mapping.getUsagePeriodEnd()));
+        }
+    }
+
+    /**
+     * {@link #requireNoOverlap} 과 같은 기준으로 기간이 겹치는 월 정액을 찾는다.
+     *
+     * @return 겹치는 매핑 (시작일 순). 없으면 빈 목록
+     */
+    public static List<ConsultantClientMapping> findOverlapping(
+            ConsultantClientMappingRepository mappingRepository,
+            String tenantId,
+            Long consultantId,
+            Long clientId,
+            MonthlySubscriptionPlan plan,
+            Set<Long> excludeMappingIds) {
         List<ConsultantClientMapping> overlapping = mappingRepository.findOverlappingUsagePeriodForUpdate(
                 tenantId, consultantId, clientId, ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION,
                 OVERLAP_STATUSES, plan.periodStart(), plan.periodEnd());
         Set<Long> excluded = excludeMappingIds != null ? excludeMappingIds : Set.of();
-        for (ConsultantClientMapping mapping : overlapping) {
-            if (mapping.getId() != null && excluded.contains(mapping.getId())) {
-                continue;
-            }
-            throw new IllegalArgumentException(String.format(MonthlySubscriptionMessages.MSG_PERIOD_OVERLAP_FMT,
-                    mapping.getUsagePeriodStart(), mapping.getUsagePeriodEnd()));
-        }
+        return overlapping.stream()
+                .filter(mapping -> mapping.getId() == null || !excluded.contains(mapping.getId()))
+                .toList();
     }
 
     private static boolean continuesAt(ConsultantClientMapping previous, LocalDate periodStart) {

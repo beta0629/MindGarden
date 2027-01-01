@@ -4,7 +4,7 @@
 /* eslint-disable no-magic-numbers */
 "use client";
 
-import { useEffect, useState, useRef, type FormEvent, type MouseEvent } from "react";
+import { useEffect, useLayoutEffect, useState, useRef, type FormEvent, type MouseEvent } from "react";
 import { useRouter } from "next/navigation";
 import { COMPONENT_CSS } from "../../constants/css-variables";
 import { TRINITY_CONSTANTS } from "../../constants/trinity";
@@ -42,6 +42,7 @@ import {
   ONBOARDING_FINAL_SUBMIT_ACTION,
   ONBOARDING_NEXT_ACTION,
 } from "../../utils/onboardingSubmitGuard";
+import { scrollOnboardingToTop } from "../../utils/scrollOnboardingToTop";
 
 function getStepHeader(step: number): { title: string; subtitle: string } {
   const headers = TRINITY_CONSTANTS.ONBOARDING_V2.STEP_HEADERS as Record<
@@ -185,9 +186,7 @@ export default function OnboardingPage() {
     }
     prevStepRef.current = newStep;
     setStepInternal(newStep);
-    if (typeof window !== "undefined") {
-      window.scrollTo({ top: 0, left: 0, behavior: "auto" });
-    }
+    scrollOnboardingToTop();
   };
 
   // 요금제 정보 로드 (step 3 진입 시)
@@ -369,9 +368,32 @@ export default function OnboardingPage() {
   };
 
   // 환영 화면 시작 버튼 핸들러
+  // 환영 페이지가 뷰포트보다 길면(375×667 등) 시작 버튼 클릭 시 scrollY가 남아
+  // 1단계 배너가 화면 밖으로 밀린다. setStep을 거치지 않으므로 여기서 직접 리셋한다.
   const handleWelcomeStart = () => {
     setShowWelcome(false);
+    scrollOnboardingToTop();
   };
+
+  // 클릭/스크롤 앵커링이 커밋·페인트 이후에도 스크롤을 남길 수 있어 레이아웃·rAF·short timeout에서 재고정
+  useLayoutEffect(() => {
+    if (showWelcome) {
+      return;
+    }
+    scrollOnboardingToTop();
+    const rafId = window.requestAnimationFrame(() => {
+      scrollOnboardingToTop();
+    });
+    const t0 = window.setTimeout(() => scrollOnboardingToTop(), 0);
+    const t1 = window.setTimeout(() => scrollOnboardingToTop(), 50);
+    const t2 = window.setTimeout(() => scrollOnboardingToTop(), 320);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(t0);
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+  }, [showWelcome]);
 
   // 접근 권한 확인 중이면 로딩 표시
   if (accessChecking) {

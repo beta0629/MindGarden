@@ -90,6 +90,13 @@ public final class MonthlySubscriptionMessages {
     public static final String MSG_MAPPING_BOOKING_CHOICE_REQUIRED =
             "회기권과 월 정액이 함께 있어 어느 쪽에서 차감할지 정할 수 없습니다. 예약할 때 배정을 선택해 주세요.";
 
+    public static final String MSG_DEFERRED_WEEKDAY_REQUIRED =
+            "남은 회기가 있어 월 정액은 회기를 다 쓴 뒤에 시작합니다. 상담 요일을 선택해 주세요.";
+    public static final String MSG_DEFERRED_ALREADY_EXISTS =
+            "이미 회기 소진 후 시작할 월 정액이 대기 중입니다. 기존 배정을 확인해 주세요.";
+    public static final String MSG_DEFERRED_NOT_BOOKABLE =
+            "남은 회기를 다 쓴 다음 날부터 월 정액으로 예약할 수 있습니다.";
+
     private MonthlySubscriptionMessages() {
     }
 }

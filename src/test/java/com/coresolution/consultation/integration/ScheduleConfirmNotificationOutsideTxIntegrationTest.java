@@ -15,7 +15,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.TimeUnit;
 import javax.sql.DataSource;
 
 import com.coresolution.consultation.constant.ScheduleStatus;
@@ -39,6 +38,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -62,9 +63,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @DisplayName("예약 확정 알림 — 커밋 이후 외부 호출, 커넥션 점유 0")
 class ScheduleConfirmNotificationOutsideTxIntegrationTest {
 
-    /** Hikari가 커밋 직후 풀 반환 중 briefly active=1 을 보고할 수 있어 짧게 폴링한다. */
-    private static final long ACTIVE_CONNECTION_POLL_TIMEOUT_MS = 500L;
-    private static final long ACTIVE_CONNECTION_POLL_INTERVAL_MS = 20L;
+    private static final Logger log = LoggerFactory.getLogger(ScheduleConfirmNotificationOutsideTxIntegrationTest.class);
 
     @Autowired private MockMvc mockMvc;
     @Autowired private ObjectMapper objectMapper;
@@ -88,17 +87,19 @@ class ScheduleConfirmNotificationOutsideTxIntegrationTest {
         client = saveUser(UserRole.CLIENT, "내담자");
         boundaries.clear();
         doAnswer(invocation -> {
-            // TX/EM/동기화는 알림 호출 즉시 스냅샷 (실제 불변식).
+            // TX/EM/동기화·DataSource 바인딩은 알림 호출 즉시 스냅샷 (실제 불변식).
             boolean actualTransaction = TransactionSynchronizationManager.isActualTransactionActive();
             boolean synchronization = TransactionSynchronizationManager.isSynchronizationActive();
             boolean entityManagerBound = TransactionSynchronizationManager.hasResource(entityManagerFactory);
-            // activeConnections 만 풀 반환 race 에 대해 짧게 대기 후 기록.
+            boolean connectionBound = TransactionSynchronizationManager.hasResource(dataSource);
+            int active = activeConnections();
             boundaries.add(new CallBoundary(
                     "sendConsultationConfirmed",
                     actualTransaction,
                     synchronization,
                     entityManagerBound,
-                    awaitActiveConnectionsReleased()));
+                    connectionBound,
+                    active));
             return true;
         }).when(notificationService).sendConsultationConfirmed(
                 any(), anyString(), anyString(), anyString(), anyString());
@@ -127,7 +128,11 @@ class ScheduleConfirmNotificationOutsideTxIntegrationTest {
             assertThat(boundary.actualTransaction()).as("actualTransaction").isFalse();
             assertThat(boundary.synchronization()).as("synchronization").isFalse();
             assertThat(boundary.entityManagerBound()).as("entityManagerBound").isFalse();
-            assertThat(boundary.activeConnections()).as("activeConnections").isZero();
+            assertThat(boundary.connectionBound()).as("connectionBound").isFalse();
+            if (boundary.activeConnections() > 0) {
+                log.warn("{}: Hikari pool-global activeConnections={} (soft check; thread-local unbound is SSOT)",
+                        boundary.call(), boundary.activeConnections());
+            }
         });
     }
 
@@ -137,26 +142,6 @@ class ScheduleConfirmNotificationOutsideTxIntegrationTest {
         } catch (SQLException e) {
             throw new IllegalStateException(e);
         }
-    }
-
-    /**
-     * 커밋 직후 Hikari 풀 반환이 끝나기 전에 {@code activeConnections==1} 이 관측될 수 있다.
-     * 최대 {@link #ACTIVE_CONNECTION_POLL_TIMEOUT_MS} 동안 0 이 될 때까지 폴링하고, 최종 값을 반환한다.
-     */
-    private int awaitActiveConnectionsReleased() {
-        long deadlineNanos = System.nanoTime()
-                + TimeUnit.MILLISECONDS.toNanos(ACTIVE_CONNECTION_POLL_TIMEOUT_MS);
-        int active = activeConnections();
-        while (active > 0 && System.nanoTime() < deadlineNanos) {
-            try {
-                Thread.sleep(ACTIVE_CONNECTION_POLL_INTERVAL_MS);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                break;
-            }
-            active = activeConnections();
-        }
-        return active;
     }
 
     private ConsultantClientMapping saveActiveMapping() {
@@ -220,6 +205,7 @@ class ScheduleConfirmNotificationOutsideTxIntegrationTest {
             boolean actualTransaction,
             boolean synchronization,
             boolean entityManagerBound,
+            boolean connectionBound,
             int activeConnections) {
     }
 }

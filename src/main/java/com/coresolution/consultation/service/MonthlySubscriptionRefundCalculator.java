@@ -52,7 +52,9 @@ public class MonthlySubscriptionRefundCalculator {
     @Transactional(readOnly = true, noRollbackFor = IllegalStateException.class)
     public void requireRefundable(String tenantId, ConsultantClientMapping mapping) {
         LocalDate today = LocalDate.now(ReservationSmsBusinessHours.ZONE_SEOUL);
-        if (mapping.getUsagePeriodEnd() == null || today.isAfter(mapping.getUsagePeriodEnd())) {
+        // 회기권 소진을 기다리는 월 정액은 아직 시작 전이므로 기간 종료 검사를 하지 않는다.
+        if (!mapping.isUsagePeriodDeferred()
+                && (mapping.getUsagePeriodEnd() == null || today.isAfter(mapping.getUsagePeriodEnd()))) {
             throw new IllegalStateException(MonthlySubscriptionMessages.MSG_REFUND_PERIOD_ENDED);
         }
         long openBookings = scheduleRepository.countByMappingIdsAndStatusesFrom(

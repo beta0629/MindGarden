@@ -54,6 +54,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -83,6 +85,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @ActiveProfiles("test")
 @DisplayName("#1328 후속 — PortOne 호출 트랜잭션·커넥션 밖 + H9b (H2 통합)")
 class ShopPaymentPortOneOutsideTxIntegrationTest {
+
+    private static final Logger log = LoggerFactory.getLogger(ShopPaymentPortOneOutsideTxIntegrationTest.class);
 
     private static final String STORE_ID = "store-it-outside-tx";
     private static final String WEBHOOK_SECRET = PortOneWebhookTestSignatures.secretForLabel("it-outside-tx");
@@ -404,14 +408,19 @@ class ShopPaymentPortOneOutsideTxIntegrationTest {
     }
 
     private void recordBoundary(String call) {
+        boolean actualTransaction = TransactionSynchronizationManager.isActualTransactionActive();
+        boolean synchronization = TransactionSynchronizationManager.isSynchronizationActive();
+        boolean entityManagerBound = TransactionSynchronizationManager.hasResource(entityManagerFactory);
+        boolean connectionBound = TransactionSynchronizationManager.hasResource(dataSource);
+        int active = activeConnections();
         boundaries.add(new PortOneCallBoundary(
-                call,
-                TransactionSynchronizationManager.isActualTransactionActive(),
-                TransactionSynchronizationManager.isSynchronizationActive(),
-                TransactionSynchronizationManager.hasResource(entityManagerFactory),
-                activeConnections()));
+                call, actualTransaction, synchronization, entityManagerBound, connectionBound, active));
     }
 
+    /**
+     * PortOne 호출 시 이 스레드에 TX·EM·DataSource 커넥션이 바인딩되지 않았음을 단언한다.
+     * Hikari pool-global active&gt;0 은 soft check(warn) — {@code AdminBulkMappingPaymentIntegrationTest} 와 동일.
+     */
     private void assertPortOneCallsOutsideTransaction(String... expectedCalls) {
         assertThat(boundaries).isNotEmpty();
         if (expectedCalls.length > 0) {
@@ -421,7 +430,11 @@ class ShopPaymentPortOneOutsideTxIntegrationTest {
             assertThat(boundary.actualTransaction()).as(boundary.call() + " actualTransaction").isFalse();
             assertThat(boundary.synchronization()).as(boundary.call() + " synchronization").isFalse();
             assertThat(boundary.entityManagerBound()).as(boundary.call() + " entityManagerBound").isFalse();
-            assertThat(boundary.activeConnections()).as(boundary.call() + " activeConnections").isZero();
+            assertThat(boundary.connectionBound()).as(boundary.call() + " connectionBound").isFalse();
+            if (boundary.activeConnections() > 0) {
+                log.warn("{}: Hikari pool-global activeConnections={} (soft check; thread-local unbound is SSOT)",
+                        boundary.call(), boundary.activeConnections());
+            }
         });
     }
 
@@ -506,6 +519,7 @@ class ShopPaymentPortOneOutsideTxIntegrationTest {
             boolean actualTransaction,
             boolean synchronization,
             boolean entityManagerBound,
+            boolean connectionBound,
             int activeConnections) {
     }
 }

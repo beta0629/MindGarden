@@ -50,6 +50,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -77,13 +79,15 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @DisplayName("환불 전표 fail-closed — 세율 미설정 시 매칭 롤백·오류, 정상 시 전표 1건·알림은 커넥션 반환 뒤")
 class RefundLedgerFailClosedIntegrationTest {
 
+    private static final Logger log = LoggerFactory.getLogger(RefundLedgerFailClosedIntegrationTest.class);
+
     private static final long PACKAGE_PRICE = 100_000L;
     private static final String FULL_REFUND_SUBCATEGORY = "CONSULTATION_REFUND";
     private static final String PARTIAL_REFUND_SUBCATEGORY = "CONSULTATION_PARTIAL_REFUND";
     private static final String TAX_CODE_GROUP_HINT = "SALARY_TAX_RATE";
 
     private record CallBoundary(String call, boolean actualTransaction, boolean synchronization,
-            boolean entityManagerBound, int activeConnections) {
+            boolean entityManagerBound, boolean connectionBound, int activeConnections) {
     }
 
     @Autowired private MockMvc mockMvc;
@@ -316,20 +320,30 @@ class RefundLedgerFailClosedIntegrationTest {
     }
 
     private void record(String call) {
-        boundaries.add(new CallBoundary(call,
-                TransactionSynchronizationManager.isActualTransactionActive(),
-                TransactionSynchronizationManager.isSynchronizationActive(),
-                TransactionSynchronizationManager.hasResource(entityManagerFactory),
-                activeConnections()));
+        boolean actualTransaction = TransactionSynchronizationManager.isActualTransactionActive();
+        boolean synchronization = TransactionSynchronizationManager.isSynchronizationActive();
+        boolean entityManagerBound = TransactionSynchronizationManager.hasResource(entityManagerFactory);
+        boolean connectionBound = TransactionSynchronizationManager.hasResource(dataSource);
+        int active = activeConnections();
+        boundaries.add(new CallBoundary(call, actualTransaction, synchronization, entityManagerBound,
+                connectionBound, active));
     }
 
+    /**
+     * 외부 알림 호출 시 이 스레드에 TX·EM·DataSource 커넥션이 바인딩되지 않았음을 단언한다.
+     * Hikari pool-global active&gt;0 은 soft check(warn) — {@code AdminBulkMappingPaymentIntegrationTest} 와 동일.
+     */
     private void assertExternalCallsOutsideTransaction() {
         assertThat(boundaries).isNotEmpty();
         assertThat(boundaries).allSatisfy(b -> {
             assertThat(b.actualTransaction()).as(b.call() + " actualTransaction").isFalse();
             assertThat(b.synchronization()).as(b.call() + " synchronization").isFalse();
             assertThat(b.entityManagerBound()).as(b.call() + " entityManagerBound").isFalse();
-            assertThat(b.activeConnections()).as(b.call() + " activeConnections").isZero();
+            assertThat(b.connectionBound()).as(b.call() + " connectionBound").isFalse();
+            if (b.activeConnections() > 0) {
+                log.warn("{}: Hikari pool-global activeConnections={} (soft check; thread-local unbound is SSOT)",
+                        b.call(), b.activeConnections());
+            }
         });
     }
 

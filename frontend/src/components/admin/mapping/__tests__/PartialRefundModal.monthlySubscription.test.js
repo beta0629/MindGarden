@@ -135,6 +135,23 @@ describe('PartialRefundModal 월 정액', () => {
       .toHaveBeenCalledWith('아직 끝나지 않은 예약이 1건 있습니다.', 'error'));
   });
 
+  test('이미 환불 완료 409 문구를 그대로 알린다', async() => {
+    const alreadyRefunded = '이미 환불이 완료된 배정입니다.';
+    const error = new Error(alreadyRefunded);
+    error.status = 409;
+    error.response = {
+      status: 409,
+      data: { success: false, code: 'MAPPING_ALREADY_PROCESSED', message: alreadyRefunded }
+    };
+    apiPost.mockRejectedValue(error);
+    renderModal(buildMapping());
+    await screen.findByText('220,000원');
+    enterReason();
+    submit();
+
+    await waitFor(() => expect(showNotification).toHaveBeenCalledWith(alreadyRefunded, 'error'));
+  });
+
   test.each([['SESSION_PASS'], [null]])('회기권(usageType=%s)은 기존 화면과 요청을 유지한다', async(usageType) => {
     renderModal(buildMapping({ usageType, packagePrice: 1000000, totalSessions: 10, remainingSessions: 7 }));
 

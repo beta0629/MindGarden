@@ -425,7 +425,13 @@ public interface AdminService {
     int cleanupFutureSchedulesForMapping(Long mappingId);
     
     /**
-     * 부분 환불 처리 (지정된 회기수만 환불)
+     * 부분 환불 처리 (지정된 회기수만 환불).
+     *
+     * @param id 매핑 ID
+     * @param refundSessions 환불할 회기수
+     * @param reason 환불 사유
+     * @throws com.coresolution.consultation.exception.MappingAlreadyProcessedException
+     *         이미 환불 완료·종료된 배정에 대한 재요청 (HTTP 409)
      */
     void partialRefundMapping(Long id, int refundSessions, String reason);
     

@@ -142,6 +142,9 @@ public final class AdminServiceUserFacingMessages {
 
     public static final String MSG_MAPPING_ALREADY_TERMINATED = "이미 종료된 배정입니다.";
 
+    /** 부분·전액 환불 재요청 — 결제 상태가 이미 REFUNDED */
+    public static final String MSG_MAPPING_ALREADY_REFUNDED = "이미 환불이 완료된 배정입니다.";
+
     /** 일괄 결제 확인·취소 — mappingIds 누락·빈 목록 */
     public static final String MSG_BULK_MAPPING_IDS_REQUIRED = "처리할 배정을 하나 이상 선택해 주세요.";
 

@@ -126,7 +126,8 @@ class MonthlySubscriptionRefundIntegrationTest {
         assertThat(refunded.getTerminationReason())
                 .isEqualTo(MonthlySubscriptionConstants.TERMINATION_REASON_REFUNDED);
         assertThatThrownBy(() -> adminService.partialRefundMapping(mapping.getId(), 1, "재요청"))
-                .isInstanceOf(RuntimeException.class);
+                .isInstanceOf(com.coresolution.consultation.exception.MappingAlreadyProcessedException.class)
+                .hasMessage(com.coresolution.consultation.constant.admin.AdminServiceUserFacingMessages.MSG_MAPPING_ALREADY_REFUNDED);
         assertThat(expenseAmounts()).containsExactly(220_000L);
     }
 
@@ -360,7 +361,8 @@ class MonthlySubscriptionRefundIntegrationTest {
         assertThatThrownBy(() -> adminService.terminateMapping(mapping.getId(), "정리"))
                 .isInstanceOf(com.coresolution.consultation.exception.MappingAlreadyProcessedException.class);
         assertThatThrownBy(() -> adminService.partialRefundMapping(mapping.getId(), 1, "재시도"))
-                .isInstanceOf(RuntimeException.class);
+                .isInstanceOf(com.coresolution.consultation.exception.MappingAlreadyProcessedException.class)
+                .hasMessage(com.coresolution.consultation.constant.admin.AdminServiceUserFacingMessages.MSG_MAPPING_ALREADY_REFUNDED);
         assertThat(expenseAmounts()).containsExactly(220_000L);
     }
 

@@ -280,7 +280,8 @@ class MonthlySubscriptionDeferredStartIntegrationTest {
         assertThat(expenseAmounts()).containsExactly(PAID);
         assertThat(reload(monthly).getPaymentStatus()).isEqualTo(PaymentStatus.REFUNDED);
         assertThatThrownBy(() -> adminService.partialRefundMapping(monthly.getId(), 1, "재요청"))
-                .isInstanceOf(RuntimeException.class);
+                .isInstanceOf(com.coresolution.consultation.exception.MappingAlreadyProcessedException.class)
+                .hasMessage(com.coresolution.consultation.constant.admin.AdminServiceUserFacingMessages.MSG_MAPPING_ALREADY_REFUNDED);
         assertThat(expenseAmounts()).containsExactly(PAID);
 
         adminService.terminateMapping(pass.getId(), "취소 요청");

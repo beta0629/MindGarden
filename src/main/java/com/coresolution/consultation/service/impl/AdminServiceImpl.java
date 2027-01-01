@@ -9268,21 +9268,15 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         
         boolean sessionsExhaustedAfterRefund = mapping.getRemainingSessions() <= 0;
         LocalDateTime refundClosedAt = LocalDateTime.now();
+        // 잔여 전량 부분 환불은 월 정액·회기권 모두 CANCELLED+REFUNDED (자연 회기 소진 SESSIONS_EXHAUSTED 와 구분).
         if (sessionsExhaustedAfterRefund) {
-            if (monthly) {
-                mapping.setStatus(ConsultantClientMapping.MappingStatus.valueOf(cancelledStatus));
-                String refundedPaymentStatus = getPaymentStatusCode(MappingStatusConstants.REFUNDED);
-                mapping.setPaymentStatus(ConsultantClientMapping.PaymentStatus.valueOf(refundedPaymentStatus));
-                mapping.setTerminatedAt(refundClosedAt);
-                mapping.setTerminationReason(MonthlySubscriptionConstants.TERMINATION_REASON_REFUNDED);
-                mapping.setEndDate(refundClosedAt);
-                log.info("🎯 월 정액 잔여 전량 부분 환불 종료: CANCELLED + REFUNDED");
-            } else {
-                String sessionsExhaustedStatus = getMappingStatusCode("SESSIONS_EXHAUSTED");
-                mapping.setStatus(ConsultantClientMapping.MappingStatus.valueOf(sessionsExhaustedStatus));
-                mapping.setEndDate(refundClosedAt);
-                log.info("🎯 부분 환불 후 회기 소진: 남은 회기가 0이 되어 상태를 SESSIONS_EXHAUSTED로 변경");
-            }
+            String terminationReason = monthly
+                    ? MonthlySubscriptionConstants.TERMINATION_REASON_REFUNDED
+                    : MappingStatusConstants.TERMINATION_REASON_PARTIAL_REFUND_EXHAUSTED;
+            markCancelledAndRefundedAfterPartialRefundExhaust(
+                    mapping, cancelledStatus, refundClosedAt, terminationReason);
+            log.info("🎯 잔여 전량 부분 환불 종료: CANCELLED + REFUNDED (monthly={}, mappingId={})",
+                    monthly, id);
         }
         
         mappingRepository.save(mapping);
@@ -10446,6 +10440,28 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         }
         String name = status.name();
         return name.equals(terminatedStatus) || name.equals(cancelledStatus);
+    }
+
+    /**
+     * 부분 환불로 잔여 회기가 0이 된 배정을 유료 전액 취소 SSOT 와 같이 CANCELLED + REFUNDED 로 맞춘다.
+     * 예약 자동 취소·통지는 호출부에서 기존과 같이 처리한다. 환불 금액·전표 계산은 하지 않는다.
+     *
+     * @param mapping 대상 배정
+     * @param cancelledStatus 공통코드 CANCELLED 값
+     * @param closedAt 종료 시각
+     * @param terminationReason 월 정액/회기권 구분용 내부 termination_reason
+     */
+    private void markCancelledAndRefundedAfterPartialRefundExhaust(
+            ConsultantClientMapping mapping,
+            String cancelledStatus,
+            LocalDateTime closedAt,
+            String terminationReason) {
+        mapping.setStatus(ConsultantClientMapping.MappingStatus.valueOf(cancelledStatus));
+        String refundedPaymentStatus = getPaymentStatusCode(MappingStatusConstants.REFUNDED);
+        mapping.setPaymentStatus(ConsultantClientMapping.PaymentStatus.valueOf(refundedPaymentStatus));
+        mapping.setTerminatedAt(closedAt);
+        mapping.setTerminationReason(terminationReason);
+        mapping.setEndDate(closedAt);
     }
 
     /**

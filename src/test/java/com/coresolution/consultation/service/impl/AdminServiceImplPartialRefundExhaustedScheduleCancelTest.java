@@ -235,6 +235,9 @@ class AdminServiceImplPartialRefundExhaustedScheduleCancelTest {
         org.mockito.Mockito.lenient()
                 .when(statusCodeHelper.getStatusCodeValue(eq("MAPPING_STATUS"), eq("TERMINATED")))
                 .thenReturn(ConsultantClientMapping.MappingStatus.TERMINATED.name());
+        org.mockito.Mockito.lenient()
+                .when(statusCodeHelper.getStatusCodeValue(eq("PAYMENT_STATUS"), eq("REFUNDED")))
+                .thenReturn(ConsultantClientMapping.PaymentStatus.REFUNDED.name());
     }
 
     @AfterEach
@@ -259,11 +262,6 @@ class AdminServiceImplPartialRefundExhaustedScheduleCancelTest {
                 .thenReturn(Optional.of(mapping));
         when(mappingRepository.save(any(ConsultantClientMapping.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
-        // StatusCodeHelper: enum 이름과 동일하게 반환되도록 stub (코드값이 enum 과 동일한 운영 기본 가정)
-        when(statusCodeHelper.getStatusCodeValue(eq("MAPPING_STATUS"), eq("SESSIONS_EXHAUSTED")))
-                .thenReturn(ConsultantClientMapping.MappingStatus.SESSIONS_EXHAUSTED.name());
-        when(statusCodeHelper.getStatusCodeValue(eq("MAPPING_STATUS"), eq("TERMINATED")))
-                .thenReturn(ConsultantClientMapping.MappingStatus.TERMINATED.name());
         when(statusCodeHelper.getStatusCodeValue(eq("SCHEDULE_STATUS"), eq("BOOKED")))
                 .thenReturn(ScheduleStatus.BOOKED.name());
         when(statusCodeHelper.getStatusCodeValue(eq("SCHEDULE_STATUS"), eq("CONFIRMED")))
@@ -276,10 +274,11 @@ class AdminServiceImplPartialRefundExhaustedScheduleCancelTest {
 
         adminService.partialRefundMapping(mappingId, 3, "고객 요청 부분 환불");
 
-        // remaining=0 으로 떨어졌으므로 SESSIONS_EXHAUSTED 상태 전이
+        // remaining=0 회기권 잔여 전량 환불 → CANCELLED + REFUNDED (자연 소진 SESSIONS_EXHAUSTED 와 구분)
         assertThat(mapping.getRemainingSessions()).isZero();
         assertThat(mapping.getTotalSessions()).isEqualTo(7);
-        assertThat(mapping.getStatus()).isEqualTo(ConsultantClientMapping.MappingStatus.SESSIONS_EXHAUSTED);
+        assertThat(mapping.getStatus()).isEqualTo(ConsultantClientMapping.MappingStatus.CANCELLED);
+        assertThat(mapping.getPaymentStatus()).isEqualTo(ConsultantClientMapping.PaymentStatus.REFUNDED);
 
         // BOOKED → CANCELLED, CONFIRMED → CANCELLED, COMPLETED 는 유지
         assertThat(futureBooked.getStatus()).isEqualTo(ScheduleStatus.CANCELLED);
@@ -306,10 +305,6 @@ class AdminServiceImplPartialRefundExhaustedScheduleCancelTest {
                 .thenReturn(Optional.of(mapping));
         when(mappingRepository.save(any(ConsultantClientMapping.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
-        when(statusCodeHelper.getStatusCodeValue(eq("MAPPING_STATUS"), eq("SESSIONS_EXHAUSTED")))
-                .thenReturn(ConsultantClientMapping.MappingStatus.SESSIONS_EXHAUSTED.name());
-        when(statusCodeHelper.getStatusCodeValue(eq("MAPPING_STATUS"), eq("TERMINATED")))
-                .thenReturn(ConsultantClientMapping.MappingStatus.TERMINATED.name());
         when(statusCodeHelper.getStatusCodeValue(eq("SCHEDULE_STATUS"), eq("BOOKED")))
                 .thenReturn(ScheduleStatus.BOOKED.name());
         when(statusCodeHelper.getStatusCodeValue(eq("SCHEDULE_STATUS"), eq("CONFIRMED")))
@@ -425,10 +420,6 @@ class AdminServiceImplPartialRefundExhaustedScheduleCancelTest {
                 .thenReturn(Optional.of(mapping));
         when(mappingRepository.save(any(ConsultantClientMapping.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
-        when(statusCodeHelper.getStatusCodeValue(eq("MAPPING_STATUS"), eq("SESSIONS_EXHAUSTED")))
-                .thenReturn(ConsultantClientMapping.MappingStatus.SESSIONS_EXHAUSTED.name());
-        when(statusCodeHelper.getStatusCodeValue(eq("MAPPING_STATUS"), eq("TERMINATED")))
-                .thenReturn(ConsultantClientMapping.MappingStatus.TERMINATED.name());
         when(statusCodeHelper.getStatusCodeValue(eq("SCHEDULE_STATUS"), eq("BOOKED")))
                 .thenReturn(ScheduleStatus.BOOKED.name());
         when(statusCodeHelper.getStatusCodeValue(eq("SCHEDULE_STATUS"), eq("CONFIRMED")))
@@ -443,7 +434,8 @@ class AdminServiceImplPartialRefundExhaustedScheduleCancelTest {
 
         // remaining=0 이지만 미래 일정이 없으므로 의무 통지 사유 없음.
         assertThat(mapping.getRemainingSessions()).isZero();
-        assertThat(mapping.getStatus()).isEqualTo(ConsultantClientMapping.MappingStatus.SESSIONS_EXHAUSTED);
+        assertThat(mapping.getStatus()).isEqualTo(ConsultantClientMapping.MappingStatus.CANCELLED);
+        assertThat(mapping.getPaymentStatus()).isEqualTo(ConsultantClientMapping.PaymentStatus.REFUNDED);
         org.mockito.Mockito.verifyNoInteractions(refundAutoCancelNotificationService);
     }
 
@@ -461,10 +453,6 @@ class AdminServiceImplPartialRefundExhaustedScheduleCancelTest {
                 .thenReturn(Optional.of(mapping));
         when(mappingRepository.save(any(ConsultantClientMapping.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
-        when(statusCodeHelper.getStatusCodeValue(eq("MAPPING_STATUS"), eq("SESSIONS_EXHAUSTED")))
-                .thenReturn(ConsultantClientMapping.MappingStatus.SESSIONS_EXHAUSTED.name());
-        when(statusCodeHelper.getStatusCodeValue(eq("MAPPING_STATUS"), eq("TERMINATED")))
-                .thenReturn(ConsultantClientMapping.MappingStatus.TERMINATED.name());
         when(statusCodeHelper.getStatusCodeValue(eq("SCHEDULE_STATUS"), eq("BOOKED")))
                 .thenReturn(ScheduleStatus.BOOKED.name());
         when(statusCodeHelper.getStatusCodeValue(eq("SCHEDULE_STATUS"), eq("CONFIRMED")))
@@ -482,7 +470,8 @@ class AdminServiceImplPartialRefundExhaustedScheduleCancelTest {
         adminService.partialRefundMapping(mappingId, 2, "오케스트레이터 예외 격리 검증");
 
         assertThat(mapping.getRemainingSessions()).isZero();
-        assertThat(mapping.getStatus()).isEqualTo(ConsultantClientMapping.MappingStatus.SESSIONS_EXHAUSTED);
+        assertThat(mapping.getStatus()).isEqualTo(ConsultantClientMapping.MappingStatus.CANCELLED);
+        assertThat(mapping.getPaymentStatus()).isEqualTo(ConsultantClientMapping.PaymentStatus.REFUNDED);
         assertThat(futureBooked.getStatus()).isEqualTo(ScheduleStatus.CANCELLED);
         verify(refundAutoCancelNotificationService).dispatchRefundAutoCancelNotification(
                 eq(TEST_TENANT_ID), any(), eq(mappingId), eq(1), anyString());
@@ -714,6 +703,7 @@ class AdminServiceImplPartialRefundExhaustedScheduleCancelTest {
         mapping.setPackagePrice(100000L);
         mapping.setPaymentDate(LocalDateTime.now().minusDays(3));
         mapping.setStatus(ConsultantClientMapping.MappingStatus.ACTIVE);
+        mapping.setPaymentStatus(ConsultantClientMapping.PaymentStatus.APPROVED);
         mapping.setTenantId(TEST_TENANT_ID);
         return mapping;
     }

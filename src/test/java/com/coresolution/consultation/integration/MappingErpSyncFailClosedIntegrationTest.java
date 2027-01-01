@@ -69,6 +69,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -105,12 +107,14 @@ import org.springframework.transaction.support.TransactionTemplate;
 @DisplayName("매칭 ERP 동기화 fail-closed — 입금 확인·수정 실패 시 422·변경 없음, 프로시저는 트랜잭션 밖")
 class MappingErpSyncFailClosedIntegrationTest {
 
+    private static final Logger log = LoggerFactory.getLogger(MappingErpSyncFailClosedIntegrationTest.class);
+
     private static final long PACKAGE_PRICE = 100_000L;
     private static final long NEW_PACKAGE_PRICE = 120_000L;
     private static final String TAX_CODE_GROUP_HINT = "SALARY_TAX_RATE";
 
     private record CallBoundary(boolean actualTransaction, boolean synchronization, boolean entityManagerBound,
-            int activeConnections) {
+            boolean connectionBound, int activeConnections) {
     }
 
     @Autowired private MockMvc mockMvc;
@@ -457,20 +461,30 @@ class MappingErpSyncFailClosedIntegrationTest {
     }
 
     private void recordProcedureBoundary() {
-        procedureCalls.add(new CallBoundary(
-                TransactionSynchronizationManager.isActualTransactionActive(),
-                TransactionSynchronizationManager.isSynchronizationActive(),
-                TransactionSynchronizationManager.hasResource(entityManagerFactory),
-                activeConnections()));
+        boolean actualTransaction = TransactionSynchronizationManager.isActualTransactionActive();
+        boolean synchronization = TransactionSynchronizationManager.isSynchronizationActive();
+        boolean entityManagerBound = TransactionSynchronizationManager.hasResource(entityManagerFactory);
+        boolean connectionBound = TransactionSynchronizationManager.hasResource(dataSource);
+        int active = activeConnections();
+        procedureCalls.add(new CallBoundary(actualTransaction, synchronization, entityManagerBound,
+                connectionBound, active));
     }
 
+    /**
+     * 프로시저 호출 시 이 스레드에 TX·EM·DataSource 커넥션이 바인딩되지 않았음을 단언한다.
+     * Hikari pool-global active&gt;0 은 soft check(warn) — {@code AdminBulkMappingPaymentIntegrationTest} 와 동일.
+     */
     private void assertProcedureCalledOutsideTransaction() {
         assertThat(procedureCalls).hasSize(1);
         CallBoundary b = procedureCalls.get(0);
         assertThat(b.actualTransaction()).as("actualTransaction").isFalse();
         assertThat(b.synchronization()).as("synchronization").isFalse();
         assertThat(b.entityManagerBound()).as("entityManagerBound").isFalse();
-        assertThat(b.activeConnections()).as("activeConnections").isZero();
+        assertThat(b.connectionBound()).as("connectionBound").isFalse();
+        if (b.activeConnections() > 0) {
+            log.warn("procedure: Hikari pool-global activeConnections={} (soft check; thread-local unbound is SSOT)",
+                    b.activeConnections());
+        }
     }
 
     private int activeConnections() {

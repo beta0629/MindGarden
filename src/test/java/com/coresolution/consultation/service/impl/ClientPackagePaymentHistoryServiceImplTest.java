@@ -7,6 +7,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
+import com.coresolution.consultation.constant.ConsultationPackageUsageType;
+import com.coresolution.consultation.constant.FinancialTransactionConstants;
 import com.coresolution.consultation.constant.admin.AdminServiceUserFacingMessages;
 import com.coresolution.consultation.dto.ClientPackagePaymentHistoryResponse;
 import com.coresolution.consultation.dto.PackagePaymentHistoryItemResponse;
@@ -15,9 +17,11 @@ import com.coresolution.consultation.entity.ConsultantClientMapping;
 import com.coresolution.consultation.entity.Payment;
 import com.coresolution.consultation.entity.SessionExtensionRequest;
 import com.coresolution.consultation.entity.User;
+import com.coresolution.consultation.entity.erp.financial.FinancialTransaction;
 import com.coresolution.consultation.repository.ConsultantClientMappingRepository;
 import com.coresolution.consultation.repository.PaymentRepository;
 import com.coresolution.consultation.repository.SessionExtensionRequestRepository;
+import com.coresolution.consultation.repository.erp.financial.FinancialTransactionRepository;
 import com.coresolution.consultation.dto.PaymentSource;
 import com.coresolution.consultation.service.UserPersonalDataCacheService;
 import com.coresolution.core.context.TenantContextHolder;
@@ -59,6 +63,8 @@ class ClientPackagePaymentHistoryServiceImplTest {
     @Mock
     private PaymentRepository paymentRepository;
     @Mock
+    private FinancialTransactionRepository financialTransactionRepository;
+    @Mock
     private UserPersonalDataCacheService userPersonalDataCacheService;
 
     @InjectMocks
@@ -73,6 +79,9 @@ class ClientPackagePaymentHistoryServiceImplTest {
                     return Map.of("name", user.getName() != null ? user.getName() : "알 수 없음");
                 });
         lenient().when(paymentRepository.findByTenantIdAndOrderIdInAndIsDeletedFalse(any(), any()))
+                .thenReturn(Collections.emptyList());
+        lenient().when(financialTransactionRepository
+                .findByTenantIdAndTransactionTypeAndRelatedEntityIdInAndIsDeletedFalse(any(), any(), any()))
                 .thenReturn(Collections.emptyList());
     }
 
@@ -473,6 +482,105 @@ class ClientPackagePaymentHistoryServiceImplTest {
     }
 
     @Test
+    @DisplayName("전액 REFUNDED 매핑은 타임라인에 남기되 금액 0·합산·건수에서 제외한다")
+    void refundedMapping_excludedFromSummaryTotalAndCount() {
+        User client = user(CLIENT_ID, "김내담");
+        User consultant = user(CONSULTANT_A_ID, "박상담");
+
+        ConsultantClientMapping paid = mapping(
+                10L, client, consultant,
+                ConsultantClientMapping.MappingStatus.ACTIVE,
+                "유료 10회권", 10, 6, 500_000L,
+                LocalDateTime.of(2026, 6, 1, 10, 0), null);
+        ConsultantClientMapping refunded = mapping(
+                11L, client, consultant,
+                ConsultantClientMapping.MappingStatus.CANCELLED,
+                "환불 10회권", 10, 0, 400_000L,
+                LocalDateTime.of(2026, 7, 1, 10, 0), null);
+        refunded.setPaymentStatus(ConsultantClientMapping.PaymentStatus.REFUNDED);
+
+        when(mappingRepository.findAllByTenantIdAndClientIdWithDetails(eq(TENANT_A), eq(CLIENT_ID)))
+                .thenReturn(List.of(paid, refunded));
+        when(sessionExtensionRequestRepository.findByTenantIdAndClientIdWithDetails(
+                eq(TENANT_A), eq(CLIENT_ID)))
+                .thenReturn(Collections.emptyList());
+
+        ClientPackagePaymentHistoryResponse response =
+                service.getPackagePaymentHistory(CLIENT_ID, null);
+
+        assertThat(response.getItems()).hasSize(2);
+        PackagePaymentHistoryItemResponse refundedItem = response.getItems().stream()
+                .filter(item -> Long.valueOf(11L).equals(item.getMappingId()))
+                .findFirst()
+                .orElseThrow();
+        assertThat(refundedItem.getAmount()).isEqualByComparingTo(BigDecimal.ZERO);
+        assertThat(response.getSummary().getTotalAmount()).isEqualByComparingTo("500000");
+        assertThat(response.getSummary().getItemCount()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("APPROVED 부분 환불은 총액에서 활성 EXPENSE를 뺀 순결제액을 쓴다")
+    void approvedPartialRefund_netsActiveExpense() {
+        User client = user(CLIENT_ID, "김내담");
+        User consultant = user(CONSULTANT_A_ID, "박상담");
+        ConsultantClientMapping active = mapping(
+                10L, client, consultant,
+                ConsultantClientMapping.MappingStatus.ACTIVE,
+                "10회권", 8, 4, 400_000L,
+                LocalDateTime.of(2026, 6, 1, 10, 0), null);
+
+        FinancialTransaction partial = expense(
+                10L,
+                FinancialTransactionConstants.RELATED_ENTITY_CONSULTANT_CLIENT_MAPPING_PARTIAL_REFUND,
+                150_000L);
+
+        when(mappingRepository.findAllByTenantIdAndClientIdWithDetails(eq(TENANT_A), eq(CLIENT_ID)))
+                .thenReturn(List.of(active));
+        when(sessionExtensionRequestRepository.findByTenantIdAndClientIdWithDetails(
+                eq(TENANT_A), eq(CLIENT_ID)))
+                .thenReturn(Collections.emptyList());
+        when(financialTransactionRepository
+                .findByTenantIdAndTransactionTypeAndRelatedEntityIdInAndIsDeletedFalse(any(), any(), any()))
+                .thenReturn(List.of(partial));
+
+        ClientPackagePaymentHistoryResponse response =
+                service.getPackagePaymentHistory(CLIENT_ID, null);
+
+        assertThat(response.getItems()).hasSize(1);
+        assertThat(response.getItems().get(0).getAmount()).isEqualByComparingTo("250000");
+        assertThat(response.getSummary().getTotalAmount()).isEqualByComparingTo("250000");
+        assertThat(response.getSummary().getItemCount()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("월 정액 REFUNDED도 회기권과 같이 금액 0·합산 제외")
+    void monthlyRefunded_sameAsSessionPass() {
+        User client = user(CLIENT_ID, "김내담");
+        User consultant = user(CONSULTANT_A_ID, "박상담");
+        ConsultantClientMapping monthlyRefunded = mapping(
+                20L, client, consultant,
+                ConsultantClientMapping.MappingStatus.CANCELLED,
+                "월 정액", 4, 0, 400_000L,
+                LocalDateTime.of(2026, 8, 1, 10, 0), null);
+        monthlyRefunded.setUsageType(ConsultationPackageUsageType.MONTHLY_SUBSCRIPTION);
+        monthlyRefunded.setPaymentStatus(ConsultantClientMapping.PaymentStatus.REFUNDED);
+
+        when(mappingRepository.findAllByTenantIdAndClientIdWithDetails(eq(TENANT_A), eq(CLIENT_ID)))
+                .thenReturn(List.of(monthlyRefunded));
+        when(sessionExtensionRequestRepository.findByTenantIdAndClientIdWithDetails(
+                eq(TENANT_A), eq(CLIENT_ID)))
+                .thenReturn(Collections.emptyList());
+
+        ClientPackagePaymentHistoryResponse response =
+                service.getPackagePaymentHistory(CLIENT_ID, null);
+
+        assertThat(response.getItems()).hasSize(1);
+        assertThat(response.getItems().get(0).getAmount()).isEqualByComparingTo(BigDecimal.ZERO);
+        assertThat(response.getSummary().getTotalAmount()).isEqualByComparingTo(BigDecimal.ZERO);
+        assertThat(response.getSummary().getItemCount()).isZero();
+    }
+
+    @Test
     @DisplayName("조회는 현재 tenant 컨텍스트의 repository 파라미터만 사용한다")
     void usesTenantScopedRepositoryCalls() {
         when(mappingRepository.findAllByTenantIdAndClientIdWithDetails(eq(TENANT_A), eq(CLIENT_ID)))
@@ -494,6 +602,17 @@ class ClientPackagePaymentHistoryServiceImplTest {
                 service.getPackagePaymentHistory(CLIENT_ID, null);
         assertThat(otherTenant.getItems()).isEmpty();
         assertThat(otherTenant.getSummary().getItemCount()).isZero();
+    }
+
+    private static FinancialTransaction expense(Long mappingId, String relatedEntityType, long amount) {
+        FinancialTransaction ft = new FinancialTransaction();
+        ft.setRelatedEntityId(mappingId);
+        ft.setRelatedEntityType(relatedEntityType);
+        ft.setTransactionType(FinancialTransaction.TransactionType.EXPENSE);
+        ft.setAmount(BigDecimal.valueOf(amount));
+        ft.setStatus(FinancialTransaction.TransactionStatus.COMPLETED);
+        ft.setIsDeleted(false);
+        return ft;
     }
 
     private static User user(Long id, String name) {

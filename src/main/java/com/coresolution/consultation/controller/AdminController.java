@@ -36,6 +36,7 @@ import com.coresolution.consultation.dto.ConsultantTransferRequest;
 import com.coresolution.consultation.dto.NewClientsStatisticsResponse;
 import com.coresolution.consultation.dto.MappingStatusCloseRequest;
 import com.coresolution.consultation.dto.MappingStatusCloseResponse;
+import com.coresolution.consultation.dto.PartialRefundPreviewResponse;
 import com.coresolution.consultation.dto.PendingPaymentPackageUpdateRequest;
 import com.coresolution.consultation.dto.ScheduleReassignMappingCandidateResponse;
 import com.coresolution.consultation.dto.ScheduleReassignMappingHistoryResponse;
@@ -2879,6 +2880,28 @@ public class AdminController extends BaseApiController {
         int sessionsToRefund = refundSessions;
         DeferredExternalCalls.run(() -> adminService.partialRefundMapping(id, sessionsToRefund, reason));
         return success(String.format("%d회기 부분 환불이 성공적으로 처리되었습니다", refundSessions));
+    }
+
+    /**
+     * 회기권 부분 환불 예상액 미리보기 (저장하지 않음). 환불과 같은 권한이 필요하다.
+     *
+     * <p>월 정액은 {@code GET /api/v1/admin/mappings/monthly-subscription/{id}/refund-preview} 를 사용한다.</p>
+     *
+     * @param id             매핑 ID
+     * @param refundSessions 환불할 회기수
+     * @param session        HTTP 세션
+     * @return 예상 환불액
+     * @since 2027-01-01
+     */
+    @GetMapping("/mappings/{id}/partial-refund-preview")
+    @PreAuthorize(PermissionExpressionConstants.HAS_REFUND_MANAGE)
+    public ResponseEntity<ApiResponse<PartialRefundPreviewResponse>> previewPartialRefund(
+            @PathVariable Long id,
+            @RequestParam int refundSessions,
+            HttpSession session) {
+        resourceOwnerAccessGuard.requireMappingAdminAccess(session, id);
+        log.info("회기권 부분 환불 미리보기: ID={}, refundSessions={}", id, refundSessions);
+        return success(adminService.previewPartialRefund(id, refundSessions));
     }
 
     /**

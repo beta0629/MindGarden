@@ -59,6 +59,7 @@ import com.coresolution.consultation.dto.ConsultationsByDayOfWeekResponse;
 import com.coresolution.consultation.dto.NewClientMonthlyItemResponse;
 import com.coresolution.consultation.dto.NewClientsStatisticsResponse;
 import com.coresolution.consultation.dto.MappingStatusCloseResponse;
+import com.coresolution.consultation.dto.PartialRefundPreviewResponse;
 import com.coresolution.consultation.dto.PendingPaymentPackageUpdateRequest;
 import com.coresolution.consultation.dto.WeeklyReservationDayItemResponse;
 import com.coresolution.consultation.dto.WeeklyReservationStatusItemResponse;
@@ -4421,8 +4422,9 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
      * @param refundSessions        환불 회기
      * @param alreadyRefunded       이미 환불한 금액(활성 부분 환불 EXPENSE 합)
      * @return 환불 가능액 (0 이상)
+     * @see #previewPartialRefund(Long, int)
      */
-    private static long calculateRefundableAmount(Long packagePrice, int totalSessions, int originalTotalSessions,
+    static long calculateRefundableAmount(Long packagePrice, int totalSessions, int originalTotalSessions,
             int refundSessions, long alreadyRefunded) {
         if (packagePrice == null || packagePrice <= 0 || totalSessions <= 0 || refundSessions <= 0) {
             return 0L;
@@ -9083,6 +9085,43 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         }
         sb.append('}');
         return sb.toString();
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public PartialRefundPreviewResponse previewPartialRefund(Long id, int refundSessions) {
+        log.info("회기권 부분 환불 미리보기: ID={}, refundSessions={}", id, refundSessions);
+        String tenantId = getTenantId();
+        ConsultantClientMapping mapping = mappingRepository.findByTenantIdAndId(tenantId, id)
+                .orElseThrow(() -> new RuntimeException(AdminServiceUserFacingMessages.MSG_MAPPING_NOT_FOUND));
+        if (mapping.isMonthlySubscription()) {
+            throw new IllegalArgumentException(
+                    AdminServiceUserFacingMessages.MSG_PARTIAL_REFUND_PREVIEW_NOT_SESSION_PASS);
+        }
+        if (refundSessions <= 0) {
+            throw new RuntimeException(AdminServiceUserFacingMessages.MSG_REFUND_SESSIONS_AT_LEAST_ONE);
+        }
+        int remaining = mapping.getRemainingSessions() != null ? mapping.getRemainingSessions() : 0;
+        if (refundSessions > remaining) {
+            throw new RuntimeException(String.format(
+                    AdminServiceUserFacingMessages.MSG_REFUND_SESSIONS_EXCEED_REMAINING_FMT,
+                    refundSessions, remaining));
+        }
+        long alreadyPartialRefunded = sumActivePartialRefundAmount(tenantId, id);
+        int totalSessions = mapping.getTotalSessions() != null ? mapping.getTotalSessions() : 0;
+        long refundAmount = calculateRefundableAmount(
+                mapping.getPackagePrice(),
+                totalSessions,
+                resolveOriginalTotalSessions(mapping),
+                refundSessions,
+                alreadyPartialRefunded);
+        if (mapping.getPackagePrice() != null && mapping.getPackagePrice() > 0) {
+            refundAmount = Math.min(refundAmount, Math.max(0L, mapping.getPackagePrice() - alreadyPartialRefunded));
+        }
+        return new PartialRefundPreviewResponse(refundSessions, refundAmount);
     }
 
     @Override

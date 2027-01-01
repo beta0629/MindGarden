@@ -9099,14 +9099,18 @@ public class AdminServiceImpl extends BaseTenantAwareService implements AdminSer
         
         String terminatedStatus = getMappingStatusCode(MappingStatusConstants.TERMINATED);
         String cancelledStatus = getMappingStatusCode(MappingStatusConstants.CANCELLED);
+        // 이미 환불·종료된 배정에 대한 재요청은 RuntimeException(500)이 아니라 409 도메인 예외로 거절한다.
+        if (mapping.getPaymentStatus() == ConsultantClientMapping.PaymentStatus.REFUNDED) {
+            throw new MappingAlreadyProcessedException(id, null,
+                    MappingAlreadyProcessedException.Reason.ALREADY_CLOSED,
+                    AdminServiceUserFacingMessages.MSG_MAPPING_ALREADY_REFUNDED);
+        }
         if (isClosedMappingStatus(mapping.getStatus(), terminatedStatus, cancelledStatus)) {
-            throw new RuntimeException(AdminServiceUserFacingMessages.MSG_MAPPING_ALREADY_TERMINATED);
+            throw new MappingAlreadyProcessedException(id, null,
+                    MappingAlreadyProcessedException.Reason.ALREADY_CLOSED,
+                    AdminServiceUserFacingMessages.MSG_MAPPING_ALREADY_TERMINATED);
         }
-        if (mapping.isMonthlySubscription()
-                && mapping.getPaymentStatus() == ConsultantClientMapping.PaymentStatus.REFUNDED) {
-            throw new RuntimeException(AdminServiceUserFacingMessages.MSG_MAPPING_ALREADY_TERMINATED);
-        }
-        
+
         Map<String, Object> lastAddedPackage = getLastAddedPackageInfo(mapping);
         int lastAddedSessions = (Integer) lastAddedPackage.getOrDefault("sessions", 0);
         Long lastAddedPrice = (Long) lastAddedPackage.getOrDefault("price", 0L);

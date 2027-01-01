@@ -243,7 +243,26 @@ public interface FinancialTransactionRepository extends JpaRepository<FinancialT
             @Param("transactionType") FinancialTransaction.TransactionType transactionType,
             @Param("relatedEntityTypes") Collection<String> relatedEntityTypes,
             @Param("relatedEntityIds") Collection<Long> relatedEntityIds);
-    
+
+    /**
+     * 관련 엔티티 ID 배치 조회 (tenantId·거래 유형 필터, relatedEntityType 무관).
+     * 패키지 결제 이력 순결제액 — 부분 환불 순번 슬롯({@code PARTIAL_REFUND_n})과
+     * 전액 {@code CONSULTANT_CLIENT_MAPPING_REFUND} 를 한 번에 읽어 메모리에서 분류한다.
+     *
+     * @param tenantId         테넌트 ID
+     * @param transactionType  거래 유형 (예: EXPENSE)
+     * @param relatedEntityIds related_entity_id 후보 (매핑 ID)
+     * @return 비삭제 거래 목록
+     */
+    @Query("SELECT f FROM FinancialTransaction f WHERE f.tenantId = :tenantId "
+            + "AND f.isDeleted = false "
+            + "AND f.transactionType = :transactionType "
+            + "AND f.relatedEntityId IN :relatedEntityIds")
+    List<FinancialTransaction> findByTenantIdAndTransactionTypeAndRelatedEntityIdInAndIsDeletedFalse(
+            @Param("tenantId") String tenantId,
+            @Param("transactionType") FinancialTransaction.TransactionType transactionType,
+            @Param("relatedEntityIds") Collection<Long> relatedEntityIds);
+
     /**
      * @Deprecated - 🚨 극도로 위험: tenantId 필터링 없이 금융 데이터 노출!
      */

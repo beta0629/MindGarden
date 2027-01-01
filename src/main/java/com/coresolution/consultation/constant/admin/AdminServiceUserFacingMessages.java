@@ -217,6 +217,14 @@ public final class AdminServiceUserFacingMessages {
 
     public static final String MSG_REFUND_SESSIONS_AT_LEAST_ONE = "환불 회기수는 1 이상이어야 합니다.";
 
+    /**
+     * 회기권 부분 환불 미리보기를 월 정액 매핑에 호출했을 때.
+     * 월 정액은 {@code GET /api/v1/admin/mappings/monthly-subscription/{id}/refund-preview} 를 쓴다.
+     */
+    public static final String MSG_PARTIAL_REFUND_PREVIEW_NOT_SESSION_PASS =
+            "회기권 패키지만 이 미리보기로 환불 금액을 확인할 수 있습니다. "
+                    + "월 정액은 월 정액 환불 미리보기를 사용해 주세요.";
+
     public static final String MSG_REFUND_AMOUNT_CALCULATION_IMPOSSIBLE =
             "환불 금액을 계산할 수 없습니다. 패키지 가격 정보가 없습니다.";
 

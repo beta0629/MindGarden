@@ -51,6 +51,8 @@ import { apiPost } from '../../../../utils/ajax';
 import { showNotification } from '../../../../utils/notification';
 
 const PREVIEW_URL = '/api/v1/admin/mappings/monthly-subscription/77/refund-preview';
+const SESSION_PASS_PREVIEW_URL = (refundSessions) =>
+  `/api/v1/admin/mappings/77/partial-refund-preview?refundSessions=${refundSessions}`;
 const REASON = '개인 사정으로 종료';
 
 /** 결제한 지 오래된 매핑. 회기권이면 15일 경고가 뜬다. */
@@ -152,14 +154,24 @@ describe('PartialRefundModal 월 정액', () => {
     await waitFor(() => expect(showNotification).toHaveBeenCalledWith(alreadyRefunded, 'error'));
   });
 
-  test.each([['SESSION_PASS'], [null]])('회기권(usageType=%s)은 기존 화면과 요청을 유지한다', async(usageType) => {
+  test.each([['SESSION_PASS'], [null]])('회기권(usageType=%s)은 서버 미리보기 금액을 쓰고 요청한다', async(usageType) => {
+    mockGet.mockImplementation((url) => {
+      if (url === SESSION_PASS_PREVIEW_URL(1)) {
+        return Promise.resolve({ refundSessions: 1, refundAmount: 100000, perSessionPrice: 100000 });
+      }
+      if (url === SESSION_PASS_PREVIEW_URL(3)) {
+        return Promise.resolve({ refundSessions: 3, refundAmount: 300000, perSessionPrice: 100000 });
+      }
+      return Promise.resolve({ refundSessions: 1, refundAmount: 0, perSessionPrice: 100000 });
+    });
     renderModal(buildMapping({ usageType, packagePrice: 1000000, totalSessions: 10, remainingSessions: 7 }));
 
-    expect(mockGet).not.toHaveBeenCalled();
+    expect(await screen.findByTestId('session-pass-refund-preview')).toBeInTheDocument();
+    expect(mockGet).toHaveBeenCalledWith(SESSION_PASS_PREVIEW_URL(1));
     expect(screen.queryByTestId('monthly-refund-preview')).not.toBeInTheDocument();
     expect(screen.getByText(/15일 초과로 청약 철회 불가능/)).toBeInTheDocument();
     fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '3' } });
-    expect(screen.getByText('300,000원')).toBeInTheDocument();
+    expect(await screen.findByText('300,000원')).toBeInTheDocument();
     expect(submitButton()).toHaveTextContent('3회기 특별 환불');
     enterReason();
     submit();
@@ -168,5 +180,37 @@ describe('PartialRefundModal 월 정액', () => {
       '/api/v1/admin/mappings/77/partial-refund', { refundSessions: 3, reason: REASON }
     ));
     expect(mockConfirm.mock.calls[0][0].message).toContain('300,000원 (회기당 100,000원)');
+  });
+
+  test('회기권 축소 후 서버 미리보기를 쓰고 로컬 packagePrice/회기 비례를 쓰지 않는다', async() => {
+    mockGet.mockResolvedValue({ refundSessions: 1, refundAmount: 50000, perSessionPrice: 50000 });
+    renderModal(buildMapping({
+      usageType: 'SESSION_PASS',
+      packagePrice: 100000,
+      totalSessions: 1,
+      usedSessions: 0,
+      remainingSessions: 1
+    }));
+
+    const preview = await screen.findByTestId('session-pass-refund-preview');
+    await waitFor(() => expect(preview).toHaveTextContent('50,000원'));
+    expect(mockGet).toHaveBeenCalledWith(SESSION_PASS_PREVIEW_URL(1));
+    expect(preview).not.toHaveTextContent('100,000원');
+  });
+
+  test('부분 환불 후 회기당 단가는 서버 perSessionPrice를 쓰고 로컬 비례(100,000)를 쓰지 않는다', async() => {
+    mockGet.mockResolvedValue({ refundSessions: 1, refundAmount: 50000, perSessionPrice: 50000 });
+    renderModal(buildMapping({
+      usageType: 'SESSION_PASS',
+      packagePrice: 100000,
+      totalSessions: 1,
+      usedSessions: 0,
+      remainingSessions: 1
+    }));
+
+    const unitPrice = await screen.findByTestId('session-pass-per-session-price');
+    await waitFor(() => expect(unitPrice).toHaveTextContent('50,000원'));
+    expect(unitPrice).not.toHaveTextContent('100,000원');
+    expect(mockGet).toHaveBeenCalledWith(SESSION_PASS_PREVIEW_URL(1));
   });
 });

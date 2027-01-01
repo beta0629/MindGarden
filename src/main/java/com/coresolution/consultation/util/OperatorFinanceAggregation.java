@@ -28,6 +28,10 @@ import com.coresolution.consultation.entity.erp.financial.FinancialTransaction.T
  * <p>카드 가맹점 수수료를 지출 total 에 포함하면 {@link #CATEGORY_CARD_MERCHANT_FEE} 키로
  * expense breakdown 에도 동일 금액을 넣어 {@code totalExpense == sum(expenseByCategory)} 불변식을 지킨다.</p>
  *
+ * <p>패키지 결제 이력(GET package-payment-history)은 매핑 단위 순결제액(전액 REFUNDED=0,
+ * APPROVED는 gross − 활성 환불 EXPENSE)을 쓴다. ERP {@code totalIncome}/{@code totalExpense} 는
+ * INCOME 총액과 환불 EXPENSE를 각각 유지한다. 환불을 INCOME에서 차감하지 않는다.</p>
+ *
  * @author CoreSolution
  * @since 2026-10-13
  */

@@ -46,7 +46,10 @@ public class PackagePaymentHistoryItemResponse {
      */
     private Boolean mergedIntoActive;
 
-    /** 금액 */
+    /**
+     * 순결제액. 전액 환불·취소({@code REFUNDED}/{@code CANCELLED})는 0,
+     * 부분 환불이 있으면 총액 − 활성 환불 EXPENSE.
+     */
     private BigDecimal amount;
 
     /** 매핑/연장 상태 코드 */

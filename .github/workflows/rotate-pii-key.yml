@@ -459,7 +459,9 @@ jobs:
 
             if [ "${START_HTTP}" != "200" ]; then
               echo "::error title=${TABLE} start 실패::HTTP ${START_HTTP}"
-              cat /tmp/start.json 2>/dev/null | head -c 4096 || true
+              # 응답 본문 echo/cat 금지 (토큰·PII 누출 차단) — 길이만
+              _blen=$(wc -c </tmp/start.json 2>/dev/null | tr -d ' ' || echo 0)
+              echo "start_error_body_bytes=${_blen}"
               ANY_FAILED=1
               echo "::endgroup::"
               continue
